@@ -285,6 +285,36 @@ describe("RouteComponent", () => {
     }
   });
 
+  it("recomputes visible steps when a targeted date answer changes (#3917)", () => {
+    vi.spyOn(Route, "useLoaderData").mockReturnValue({
+      ...mockFormMeta,
+      stepConditionalTargets: { step1: ["dateOfBirth"] },
+    });
+    let values: Record<string, unknown> = {
+      step1_dateOfBirth: { day: "", month: "", year: "" },
+    };
+    mockUseStore.mockImplementation((_store: any, selector: any) =>
+      selector ? selector({ values }) : {},
+    );
+
+    const { rerender } = render(<Route.component />);
+
+    // Filled in as under 18, then corrected to over 18: a step shown by age
+    // has to appear and then hide again.
+    for (const dateOfBirth of [
+      { day: "1", month: "6", year: "2012" },
+      { day: "1", month: "6", year: "1990" },
+    ]) {
+      const callsBefore = mockGetVisibleSteps.mock.calls.length;
+      values = { step1_dateOfBirth: dateOfBirth };
+      rerender(<Route.component />);
+      expect(
+        mockGetVisibleSteps.mock.calls.length,
+        `changing the date to ${dateOfBirth.year} did not recompute visible steps`,
+      ).toBeGreaterThan(callsBefore);
+    }
+  });
+
   it("passes step from useSearch to FormRenderer as stepId", () => {
     vi.spyOn(Route, "useSearch").mockReturnValue({ step: "step1" });
     render(<Route.component />);
