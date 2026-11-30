@@ -380,10 +380,6 @@
             "validations": {
               "required": {
                 "value": false
-              },
-              "phone": {
-                "value": true,
-                "error": "Enter a valid other telephone number"
               }
             }
           }
@@ -503,10 +499,6 @@
             "validations": {
               "required": {
                 "value": false
-              },
-              "phone": {
-                "value": true,
-                "error": "Enter a valid other telephone number"
               }
             }
           }
@@ -714,10 +706,6 @@
             "validations": {
               "required": {
                 "value": false
-              },
-              "phone": {
-                "value": true,
-                "error": "Enter a valid other telephone number"
               }
             }
           }
@@ -2832,7 +2820,7 @@
     "visibility": "preview"
   },
   "createdAt": "2026-11-30T14:57:23.000Z",
-  "updatedAt": "2026-11-30T16:00:52.000Z",
+  "updatedAt": "2026-11-30T16:47:54.000Z",
   "processors": [
     {
       "type": "email",
