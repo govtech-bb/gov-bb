@@ -1,7 +1,7 @@
 # 0012 — Markdown loaders in client-bundled modules must be browser-safe
 
 **Date:** 2026-05-21
-**Status:** Deprecated (2026-11-10, #3120): about `apps/landing`'s static-markdown content, which api_v2 replaces; kept as a historical record. Previously: Accepted
+**Status:** Accepted (2026-11-30): restored, because the code it governs is still on `main` and still runs (prod, or the form builder) or is enforced by CI or tests. Previously: Deprecated (2026-11-10, #3120), as about `apps/landing`'s static-markdown content; before that Accepted
 
 ## Context
 

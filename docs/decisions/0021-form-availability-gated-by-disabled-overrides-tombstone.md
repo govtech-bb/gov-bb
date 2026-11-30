@@ -1,7 +1,7 @@
 # 0021 — Form availability is gated by the `form_disabled_overrides` tombstone
 
 **Date:** 2026-05-27
-**Status:** Deprecated (2026-11-10, #3120): about `apps/api`, a v1 app; kept as a historical record. Previously: Accepted
+**Status:** Accepted (2026-11-30): restored, because the code it governs is still on `main` and still runs (prod, or the form builder) or is enforced by CI or tests. Previously: Deprecated (2026-11-10, #3120), as about `apps/api`; before that Accepted
 
 ## Context
 

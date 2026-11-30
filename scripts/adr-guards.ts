@@ -63,8 +63,13 @@ export function parseAdr(file: string, text: string): Adr | string {
 }
 
 function supersededBy(status: string): string {
-  const match = /Superseded by \[(?:ADR )?(\d{4})/i.exec(status);
-  return match ? match[1] : "";
+  // A root ADR shows as its number; anything else (another ADR series)
+  // shows as its link text.
+  const match =
+    /Superseded by \[(?:ADR )?(\d{4})\b|Superseded by \[([^\]]+)\]/i.exec(
+      status,
+    );
+  return match ? (match[1] ?? match[2]) : "";
 }
 
 export function renderIndex(adrs: Adr[]): string {

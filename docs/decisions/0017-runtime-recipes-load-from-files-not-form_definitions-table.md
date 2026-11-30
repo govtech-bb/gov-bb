@@ -1,7 +1,7 @@
 # 0017 — Runtime recipes load from files, not the `form_definitions` table
 
 **Date:** 2026-05-26
-**Status:** Deprecated (2026-11-10, #3120): about `apps/api`, a v1 app; kept as a historical record. Previously: Accepted (amended by [0097](0097-recipe-versioning-removed-one-flat-file-per-form.md), #1196)
+**Status:** Accepted (2026-11-30): restored, because the code it governs is still on `main` and still runs (prod, or the form builder) or is enforced by CI or tests. Previously: Deprecated (2026-11-10, #3120), as about `apps/api`; before that Accepted (amended by [0097](0097-recipe-versioning-removed-one-flat-file-per-form.md), #1196)
 
 > **Amendment (2026-06-23, #1196).** This decision stands — files are the runtime
 > source of truth and `form_definitions` is builder scratch. Two details changed

@@ -1,7 +1,7 @@
 # 0131 — The declaration uses the standard statement; anything extra is a separate acknowledgement
 
 **Date:** 2026-10-08
-**Status:** Deprecated (2026-11-10, #3120): about `apps/forms`, a v1 app; kept as a historical record. Previously: Accepted
+**Status:** Accepted (2026-11-30): restored, because the code it governs is still on `main` and still runs (prod, or the form builder) or is enforced by CI or tests. Previously: Deprecated (2026-11-10, #3120), as about `apps/forms`; before that Accepted
 **Supersedes:** [ADR 0070](./0070-declaration-step-contains-exactly-one-field.md)
 **Related:** [#2920](https://github.com/govtech-bb/gov-bb/issues/2920) (the
 content designer's standard), [#2930](https://github.com/govtech-bb/gov-bb/pull/2930)

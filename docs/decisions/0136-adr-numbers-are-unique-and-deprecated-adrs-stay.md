@@ -1,7 +1,7 @@
 # 0136. ADR numbers are unique, and deprecated ADRs stay
 
 **Date:** 2026-11-10
-**Status:** Accepted
+**Status:** Accepted (amended 2026-11-30: when an ADR stops applying)
 
 ## Context
 
@@ -53,3 +53,23 @@ This covers `docs/decisions/` only. editor_v2 keeps its own series in
   above `v2-rewrite`'s set at that merge. References that `main` has added
   since cite old numbers too, so that merge also remaps them with the
   old → new table.
+
+## Amendment (2026-11-30)
+
+**An ADR stops applying only when the code it governs is gone.** Being
+about a v1 app is not enough. Mark an ADR Deprecated only when its code is
+no longer on `main`, or no longer runs anywhere, and no CI check or test
+still enforces it.
+
+#3120 marked 102 ADRs Deprecated because they were about v1 apps. But
+`apps/api`, `apps/forms` and `landing` still deploy to prod, and
+`form_builder` is still the live authoring tool. An audit against `main`
+found that 95 of those ADRs still governed live code, so they were restored
+to Accepted. Four ADRs about `apps/chat`, which moved to the govbb-chatbot
+repo (#3739), were deprecated, and 0123 was marked superseded.
+
+The last Consequences bullet no longer applies: `v2-rewrite` has merged
+into `main`.
+
+`docs/decisions/README.md` lists every ADR by status. `pnpm adr-index`
+regenerates it, and CI fails if an ADR has no status line.

@@ -1,7 +1,7 @@
 # 0074 — Builder editors compile to persisted expressions
 
 **Date:** 2026-06-08
-**Status:** Deprecated (2026-11-10, #3120): about `apps/form_builder`, a v1 app; kept as a historical record. Previously: Accepted
+**Status:** Accepted (2026-11-30): restored, because the code it governs is still on `main` and still runs (prod, or the form builder) or is enforced by CI or tests. Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that Accepted
 
 ## Context
 
