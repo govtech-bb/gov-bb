@@ -276,6 +276,19 @@ describe('HomeHero', () => {
     expect(assignedHref).toBe(`${new URL('/', CHAT_URL)}?q=Renew+a+passport`)
   })
 
+  it('searches for text carried over from Ask', () => {
+    renderHero()
+    fireEvent.change(askInput(), { target: { value: 'passport' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Search' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+
+    expect(navigateMock).toHaveBeenCalledWith({
+      to: '/search-results',
+      search: { q: 'passport' },
+    })
+  })
+
   it('tracks and searches for a picked suggestion', () => {
     renderHero()
     fireEvent.click(screen.getByRole('radio', { name: 'Search' }))
