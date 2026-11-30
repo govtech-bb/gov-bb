@@ -276,6 +276,34 @@
                 "targetFieldId": "barbados-citizen",
                 "operator": "equal",
                 "value": "no"
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "permission-to-study",
+                "operator": "equal",
+                "value": "no"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/content",
+          "overrides": {
+            "fieldId": "residency-proof-note-pending",
+            "variant": "inset",
+            "content": "You will need to show proof of your residency in Barbados at your interview. You can upload a copy later in this form.",
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "barbados-citizen",
+                "operator": "equal",
+                "value": "no"
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "permission-to-study",
+                "operator": "equal",
+                "value": "application-pending"
               }
             ]
           }
@@ -285,7 +313,7 @@
           "overrides": {
             "fieldId": "study-permission-note",
             "variant": "inset",
-            "content": "You will also need to show proof of your permission to study in Barbados. You can upload a copy later in this form.",
+            "content": "You will need to show proof of residency and permission to study in Barbados at your interview. You can upload copies later in this form.",
             "behaviours": [
               {
                 "type": "fieldConditionalOn",
@@ -2804,7 +2832,7 @@
     "visibility": "preview"
   },
   "createdAt": "2026-11-30T14:57:23.000Z",
-  "updatedAt": "2026-11-30T15:48:53.000Z",
+  "updatedAt": "2026-11-30T16:00:52.000Z",
   "processors": [
     {
       "type": "email",
