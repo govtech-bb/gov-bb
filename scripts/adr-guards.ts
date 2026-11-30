@@ -96,7 +96,7 @@ export function renderIndex(adrs: Adr[]): string {
     for (const adr of group) {
       const cells = [
         `[${adr.number}](${adr.file})`,
-        adr.title.replace(/\|/g, "\\|"),
+        adr.title.replace(/\\/g, "\\\\").replace(/\|/g, "\\|"),
       ];
       if (showBy) cells.push(supersededBy(adr.status));
       out.push(`| ${cells.join(" | ")} |`);

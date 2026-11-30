@@ -76,6 +76,19 @@ describe("parseAdr", () => {
 });
 
 describe("renderIndex", () => {
+  it("escapes backslashes before pipes, so a title cannot split its cell", () => {
+    const index = renderIndex([
+      {
+        file: "0001-a.md",
+        number: "0001",
+        title: "a \\| b",
+        status: "Accepted",
+        kind: "Accepted",
+      },
+    ]);
+    expect(index).toContain("| [0001](0001-a.md) | a \\\\\\| b |");
+  });
+
   it("groups by status, sorts by number and shows what supersedes", () => {
     const index = renderIndex([
       {
