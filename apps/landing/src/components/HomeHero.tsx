@@ -291,9 +291,14 @@ export function HomeHero({
                 label="Popular searches:"
                 items={popularSearches.map(({ query }) => query)}
                 hrefFor={(q) => `/search-results?${new URLSearchParams({ q })}`}
-                onFollow={(query) =>
+                onFollow={(query, position) => {
+                  trackEvent('search-popular-select', {
+                    query,
+                    position,
+                    source: SOURCE,
+                  })
                   trackEvent('search-submit', { query, source: SOURCE })
-                }
+                }}
               />
             </div>
 

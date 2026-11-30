@@ -29,7 +29,7 @@ export function HomeHeroSuggestions({
   label: string
   items: readonly string[]
   hrefFor: (item: string) => string
-  onFollow: (item: string) => void
+  onFollow: (item: string, position: number) => void
 }) {
   if (items.length === 0) return null
 
@@ -41,12 +41,12 @@ export function HomeHeroSuggestions({
     >
       <p className="home-hero__suggestions-label">{label}</p>
       <ul className="home-hero__suggestions-list" role="list">
-        {items.map((item) => (
+        {items.map((item, index) => (
           <li key={item}>
             <a
               className="govbb-link"
               href={hrefFor(item)}
-              onClick={() => onFollow(item)}
+              onClick={() => onFollow(item, index + 1)}
             >
               {item}
             </a>

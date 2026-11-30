@@ -69,11 +69,14 @@ BetterAuth has four core tables: `auth_user`, `auth_session`, `auth_account`, an
 
 Signing in decides who is an employee; roles decide what they can do (ADR 0134). Roles are rows in `user_roles` (migration `008_user_roles`, numbered after #3340's 006 and 007), read on every request, so a revocation applies to the employee's next request.
 
-- `editor` writes: creating, saving and deleting pages. A new user has no role at their first sign-in: they can read the editor but not write until an admin grants `editor` (ADR 0134, amended for #3412). Under GitHub sign-in api_v2 granted it by default, and migration `009_default_editor_role` granted it once to everyone who had signed in before; those grants stay.
+- `reader` reads all the content. Every signed-in employee holds it without a row in `user_roles`, and nobody can grant or revoke it (ADR 0134, amended for #3697).
+- `editor` writes: creating, saving and deleting pages. A new user holds only `reader` at their first sign-in: they can read the editor but not write until an admin grants `editor` (ADR 0134, amended for #3412). Under GitHub sign-in api_v2 granted it by default, and migration `009_default_editor_role` granted it once to everyone who had signed in before; those grants stay.
 - `approver` changes what citizens see: changing a page's `visibility`, deleting a `public` page, adding, moving, renaming or deleting a hidden `start` sub-page of a `public` page (it decides whether that page's Start link shows), rejecting or publishing a pending revision, and creating, editing, reordering and deleting categories, so landing shows only category changes an approver made (#3201). These are direct actions, with no request waiting for a second approver, except that an approver can't make public content they changed (see Making a page public). An editor who isn't an approver can make every other edit, and submit a revision for review.
-- `admin` lists employees and grants and revokes roles (`/editor/employees…`), recording who granted each. A signed-in employee whose email `API_V2_ADMIN_EMAILS` lists is granted `admin` and `editor`, with no grantor, if they lack them, so a listed admin can write as well as grant roles; an admin cannot revoke a listed admin's roles for good.
+- `admin` lists employees and grants and revokes roles (`/editor/employees…`), recording who granted each. An admin can also give a role by email to someone who hasn't signed in yet (`/editor/waiting-roles…`, body `{ email, role }`, on an allowed sign-in domain): it waits in `waiting_roles` and becomes theirs with their first request, when the session check moves it to `user_roles`. An admin or an approver creates data collections (`POST /collections`, #3681). A signed-in employee whose email `API_V2_ADMIN_EMAILS` lists is granted `admin` and `editor`, with no grantor, if they lack them, so a listed admin can write as well as grant roles; an admin cannot revoke a listed admin's roles for good.
 
-A refusal is a 403 `{error: "forbidden", message}` and the database is unchanged. Reads stay open to every signed-in employee, roles or not. Each write route names the role it needs in its route options (`config: { role: "editor" }`, or `"approver"` for publishing and rejecting revisions and for every category write), and the editor scope's `onRequest` hook enforces it; a write route that names none is refused to everyone, and `src/route-auth.test.ts` fails until it names one. That test also fails when a route that changes what citizens see names neither `approver` nor is one of the page writes (`POST`, `PUT` and `DELETE /pages…`) whose approver check sits in `PageEditing`, because only some of their writes need one.
+What each role lets a person do is one table, `ROLE_PERMISSIONS` in `src/modules/permissions.ts`, the only place that ties a role to a permission. The editor scope's `onRequest` hook only says who is asking. Each service decides what they may do: it calls `authorize(actor, permission)` before it reads or writes, and a store opens a write transaction only with the grant that check returns, so a write that skips its check doesn't compile. A refusal is a 403 `{error: "forbidden", message}`, whose message names what was refused and the roles that allow it, and the database is unchanged. Reads stay open to every signed-in employee, except the list of people, which needs `people:read`. `src/route-auth.test.ts` sends a valid request to every write route as an employee who holds only `reader`, and fails if any of them writes. Fastify checks a request's shape before the service runs, so someone without the permission who sends a malformed request gets a 400, not a 403; nothing is read or written either way.
+
+Every role given or taken away adds a row to `change_events` (#3705, migration `0004_role_history`), so a revoke leaves a record after its `user_roles` row is gone. A change to `user_roles` is entity kind `user_role`, under the person's user id, with the row as its snapshot. A role given by email is `waiting_role`, under the waiting row's id and never the address, since a snapshot can be redacted but an entity id can't. The actor is the admin, from the people service's `app.user_id`. With no admin behind it, the actor is `system`: the roles `API_V2_ADMIN_EMAILS` gives, and a first sign-in moving a waiting role to `user_roles`, which is logged once, as a `user_role`, with the giver still in its snapshot's `granted_by`. A waiting role the person holds already is logged as its `waiting_role` taken away. Role events aren't content: page history leaves them out, and so do `GET /site-version` and the editor's `GET /version`.
 
 ### Making a page public
 
@@ -81,7 +84,7 @@ Making a page public approves its content, so the self-approval rule (ADR 0134) 
 
 Unpublishing a page and deleting a `public` page stay direct approver actions: they take content away from citizens rather than show them unreviewed content. Deleting a Preview or Draft page needs only the editor role (#3187), unless it is a `start` sub-page of a `public` page: that is an approver's, because removing it can show the page's Start link.
 
-Under `AUTH_BYPASS` the local developer holds every role. `GET /editor/me` returns the signed-in employee and their roles, which the editor uses to hide what they cannot do.
+Under `AUTH_BYPASS` the local developer holds every role. `GET /editor/me` returns the signed-in employee, their roles and their permissions; the editor decides what to offer from the permissions. `GET /editor/roles` describes every role in words.
 
 ### Write preconditions and cutover
 
@@ -92,7 +95,7 @@ review commands send `expected_version` in JSON. Page/category/record DELETEs
 send it as a canonical decimal query value. Category reorder and record writes
 use the additional baselines documented below.
 
-Authentication, Origin and role checks still run first. Missing or malformed
+Authentication and Origin checks still run first. Missing or malformed
 versions return 400, without looking up the target. With valid input, missing targets return 404 and stale versions return
 409 `version_conflict`, including stale no-ops. Business conflicts such as
 `under_review`, `not_submitted`, `record_exists` and `category_in_use` retain
@@ -297,6 +300,13 @@ erDiagram
     text granted_by "nullable"
     timestamptz(3) granted_at
   }
+  waiting_roles {
+    uuid id PK
+    text email "unique (email, role)"
+    text role
+    text granted_by
+    timestamptz(3) granted_at
+  }
   auth_user ||--o{ auth_account : "userId -> id"
   auth_user ||--o{ auth_session : "userId -> id"
   categories |o--o{ categories : "parent_id -> id"
@@ -341,6 +351,7 @@ erDiagram
 | PUT      | `/editor/categories/order`             | Approver; reorder a complete expected sibling snapshot                 |
 | DELETE   | `/editor/categories/:id`               | Approver; delete an empty category with query `expected_version`                |
 | GET      | `/collections`                         | Employee; every data collection with its field list and record count   |
+| POST     | `/collections`                         | Admin or approver; create a collection and its field list              |
 | GET      | `/collections/:key/records/:recordKey` | Employee; coherent versioned `{ collection, record }` snapshot |
 | POST     | `/collections/:key/records/:recordKey` | Editor; add a record                                         |
 | PUT      | `/collections/:key/records/:recordKey` | Editor; replace data with record and collection versions              |
@@ -369,7 +380,11 @@ Restoring a version is a new change, never a rewind (ADR 0135, #3231). `POST /pa
 
 Public site reads (`/pages?url=`, `/categories…`, `/catalog`, `/search/documents`, `/collections/:key/records`) send `public, max-age=60, stale-while-revalidate=300, stale-if-error=86400`; unknown public URLs send `public, max-age=10`. `/site-version` sends `public, max-age=5`: landing checks it at most every 5 s and expires its cached pages when it moves, so a publish shows within seconds rather than after the pages' max-age. ETags and 304s remain available for public reads. These routes do not look up or refresh employee sessions.
 
-The editor loads record detail through authenticated `GET /collections/:key/records/:recordKey`, which returns `{ collection, record }` from one database snapshot, with the record's version. It never derives a write baseline from the public record list. PUT sends `{ data, expected_version }` and returns the same envelope, including for a no-op. POST sends `{ data }` and returns the created versioned record. DELETE needs the record's `expected_version` query parameter. Collection definitions have no edit version: editors can't change them, so a record write is validated against the current definition.
+The editor loads record detail through authenticated `GET /collections/:key/records/:recordKey`, which returns `{ collection, record }` from one database snapshot, with the record's version. It never derives a write baseline from the public record list. PUT sends `{ data, expected_version }` and returns the same envelope, including for a no-op. POST sends `{ data }` and returns the created versioned record. DELETE needs the record's `expected_version` query parameter. Collection definitions have no edit version: nobody can change one once it is created, so a record write is validated against the current definition.
+
+`POST /collections` creates a collection from `{ key, title, record_key, schema: { fields } }` (#3681). It needs `admin` or `approver`. The key follows `CollectionKey`; there must be at least one field, each with a key no other field has, a label and a type from `FIELD_TYPES`; and `record_key` must name one of its `slug` fields, since a record's key is a slug in its url. A refusal is a 422 `validation_failed` whose `errors` name each field by path (`key`, `title`, `schema.fields`, `schema.fields.1.type`, `record_key`), and a taken key is a 409 `collection_exists` naming `key`; neither writes anything. The `record_change` trigger records the create in `change_events` against the employee.
+
+A field's type sets the kind of value a record holds for it (#3782, ADR 0140): `text`, `slug` and `email` hold a string; `number` a finite JSON number, decimals allowed (a rate such as `0.1725`); `boolean` `true` or `false`; `date` a string holding a real calendar date as `YYYY-MM-DD`; and `list` an array of up to `LIST_MAX_ITEMS` (50) strings, each trimmed, not blank and up to `LIST_ITEM_MAX` (300) characters. Nested data is flattened into fields of these types; there is no JSON type, and a field's type can't change once the collection exists. A value of the wrong kind, such as `"12"` in a number field or `2026-13-40` in a date field, is a 400 `validation_failed` naming the field, and nothing is written. Records are stored in `collection_records.data` as `jsonb`, so each value keeps its JSON type and no migration was needed.
 
 Preview: the site's server sends its `PREVIEW_SECRET` as `x-preview-token`, and the same reads then include `preview` content. Those responses are `no-store` with no ETag, so preview content never enters a shared cache. A wrong token, or any token when `PREVIEW_SECRET` is unset here, is a 401 rather than a quiet fall-back to the public view. `draft` content is only ever served to the editor.
 
@@ -529,9 +544,9 @@ The seed is a committed snapshot of legacy markdown and the category taxonomy, s
 
 The generated snapshot converts StormReady's legacy contact grid to headings and `::contact` blocks. The static page keeps its old markup so it still works without api_v2. New estates seed the four records from `src/seed-data/stormready-contacts.ts`.
 
-An existing estate needs a targeted update. Neither a normal seed nor `import-estate --force` adds records to an existing collection; a force import also deletes authored pages and pending revisions. Do not use it for this update.
+An existing estate needs a targeted update. Neither a normal seed nor `import-estate --force` adds records to an existing collection; a force import also deletes authored pages and pending revisions. Do not use it for this update. `import-collections` adds them (see "Importing collections into an existing estate" below).
 
-1. Deploy the contact-block code first. In the editor's collections screen, add the missing records below to `contacts`. Keep the key, name and phone; leave other fields empty. If a key already exists, check its current details rather than overwriting them.
+1. Deploy the contact-block code first. Then run `import-collections`, dry run first, to add the missing records below to `contacts`. It adds each key that is missing and skips, by name, a key whose current details differ from these; check those details rather than overwriting them with `--force`.
 
    | Key | Name | Phone |
    | --- | --- | --- |
@@ -587,6 +602,10 @@ Before every run, confirm in the Amplify Console that the environment's feature_
 
 Sandbox re-imports while no editor has written there (#3234). Staging (#3229) and prod (#3230) import after `v2-rewrite` merges into `main` (#3131), inside the #3164 cutover windows. Every run imports the snapshot on the deploying branch at the deployed commit.
 
+On staging, `.github/workflows/check-estate-drift.yml` runs step 5's check after each Deploy Staging run and nightly, from a checkout of the `staging` branch. Both triggers fire only for the file on `main`. Drift turns that workflow's run red, never the deploy's. It checked sandbox until sandbox's cutover (#3311). #3227 deletes the workflow at staging's cutover, because from then on the database is the source of truth.
+
+The variables each environment needs, and where each value comes from, are listed in [docs/v2-environment-variables.md](../../docs/v2-environment-variables.md). Check them before a cutover.
+
 1. Pick the snapshot: the content you want is merged, and the api_v2 deploy of that commit has finished, so the running image carries its `estate.json`. Note the commit sha. The `source` the import reports is a sha1 of that commit's parsed `estate.json` (`ESTATE_SOURCE` in `src/seed-data/index.ts`), not of the file's bytes, so `sha1sum estate.json` will not match it.
 2. Set up the shell for the environment, then confirm the task definition does not set `SEED`. Sandbox's no longer does (since revision `api-v2-sandbox:9`, alpha-infra#748); staging's and prod's (#3130) must never set it. If it does, stop: production mode refuses to boot with it (#3052). The staging and prod cluster and service names follow sandbox's pattern; confirm them against #3130's task definitions.
 
@@ -636,6 +655,18 @@ Sandbox re-imports while no editor has written there (#3234). Staging (#3229) an
 
    No `--` before the flags (pnpm forwards it and tsx rejects it). Each failing page prints `FAIL <url> expected <level>: no token <status>, token <status>`, with the problem in brackets after a 200 whose body is wrong (a status of `ERR …` is a network error). Then one `<level>: <n> pages, <n> failing` line per level, and a last line with the failure count and the snapshot's `source` hash, which must match the import's. It exits 1 on any failure. `preview token refused` means `PREVIEW_SECRET` is wrong, or unset on the API, and `rate limited` means the site routes' 1,000-requests-a-minute limit was hit; both stop the run at once. Paste the output on the import issue with step 4's lines.
 
+   The check also compares each page it can read with the token with the snapshot: `body_markdown`, `title`, `description`, `category`, `subcategory`, `form_id` and `parent`, for public and preview pages. Draft pages 404 even with the token, so only their status is checked. A snapshot page that 404s with the token is reported as `missing`, and a page that `/catalog` lists with the token but the snapshot does not have is reported as `extra`. `/catalog` doesn't list `start` steps or pages under a hidden parent, so neither is reported as `extra`. Each difference prints `DIFF <url> <field>: snapshot <excerpt> api_v2 <excerpt>`, `DIFF <url> missing` or `DIFF <url> extra`, then `<n> differences in <m> pages compared` comes before the last line. It exits 1 on any difference as well as any failure. There is no transform list, because the snapshot already carries the StormReady conversion.
+
+   For `sync-estate`'s input (see "Drift before cutover" below), add `--json` and redirect stdout:
+
+   ```sh
+   pnpm -s --filter @govtech-bb/api-v2 check-import --json --base-url https://<api origin> --forms-api "$FORMS_API" > differences.json
+   ```
+
+   Only `{"source","differences"}` goes to stdout, and the rows go to stderr. `-s` keeps pnpm's banner out of the file. A run that stops (`preview token refused`, `rate limited`, `catalog: <status> from <origin>`, or a `service_status` error) writes nothing to stdout and exits 1, so an empty `differences.json` means the check failed. A page whose read failed (a 5xx, a network error or a 301) is a `FAIL` row and is not compared, so exit 1 with `"differences":[]` is not a clean result.
+
+6. Just before the landing switch (#3227 for staging, #3228 for prod), run step 5's command again. Use a checkout of the commit the environment's api_v2 runs now (read the running image's tag with step 3's `describe-tasks` command), not step 1's sha, so anything merged since the import shows. Resolve any difference before switching: with "Drift before cutover" below on a database editors have written to, or by the rules in "A database that already has content". Paste the output on the switch issue.
+
 ### A database that already has content
 
 #3095 contains the sandbox rehearsal and snapshot evidence; #3234 tracks the later refresh. The production `SEED` guard is implemented (#3052). An open issue is not a reason to repeat an import. Verify the target task definition and recorded source/actor evidence before any separately approved environment work.
@@ -650,6 +681,56 @@ An editor has written if any of these holds:
 
 If any holds, stop, record it on the import issue, and fix forward.
 
+### Drift before cutover
+
+When the snapshot changes after an environment's import, the database falls behind it, and `import-estate` can't help without deleting editors' work. `sync-estate` (#3711) brings the database up to the snapshot through the editor API, so each change is recorded against you and goes through review. If no editor has written to the database (see "A database that already has content"), a forced re-import is simpler.
+
+Use it only before the environment's cutover: #3311 for sandbox, #3227 for staging. After cutover, the database is the source of truth and any difference is editors' work, so run the check only (ADR 0129).
+
+What it does:
+
+- It reads the check's `--json` output, and refuses one made from a different `estate.json`.
+- For each page with a field difference, it reads `GET /pages/:id` and then `GET /pages/:id/history`. If anyone but `system` ever changed the page, or the page has a pending revision, it reports a `conflict` and leaves the page as it is. Otherwise it saves the snapshot's fields with `PUT /pages/:id` and the page's `version`, keeping the page's visibility. A non-public page is written at once. On a public page the save is a pending revision, which the script submits; an approver other than you publishes it (ADR 0134).
+- For each snapshot page api_v2 doesn't have, drafts included, it creates the page, before any update at its snapshot visibility after the `service_status` overlay. Nobody may create a page public that they wrote, so a public one is created as `preview`, and an approver other than you makes it public.
+- A snapshot page api_v2 has but doesn't serve (`missing` in the check) is a `conflict`: its visibility, or a page above it, differs. So is a url that `GET /editor/page-paths` lists but the script can't find an id for.
+- A page api_v2 serves that the snapshot doesn't have (`extra` in the check) is reported as `removed`. It is never deleted.
+
+Its limits:
+
+- It doesn't see changes to a draft page's fields, or to any page's frontmatter (`lede`, `keywords` and the others), visibility or `published_at`, because the check doesn't compare them. An update does write the snapshot's frontmatter.
+- It can't tell a page that is new in the snapshot from one an editor deleted or moved to another url: there is no history to read for a url with no page. It creates both. Check every `create` row of the dry run with the editors before `--apply`.
+- A created page gets no `published_at` from the snapshot; it is dated when it first goes public.
+- It doesn't create categories: a page whose category api_v2 lacks is `failed`.
+- A page you synced before is a `conflict` the next time, because your earlier change is in its history.
+
+1. **Check.** On a checkout of the commit the environment's api_v2 runs now (step 6 above), write the differences:
+
+   ```sh
+   read -rs PREVIEW_SECRET; export PREVIEW_SECRET
+   FORMS_API=<origin>
+   pnpm -s --filter @govtech-bb/api-v2 check-import --json --base-url https://<api origin> --forms-api "$FORMS_API" > differences.json
+   ```
+
+   Exit 1 with `DIFF` rows is what you expect. A `FAIL` row, or an empty `differences.json`, is not: fix that first.
+
+2. **Sign in.** Sign in to editor_v2 with an account that has the editor role. In the browser's developer tools, open the cookies of the api_v2 origin and copy the session cookie (`__Secure-better-auth.session_token` on https) as `<name>=<value>`. Read it into the environment, so it stays out of shell history and the process list:
+
+   ```sh
+   read -rs EDITOR_SESSION; export EDITOR_SESSION
+   ```
+
+3. **Dry run.** It only reads. `--editor-origin` is the API's `EDITOR_ORIGIN`. pnpm runs the script in `apps/api_v2`, so give `--differences` as an absolute path:
+
+   ```sh
+   pnpm --filter @govtech-bb/api-v2 sync-estate --base-url https://<api origin> --editor-origin https://<editor origin> --forms-api "$FORMS_API" --differences "$PWD/differences.json"
+   ```
+
+   It prints one row per snapshot page, `update`, `create`, `conflict` or `unchanged`, then a `removed` row for each `extra` page, with the reason after a colon. Then the counts, the pages an approver must make public, and `Dry run: nothing was written.` A refused request is a `failed` row and exits 1; a wrong or expired session (`refused EDITOR_SESSION`), a role without `editor`, or differences from another snapshot stop the run before any write. Only writes check the Origin, so the dry run can't catch a wrong `--editor-origin`: with `--apply`, it makes every write a `failed` row with a 403. Talk to the editors of each `conflict` page: fix it with them in the editor, never with `import-estate --force`.
+
+4. **Apply.** Run step 3's command with `--apply`. The rows read `updated` and `created`, and the last line is `N revisions waiting for approval, M from this run`. If saving a public page worked but submitting it didn't, its `failed` row says so: submit that draft revision in the editor.
+5. **Approve.** An approver other than you publishes each revision in editor_v2's review queue, and makes public each page the run listed.
+6. **Check again.** Run step 1's command. What is left is the `conflict` and `removed` pages, until you and the editors resolve them; then it exits 0. Paste the outputs of steps 1, 3, 4 and 6 on the issue.
+
 ### The markdown freeze
 
 `apps/landing/src/content` freezes at the prod import. Until then it stays editable, and CI keeps `estate.json` current on every PR. `apps/landing` reads api_v2 when `VITE_API_V2_URL` is set and falls back to the markdown otherwise; deleting the directory is part of retiring the v1 content path (#3165).
@@ -662,6 +743,64 @@ gh variable delete CONTENT_FREEZE            # off
 ```
 
 The "Generated Files Up To Date" job (#3136) stays on: it also regenerates a v1 file (`services-index.generated.ts`) and writes only generated files, so the freeze check never trips on it, and with the markdown frozen its `estate.json` regen is a no-op. From then on `estate.json` no longer tracks the prod database; it is read only by local `SEED` and fresh imports. After the prod import, content changes go through the editor only.
+
+## Importing collections into an existing estate (#3783)
+
+`import-estate` creates the seed's data collections (`src/seed-data/collections.ts`) only in a database it loads for the first time. `import-collections` brings a database that already has its estate up to the same seed, so a collection or record added to the seed later reaches every environment. It is compiled into the image beside `import-estate.js` and runs the same way:
+
+```sh
+node dist/src/import-collections.js [--dry-run] [--force "<reason>"]
+```
+
+Locally, from this directory, run `pnpm import-collections --dry-run` (or without `--dry-run`); it reads `.env` like `pnpm dev`. No `--` separator.
+
+What it does, in one transaction:
+
+- It creates each seed collection the database does not have, with its records, and adds each seed record an existing collection does not have. A record an editor deleted comes back while it is still in the seed, so take it out of the seed too.
+- It skips each stored record whose data differs from the seed, which is an editor's change, and names it. `--force "<reason>"` replaces those records with the seed's.
+- It refuses, with exit code 1, when a stored collection's field list or record key differs from the seed's, names each one with both field lists, and writes nothing. It never changes a field list: change the seed to match the stored one.
+- It never deletes, and never touches pages, categories, redirects or revisions.
+- Every write is checked as the editor's would be (`parseNewCollection`, `parseRecord`), and the `record_change` trigger records it in `change_events` by `system`. A second run with no seed change writes nothing.
+- It holds `data_collections` and `collection_records` against writes until it commits, so an editor's collection save waits for it; reads carry on.
+
+It migrates, prints `database: <name> host: <addr>` before writing anything, then one JSON line: `{"mode":"dry-run"|"import"|"replace","reason":"<reason>"|null,"collections_created":N,"created":["<collection>",…],"records_added":N,"added":["<collection>/<record>",…],"records_skipped":N,"skipped":["<collection>/<record>",…],"records_replaced":N,"replaced":[…]}`. `--dry-run` does the real work and rolls it back, so its counts and refusals are real; `--dry-run --force "<reason>"` shows what a replace would do.
+
+### Running it in an environment
+
+Sandbox runs it whenever a deploy adds seed collections or records. Staging and prod get every seed collection at their cutover import (#3229, #3230); after that, they run it the same way. Every run imports the seed on the deployed commit.
+
+1. Note the commit sha of the deploy that carries the seed change, and wait for that api_v2 deploy to finish.
+2. Set up the shell as in "Importing the estate", step 2 (`AWS_PROFILE`, `AWS_REGION`, `ENV`, `CLUSTER`, `SERVICE`), then find the running task, confirm its image is tagged with the sha from step 1, and open a shell in it:
+
+   ```sh
+   TASK=$(aws ecs list-tasks --cluster "$CLUSTER" --service-name "$SERVICE" --query 'taskArns[0]' --output text)
+   aws ecs describe-tasks --cluster "$CLUSTER" --tasks "$TASK" --query 'tasks[0].containers[?name==`api-v2`].image' --output text
+   aws ecs execute-command --cluster "$CLUSTER" --task "$TASK" --container api-v2 --interactive --command /bin/sh
+   ```
+
+3. Inside that shell, dry run first. Read the `database:` line and the counts. Check `added` for a record an editor deleted on purpose: the run brings it back, so take it out of the seed first. For each record in `skipped`, check its current details in the editor and decide whether the editor's change stays.
+
+   ```sh
+   node dist/src/import-collections.js --dry-run
+   node dist/src/import-collections.js
+   ```
+
+   Only to replace the skipped records, after deciding the editor's changes must go:
+
+   ```sh
+   node dist/src/import-collections.js --dry-run --force "<env>: <why> (<deployed sha>)"
+   node dist/src/import-collections.js --force "<env>: <why> (<deployed sha>)"
+   ```
+
+4. From your machine, on a checkout of the sha from step 1, compare the environment's collections with the seed through the public `GET /collections/:key/records`. The API marks those reads cacheable for a minute (`max-age=60`, `stale-while-revalidate=300`), so wait a minute after the import, and if a difference names a record the run just wrote, wait and run the check again:
+
+   ```sh
+   pnpm --filter @govtech-bb/api-v2 check-collections --base-url https://<api origin>
+   ```
+
+   It prints one line per difference (`<collection>: collection missing`, `<collection>: field list differs. …`, `<collection>/<record>: record missing` or `record differs from the seed`), then `N differences in M seed collections`, and exits 1 on any. After a run it reports 0, except for the records the run skipped. Records the seed does not have are editors' and are not differences.
+
+5. Paste the dry run's and the real run's JSON lines and the check's output on the issue that added the seed change.
 
 ## History protection
 
@@ -750,7 +889,7 @@ too. Another approver who did not contribute must publish the page.
 
 SIGINT/SIGTERM drain HTTP requests before closing the shared pool; startup failures also release acquired resources. JSON logs omit cookies, OAuth callback query parameters, provider tokens and raw driver error objects. The exact warning `idle database connection dropped` remains the operational alarm marker; its safe `code` identifies the failure. Public content failures continue to use the existing 500 response, while authentication outages fail closed with 503.
 
-The server's pool gives a request's query 5 s and a new connection 2 s, and keeps its sockets alive with TCP keepalive. Boot migrations run on a pool of their own, with 10 min a statement. Postgres enforces the same query limits (`statement_timeout`), so a query that times out also stops on the server instead of keeping a connection open after the pool has replaced it. A database that goes quiet without hanging up (a failover or partition) therefore answers 500 `internal_error` from the driver's "Query read timeout" instead of hanging. A query waiting on a lock counts too, so editor writes fail after 5 s while `reindex-search` holds the content lock for longer than that. The jobs (`import-estate`, `reindex-search`, `redact-change-events`) have no query limit.
+The server's pool gives a request's query 5 s and a new connection 2 s, and keeps its sockets alive with TCP keepalive. Boot migrations run on a pool of their own, with 10 min a statement. Postgres enforces the same query limits (`statement_timeout`), so a query that times out also stops on the server instead of keeping a connection open after the pool has replaced it. A database that goes quiet without hanging up (a failover or partition) therefore answers 500 `internal_error` from the driver's "Query read timeout" instead of hanging. A query waiting on a lock counts too, so editor writes fail after 5 s while `reindex-search` holds the content lock for longer than that. The jobs (`import-estate`, `import-collections`, `reindex-search`, `redact-change-events`) have no query limit.
 
 The site routes (`/pages`, `/categories…`, `/collections/:key/records`, `/site-version`, `/catalog`, `/search/documents`) are limited to 1,000 requests a minute per client, answering 429 beyond it; editor, auth and `/docs` routes are not limited. `trustProxy` trusts only private-address peers (the ALB), so the client is the address the ALB forwards and a client's own `X-Forwarded-For` entries are ignored. Buckets are in memory, per task. Landing is exempt: its server sends `LANDING_SECRET` as `x-landing-token`, and such requests skip the limit and carry no `x-ratelimit-*` headers. It has to be, because landing reads `/pages` on every uncached page view (and a category listing on every category page view, and `/site-version` on its poll) from a few shared egress addresses, so its rate follows citizen and bot traffic and no limit can be sized above it (#3129). With `LANDING_SECRET` unset, nobody is exempt.
 

@@ -6,11 +6,12 @@
  * `change_events`, against the transaction's `app.user_id`.
  */
 
-import { and, asc, count, eq, sql } from "drizzle-orm";
+import { and, asc, count, eq } from "drizzle-orm";
 import type { Database } from "../db";
-import type { UserId } from "../modules/auth";
+import type { Grant } from "../modules/permissions";
 import {
   CollectionSchema,
+  type CollectionDefinition,
   type EditorCollectionRecord,
   type RecordEnvelope,
   type CollectionRecord,
@@ -22,6 +23,7 @@ import { ContentStoreUnavailable } from "../modules/page";
 import { err, ok, type Result } from "../modules/result";
 import { collectionRecords, dataCollections } from "../schema";
 import type { CollectionStore } from "../services/collection-editing";
+import { transactAs } from "./postgres-transaction";
 
 type CollectionRow = typeof dataCollections.$inferSelect;
 type RecordRow = typeof collectionRecords.$inferSelect;
@@ -64,25 +66,12 @@ export class PostgresCollections implements CollectionStore {
   constructor(private readonly db: Database) {}
 
   async atomically<R extends Result<unknown, Error>>(
-    actorId: UserId,
+    grant: Grant<"collections:edit" | "collections:manage">,
     work: (store: CollectionStore) => Promise<R>,
   ): Promise<R | Result<never, ContentStoreUnavailable>> {
-    let refused: R | undefined;
-    try {
-      return await this.db.transaction(async (tx) => {
-        await tx.execute(
-          sql`select set_config('app.user_id', ${actorId}, true)`,
-        );
-        const result = await work(new PostgresCollections(tx));
-        if (!result.ok) {
-          refused = result;
-          tx.rollback();
-        }
-        return result;
-      });
-    } catch (cause) {
-      return refused ?? err(new ContentStoreUnavailable("transaction", cause));
-    }
+    return transactAs(this.db, grant.actor, { contentLock: false }, (tx) =>
+      work(new PostgresCollections(tx)),
+    );
   }
 
   async collections(): Promise<
@@ -223,5 +212,25 @@ export class PostgresCollections implements CollectionStore {
       this.db.delete(collectionRecords).where(recordIs(key, recordKey)),
     );
     return rows.ok ? ok(undefined) : rows;
+  }
+
+  async insertCollection(
+    definition: CollectionDefinition,
+  ): Promise<Result<CollectionView | null, ContentStoreUnavailable>> {
+    const rows = await attempt("insertCollection", () =>
+      this.db
+        .insert(dataCollections)
+        .values({
+          key: definition.key,
+          title: definition.title,
+          recordKey: definition.record_key,
+          schema: definition.schema,
+        })
+        .onConflictDoNothing({ target: dataCollections.key })
+        .returning(),
+    );
+    if (!rows.ok) return rows;
+    const [row] = rows.value;
+    return ok(row ? toView(row) : null);
   }
 }
