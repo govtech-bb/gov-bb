@@ -419,7 +419,7 @@
           "ref": "components/generic-text",
           "overrides": {
             "fieldId": "parent-relationship-other",
-            "label": "What is their relationship to you?",
+            "label": "Tell us their relationship to you",
             "validations": {
               "required": {
                 "value": true,
@@ -626,7 +626,7 @@
           "ref": "components/generic-text",
           "overrides": {
             "fieldId": "emergency-contact-relationship-other",
-            "label": "How do you know this person?",
+            "label": "Tell us how you know this person",
             "validations": {
               "required": {
                 "value": true,
@@ -2732,7 +2732,7 @@
     "visibility": "preview"
   },
   "createdAt": "2026-11-30T14:57:23.000Z",
-  "updatedAt": "2026-11-30T15:23:24.000Z",
+  "updatedAt": "2026-11-30T15:39:19.000Z",
   "processors": [
     {
       "type": "email",
