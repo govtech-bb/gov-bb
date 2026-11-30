@@ -1542,7 +1542,7 @@
           "ref": "components/generic-text",
           "overrides": {
             "fieldId": "career",
-            "label": "What kind of work would you like to do?",
+            "label": "What career would you like to pursue?",
             "validations": {
               "required": {
                 "value": false
@@ -1555,7 +1555,7 @@
           "ref": "components/generic-textarea",
           "overrides": {
             "fieldId": "alternative-careers",
-            "label": "Other jobs you would like to do",
+            "label": "What other careers would you consider?",
             "validations": {
               "required": {
                 "value": false
@@ -2732,7 +2732,7 @@
     "visibility": "preview"
   },
   "createdAt": "2026-11-30T14:57:23.000Z",
-  "updatedAt": "2026-11-30T14:57:23.000Z",
+  "updatedAt": "2026-11-30T15:19:07.000Z",
   "processors": [
     {
       "type": "email",
