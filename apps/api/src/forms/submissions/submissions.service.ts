@@ -362,11 +362,11 @@ export class SubmissionsService {
   /**
    * Persist a submission with a freshly minted, unique reference code.
    *
-   * Uniqueness is enforced by the DB unique constraint
-   * (`UQ_form_submissions_reference_code`), not by trusting the randomness: on a
-   * collision the insert fails with a 23505 and we regenerate and retry. The
-   * idempotency double-check inside the tx still short-circuits a genuine
-   * duplicate submission (returning the existing row, with its own reference).
+   * Both uniqueness rules live in the DB, so a plain insert is enough and two
+   * citizens submitting at once never block each other: a reference collision
+   * (`UQ_form_submissions_reference_code`) regenerates and retries, and an
+   * idempotency-key collision (`UQ_form_submissions_idempotency_key`) means a
+   * concurrent request with the same key won, so its row is the answer.
    */
   private async saveWithUniqueReference(
     formId: string,
@@ -380,16 +380,21 @@ export class SubmissionsService {
         prefix: referencePrefix,
       });
       try {
-        return await this.submissionRepo.tx(async (repo) => {
-          const doubleCheck = await repo.findOne({
-            where: { idempotencyKey },
-            lock: { mode: "pessimistic_write" },
-          });
-          if (doubleCheck) return doubleCheck;
-          return repo.save(repo.create({ ...entityData, referenceCode }));
-        });
+        return await this.submissionRepo.save(
+          this.submissionRepo.create({ ...entityData, referenceCode }),
+        );
       } catch (err) {
-        if (isReferenceCodeConflict(err) && attempt < MAX_ATTEMPTS - 1) {
+        const constraint = violatedUniqueConstraint(err);
+        if (constraint?.includes("idempotency_key")) {
+          const winner = await this.submissionRepo.findOne({
+            where: { idempotencyKey },
+          });
+          if (winner) return winner;
+        }
+        if (
+          constraint?.includes("reference_code") &&
+          attempt < MAX_ATTEMPTS - 1
+        ) {
           continue;
         }
         throw err;
@@ -401,15 +406,15 @@ export class SubmissionsService {
   }
 }
 
-/** True when an error is a Postgres unique-violation (23505) on the
- * reference_code constraint — i.e. a reference collision worth retrying. */
-function isReferenceCodeConflict(err: unknown): boolean {
+/** The constraint a Postgres unique-violation (23505) names, else undefined. */
+function violatedUniqueConstraint(err: unknown): string | undefined {
   const e = err as {
     code?: string;
     constraint?: string;
     driverError?: { code?: string; constraint?: string };
   };
   const code = e?.driverError?.code ?? e?.code;
-  const constraint = e?.driverError?.constraint ?? e?.constraint;
-  return code === "23505" && (constraint?.includes("reference_code") ?? false);
+  return code === "23505"
+    ? (e?.driverError?.constraint ?? e?.constraint)
+    : undefined;
 }
