@@ -7,7 +7,9 @@
  * Drives the real form, fills every required field, SUBMITS FOR REAL and
  * asserts the confirmation screen. The email processor sends to
  * `your-address-and-contact-details.applicant-email`, so a green run emails
- * `testing@govtech.bb` unless SMOKE_SUBMISSION_TOKEN is set (ADR 0087).
+ * `testing@govtech.bb`, and the CaMS webhook (`programmeCode: "BYAC"`) opens
+ * a case, unless SMOKE_SUBMISSION_TOKEN is set (ADR 0087). Run it with the
+ * token set.
  *
  * Runs only via playwright.smoke.config.ts. Shared helpers live in
  * ../helpers/smoke. The recipe is `preview`, so set PREVIEW_TOKEN. A local
@@ -33,7 +35,8 @@
  *  - documents and referee-testimonials: every upload is optional, so both
  *    are skipped.
  *  - The BYAC landing page has no online start page, so there is no
- *    `landingStartPath`: this spec does not run in a SMOKE_LANDING_URL run.
+ *    `landingStartPath`: a SMOKE_LANDING_URL run fails on this spec, so
+ *    leave it out of one.
  *
  * A second test checks the no-ID stop inline. A third takes the
  * `parent-same-address` "no" route: the parent's address line 1 is an address
