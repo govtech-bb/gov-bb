@@ -10,7 +10,9 @@
  * `testing@govtech.bb` unless SMOKE_SUBMISSION_TOKEN is set (ADR 0087).
  *
  * Runs only via playwright.smoke.config.ts. Shared helpers live in
- * ../helpers/smoke. The recipe is `preview`, so set PREVIEW_TOKEN.
+ * ../helpers/smoke. The recipe is `preview`, so set PREVIEW_TOKEN. A local
+ * API also needs the form in PREVIEW_SUBMISSION_FORM_IDS, or the preview
+ * submit is refused.
  *
  * Route walked by the happy path:
  *  - national-id-check: "yes" reveals `national-id-number` and passes the
@@ -24,11 +26,9 @@
  *    secondary school, so `secondary-school-end-year` stays hidden.
  *  - has-qualifications "yes" shows the repeatable `qualifications` step. The
  *    base step is the first row (plain field ids), then "Add another?" no.
- *  - The parent step needs the forms-app fix in #3917: the step-visibility
- *    memo keys watched values with String(), so a date answer reads
- *    "[object Object]" and steps never re-evaluate once the date is complete.
- *    Until #3917 lands, this walk and the parent-address test below land on
- *    `emergency-contact`.
+ *  - The parent step shows because of the forms-app fix for #3917 (#3951):
+ *    the step-visibility memo used to key a date answer as "[object Object]",
+ *    so steps whose condition targets the date of birth never re-evaluated.
  *  - Every health, diet and disability question is "no", so no detail fields.
  *  - documents and referee-testimonials: every upload is optional, so both
  *    are skipped.
