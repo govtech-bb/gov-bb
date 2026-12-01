@@ -6,14 +6,12 @@
  * Coverage:
  *  - checkConditionalOn: condition holds / fails, fieldStep fallback
  *  - getVisibleSteps: no behaviours, step visible, step hidden
- *  - getStepConditonalTargets: no behaviours, mixed steps, multiple behaviours
  */
 
 import {
   checkConditionalOn,
   getVisibleSteps,
   getVisibleFields,
-  getStepConditonalTargets,
 } from "./behavior-helper";
 import type { ClientFormStep, ClientPrimitive } from "@forms/types";
 import type {
@@ -417,114 +415,5 @@ describe("getVisibleFields", () => {
     expect(
       getVisibleFields(instance("step1~1"), formApi).map((f) => f.fieldId),
     ).toEqual(["hasJob"]);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// getStepConditonalTargets
-// ---------------------------------------------------------------------------
-
-describe("getStepConditonalTargets", () => {
-  it("returns an empty object when no steps have behaviours", () => {
-    const steps = [makeStep("step1"), makeStep("step2")];
-    const targets = getStepConditonalTargets(steps);
-    expect(targets).toEqual({});
-  });
-
-  it("returns an empty object when steps have behaviours but no stepConditionalOn", () => {
-    const steps = [makeStep("step1", [{ type: "repeatable", min: 1, max: 3 }])];
-    const targets = getStepConditonalTargets(steps);
-    expect(targets).toEqual({});
-  });
-
-  it("maps targetStepId -> [targetFieldId] for a single stepConditionalOn", () => {
-    const behaviour: StepConditionalOnBehaviour = {
-      type: "stepConditionalOn",
-      targetStepId: "step0",
-      targetFieldId: "colour",
-      operator: "equal",
-      value: "red",
-    };
-    const steps = [makeStep("step1", [behaviour])];
-    const targets = getStepConditonalTargets(steps);
-    expect(targets).toEqual({ step0: ["colour"] });
-  });
-
-  it("uses 'temporary' as key when targetStepId is absent on StepConditionalOnBehaviour", () => {
-    // StepConditionalOnBehaviour requires targetStepId by schema, but the runtime
-    // code uses `?? "temporary"` as a fallback, so we test that path with a cast.
-    const behaviour = {
-      type: "stepConditionalOn" as const,
-      targetFieldId: "colour",
-      operator: "equal" as const,
-      value: "red",
-    } as unknown as StepConditionalOnBehaviour;
-
-    const steps = [makeStep("step1", [behaviour])];
-    const targets = getStepConditonalTargets(steps);
-    expect(targets).toEqual({ temporary: ["colour"] });
-  });
-
-  it("collects targets from multiple steps", () => {
-    const b1: StepConditionalOnBehaviour = {
-      type: "stepConditionalOn",
-      targetStepId: "step0",
-      targetFieldId: "fieldA",
-      operator: "equal",
-      value: "yes",
-    };
-    const b2: StepConditionalOnBehaviour = {
-      type: "stepConditionalOn",
-      targetStepId: "step1",
-      targetFieldId: "fieldB",
-      operator: "equal",
-      value: "yes",
-    };
-    const steps = [makeStep("step2", [b1]), makeStep("step3", [b2])];
-    const targets = getStepConditonalTargets(steps);
-    expect(targets).toEqual({ step0: ["fieldA"], step1: ["fieldB"] });
-  });
-
-  it("keeps every field when behaviours target different fields on the same step", () => {
-    const b1: StepConditionalOnBehaviour = {
-      type: "stepConditionalOn",
-      targetStepId: "step0",
-      targetFieldId: "applyingFor",
-      operator: "equal",
-      value: "organisation",
-    };
-    const b2: StepConditionalOnBehaviour = {
-      type: "stepConditionalOn",
-      targetStepId: "step0",
-      targetFieldId: "hasPermission",
-      operator: "equal",
-      value: "no",
-    };
-    const b3: StepConditionalOnBehaviour = {
-      type: "stepConditionalOn",
-      targetStepId: "step0",
-      targetFieldId: "other",
-      operator: "equal",
-      value: "yes",
-    };
-    const steps = [makeStep("step1", [b1, b2]), makeStep("step2", [b3])];
-    const targets = getStepConditonalTargets(steps);
-    expect(targets).toEqual({
-      step0: ["applyingFor", "hasPermission", "other"],
-    });
-  });
-
-  it("lists a field once when several behaviours target it", () => {
-    const b1: StepConditionalOnBehaviour = {
-      type: "stepConditionalOn",
-      targetStepId: "step0",
-      targetFieldId: "colour",
-      operator: "equal",
-      value: "red",
-    };
-    const b2: StepConditionalOnBehaviour = { ...b1, value: "blue" };
-    const steps = [makeStep("step1", [b1]), makeStep("step2", [b2])];
-    const targets = getStepConditonalTargets(steps);
-    expect(targets).toEqual({ step0: ["colour"] });
   });
 });

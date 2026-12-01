@@ -155,7 +155,6 @@ function makeMeta(overrides: Record<string, unknown> = {}) {
     contactDetails: undefined,
     defaultValues: {},
     repeatSettings: {},
-    stepConditionalTargets: {},
     ...overrides,
   };
 }

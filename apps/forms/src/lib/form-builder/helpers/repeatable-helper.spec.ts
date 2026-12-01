@@ -91,7 +91,6 @@ function makeFormMeta(steps: ClientFormStep[]): FormMeta {
     steps,
     defaultValues: {},
     validationProperties: {},
-    stepConditionalTargets: {},
     repeatSettings: {},
     idempotencyKey: "key",
   };

@@ -3,7 +3,6 @@ import { canDropPreviewToken } from "../../../lib/preview-url";
 import {
   getVisibleSteps,
   getVisibleFields,
-  getFullFieldId,
   restoreRepeatableStepsFromStorage,
   contractQueryOptions,
   formMetaQueryOptions,
@@ -15,6 +14,7 @@ import {
   type FormSearchParams,
 } from "../../../types/form-search-param.type";
 import { useForm, useStore, revalidateLogic } from "@tanstack/react-form";
+import { shallow } from "@tanstack/react-store";
 import type {
   RepeatableStepSettings,
   FormValues,
@@ -505,28 +505,14 @@ function FormView() {
     storeFormData(formMeta.formId, formValues);
   }, [formMeta.formId, formValues]);
 
-  // Visible steps depend on the values of the fields that other steps'
-  // visibility conditions reference. `formValues` (subscribed above) already
-  // updates on every value change, so derive a stable string key from just
-  // those conditional-target values and recompute only when one of them
-  // changes. JSON, not String(): a date answer is an object, and String()
-  // reads every object as "[object Object]", so the key would never change.
-  // This replaces a `useStore`-in-a-loop (a rules-of-hooks violation) whose
-  // fresh-array dependency also defeated the memo on every render.
-  const conditionalTargetKey = Object.entries(formMeta.stepConditionalTargets)
-    .flatMap(([stepId, fieldIds]) =>
-      fieldIds.map((fieldId) =>
-        JSON.stringify(formValues[getFullFieldId(stepId, fieldId)] ?? ""),
-      ),
-    )
-    .join("|");
-
-  const visibleSteps = React.useMemo(
+  // The steps whose conditions hold for the current answers, re-evaluated on
+  // every change, so any answer a condition reads (a date included, #3917)
+  // can show or hide a step. shallow keeps the same array while the steps
+  // shown are the same ones.
+  const visibleSteps = useStore(
+    form.store,
     () => getVisibleSteps(formMeta.steps, form),
-    // `form` is a stable ref; the recompute is intentionally keyed off the
-    // conditional-target values captured in conditionalTargetKey.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [conditionalTargetKey, formMeta.steps],
+    shallow,
   );
 
   return (
