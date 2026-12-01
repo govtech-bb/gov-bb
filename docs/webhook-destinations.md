@@ -92,8 +92,10 @@ catchment — **throws at boot**, by design.
 (#3962).** The per-polyclinic `catchment.mdaEmail` notification was removed from
 the environmental-health recipes, so a submission reaches the serving
 polyclinic's Environmental Health department **only through the CaMS webhook**.
-Nothing in any recipe's email path reads the `catchment_contact` table (the
-per-polyclinic inbox) or `mda_contact.mda_email` any more. (That notification was
+Nothing in **these forms'** email path reads the `catchment_contact` table (the
+per-polyclinic inbox) any more, and `mda_contact.mda_email` was never in their
+path — they route by catchment, not `config.mdaEmail` (the path the certificate
+and other `config.mdaEmail` forms still use). (That catchment notification was
 the #3962 citizen-PII leak: `catchment_contact` was seeded with the shared test
 address, so an unupdated row *resolved* to it and the email was sent there.)
 

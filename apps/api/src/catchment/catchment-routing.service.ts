@@ -153,9 +153,9 @@ export class CatchmentRoutingService implements OnModuleInit {
       // No fallback code is invented here: returning null makes the caller's
       // resolvedCatchment undefined, so the webhook falls back to the recipe's
       // own mapping.programmeCode (no per-polyclinic suffix) rather than
-      // misrouting. This file's existing fail-loud stance. (No recipe emails
-      // catchment.mdaEmail any more — removed in #3962 — so routing now only
-      // feeds the webhook's programme code and the confirmation polyclinic.)
+      // misrouting. (No recipe emails catchment.mdaEmail any more — removed in
+      // #3962 — so routing now only feeds the webhook's programme code and the
+      // confirmation polyclinic.)
       //
       // Composition means this now fires only when the recipe carries no
       // mapped webhook, or the catchment has no suffix — both of which boot
