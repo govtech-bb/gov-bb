@@ -280,30 +280,11 @@
               {
                 "type": "fieldConditionalOn",
                 "targetFieldId": "permission-to-study",
-                "operator": "equal",
-                "value": "no"
-              }
-            ]
-          }
-        },
-        {
-          "ref": "components/content",
-          "overrides": {
-            "fieldId": "residency-proof-note-pending",
-            "variant": "inset",
-            "content": "You will need to show proof of your residency in Barbados at your interview. You can upload a copy later in this form.",
-            "behaviours": [
-              {
-                "type": "fieldConditionalOn",
-                "targetFieldId": "barbados-citizen",
-                "operator": "equal",
-                "value": "no"
-              },
-              {
-                "type": "fieldConditionalOn",
-                "targetFieldId": "permission-to-study",
-                "operator": "equal",
-                "value": "application-pending"
+                "operator": "in",
+                "value": [
+                  "no",
+                  "application-pending"
+                ]
               }
             ]
           }
@@ -2820,7 +2801,7 @@
     "visibility": "preview"
   },
   "createdAt": "2026-11-30T14:57:23.000Z",
-  "updatedAt": "2026-11-30T16:47:54.000Z",
+  "updatedAt": "2026-12-01T19:57:34.000Z",
   "processors": [
     {
       "type": "email",
