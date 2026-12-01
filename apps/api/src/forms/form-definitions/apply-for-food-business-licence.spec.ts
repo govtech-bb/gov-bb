@@ -226,10 +226,11 @@ it("requires the staff list as a document, not a headcount", async () => {
 });
 
 // The catchment half of the recipe. A wrong path here is the worst kind of
-// silent failure: geometry never resolves, so `catchment.mdaEmail` finds no
-// recipient and the polyclinic that has to inspect the premises is never told —
-// once per submission, at runtime, with nothing red anywhere. Assert the paths
-// name fields the recipe actually has.
+// silent failure: geometry never resolves, so the webhook can't compose the
+// per-polyclinic programme code (it falls back to the bare mapping.programmeCode)
+// and the confirmation page shows the generic "your local polyclinic" — once per
+// submission, at runtime, with nothing red anywhere. Assert the paths name
+// fields the recipe actually has.
 describe("Environmental Health routing", () => {
   async function recipe(): Promise<{
     processors: { type: string; config: Record<string, never> }[];
@@ -257,8 +258,8 @@ describe("Environmental Health routing", () => {
       .map((p) => (p.config as { recipientField?: string }).recipientField);
     // The applicant still gets their confirmation. The MDA notification is gone:
     // the case reaches the serving polyclinic via the CaMS webhook, so there is
-    // no email to catchment.mdaEmail — which degraded to the shared default inbox
-    // and leaked citizen PII when the catchment didn't resolve (#3962).
+    // no email to catchment.mdaEmail — the notification that carried citizen PII
+    // to the seeded shared inbox (`testing@govtech.bb`, #2353) in #3962.
     expect(recipients).toContain("applicant-details.applicant-email");
     expect(recipients).not.toContain("catchment.mdaEmail");
   });
