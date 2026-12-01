@@ -304,6 +304,44 @@ it("no recipe uses the retired nextSteps field (#2442)", async () => {
   expect(problems).toEqual([]);
 });
 
+// A form that sends to case management (CaMS) delivers there exclusively — it
+// must NOT also email `catchment.mdaEmail`. That MDA-notification email is
+// redundant once CaMS is the destination, and when the catchment doesn't
+// resolve an address the email processor degrades to the shared default inbox,
+// leaking citizen PII into it (#3962). Reviewers in CaMS see the case; nobody
+// needs the email.
+it("a recipe that sends to CaMS does not also email catchment.mdaEmail (#3962)", async () => {
+  const problems: string[] = [];
+  const recipes = await readRecipeFiles();
+
+  for (const { file, raw } of recipes) {
+    const processors = (raw as { processors?: unknown }).processors;
+    if (!Array.isArray(processors)) continue;
+
+    const sendsToCams = processors.some(
+      (p) =>
+        (p as { type?: string }).type === "webhook" &&
+        !!(p as { config?: { mapping?: { programmeCode?: unknown } } }).config
+          ?.mapping?.programmeCode,
+    );
+    if (!sendsToCams) continue;
+
+    const emailsMdaInbox = processors.some(
+      (p) =>
+        (p as { type?: string }).type === "email" &&
+        (p as { config?: { recipientField?: unknown } }).config
+          ?.recipientField === "catchment.mdaEmail",
+    );
+    if (emailsMdaInbox) {
+      problems.push(
+        `${file}: sends to CaMS but also emails catchment.mdaEmail — a CaMS form must deliver exclusively to case management, never the shared MDA inbox (citizen PII, #3962)`,
+      );
+    }
+  }
+
+  expect(problems).toEqual([]);
+});
+
 // Telephone questions follow one pattern (#2917): the registry sets the hint
 // and the "not valid" error, and every "required" error reads
 // "{label} is required". The tests below stop recipes drifting from it.

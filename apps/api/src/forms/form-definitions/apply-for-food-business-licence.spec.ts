@@ -238,7 +238,7 @@ describe("Environmental Health routing", () => {
     return JSON.parse(await fs.readFile(RECIPE_PATH, "utf8"));
   }
 
-  it("routes both the case and the notification to the serving polyclinic", async () => {
+  it("routes the case to the serving polyclinic, without emailing the shared MDA inbox (#3962)", async () => {
     const { processors } = await recipe();
 
     const webhook = processors.find((p) => p.type === "webhook");
@@ -255,8 +255,12 @@ describe("Environmental Health routing", () => {
     const recipients = processors
       .filter((p) => p.type === "email")
       .map((p) => (p.config as { recipientField?: string }).recipientField);
+    // The applicant still gets their confirmation. The MDA notification is gone:
+    // the case reaches the serving polyclinic via the CaMS webhook, so there is
+    // no email to catchment.mdaEmail — which degraded to the shared default inbox
+    // and leaked citizen PII when the catchment didn't resolve (#3962).
     expect(recipients).toContain("applicant-details.applicant-email");
-    expect(recipients).toContain("catchment.mdaEmail");
+    expect(recipients).not.toContain("catchment.mdaEmail");
   });
 
   it("points catchmentRouting at fields the recipe actually has", async () => {
