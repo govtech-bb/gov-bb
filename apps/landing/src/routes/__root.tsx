@@ -45,8 +45,8 @@ const ROOT_VIEW_LEVEL_STALE_MS = COOKIE_MAX_AGE_SECONDS * 1000
 /**
  * `Promise.all`, but it rejects only once every read has settled. A rejection
  * ends the request, the SSR integration then clears its QueryClient, and a read
- * still in flight is cancelled with a CancelledError that nothing handles,
- * which exits the server process (#3858, #3860).
+ * still in flight is cancelled with a CancelledError that nothing handles
+ * (before #3860's guard, that exited the server process, #3858).
  */
 async function allSettledOrThrow<T extends readonly unknown[]>(reads: {
   [K in keyof T]: Promise<T[K]>
@@ -108,7 +108,8 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
     // route ignores. Each branch starts it only once it knows it won't
     // redirect (#3858): a redirect ends the request, the SSR integration then
     // clears this QueryClient, and a read still in flight is cancelled with a
-    // CancelledError that nothing handles, which exits the server process.
+    // CancelledError that nothing handles (before #3860's guard, that exited
+    // the server process).
     const categoryTree = () => queryClient.fetchQuery(categoryTreeQuery())
 
     if (search.preview !== undefined) {

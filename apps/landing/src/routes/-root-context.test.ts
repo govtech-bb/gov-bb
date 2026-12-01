@@ -167,7 +167,8 @@ describe('root beforeLoad context resolution', () => {
 
   // #3858: the redirect ends the request, and the SSR integration then clears
   // the request's QueryClient. A query still in flight at that point is
-  // cancelled, and its unhandled CancelledError exits the server process.
+  // cancelled, and nothing handles its CancelledError (before #3860's guard,
+  // that exited the server process).
   it('leaves no query in flight when it redirects', async () => {
     previewMocks.resolveViewLevel.mockResolvedValueOnce({
       level: 'preview',
