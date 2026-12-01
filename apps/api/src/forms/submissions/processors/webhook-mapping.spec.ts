@@ -1,6 +1,10 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
 import {
   buildMappedCasePayload,
   readPath,
+  isTestProgrammeCode,
+  smokeAllowedProcessors,
   sendsToCams,
 } from "./webhook-mapping";
 import type { ServiceContract, WebhookMapping } from "@govtech-bb/form-types";
@@ -487,6 +491,87 @@ describe("webhook-mapping", () => {
         "your-interest",
       ]);
       expect(payload.form_data).not.toHaveProperty("declaration");
+    });
+  });
+
+  describe("isTestProgrammeCode (#3533)", () => {
+    it("matches the reserved E2E_ prefix", () => {
+      expect(isTestProgrammeCode("E2E_MAINTENANCE_CHECK")).toBe(true);
+      expect(isTestProgrammeCode("E2E_PUBLISH_CHECK")).toBe(true);
+    });
+
+    it("does not match real MDA programme codes or missing codes", () => {
+      expect(isTestProgrammeCode("BYAC")).toBe(false);
+      expect(isTestProgrammeCode("FOOD_BUSINESS_LICENCE")).toBe(false);
+      expect(isTestProgrammeCode("")).toBe(false);
+      expect(isTestProgrammeCode(undefined)).toBe(false);
+    });
+  });
+
+  describe("smokeAllowedProcessors (#3533)", () => {
+    it("keeps only a webhook on a test programme code, dropping all else", () => {
+      const testWebhook = {
+        type: "webhook",
+        config: { mapping: { programmeCode: "E2E_X" } },
+      };
+      const kept = smokeAllowedProcessors([
+        { type: "email", config: {} },
+        { type: "payment", config: {} },
+        { type: "webhook", config: { mapping: { programmeCode: "BYAC" } } },
+        { type: "webhook", config: { url: "https://hook" } }, // no mapping
+        testWebhook,
+      ]);
+      expect(kept).toEqual([testWebhook]);
+    });
+
+    it("returns nothing when no webhook targets a test programme", () => {
+      expect(
+        smokeAllowedProcessors([
+          { type: "email", config: {} },
+          { type: "webhook", config: { mapping: { programmeCode: "BYAC" } } },
+        ]),
+      ).toEqual([]);
+    });
+
+    it("classifies the override (the sent code) over the static mapping when given", () => {
+      const webhooks = [
+        { type: "webhook", config: { mapping: { programmeCode: "E2E_X" } } },
+        { type: "webhook", config: { mapping: { programmeCode: "ENV_REAL" } } },
+      ];
+      // A real composed override → every mapped webhook is dropped, even the E2E one.
+      expect(
+        smokeAllowedProcessors(webhooks, "ENV_REAL_BRANFORD_TAITT"),
+      ).toEqual([]);
+      // A test composed override → all kept.
+      expect(smokeAllowedProcessors(webhooks, "E2E_X_BRANFORD_TAITT")).toEqual(
+        webhooks,
+      );
+      // A webhook with no mapping is a generic POST, never kept — even under a test override.
+      expect(
+        smokeAllowedProcessors(
+          [{ type: "webhook", config: { url: "https://hook" } }],
+          "E2E_X_BRANFORD_TAITT",
+        ),
+      ).toEqual([]);
+    });
+
+    it("keeps the e2e-j4-case-check recipe's webhook under a smoke submission (#3861)", () => {
+      // J4's whole point is that a smoke submission still webhooks to CaMS. The
+      // journey can't run until case-management#812 is provisioned, so this is the
+      // only guard that an edit lowering the recipe's E2E_ programme code (or
+      // dropping the mapping) would make the smoke filter silently drop it.
+      const recipe = JSON.parse(
+        fs.readFileSync(
+          path.resolve(
+            __dirname,
+            "../../form-definitions/recipes/e2e-j4-case-check.json",
+          ),
+          "utf8",
+        ),
+      ) as { processors: { type: string; config?: unknown }[] };
+      const webhooks = recipe.processors.filter((p) => p.type === "webhook");
+      expect(webhooks).toHaveLength(1);
+      expect(smokeAllowedProcessors(recipe.processors)).toEqual(webhooks);
     });
   });
 

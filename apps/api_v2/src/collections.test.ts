@@ -6,13 +6,19 @@
 
 import type { FastifyInstance, InjectOptions } from "fastify";
 import { sql } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
+import { UserId, type Employee } from "./modules/auth";
+import { NewCollection } from "./modules/collection";
+import { PermissionDenied } from "./modules/permissions";
 import { PUBLIC_READ } from "./routes/responses";
 import { seed } from "./seed";
 import { CONTACTS } from "./seed-data/collections";
 import {
   createTestApp,
   createTestDb,
+  createTestServices,
+  expectOk,
+  TEST_EDITOR,
   TEST_EMPLOYEE,
   TEST_HEADERS,
   type TestDb,
@@ -235,6 +241,73 @@ describe("record writes", () => {
   });
 });
 
+describe("number, boolean, date and list fields (#3782)", () => {
+  const SHELTER = {
+    capacity: 120,
+    lat: 13.1,
+    "has-water": true,
+    opened: "2026-08-01",
+    documents: ["ID card", "Proof of address"],
+  };
+  beforeEach(async () => {
+    await test.db.execute(
+      sql`insert into data_collections (key, title, record_key, schema)
+          values ('shelters', 'Shelters', 'key', ${JSON.stringify({
+            fields: [
+              { key: "key", label: "Key", type: "slug" },
+              { key: "capacity", label: "Capacity", type: "number" },
+              { key: "lat", label: "Latitude", type: "number" },
+              { key: "has-water", label: "Has water", type: "boolean" },
+              { key: "opened", label: "Opened", type: "date" },
+              { key: "documents", label: "Documents", type: "list" },
+            ],
+          })}::jsonb)`,
+    );
+  });
+
+  it("stores each value with its type and reads it back so", async () => {
+    const created = await create("st-judes", SHELTER, "shelters");
+    expect(created.statusCode, created.body).toBe(201);
+    expect(created.json().data).toEqual({ ...SHELTER, key: "st-judes" });
+    expect((await read("shelters")).json().records[0].data).toEqual({
+      ...SHELTER,
+      key: "st-judes",
+    });
+    const [row] = (
+      await test.db.execute(
+        sql`select jsonb_typeof(data->'capacity') as capacity,
+                   jsonb_typeof(data->'has-water') as water,
+                   jsonb_typeof(data->'documents') as documents
+              from collection_records where record_key = 'st-judes'`,
+      )
+    ).rows;
+    expect(row).toEqual({
+      capacity: "number",
+      water: "boolean",
+      documents: "array",
+    });
+  });
+
+  it("refuses a wrong value, naming its field, and writes nothing", async () => {
+    const response = await create(
+      "st-judes",
+      {
+        capacity: "120",
+        "has-water": "yes",
+        opened: "2026-13-40",
+        documents: ["x".repeat(301)],
+      },
+      "shelters",
+    );
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error).toBe("validation_failed");
+    expect(
+      response.json().errors.map((error: { field: string }) => error.field),
+    ).toEqual(["capacity", "has-water", "opened", "documents"]);
+    expect((await read("shelters")).json().records).toEqual([]);
+  });
+});
+
 describe("the collection list", () => {
   it("lists each collection with its record count, signed in", async () => {
     await create("drug-service", DRUG_SERVICE);
@@ -329,4 +402,69 @@ describe("the seeded contacts", () => {
       "police-emergency",
     ]);
   }, 60_000);
+});
+
+describe("the collections:edit and collections:manage checks", () => {
+  const APPROVER: Employee = {
+    id: UserId.parse("approver-only-test"),
+    email: "approver-only@govtech.bb",
+    name: "Test approver only",
+    roles: ["approver"],
+  };
+
+  it("refuses every record write to an approver who isn't an editor, and writes nothing", async () => {
+    const created = await create("drug-service", DRUG_SERVICE);
+    expect(created.statusCode, created.body).toBe(201);
+    const { version } = created.json();
+    const { collections } = createTestServices(test.db);
+    const before = expectOk(await collections.read("contacts"));
+
+    const refusals = [
+      await collections.create("contacts", "new", { name: "New" }, APPROVER),
+      await collections.save(
+        "contacts",
+        "drug-service",
+        { ...DRUG_SERVICE, name: "Renamed" },
+        version,
+        APPROVER,
+      ),
+      await collections.delete("contacts", "drug-service", version, APPROVER),
+    ];
+
+    for (const refused of refusals) {
+      assert(!refused.ok);
+      expect(refused.error).toBeInstanceOf(PermissionDenied);
+      expect(refused.error.message).toBe(
+        "You don't have permission to add, change and delete collection records. Ask an admin for the editor role.",
+      );
+    }
+    expect(expectOk(await collections.read("contacts"))).toEqual(before);
+  });
+
+  it("refuses to let an editor who isn't an approver or admin create a collection, and creates nothing", async () => {
+    const { collections } = createTestServices(test.db);
+    const before = expectOk(await collections.list());
+
+    const refused = await collections.createCollection(
+      NewCollection.parse({
+        key: "offices",
+        title: "Offices",
+        record_key: "key",
+        schema: {
+          fields: [
+            { key: "key", label: "Key", type: "slug" },
+            { key: "name", label: "Name", type: "text" },
+          ],
+        },
+      }),
+      TEST_EDITOR,
+    );
+
+    assert(!refused.ok);
+    expect(refused.error).toBeInstanceOf(PermissionDenied);
+    expect(refused.error.message).toBe(
+      "You don't have permission to create a collection. Ask an admin for the approver or admin role.",
+    );
+    expect(expectOk(await collections.list())).toEqual(before);
+  });
 });
