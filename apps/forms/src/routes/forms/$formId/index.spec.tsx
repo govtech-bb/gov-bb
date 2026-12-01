@@ -1159,7 +1159,6 @@ describe("RouteComponent onSubmit handler", () => {
           htmlType: "select",
           disabled: false,
           hidden: false,
-          conditionallyHidden: false,
           behaviours: [],
         },
       ],
@@ -1180,7 +1179,6 @@ describe("RouteComponent onSubmit handler", () => {
           htmlType: "text",
           disabled: false,
           hidden: false,
-          conditionallyHidden: false,
           behaviours: [],
         },
       ],
@@ -1465,7 +1463,6 @@ describe("RouteComponent onSubmit handler", () => {
           htmlType: "text",
           disabled: false,
           hidden: true,
-          conditionallyHidden: false,
           behaviours: [],
         },
         {
@@ -1477,7 +1474,6 @@ describe("RouteComponent onSubmit handler", () => {
           htmlType: "text",
           disabled: false,
           hidden: false,
-          conditionallyHidden: true,
           behaviours: [],
         },
         {
@@ -1489,15 +1485,13 @@ describe("RouteComponent onSubmit handler", () => {
           htmlType: "text",
           disabled: false,
           hidden: false,
-          conditionallyHidden: false,
           behaviours: [],
         },
       ],
     };
     mockGetVisibleSteps.mockReturnValue([stepWithHiddenFields]);
-    // #737: hiddenFields is the complement of the evaluated visible set,
-    // not a read of the render-mutated conditionallyHidden flag. Here the
-    // evaluator says only f3 is visible, so f1 and f2 must be stripped.
+    // #737: hiddenFields is the complement of the evaluated visible set. Here
+    // the evaluator says only f3 is visible, so f1 and f2 must be stripped.
     mockGetVisibleFields.mockReturnValueOnce([stepWithHiddenFields.fields[2]]);
     const onSubmit = renderAndExtractOnSubmit();
     (postFormSubmission as Mock).mockResolvedValue({

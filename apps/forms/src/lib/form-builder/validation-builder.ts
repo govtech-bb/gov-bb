@@ -17,10 +17,7 @@ import {
   validateFieldEntries,
 } from "@govtech-bb/form-validation";
 import type { StepScopedValues } from "@govtech-bb/form-validation";
-import {
-  evaluateCondition,
-  flattenStepValues,
-} from "@govtech-bb/form-conditions";
+import { evaluateCondition } from "@govtech-bb/form-conditions";
 import type {
   FieldValue,
   OptionalIfBehaviour,
@@ -92,10 +89,10 @@ const isOptionalNow = (
     (b): b is OptionalIfBehaviour => b.type === "optionalIf",
   );
   if (optionalIfs.length === 0) return false;
-  const flatValues = flattenStepValues(allValues);
   return optionalIfs.every((b) => {
     const behaviour = b.targetStepId ? b : { ...b, targetStepId: fieldStepId };
-    return evaluateCondition(behaviour, allValues, flatValues);
+    // Always has a target step, so the flat, step-less lookup is never read.
+    return evaluateCondition(behaviour, allValues, {});
   });
 };
 
@@ -379,9 +376,8 @@ const ruleCodes = (
 // return from a Change on check-your-answers (#2812, ADR 0130).
 // form.validateField only runs validators on mounted fields, so this judges
 // the step's visible fields directly — the visibility filter matters: a hidden
-// required field must not count. Repeatable steps are trusted on completion
-// alone: getVisibleFields can't evaluate their per-instance conditions
-// off-screen, so a hidden required field would look empty (#2932).
+// required field must not count. Repeatable steps are still trusted on
+// completion alone (#2932).
 export const stepPassesValidation = (
   step: ClientFormStep,
   formApi: AnyFormApi,

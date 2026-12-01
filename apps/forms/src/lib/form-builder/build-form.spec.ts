@@ -40,7 +40,6 @@ function makeField(
     htmlType: "text",
     disabled: false,
     hidden: false,
-    conditionallyHidden: false,
     ...overrides,
   };
 }

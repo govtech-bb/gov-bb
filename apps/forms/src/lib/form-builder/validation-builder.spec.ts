@@ -52,7 +52,6 @@ function makeField(
     htmlType: "text",
     disabled: false,
     hidden: false,
-    conditionallyHidden: false,
     ...overrides,
   };
 }
@@ -1008,8 +1007,7 @@ describe("stepPassesValidation", () => {
   });
 
   it("trusts a repeatable step without judging it", () => {
-    // Off-screen, a repeat instance's visibility can't be evaluated
-    // (getVisibleFields reads render flags for repeatables) — see #2932.
+    // Repeat steps are trusted on completion alone — see #2932.
     const repeatable = step2([{ type: "repeatable" } as never]);
     expect(
       stepPassesValidation(repeatable, makeFormApi({ step1_hasJob: "yes" })),

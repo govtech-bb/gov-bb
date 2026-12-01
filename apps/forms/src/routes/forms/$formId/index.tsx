@@ -328,10 +328,7 @@ function FormView() {
     },
     onSubmit: async ({ value }) => {
       const values = value as FormValues;
-      // Hidden = the complement of the evaluated visible set (#737). The
-      // render-mutated conditionallyHidden flag goes stale for fields that
-      // never re-mounted after their controlling answer flipped, which
-      // would leak de-selected answers into the payload.
+      // Hidden = the complement of the evaluated visible set (#737).
       // Keyed by stepId, the visible field ids per step — the submission
       // payload's hidden set is its complement, and the printed confirmation's
       // answers are built from it below, so the two cannot disagree.
