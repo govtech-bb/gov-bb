@@ -1045,10 +1045,6 @@
               "minYear": {
                 "value": 1990,
                 "error": "Enter the year you started primary school in full, for example 2015"
-              },
-              "min": {
-                "value": 1990,
-                "error": "Enter the year you started primary school in full, for example 2015"
               }
             },
             "ui": {
@@ -1225,10 +1221,6 @@
                 "error": "Year you started secondary school cannot be in the future"
               },
               "minYear": {
-                "value": 1990,
-                "error": "Enter the year you started secondary school in full, for example 2015"
-              },
-              "min": {
                 "value": 1990,
                 "error": "Enter the year you started secondary school in full, for example 2015"
               }
@@ -1446,10 +1438,6 @@
                 "error": "Year of the qualification cannot be in the future"
               },
               "minYear": {
-                "value": 1990,
-                "error": "Enter the year of the qualification in full, for example 2015"
-              },
-              "min": {
                 "value": 1990,
                 "error": "Enter the year of the qualification in full, for example 2015"
               }
@@ -2801,7 +2789,7 @@
     "visibility": "preview"
   },
   "createdAt": "2026-11-30T14:57:23.000Z",
-  "updatedAt": "2026-12-01T19:57:34.000Z",
+  "updatedAt": "2026-12-01T19:57:36.000Z",
   "processors": [
     {
       "type": "email",
