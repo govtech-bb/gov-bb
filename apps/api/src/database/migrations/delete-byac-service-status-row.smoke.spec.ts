@@ -83,30 +83,52 @@ const BYAC_KEY = "apply-to-the-barbados-youthadvance-corps";
       return rows[0]?.status;
     }
 
-    async function total(): Promise<number> {
-      const rows = await qr.query(
-        `SELECT count(*)::int AS n FROM service_status`,
-      );
+    async function total(table: string, slug?: string): Promise<number> {
+      const rows = slug
+        ? await qr.query(
+            `SELECT count(*)::int AS n FROM "${table}" WHERE slug = $1`,
+            [slug],
+          )
+        : await qr.query(`SELECT count(*)::int AS n FROM "${table}"`);
       return rows[0].n;
     }
 
     it("deletes only the BYAC row", async () => {
       expect(await statusOf(BYAC_KEY)).toBe("enabled");
-      const before = await total();
+      const before = await total("service_status");
 
       await migration.up(qr);
 
       expect(await statusOf(BYAC_KEY)).toBeUndefined();
-      expect(await total()).toBe(before - 1);
+      expect(await total("service_status")).toBe(before - 1);
     });
 
-    it("is a no-op when the row is already gone", async () => {
-      await migration.up(qr);
-      const after = await total();
+    it("deletes only the BYAC audit rows", async () => {
+      // A later admin toggle adds a second audit row for the key.
+      await qr.query(
+        `INSERT INTO service_status_audit_log (slug, old_state, new_state, author)
+         VALUES ($1, 'enabled', 'disabled', 'test'), ($1, 'disabled', 'enabled', 'test')`,
+        [BYAC_KEY],
+      );
+      const byac = await total("service_status_audit_log", BYAC_KEY);
+      expect(byac).toBe(3);
+      const before = await total("service_status_audit_log");
 
       await migration.up(qr);
 
-      expect(await total()).toBe(after);
+      expect(await total("service_status_audit_log", BYAC_KEY)).toBe(0);
+      expect(await total("service_status_audit_log")).toBe(before - byac);
+    });
+
+    it("is a no-op when the rows are already gone", async () => {
+      await migration.up(qr);
+      const status = await total("service_status");
+      const audit = await total("service_status_audit_log");
+
+      await migration.up(qr);
+
+      expect(await total("service_status")).toBe(status);
+      expect(await total("service_status_audit_log")).toBe(audit);
     });
   },
 );
