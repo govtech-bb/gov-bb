@@ -10,6 +10,7 @@ import type { Mock } from "vitest";
  * - restoreRepeatableStepsFromStorage is called when savedFormData is present
  * - restoreRepeatableStepsFromStorage is NOT called when savedFormData is null
  * - stepConditionalTargets entries cause additional useStore calls without crashing
+ * - Visible steps are recomputed when a targeted answer changes, including a date answer (#3917)
  * - Route.loader calls ensureQueryData twice and returns the FormMeta result
  * - Route.validateSearch accepts { step: "..." } and an empty object
  */
