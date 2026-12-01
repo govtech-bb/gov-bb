@@ -129,7 +129,7 @@ async function activeFields(
   values: SubmissionValues,
 ): Promise<Set<string>> {
   const result = evaluateFormConditions(await contract(), values);
-  return result.activeFieldIds.get(stepId) ?? new Set();
+  return result.activeFieldsByInstance.get(stepId)?.[0] ?? new Set();
 }
 
 // --- removed questions -------------------------------------------------------

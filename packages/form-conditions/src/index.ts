@@ -88,9 +88,8 @@ export function resolveFieldHint(
 export interface ConditionResult {
   activeStepIds: Set<string>;
   hiddenStepIds: Set<string>;
-  /** For repeatable steps, the instance-0 projection. Read
-   * `activeFieldsByInstance` for per-instance data. */
-  activeFieldIds: Map<string, Set<string>>;
+  /** Every field of each hidden step. An active step's hidden fields are in
+   * `hiddenFieldsByInstance`. */
   hiddenFieldIds: Map<string, Set<string>>;
   activeFieldsByInstance: Map<string, Array<Set<string>>>;
   hiddenFieldsByInstance: Map<string, Array<Set<string>>>;
@@ -127,7 +126,6 @@ export function evaluateFormConditions(
   const result: ConditionResult = {
     activeStepIds: new Set(),
     hiddenStepIds: new Set(),
-    activeFieldIds: new Map(),
     hiddenFieldIds: new Map(),
     activeFieldsByInstance: new Map(),
     hiddenFieldsByInstance: new Map(),
@@ -211,11 +209,6 @@ export function evaluateFormConditions(
     result.activeFieldsByInstance.set(step.stepId, activeByInstance);
     result.hiddenFieldsByInstance.set(step.stepId, hiddenByInstance);
     result.optionalFieldsByInstance.set(step.stepId, optionalByInstance);
-
-    result.activeFieldIds.set(step.stepId, activeByInstance[0] ?? new Set());
-    if (hiddenByInstance[0] && hiddenByInstance[0].size > 0) {
-      result.hiddenFieldIds.set(step.stepId, hiddenByInstance[0]);
-    }
   }
 
   return result;

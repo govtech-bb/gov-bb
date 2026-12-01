@@ -59,12 +59,17 @@ function makeContract(
   };
 }
 
-// Convenience: check if a fieldId is active/hidden in a specific step
+// Convenience: check if a fieldId is active/hidden in a specific step (its
+// first instance, for a repeatable step). A hidden step's fields are all in
+// `hiddenFieldIds`.
 const isActive = (result: ConditionResult, stepId: string, fieldId: string) =>
-  result.activeFieldIds.get(stepId)?.has(fieldId) ?? false;
+  result.activeFieldsByInstance.get(stepId)?.[0]?.has(fieldId) ?? false;
 
 const isHidden = (result: ConditionResult, stepId: string, fieldId: string) =>
-  result.hiddenFieldIds.get(stepId)?.has(fieldId) ?? false;
+  (
+    result.hiddenFieldIds.get(stepId) ??
+    result.hiddenFieldsByInstance.get(stepId)?.[0]
+  )?.has(fieldId) ?? false;
 
 const isOptional = (
   result: ConditionResult,
@@ -422,10 +427,12 @@ describe("evaluateFormConditions", () => {
 
       expect(result.activeStepIds).toEqual(new Set(["step-1", "step-2"]));
       expect(result.hiddenStepIds.size).toBe(0);
-      expect(result.activeFieldIds.get("step-1")).toEqual(
+      expect(result.activeFieldsByInstance.get("step-1")).toEqual([
         new Set(["first-name", "last-name"]),
-      );
-      expect(result.activeFieldIds.get("step-2")).toEqual(new Set(["email"]));
+      ]);
+      expect(result.activeFieldsByInstance.get("step-2")).toEqual([
+        new Set(["email"]),
+      ]);
       expect(result.hiddenFieldIds.size).toBe(0);
     });
   });
@@ -839,8 +846,12 @@ describe("evaluateFormConditions — repeatable steps", () => {
       s: { visible: "x", "hidden-prim": "y" },
     });
 
-    expect(result.activeFieldIds.get("s")).toEqual(new Set(["visible"]));
-    expect(result.hiddenFieldIds.get("s")).toEqual(new Set(["hidden-prim"]));
+    expect(result.activeFieldsByInstance.get("s")).toEqual([
+      new Set(["visible"]),
+    ]);
+    expect(result.hiddenFieldsByInstance.get("s")).toEqual([
+      new Set(["hidden-prim"]),
+    ]);
   });
 });
 
@@ -1091,7 +1102,7 @@ describe("evaluateFormConditions — edge cases", () => {
     const result = evaluateFormConditions(contract, {});
     expect(result.activeStepIds.size).toBe(0);
     expect(result.hiddenStepIds.size).toBe(0);
-    expect(result.activeFieldIds.size).toBe(0);
+    expect(result.activeFieldsByInstance.size).toBe(0);
     expect(result.hiddenFieldIds.size).toBe(0);
   });
 });
