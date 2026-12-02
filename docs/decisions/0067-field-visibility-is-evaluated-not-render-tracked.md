@@ -4,6 +4,17 @@
 
 Deprecated (2026-11-10, #3120): about `apps/forms`, a v1 app; kept as a historical record. Previously: Accepted (2026-06-04)
 
+> **Amended 2026-12-02 ([#3948](https://github.com/govtech-bb/gov-bb/issues/3948)):**
+> keep-but-hide now also covers how conditions are judged. An answer on a
+> hidden step or a hidden field counts as empty for every condition after it,
+> while form state keeps it. `evaluateFormConditions` in
+> `packages/form-conditions` walks steps and fields in order, drops each answer
+> as it hides, and returns what is left as `visibleValues`. The forms app runs
+> the same walk, and resolves titles, labels, hints and confirmation markdown
+> from `visibleValues`. So a recipe no longer has to repeat every condition
+> above a field. A condition that targets a later step or field still reads
+> that answer as it stands.
+
 ## Context
 
 Conditional fields (`fieldConditionalOn` behaviours) carry a
@@ -27,7 +38,7 @@ fields, then flipped to No saw the de-selected answers on check-your-answers
 Any consumer that needs to know which fields are visible — review display,
 payload stripping, and future surfaces such as exports, recipient emails, or
 validation summaries — derives it by **evaluating the field's behaviours
-against current form state**, via `getVisibleFields(step, formApi)` in
+against current form state**, via `getVisibleFields(step, formApi, steps)` in
 `apps/forms/src/lib/form-builder/helpers/behavior-helper.ts` (which reuses
 the same shared `@govtech-bb/form-conditions` evaluator the API uses). The
 `conditionallyHidden` flag remains a render-time optimisation private to
