@@ -5,9 +5,9 @@ import { defineConfig, devices } from '@playwright/test'
  * #3145). Run by .github/workflows/landing-v2-smoke.yml after each Deploy
  * Sandbox run that deployed landing or api_v2. Two projects:
  *
- * - `selftest`: the Start-link walk and the visibility-gating checks against
- *   pages served by a local server, proving a broken page fails them. Needs
- *   no network.
+ * - `selftest`: the Start-link walk, the visibility-gating checks and the
+ *   a11y scan against pages served by a local server, proving a broken page
+ *   fails them. Needs no network.
  * - `live`: the deployed landing. Needs SMOKE_LANDING_URL, SMOKE_API_V2_URL,
  *   SMOKE_FORMS_URL and SMOKE_FORMS_API_URL (no defaults), e.g.
  *
