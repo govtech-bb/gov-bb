@@ -153,6 +153,25 @@ describe("GET /form-recipes", () => {
     ]);
   });
 
+  it("keeps form id order after the first form's recipe changes", async () => {
+    await importFormRecipes(testDb.db, [PERMIT, LICENCE]);
+    // An update writes the row again at the end of the table.
+    await importFormRecipes(testDb.db, [
+      {
+        ...PERMIT,
+        text: PERMIT.text.replace('"required": 1', '"required": 2'),
+      },
+      LICENCE,
+    ]);
+
+    const { forms } = (await read()).json<FormRecipesBody>();
+
+    expect(forms.map((form) => form.form_id)).toEqual([
+      "apply-for-a-permit",
+      "renew-a-licence",
+    ]);
+  });
+
   // The control for the comparison above: the same recipe with two rule keys
   // the other way round is a different recipe to api v1, which runs the rules
   // in key order, and only the serialised comparison sees it.
