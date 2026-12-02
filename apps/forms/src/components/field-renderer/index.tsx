@@ -75,7 +75,7 @@ export default function FieldRenderer({
   if (
     fieldConditionalOns &&
     fieldConditionalOns.length > 0 &&
-    !isFieldVisible(field, steps, form)
+    !isFieldVisible(field, form, steps)
   ) {
     return null;
   }

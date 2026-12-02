@@ -51,8 +51,8 @@ const visibleIn = (result: ConditionResult, field: ClientPrimitive) =>
 
 export const isFieldVisible = (
   field: ClientPrimitive,
-  steps: ClientFormStep[],
   formApi: AnyFormApi,
+  steps: ClientFormStep[],
 ): boolean =>
   visibleIn(evaluateConditions(steps, formValuesOf(formApi)), field);
 
