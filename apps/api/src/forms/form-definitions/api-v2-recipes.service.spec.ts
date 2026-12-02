@@ -463,6 +463,19 @@ describe("ApiV2RecipesService", () => {
           ),
         /fetch failed: unexpected redirect/,
       ],
+      [
+        // As Node reports it when a host name's addresses all refuse.
+        "a refusal from every address",
+        () =>
+          Promise.reject(
+            new TypeError("fetch failed", {
+              cause: Object.assign(new AggregateError([], ""), {
+                code: "ECONNREFUSED",
+              }),
+            }),
+          ),
+        /^fetch failed: ECONNREFUSED$/,
+      ],
       ["an empty list", () => answer([]), /no recipes/],
       ["a 304 before any set was used", () => notChanged(), /304/],
     ])("keeps what was served after %s", async (_name, first, message) => {
@@ -597,14 +610,15 @@ describe("ApiV2RecipesService", () => {
       await moduleRef.close();
     });
 
-    it("makes the email builder read a form again once it installs a set", async () => {
-      const loader = await loaderOver({
-        permit: await recipeText("permit", { title: "From the file" }),
-      });
-      const fromApiV2 = await recipeText("permit", { title: "From api_v2" });
-      fetchMock
-        .mockRejectedValueOnce(new Error("connect ECONNREFUSED"))
-        .mockResolvedValueOnce(answer([stored("permit", fromApiV2)]));
+    /**
+     * The email builder beside a started service over `loader`. Its stand-in
+     * FormDefinitionsService reads the loader, then waits for `afterRead`, as
+     * the real one waits for the database.
+     */
+    async function emailsOver(
+      loader: RecipeFileLoaderService,
+      afterRead: () => Promise<void> = async () => {},
+    ) {
       const moduleRef = await Test.createTestingModule({
         imports: [EventEmitterModule.forRoot()],
         providers: [
@@ -616,24 +630,63 @@ describe("ApiV2RecipesService", () => {
           {
             provide: FormDefinitionsService,
             useValue: {
-              findByFormId: async ({ formId }: { formId: string }) =>
-                loader.findByFormId({ formId }),
+              findByFormId: async ({ formId }: { formId: string }) => {
+                const recipe = loader.findByFormId({ formId });
+                await afterRead();
+                return recipe;
+              },
             },
           },
         ],
       }).compile();
       services.push(moduleRef.get(ApiV2RecipesService));
-      const emails = moduleRef.get(EmailBodyBuilder);
 
       vi.useFakeTimers();
       await moduleRef.init();
       await vi.advanceTimersByTimeAsync(0);
+      return { moduleRef, emails: moduleRef.get(EmailBodyBuilder) };
+    }
+
+    it("makes the email builder read a form again once it installs a set", async () => {
+      const loader = await loaderOver({
+        permit: await recipeText("permit", { title: "From the file" }),
+      });
+      const fromApiV2 = await recipeText("permit", { title: "From api_v2" });
+      fetchMock
+        .mockRejectedValueOnce(new Error("connect ECONNREFUSED"))
+        .mockResolvedValueOnce(answer([stored("permit", fromApiV2)]));
+      const { moduleRef, emails } = await emailsOver(loader);
+
       expect((await emails.resolveContract("permit")).title).toBe(
         "From the file",
       );
 
       await nextRead();
 
+      expect((await emails.resolveContract("permit")).title).toBe(
+        "From api_v2",
+      );
+      await moduleRef.close();
+    });
+
+    it("doesn't let an email that read a form before an install keep it", async () => {
+      const loader = await loaderOver({
+        permit: await recipeText("permit", { title: "From the file" }),
+      });
+      const fromApiV2 = await recipeText("permit", { title: "From api_v2" });
+      fetchMock
+        .mockRejectedValueOnce(new Error("connect ECONNREFUSED"))
+        .mockResolvedValueOnce(answer([stored("permit", fromApiV2)]));
+      let release = () => {};
+      const released = new Promise<void>((resolve) => (release = resolve));
+      const { moduleRef, emails } = await emailsOver(loader, () => released);
+
+      const reading = emails.resolveContract("permit");
+      await nextRead();
+      release();
+
+      // That email's submission came before the install, so it keeps what it read.
+      expect((await reading).title).toBe("From the file");
       expect((await emails.resolveContract("permit")).title).toBe(
         "From api_v2",
       );

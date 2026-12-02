@@ -140,6 +140,8 @@ export class EmailBodyBuilder {
   private readonly contractCache = new NodeCache({
     stdTTL: CONTRACT_CACHE_TTL_SECONDS,
   });
+  /** Goes up on each install, so a read that spans one is not cached. */
+  private contractGeneration = 0;
 
   constructor(
     private readonly formDefinitionsService: FormDefinitionsService,
@@ -272,6 +274,7 @@ export class EmailBodyBuilder {
   async resolveContract(formId: string): Promise<ServiceContract> {
     const cached = this.contractCache.get<ServiceContract>(formId);
     if (cached) return cached;
+    const generation = this.contractGeneration;
 
     // Bypass the visibility gate (#2125): this builds the email for an
     // already-created submission, so the published contract must resolve
@@ -281,13 +284,17 @@ export class EmailBodyBuilder {
       formId,
       bypassVisibility: true,
     });
-    this.contractCache.set(formId, contract);
+    // An install during the read makes this contract stale: use it, don't keep it.
+    if (generation === this.contractGeneration) {
+      this.contractCache.set(formId, contract);
+    }
     return contract;
   }
 
   /** api v1 now serves another set of recipes from api_v2 (#3214). */
   @OnEvent("form-recipes.installed")
   forgetContracts(): void {
+    this.contractGeneration += 1;
     this.contractCache.flushAll();
   }
 }

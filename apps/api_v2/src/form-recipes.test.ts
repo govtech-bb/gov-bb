@@ -111,6 +111,15 @@ describe("readRecipeFiles", () => {
     expect(() => readRecipeFiles(folder)).toThrow(refusal);
   });
 
+  it("refuses a form id longer than the column", () => {
+    const long = "a".repeat(101);
+    writeFileSync(join(folder, `${long}.json`), `{"formId":"${long}"}`);
+
+    expect(() => readRecipeFiles(folder)).toThrow(
+      `Form id ${long} is longer than 100 characters`,
+    );
+  });
+
   it("finds the recipes api v1 serves", () => {
     const files = readRecipeFiles();
 
