@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { OnEvent } from "@nestjs/event-emitter";
 import NodeCache from "node-cache";
 import MarkdownIt from "markdown-it";
 import { DateTime } from "luxon";
@@ -11,7 +12,6 @@ import type {
 import {
   interpolateConfirmationMarkdown,
   resolveConditionalMarkdown,
-  type StepScopedValues,
 } from "@govtech-bb/form-conditions";
 import {
   buildSubmissionSections,
@@ -26,10 +26,10 @@ import type {
 
 /** TTL for cached form contracts (seconds).
  *
- * A specific `formId + version` pair is immutable once published, so the
- * contract will never change for a given cache key. The TTL is a safety net
- * to prevent unbounded memory growth if a large number of distinct form
- * versions are processed over a long server lifetime.
+ * The cache is keyed by `formId` alone. A form's recipe changes on a deploy,
+ * or, with `RECIPE_SOURCE=api_v2`, when api v1 installs a new set from api_v2
+ * without one (#3214); that install empties this cache (`forgetContracts`).
+ * The TTL is a safety net that bounds memory.
  */
 const CONTRACT_CACHE_TTL_SECONDS = 600; // 10 minutes
 
@@ -160,7 +160,7 @@ export class EmailBodyBuilder {
     // flattening file nodes to the filename list this template renders.
     const sections: EmailSection[] = buildSubmissionSections({
       contract,
-      values: values as StepScopedValues,
+      values: values as SubmissionValues,
       visibility: meta,
     })
       .filter((section) => !suppressedSteps?.has(section.stepId))
@@ -208,7 +208,7 @@ export class EmailBodyBuilder {
     // interpolation below so a conditional passage may itself carry
     // `{polyclinic}` / `{landingUrl}`.
     const rawMarkdown = confirmationStep
-      ? resolveConditionalMarkdown(confirmationStep, values as StepScopedValues)
+      ? resolveConditionalMarkdown(confirmationStep, values as SubmissionValues)
       : undefined;
     // Substitute the resolved polyclinic into the `{polyclinic}` token so the
     // email names the polyclinic the request went to, and the landing origin
@@ -283,5 +283,11 @@ export class EmailBodyBuilder {
     });
     this.contractCache.set(formId, contract);
     return contract;
+  }
+
+  /** api v1 now serves another set of recipes from api_v2 (#3214). */
+  @OnEvent("form-recipes.installed")
+  forgetContracts(): void {
+    this.contractCache.flushAll();
   }
 }

@@ -4,13 +4,16 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { EventEmitter2, EventEmitterModule } from "@nestjs/event-emitter";
 import { Test } from "@nestjs/testing";
 import { vi, type Mock } from "vitest";
+import { EmailBodyBuilder } from "@/email/email-body.builder";
 import { RegistryService } from "@/registry/registry.service";
 import {
   ApiV2RecipesService,
   compareRecipeTextHashes,
 } from "./api-v2-recipes.service";
+import { FormDefinitionsService } from "./form-definitions.service";
 import { RecipeFileLoaderService } from "./recipe-file-loader.service";
 
 const FIXTURES_ROOT = path.join(__dirname, "__fixtures__");
@@ -135,7 +138,12 @@ describe("ApiV2RecipesService", () => {
     config: ConfigService,
     registry: RegistryService = registryWithBuiltins(),
   ): ApiV2RecipesService {
-    const service = new ApiV2RecipesService(loader, registry, config);
+    const service = new ApiV2RecipesService(
+      loader,
+      registry,
+      config,
+      new EventEmitter2(),
+    );
     services.push(service);
     return service;
   }
@@ -184,10 +192,35 @@ describe("ApiV2RecipesService", () => {
       expect(fetchMock).not.toHaveBeenCalled();
       expect(service.status().mode).toBe("files");
     });
+
+    it("warns about a value it doesn't know, and serves the files", async () => {
+      const warn = vi
+        .spyOn(Logger.prototype, "warn")
+        .mockImplementation(() => {});
+      const loader = await loaderOver({ permit: await recipeText("permit") });
+      for (const known of ["files", "db", "both", "shadow", "api_v2"]) {
+        serviceOver(loader, configWith({ RECIPE_SOURCE: known }));
+      }
+      serviceOver(loader, configWith({}));
+      expect(warn).not.toHaveBeenCalled();
+
+      const service = serviceOver(
+        loader,
+        configWith({ RECIPE_SOURCE: "api-v2" }),
+      );
+      await started(service);
+
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining("RECIPE_SOURCE=api-v2"),
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(service.status().mode).toBe("files");
+    });
   });
 
   describe("the request", () => {
-    it("asks api_v2 with the recipes key and a time limit, and sends the ETag once it has used a set", async () => {
+    it("asks api_v2 with the recipes key and a time limit, follows no redirect, and sends the ETag once it has used a set", async () => {
       const text = await recipeText("permit");
       const loader = await loaderOver({ permit: text });
       const service = serviceOver(loader, remote("api_v2"));
@@ -205,6 +238,8 @@ describe("ApiV2RecipesService", () => {
       );
       expect(new Headers(init?.headers).has("if-none-match")).toBe(false);
       expect(init?.signal).toBeInstanceOf(AbortSignal);
+      // A redirect would carry the key to wherever it points.
+      expect(init?.redirect).toBe("error");
       expect(
         new Headers(fetchMock.mock.calls[1]![1]?.headers).get("if-none-match"),
       ).toBe('"first"');
@@ -248,6 +283,35 @@ describe("ApiV2RecipesService", () => {
       } finally {
         process.off("unhandledRejection", unhandled);
       }
+    });
+
+    it("gives up on a read after five seconds, keeps the files and reads again", async () => {
+      const loader = await loaderOver({ permit: await recipeText("permit") });
+      const service = serviceOver(loader, remote("api_v2"));
+      const deadline = new AbortController();
+      const timeout = vi
+        .spyOn(AbortSignal, "timeout")
+        .mockReturnValue(deadline.signal);
+      fetchMock.mockImplementation(
+        (_url, init) =>
+          new Promise<Response>((_resolve, reject) =>
+            init?.signal?.addEventListener("abort", () =>
+              reject(init.signal!.reason),
+            ),
+          ),
+      );
+
+      await started(service);
+      expect(timeout).toHaveBeenCalledWith(5_000);
+      deadline.abort(new DOMException("timed out", "TimeoutError"));
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(service.status()).toMatchObject({
+        lastFailure: { message: "timed out" },
+        installed: null,
+      });
+      await nextRead();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
     it("reads once a minute, one read at a time", async () => {
@@ -389,6 +453,16 @@ describe("ApiV2RecipesService", () => {
         () => new Response(JSON.stringify({ pages: [] }), { status: 200 }),
         /forms/,
       ],
+      [
+        "a redirect",
+        () =>
+          Promise.reject(
+            new TypeError("fetch failed", {
+              cause: new Error("unexpected redirect"),
+            }),
+          ),
+        /fetch failed: unexpected redirect/,
+      ],
       ["an empty list", () => answer([]), /no recipes/],
       ["a 304 before any set was used", () => notChanged(), /304/],
     ])("keeps what was served after %s", async (_name, first, message) => {
@@ -504,6 +578,7 @@ describe("ApiV2RecipesService", () => {
         await loadFiles();
       });
       const moduleRef = await Test.createTestingModule({
+        imports: [EventEmitterModule.forRoot()],
         providers: [
           ApiV2RecipesService,
           { provide: RecipeFileLoaderService, useValue: fileLoader },
@@ -519,6 +594,49 @@ describe("ApiV2RecipesService", () => {
       await new Promise((resolve) => setTimeout(resolve, 200));
 
       expect(titlesServed(fileLoader)).toEqual({ permit: "From api_v2" });
+      await moduleRef.close();
+    });
+
+    it("makes the email builder read a form again once it installs a set", async () => {
+      const loader = await loaderOver({
+        permit: await recipeText("permit", { title: "From the file" }),
+      });
+      const fromApiV2 = await recipeText("permit", { title: "From api_v2" });
+      fetchMock
+        .mockRejectedValueOnce(new Error("connect ECONNREFUSED"))
+        .mockResolvedValueOnce(answer([stored("permit", fromApiV2)]));
+      const moduleRef = await Test.createTestingModule({
+        imports: [EventEmitterModule.forRoot()],
+        providers: [
+          ApiV2RecipesService,
+          EmailBodyBuilder,
+          { provide: RecipeFileLoaderService, useValue: loader },
+          { provide: RegistryService, useValue: registryWithBuiltins() },
+          { provide: ConfigService, useValue: remote("api_v2") },
+          {
+            provide: FormDefinitionsService,
+            useValue: {
+              findByFormId: async ({ formId }: { formId: string }) =>
+                loader.findByFormId({ formId }),
+            },
+          },
+        ],
+      }).compile();
+      services.push(moduleRef.get(ApiV2RecipesService));
+      const emails = moduleRef.get(EmailBodyBuilder);
+
+      vi.useFakeTimers();
+      await moduleRef.init();
+      await vi.advanceTimersByTimeAsync(0);
+      expect((await emails.resolveContract("permit")).title).toBe(
+        "From the file",
+      );
+
+      await nextRead();
+
+      expect((await emails.resolveContract("permit")).title).toBe(
+        "From api_v2",
+      );
       await moduleRef.close();
     });
   });

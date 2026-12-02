@@ -67,14 +67,14 @@ describe("readRecipeFiles", () => {
     writeFileSync(join(folder, "renew-a-licence.json"), LICENCE.text);
     writeFileSync(join(folder, "apply-for-a-permit.json"), PERMIT.text);
     // A form id that begins another: by file name, ".json" would sort it last.
-    writeFileSync(join(folder, "renew-a-licence-early.json"), "{}");
+    const early: RecipeFile = {
+      formId: "renew-a-licence-early",
+      text: '{"formId":"renew-a-licence-early"}',
+    };
+    writeFileSync(join(folder, "renew-a-licence-early.json"), early.text);
     writeFileSync(join(folder, ".gitkeep"), "");
 
-    expect(readRecipeFiles(folder)).toEqual([
-      PERMIT,
-      LICENCE,
-      { formId: "renew-a-licence-early", text: "{}" },
-    ]);
+    expect(readRecipeFiles(folder)).toEqual([PERMIT, LICENCE, early]);
   });
 
   it("refuses a folder with no recipes, and one that isn't there", () => {
@@ -86,6 +86,29 @@ describe("readRecipeFiles", () => {
     expect(() => readRecipeFiles(join(folder, "missing"))).toThrow(
       `No recipe files in ${join(folder, "missing")}`,
     );
+  });
+
+  it("refuses a file that is not JSON, naming it", () => {
+    writeFileSync(join(folder, "apply-for-a-permit.json"), PERMIT.text);
+    writeFileSync(
+      join(folder, "renew-a-licence.json"),
+      LICENCE.text.slice(0, -3),
+    );
+
+    expect(() => readRecipeFiles(folder)).toThrow(
+      /^renew-a-licence\.json is not valid JSON: /,
+    );
+  });
+
+  it("refuses a recipe whose formId is not its file name", () => {
+    const refusal =
+      'renew-a-licence.json does not have the formId "renew-a-licence"';
+
+    writeFileSync(join(folder, "renew-a-licence.json"), PERMIT.text);
+    expect(() => readRecipeFiles(folder)).toThrow(refusal);
+
+    writeFileSync(join(folder, "renew-a-licence.json"), "[]");
+    expect(() => readRecipeFiles(folder)).toThrow(refusal);
   });
 
   it("finds the recipes api v1 serves", () => {
@@ -120,6 +143,13 @@ describe("importFormRecipes", () => {
             from change_events where entity_kind = 'form' order by event_order`,
       )
     ).rows;
+  const versionOf = async (formId: string) =>
+    (
+      await testDb.db
+        .select({ version: forms.version })
+        .from(forms)
+        .where(eq(forms.formId, formId))
+    )[0]?.version;
 
   it("stores every recipe file byte for byte, and a second import writes nothing", async () => {
     const files = readRecipeFiles();
@@ -164,13 +194,6 @@ describe("importFormRecipes", () => {
 
   it("updates a changed recipe, gives it a new version and records the change", async () => {
     await importFormRecipes(testDb.db, [PERMIT, LICENCE]);
-    const versionOf = async (formId: string) =>
-      (
-        await testDb.db
-          .select({ version: forms.version })
-          .from(forms)
-          .where(eq(forms.formId, formId))
-      )[0]?.version;
     const before = await versionOf(LICENCE.formId);
     const reworded = {
       ...LICENCE,
@@ -192,15 +215,28 @@ describe("importFormRecipes", () => {
     ]);
   });
 
-  it("counts a change in spacing alone as a change", async () => {
-    await importFormRecipes(testDb.db, [LICENCE]);
+  // The triggers compare rows as jsonb, which can't see either change in
+  // `recipe`; only the new `recipe_sha256` shows them the row changed.
+  it.each([
+    ["key order", '{"title":"Renew a licence","formId":"renew-a-licence"}\n'],
+    ["spacing", JSON.stringify(JSON.parse(LICENCE.text), null, 2)],
+  ])(
+    "counts a change in %s alone as a change, with a new version and an event",
+    async (_, text) => {
+      await importFormRecipes(testDb.db, [LICENCE]);
+      const before = await versionOf(LICENCE.formId);
 
-    expect(
-      await importFormRecipes(testDb.db, [
-        { ...LICENCE, text: JSON.stringify(JSON.parse(LICENCE.text), null, 2) },
-      ]),
-    ).toEqual({ added: [], updated: [LICENCE.formId], removed: [] });
-  });
+      expect(
+        await importFormRecipes(testDb.db, [{ ...LICENCE, text }]),
+      ).toEqual({ added: [], updated: [LICENCE.formId], removed: [] });
+
+      expect(await versionOf(LICENCE.formId)).toBeGreaterThan(before ?? 0);
+      expect(await formEvents()).toEqual([
+        { form_id: LICENCE.formId, action: "created" },
+        { form_id: LICENCE.formId, action: "updated" },
+      ]);
+    },
+  );
 
   it("removes a recipe whose file is gone, and records it", async () => {
     await importFormRecipes(testDb.db, [PERMIT, LICENCE]);
@@ -276,5 +312,18 @@ describe("importFormRecipes", () => {
 
     expect(await version()).toBe(before);
     await app.close();
+  });
+
+  it("lets two imports that start together take turns", async () => {
+    const files = readRecipeFiles();
+
+    const results = await Promise.all([
+      importFormRecipes(testDb.db, files),
+      importFormRecipes(testDb.db, files),
+    ]);
+
+    expect(
+      results.map((changes) => changes.added.length).sort((a, b) => a - b),
+    ).toEqual([0, files.length]);
   });
 });
