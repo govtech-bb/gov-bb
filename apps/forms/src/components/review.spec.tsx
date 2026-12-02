@@ -163,6 +163,95 @@ describe("Review", () => {
     ).toBeInTheDocument();
   });
 
+  it("ignores an answer on a now-hidden step when resolving a conditionalTitle (#3948)", () => {
+    // The applicant answered "yes" on the applying-for-yourself step, then went
+    // back and said they are not eligible, which hides that step. Form state
+    // keeps the answer (keep-but-hide), but the title must not resolve from it.
+    const eligibilityStep = makeStep({
+      stepId: "eligibility",
+      title: "Eligibility",
+      fields: [
+        makeField({
+          id: "eligibility_eligible",
+          fieldId: "eligible",
+          stepId: "eligibility",
+          label: "Are you eligible?",
+        }),
+      ],
+    });
+    const applyingForYourselfStep = makeStep({
+      stepId: "applying-for-yourself",
+      title: "Are you applying for yourself?",
+      behaviours: [
+        {
+          type: "stepConditionalOn",
+          targetStepId: "eligibility",
+          targetFieldId: "eligible",
+          operator: "equal",
+          value: "yes",
+        },
+      ],
+      fields: [
+        makeField({
+          id: "applying-for-yourself_applying-for-yourself",
+          fieldId: "applying-for-yourself",
+          stepId: "applying-for-yourself",
+          label: "Are you applying for yourself?",
+        }),
+      ],
+    });
+    const birthDetailsStep = makeStep({
+      stepId: "birth-details",
+      title: "Provide the person's birth details",
+      conditionalTitle: [
+        {
+          targetStepId: "applying-for-yourself",
+          targetFieldId: "applying-for-yourself",
+          operator: "equal",
+          value: "yes",
+          title: "Provide your birth details",
+        },
+      ],
+      fields: [
+        makeField({
+          id: "birth-details_place-of-birth",
+          fieldId: "place-of-birth",
+          stepId: "birth-details",
+          label: "Place of birth",
+        }),
+      ],
+    });
+
+    render(
+      <Review
+        formMeta={
+          {
+            ...baseFormMeta,
+            steps: [eligibilityStep, applyingForYourselfStep, birthDetailsStep],
+          } as FormMeta
+        }
+        form={
+          makeMockForm({
+            eligibility_eligible: "no",
+            // stale answer kept in state
+            "applying-for-yourself_applying-for-yourself": "yes",
+            "birth-details_place-of-birth": "Bridgetown",
+          }) as never
+        }
+        visibleSteps={[eligibilityStep, birthDetailsStep]}
+      />,
+    );
+
+    expect(
+      screen.getByRole("heading", {
+        name: "Provide the person's birth details",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Provide your birth details" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("renders a label and value row per visible field", () => {
     const steps: ClientFormStep[] = [
       makeStep({
