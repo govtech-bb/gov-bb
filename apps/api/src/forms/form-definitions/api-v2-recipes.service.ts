@@ -184,11 +184,16 @@ export class ApiV2RecipesService
       this.lastFailure = null;
     } catch (err) {
       // fetch reports every network failure as "fetch failed", with the
-      // reason (a refused connection, a redirect) in `cause`.
+      // reason (a refused connection, a redirect) in `cause`. When every
+      // address of a host name refuses, that reason has only a `code`.
+      const cause =
+        err instanceof Error && err.cause instanceof Error
+          ? err.cause.message || (err.cause as NodeJS.ErrnoException).code
+          : undefined;
       const message =
         err instanceof Error
-          ? err.cause instanceof Error
-            ? `${err.message}: ${err.cause.message}`
+          ? cause
+            ? `${err.message}: ${cause}`
             : err.message
           : String(err);
       this.lastFailure = { at: new Date(), message };
