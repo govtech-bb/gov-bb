@@ -111,6 +111,13 @@ describe("readRecipeFiles", () => {
     expect(() => readRecipeFiles(folder)).toThrow(refusal);
   });
 
+  it("takes a form id as long as the column", () => {
+    const fits = "a".repeat(100);
+    writeFileSync(join(folder, `${fits}.json`), `{"formId":"${fits}"}`);
+
+    expect(readRecipeFiles(folder).map((file) => file.formId)).toContain(fits);
+  });
+
   it("refuses a form id longer than the column", () => {
     const long = "a".repeat(101);
     writeFileSync(join(folder, `${long}.json`), `{"formId":"${long}"}`);
@@ -283,6 +290,14 @@ describe("importFormRecipes", () => {
     ).rejects.toThrow(`Form id ${long} is longer than 100 characters`);
 
     expect(await storedText()).toEqual([]);
+  });
+
+  it("stores a form id as long as the column", async () => {
+    const fits = "a".repeat(100);
+
+    expect(
+      await importFormRecipes(testDb.db, [{ formId: fits, text: "{}" }]),
+    ).toEqual({ added: [fits], updated: [], removed: [] });
   });
 
   it("is refused by the database when a recipe is stored under another text's hash", async () => {
