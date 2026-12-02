@@ -1,5 +1,6 @@
 import type {
   Behaviour,
+  Condition,
   ConditionalHint,
   ConditionalLabel,
   FieldConditionalOnBehaviour,
@@ -151,14 +152,28 @@ export function evaluateFormConditions(
   values: SubmissionValues,
 ): ConditionResult {
   const visibleValues = copyValues(values);
-  let flatValues = flattenStepValues(visibleValues);
+  const flatValues = flattenStepValues(visibleValues);
+  // After an answer drops, the flat lookup takes that field from the last other
+  // step that has it, as a full re-flatten would, without rebuilding the map.
+  const refreshFlat = (fieldId: string): void => {
+    delete flatValues[fieldId];
+    for (const stepValue of Object.values(visibleValues)) {
+      if (!Array.isArray(stepValue) && fieldId in stepValue)
+        flatValues[fieldId] = stepValue[fieldId];
+    }
+  };
+  const judge = (
+    condition: Condition,
+    instanceValues?: Record<string, unknown>,
+  ): boolean =>
+    evaluateCondition(condition, visibleValues, flatValues, instanceValues);
   const dropAnswer = (
     stepValues: Record<string, unknown>,
     fieldId: string,
   ): void => {
     if (!(fieldId in stepValues)) return;
     delete stepValues[fieldId];
-    flatValues = flattenStepValues(visibleValues);
+    refreshFlat(fieldId);
   };
 
   const result: ConditionResult = {
@@ -176,18 +191,17 @@ export function evaluateFormConditions(
       (b): b is StepConditionalOnBehaviour => b.type === "stepConditionalOn",
     );
     const stepActive =
-      stepConditions.length === 0 ||
-      stepConditions.every((b) =>
-        evaluateCondition(b, visibleValues, flatValues),
-      );
+      stepConditions.length === 0 || stepConditions.every((b) => judge(b));
 
     if (!stepActive) {
       result.hiddenStepIds.add(step.stepId);
       const hidden = new Set(step.elements.map((p) => p.fieldId));
       result.hiddenFieldIds.set(step.stepId, hidden);
       if (step.stepId in visibleValues) {
+        const dropped = visibleValues[step.stepId];
         delete visibleValues[step.stepId];
-        flatValues = flattenStepValues(visibleValues);
+        if (!Array.isArray(dropped))
+          for (const fieldId of Object.keys(dropped)) refreshFlat(fieldId);
       }
       continue;
     }
@@ -227,9 +241,7 @@ export function evaluateFormConditions(
         );
         const fieldActive =
           fieldConditions.length === 0 ||
-          fieldConditions.every((b) =>
-            evaluateCondition(b, visibleValues, flatValues, instanceValues),
-          );
+          fieldConditions.every((b) => judge(b, instanceValues));
         if (fieldActive) activeInStep.add(primitive.fieldId);
         else hiddenInStep.add(primitive.fieldId);
 
@@ -241,9 +253,7 @@ export function evaluateFormConditions(
         );
         if (
           optionalConditions.length > 0 &&
-          optionalConditions.every((b) =>
-            evaluateCondition(b, visibleValues, flatValues, instanceValues),
-          )
+          optionalConditions.every((b) => judge(b, instanceValues))
         ) {
           optionalInStep.add(primitive.fieldId);
         }
