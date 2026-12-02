@@ -181,14 +181,17 @@ jobs:
 
   lighthouse:
     name: Landing Lighthouse (api_v2)
-    needs: gate
-    if: needs.gate.outputs.run == 'true'
+    # Starts after this run's TTFB job, even a failed one. If both queued in
+    # the shared group at once, a later run's pending job would cancel this
+    # run's pending one.
+    needs: [gate, ttfb]
+    if: ${{ !cancelled() && needs.gate.outputs.run == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
-    # The TTFB job's group, so Lighthouse never measures sandbox while k6
-    # loads it.
+    # The TTFB job's group, so Lighthouse never measures sandbox while
+    # another run's k6 loads it.
     concurrency:
       group: landing-v2-perf
       cancel-in-progress: false
