@@ -55,7 +55,8 @@ const byFormId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
  * Every `.json` file in a recipes folder, in form id order. Throws when there
  * are none: an import of nothing would remove every stored recipe. Throws,
  * naming the file, on one api v1 would refuse to load: text that is not JSON,
- * or a recipe whose `formId` is not its file name.
+ * or a recipe whose `formId` is not its file name. Throws on a form id longer
+ * than `forms.form_id`, so a dry run refuses what an import would.
  */
 export function readRecipeFiles(folder = RECIPES_FOLDER): RecipeFile[] {
   const names = existsSync(folder)
@@ -77,6 +78,10 @@ export function readRecipeFiles(folder = RECIPES_FOLDER): RecipeFile[] {
       }
       if ((recipe as { formId?: unknown } | null)?.formId !== formId)
         throw new Error(`${name} does not have the formId "${formId}"`);
+      if (formId.length > FORM_ID_MAX_LENGTH)
+        throw new Error(
+          `Form id ${formId} is longer than ${FORM_ID_MAX_LENGTH} characters`,
+        );
       return { formId, text };
     })
     .sort((a, b) => byFormId(a.formId, b.formId));
