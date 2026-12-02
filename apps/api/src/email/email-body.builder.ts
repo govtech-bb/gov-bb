@@ -12,7 +12,6 @@ import type {
 import {
   interpolateConfirmationMarkdown,
   resolveConditionalMarkdown,
-  type StepScopedValues,
 } from "@govtech-bb/form-conditions";
 import {
   buildSubmissionSections,
@@ -161,7 +160,7 @@ export class EmailBodyBuilder {
     // flattening file nodes to the filename list this template renders.
     const sections: EmailSection[] = buildSubmissionSections({
       contract,
-      values: values as StepScopedValues,
+      values: values as SubmissionValues,
       visibility: meta,
     })
       .filter((section) => !suppressedSteps?.has(section.stepId))
@@ -209,7 +208,7 @@ export class EmailBodyBuilder {
     // interpolation below so a conditional passage may itself carry
     // `{polyclinic}` / `{landingUrl}`.
     const rawMarkdown = confirmationStep
-      ? resolveConditionalMarkdown(confirmationStep, values as StepScopedValues)
+      ? resolveConditionalMarkdown(confirmationStep, values as SubmissionValues)
       : undefined;
     // Substitute the resolved polyclinic into the `{polyclinic}` token so the
     // email names the polyclinic the request went to, and the landing origin
