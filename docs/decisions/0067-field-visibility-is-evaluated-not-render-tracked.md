@@ -5,15 +5,8 @@
 Deprecated (2026-11-10, #3120): about `apps/forms`, a v1 app; kept as a historical record. Previously: Accepted (2026-06-04)
 
 > **Amended 2026-12-02 ([#3948](https://github.com/govtech-bb/gov-bb/issues/3948)):**
-> keep-but-hide now also covers how conditions are judged. An answer on a
-> hidden step or a hidden field counts as empty for every condition after it,
-> while form state keeps it. `evaluateFormConditions` in
-> `packages/form-conditions` walks steps and fields in order, drops each answer
-> as it hides, and returns what is left as `visibleValues`. The forms app runs
-> the same walk, and resolves titles, labels, hints and confirmation markdown
-> from `visibleValues`. So a recipe no longer has to repeat every condition
-> above a field. A condition that targets a later step or field still reads
-> that answer as it stands.
+> how an answer on a hidden step or field is judged in later conditions is now
+> [ADR 0141](./0141-hidden-answers-count-as-empty-when-conditions-are-judged.md).
 
 ## Context
 
