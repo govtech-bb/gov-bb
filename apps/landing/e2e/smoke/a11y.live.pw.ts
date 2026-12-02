@@ -25,6 +25,7 @@ test('landing pages have no serious or critical a11y violations', async ({
     `scanned ${urls.size - notScanned.length} pages, ${problems.length} violations`,
   )
   if (notScanned.length)
-    console.log(`not 200, so not scanned: ${notScanned.join(', ')}`)
+    console.log(`404, so not scanned: ${notScanned.join(', ')}`)
+  expect(urls.size - notScanned.length).toBeGreaterThan(0)
   expect(problems).toEqual([])
 })

@@ -16,9 +16,11 @@ const BLOCKING = new Set(['serious', 'critical'])
 
 /**
  * Loads `url` on `landing` and returns one line per serious or critical axe
- * violation, or null when the page doesn't answer 200. A gated `/start` step
- * 404s on purpose (the visibility check asserts it), so a non-200 page is not
- * scanned, rather than scanning landing's error page in its place.
+ * violation, or null when the page answers 404. A gated `/start` step 404s on
+ * purpose (the visibility check asserts it), so a 404 is not scanned, rather
+ * than scanning landing's error page in its place. Any other status but 200 is
+ * a problem: content-source skips feature routes, so nothing else would catch
+ * a feature route that 5xxs.
  */
 export async function a11yProblems(
   page: Page,
@@ -26,7 +28,10 @@ export async function a11yProblems(
   url: string,
 ): Promise<string[] | null> {
   const response = await page.goto(`${landing}${url}`)
-  if (response?.status() !== 200) return null
+  const status = response?.status()
+  if (status === 404) return null
+  if (status !== 200)
+    return [`${url}: HTTP ${status ?? 'no response'}, not scanned`]
   const { violations } = await new AxeBuilder({ page })
     .withTags(WCAG_TAGS)
     .analyze()
