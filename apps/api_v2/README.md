@@ -826,7 +826,7 @@ What it does, in one transaction:
 - It adds each recipe the table does not have, updates each one whose text differs from its file, and removes each one whose file is gone. A second run with no file change writes nothing.
 - It stores the file's text as written, in a `json` column: api v1 runs a field's validation rules in the order the file lists them, and `jsonb` would re-sort them. So a change in spacing or key order alone is a change.
 - `recipe_sha256` is the SHA-256 of that text, and a check constraint refuses a row whose hash is not its own text's.
-- It refuses, with exit code 1, a folder with no recipe files and a form id longer than `forms.form_id`, and writes nothing.
+- It refuses, with exit code 1, a folder with no recipe files, a file that is not JSON, a recipe whose `formId` is not its file name (api v1 would not load either) and a form id longer than `forms.form_id`, and writes nothing. A dry run refuses the same files.
 - The `record_change` trigger records each change in `change_events` by `system`, under the entity kind `form`. Those events don't move `GET /site-version`.
 - It holds `forms` against other writes until it commits; reads carry on.
 

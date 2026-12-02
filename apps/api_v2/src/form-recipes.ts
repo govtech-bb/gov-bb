@@ -53,7 +53,9 @@ const byFormId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * Every `.json` file in a recipes folder, in form id order. Throws when there
- * are none: an import of nothing would remove every stored recipe.
+ * are none: an import of nothing would remove every stored recipe. Throws,
+ * naming the file, on one api v1 would refuse to load: text that is not JSON,
+ * or a recipe whose `formId` is not its file name.
  */
 export function readRecipeFiles(folder = RECIPES_FOLDER): RecipeFile[] {
   const names = existsSync(folder)
@@ -61,10 +63,22 @@ export function readRecipeFiles(folder = RECIPES_FOLDER): RecipeFile[] {
     : [];
   if (names.length === 0) throw new Error(`No recipe files in ${folder}`);
   return names
-    .map((name) => ({
-      formId: basename(name, ".json"),
-      text: readFileSync(join(folder, name), "utf8"),
-    }))
+    .map((name) => {
+      const formId = basename(name, ".json");
+      const text = readFileSync(join(folder, name), "utf8");
+      let recipe: unknown;
+      try {
+        recipe = JSON.parse(text);
+      } catch (error) {
+        throw new Error(
+          `${name} is not valid JSON: ${(error as Error).message}`,
+          { cause: error },
+        );
+      }
+      if ((recipe as { formId?: unknown } | null)?.formId !== formId)
+        throw new Error(`${name} does not have the formId "${formId}"`);
+      return { formId, text };
+    })
     .sort((a, b) => byFormId(a.formId, b.formId));
 }
 
