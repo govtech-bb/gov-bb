@@ -22,6 +22,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { Logger } from "@nestjs/common";
 import type { ConfigService } from "@nestjs/config";
+import { EventEmitter2 } from "@nestjs/event-emitter";
 import { Client } from "pg";
 import type { Processor } from "@govtech-bb/form-types";
 import { ServiceStatus } from "@/database/entities/service-status.entity";
@@ -158,7 +159,12 @@ async function recipeSide(
   );
   if (mode === "files") return { forms };
 
-  const apiV2Recipes = new ApiV2RecipesService(loader, registryService, config);
+  const apiV2Recipes = new ApiV2RecipesService(
+    loader,
+    registryService,
+    config,
+    new EventEmitter2(),
+  );
   apiV2Recipes.onApplicationBootstrap();
   // Until a set is installed this side serves the files too, and files
   // compared with files would pass whatever api_v2 holds.

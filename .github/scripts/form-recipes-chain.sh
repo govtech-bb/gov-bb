@@ -116,6 +116,11 @@ done
 
 api_v2 import-forms.js
 
+# One read before the spec. It proves the route and the key, and it warms
+# the server: api v1's first read has 5 s, and its next read is 60 s later.
+curl -fsS -o /dev/null -w "warm-up read: %{http_code} in %{time_total}s\n" \
+  -H "x-form-recipes-token: $FORM_RECIPES_SECRET" "$API_V2_URL/form-recipes"
+
 cd "$ROOT/apps/api"
 REPORTERS=()
 if [ -n "${REPORT_JSON:-}" ]; then
