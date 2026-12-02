@@ -558,11 +558,54 @@ describe("SubmissionsService", () => {
       expect(processorFactory.resolveSplit as Mock).toHaveBeenCalledWith([]);
     });
 
-    it("returns the winning row when a concurrent request with the same key inserted first", async () => {
-      const winner = makeEntity({ id: "race-entity" });
-      const { service, submissionRepo, txRepo } = makeMocks();
+    it("answers a same-key race as a replay of the winning row, with no side effects", async () => {
+      const write = vi
+        .spyOn(process.stdout, "write")
+        .mockImplementation(() => true);
+      try {
+        const winner = makeEntity({ id: "race-entity" });
+        const { service, submissionRepo, txRepo, eventEmitter } = makeMocks();
 
-      // The pre-check misses; the insert then hits the idempotency-key constraint.
+        // The pre-check misses; the insert then hits the idempotency-key constraint.
+        (submissionRepo.findOne as Mock)
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(winner);
+        txRepo.save.mockRejectedValueOnce({
+          code: "23505",
+          constraint: "UQ_form_submissions_idempotency_key",
+        });
+
+        const result = await service.submit(BASE_DTO);
+
+        expect(txRepo.save).toHaveBeenCalledTimes(1);
+        expect(result.data).toBe(winner);
+        expect(result.outcome).toBe("duplicate");
+        expect(result.statusCode).toBe(HttpStatus.OK);
+        expect(eventEmitter.emit).not.toHaveBeenCalled();
+        expect(
+          write.mock.calls.some((c) =>
+            String(c[0]).includes('"submission_accepted"'),
+          ),
+        ).toBe(false);
+      } finally {
+        write.mockRestore();
+      }
+    });
+
+    it("does not run the payment again for a same-key race", async () => {
+      const winner = makeEntity({
+        id: "race-entity",
+        status: FormSubmissionStatus.PENDING_PAYMENT,
+      });
+      const payment = {
+        type: "payment",
+        gatesPipeline: true,
+        process: vi.fn().mockResolvedValue({ kind: "deferred", data: {} }),
+      } as unknown as ISubmissionProcessor;
+      const { service, submissionRepo, txRepo } = makeMocks({
+        gating: [payment],
+        processors: [{ type: "payment", config: { amount: 10 } }],
+      });
       (submissionRepo.findOne as Mock)
         .mockResolvedValueOnce(null)
         .mockResolvedValueOnce(winner);
@@ -573,8 +616,8 @@ describe("SubmissionsService", () => {
 
       const result = await service.submit(BASE_DTO);
 
-      expect(txRepo.save).toHaveBeenCalledTimes(1);
-      expect(result.data).toBe(winner);
+      expect(payment.process).not.toHaveBeenCalled();
+      expect(result.outcome).toBe("duplicate");
     });
   });
 

@@ -63,30 +63,7 @@ export class SubmissionsService {
       where: { idempotencyKey },
     });
 
-    if (existing) {
-      const isProcessing = existing.status === FormSubmissionStatus.PROCESSING;
-      // A replay is a refresh or a retry of a submission that already routed, so
-      // it has to name the same polyclinic (and show the same contact line) the
-      // first response did — otherwise the confirmation page falls back to the
-      // generic phrase for a submission that went somewhere specific. Re-derived
-      // from the stored values, which is why the coordinate is persisted. The
-      // same holds for `trackable`: a retry must show the same receipt.
-      const { resolvedCatchment, trackable } =
-        await this.replayOutcome(existing);
-      return {
-        outcome: isProcessing ? "in_progress" : "duplicate",
-        data: existing,
-        message: isProcessing
-          ? "Submission is currently being processed"
-          : "Submission already exists",
-        statusCode: isProcessing ? HttpStatus.ACCEPTED : HttpStatus.OK,
-        ...(trackable !== undefined && { trackable }),
-        ...(resolvedCatchment && {
-          resolvedPolyclinic: resolvedCatchment.polyclinic,
-          resolvedPolyclinicContact: resolvedCatchment.polyclinicContact,
-        }),
-      };
-    }
+    if (existing) return this.replay(existing);
 
     const {
       draft,
@@ -207,7 +184,7 @@ export class SubmissionsService {
     // mint retry loop.
     const referencePrefix = referencePrefixFromProcessors(rawProcessors);
 
-    const saved = await this.saveWithUniqueReference(
+    const { row: saved, inserted } = await this.saveWithUniqueReference(
       dto.formId,
       idempotencyKey,
       {
@@ -223,6 +200,9 @@ export class SubmissionsService {
       },
       referencePrefix,
     );
+    // A concurrent request with the same key inserted first: answer as its
+    // replay, so its side effects run once.
+    if (!inserted) return this.replay(saved);
 
     // Server-side ground truth for business metrics: one line per NEW accepted
     // submission (replays return above and are not counted). The browser's
@@ -316,6 +296,31 @@ export class SubmissionsService {
     };
   }
 
+  /** The answer to a submission whose idempotency key is already stored. */
+  private async replay(existing: FormSubmissionEntity): Promise<SubmitResult> {
+    const isProcessing = existing.status === FormSubmissionStatus.PROCESSING;
+    // A replay is a refresh or a retry of a submission that already routed, so
+    // it has to name the same polyclinic (and show the same contact line) the
+    // first response did — otherwise the confirmation page falls back to the
+    // generic phrase for a submission that went somewhere specific. Re-derived
+    // from the stored values, which is why the coordinate is persisted. The
+    // same holds for `trackable`: a retry must show the same receipt.
+    const { resolvedCatchment, trackable } = await this.replayOutcome(existing);
+    return {
+      outcome: isProcessing ? "in_progress" : "duplicate",
+      data: existing,
+      message: isProcessing
+        ? "Submission is currently being processed"
+        : "Submission already exists",
+      statusCode: isProcessing ? HttpStatus.ACCEPTED : HttpStatus.OK,
+      ...(trackable !== undefined && { trackable }),
+      ...(resolvedCatchment && {
+        resolvedPolyclinic: resolvedCatchment.polyclinic,
+        resolvedPolyclinicContact: resolvedCatchment.polyclinicContact,
+      }),
+    };
+  }
+
   /**
    * What a replay re-derives from the recipe for an already-persisted
    * submission: the catchment it routed to (undefined when the form is not
@@ -366,30 +371,33 @@ export class SubmissionsService {
    * citizens submitting at once never block each other: a reference collision
    * (`UQ_form_submissions_reference_code`) regenerates and retries, and an
    * idempotency-key collision (`UQ_form_submissions_idempotency_key`) means a
-   * concurrent request with the same key won, so its row is the answer.
+   * concurrent request with the same key won. Its row comes back with
+   * `inserted: false`, and the caller answers as a replay, running no side
+   * effects: the winner runs them.
    */
   private async saveWithUniqueReference(
     formId: string,
     idempotencyKey: string,
     entityData: DeepPartial<FormSubmissionEntity>,
     referencePrefix?: string,
-  ): Promise<FormSubmissionEntity> {
+  ): Promise<{ row: FormSubmissionEntity; inserted: boolean }> {
     const MAX_ATTEMPTS = 5;
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       const referenceCode = generateReferenceCode(formId, {
         prefix: referencePrefix,
       });
       try {
-        return await this.submissionRepo.save(
+        const row = await this.submissionRepo.save(
           this.submissionRepo.create({ ...entityData, referenceCode }),
         );
+        return { row, inserted: true };
       } catch (err) {
         const constraint = violatedUniqueConstraint(err);
         if (constraint?.includes("idempotency_key")) {
           const winner = await this.submissionRepo.findOne({
             where: { idempotencyKey },
           });
-          if (winner) return winner;
+          if (winner) return { row: winner, inserted: false };
         }
         if (
           constraint?.includes("reference_code") &&
