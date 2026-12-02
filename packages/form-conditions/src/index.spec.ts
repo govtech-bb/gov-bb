@@ -1674,6 +1674,79 @@ describe("evaluateFormConditions — answers the applicant can't see (#3948)", (
     ]);
   });
 
+  // `f` hides on its own step; `g` reads `f` with no targetStepId.
+  const showF: FieldConditionalOnBehaviour = {
+    type: "fieldConditionalOn",
+    targetFieldId: "trigger",
+    operator: "equal",
+    value: "show",
+  };
+  const showGIfF: FieldConditionalOnBehaviour = {
+    type: "fieldConditionalOn",
+    targetFieldId: "f",
+    operator: "equal",
+    value: "yes",
+  };
+
+  it("doesn't read another step's answer for a hidden field with the same id", () => {
+    const contract = makeContract([
+      {
+        stepId: "s",
+        fieldIds: ["trigger", "f", "g"],
+        fieldBehaviours: {
+          f: [{ ...showF, targetStepId: "s" }],
+          g: [showGIfF],
+        },
+      },
+      { stepId: "t", fieldIds: ["f"] },
+    ]);
+
+    const result = evaluateFormConditions(contract, {
+      s: { trigger: "hide", f: "yes", g: "answer" },
+      t: { f: "yes" },
+    });
+
+    expect(isHidden(result, "s", "f")).toBe(true);
+    expect(isHidden(result, "s", "g")).toBe(true);
+    expect(result.visibleValues.s).toEqual({ trigger: "hide" });
+  });
+
+  it("doesn't read another step's answer for a hidden field in a repeat instance", () => {
+    const contract = {
+      steps: [
+        {
+          stepId: "people",
+          behaviours: [
+            { type: "repeatable", min: 0, max: 5 } as RepeatableBehaviour,
+          ],
+          elements: [
+            { fieldId: "trigger" },
+            { fieldId: "f", behaviours: [showF] },
+            { fieldId: "g", behaviours: [showGIfF] },
+          ],
+        },
+        { stepId: "t", elements: [{ fieldId: "f" }] },
+      ],
+    };
+
+    const result = evaluateFormConditions(contract, {
+      people: [
+        { trigger: "show", f: "yes", g: "kept" },
+        { trigger: "hide", f: "yes", g: "stale" },
+      ],
+      t: { f: "yes" },
+    });
+
+    const hidden = result.hiddenFieldsByInstance.get("people");
+    expect(hidden?.[0]?.has("g")).toBe(false);
+    expect(hidden?.[1]?.has("f")).toBe(true);
+    expect(hidden?.[1]?.has("g")).toBe(true);
+    expect(result.visibleValues.people).toEqual([
+      { trigger: "show", f: "yes", g: "kept" },
+      { trigger: "hide" },
+    ]);
+  });
+
   it("returns the visible values and leaves the caller's values untouched", () => {
     const values: SubmissionValues = {
       a: { "a-answer": "no" },

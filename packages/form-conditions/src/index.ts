@@ -162,17 +162,29 @@ export function evaluateFormConditions(
         flatValues[fieldId] = stepValue[fieldId];
     }
   };
+  // Answers dropped from the current instance. A condition with no targetStepId
+  // reads them as empty, not from another step's field with the same id.
+  let droppedInInstance = new Set<string>();
   const judge = (
     condition: Condition,
     instanceValues?: Record<string, unknown>,
-  ): boolean =>
-    evaluateCondition(condition, visibleValues, flatValues, instanceValues);
+  ): boolean => {
+    const id = condition.targetFieldId;
+    const local =
+      instanceValues &&
+      condition.targetStepId === undefined &&
+      droppedInInstance.has(id)
+        ? { ...instanceValues, [id]: undefined }
+        : instanceValues;
+    return evaluateCondition(condition, visibleValues, flatValues, local);
+  };
   const dropAnswer = (
     stepValues: Record<string, unknown>,
     fieldId: string,
   ): void => {
     if (!(fieldId in stepValues)) return;
     delete stepValues[fieldId];
+    droppedInInstance.add(fieldId);
     refreshFlat(fieldId);
   };
 
@@ -225,6 +237,7 @@ export function evaluateFormConditions(
     const optionalByInstance: Array<Set<string>> = [];
 
     for (const instanceValues of instances) {
+      droppedInInstance = new Set();
       const activeInStep = new Set<string>();
       const hiddenInStep = new Set<string>();
       const optionalInStep = new Set<string>();
