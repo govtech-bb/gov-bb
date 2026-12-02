@@ -5,6 +5,7 @@ import {
   type OnModuleDestroy,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { EventEmitter2 } from "@nestjs/event-emitter";
 import { z } from "zod";
 import type { ServiceContractRecipe } from "@govtech-bb/form-types";
 import { RegistryService } from "@/registry/registry.service";
@@ -25,6 +26,8 @@ const RECIPES_REQUEST_TIMEOUT_MS = 5_000;
  * development-only `db` and `both` are `files` here.
  */
 export type ApiV2RecipesMode = "files" | "shadow" | "api_v2";
+
+const RECIPE_SOURCES = new Set(["files", "db", "both", "shadow", "api_v2"]);
 
 // api_v2's `GET /form-recipes`. `sha256` is the hash of the recipe's text as
 // api_v2 stores it, which is the file's text.
@@ -123,8 +126,15 @@ export class ApiV2RecipesService
     private readonly recipeFileLoader: RecipeFileLoaderService,
     private readonly registryService: RegistryService,
     config: ConfigService,
+    private readonly events: EventEmitter2,
   ) {
     const source = config.get<string>("RECIPE_SOURCE", "files");
+    // Warn, not refuse: a stale value must not stop an API that can serve.
+    if (!RECIPE_SOURCES.has(source)) {
+      this.logger.warn(
+        `RECIPE_SOURCE=${source} is not files, shadow, api_v2, db or both; falling back to "files".`,
+      );
+    }
     this.mode = source === "shadow" || source === "api_v2" ? source : "files";
     this.formRecipesUrl = config
       .get<string>("FORM_RECIPES_URL", "")
@@ -173,7 +183,14 @@ export class ApiV2RecipesService
       this.lastSuccessfulReadAt = new Date();
       this.lastFailure = null;
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      // fetch reports every network failure as "fetch failed", with the
+      // reason (a refused connection, a redirect) in `cause`.
+      const message =
+        err instanceof Error
+          ? err.cause instanceof Error
+            ? `${err.message}: ${err.cause.message}`
+            : err.message
+          : String(err);
       this.lastFailure = { at: new Date(), message };
       this.logger.error(`Form recipes not read from api_v2: ${message}`);
     } finally {
@@ -190,6 +207,8 @@ export class ApiV2RecipesService
         ...(this.etag ? { "if-none-match": this.etag } : {}),
       },
       signal: AbortSignal.timeout(RECIPES_REQUEST_TIMEOUT_MS),
+      // fetch would send the key on to wherever a redirect points.
+      redirect: "error",
     });
     if (response.status === 304 && this.etag) return;
     if (!response.ok) {
@@ -220,6 +239,8 @@ export class ApiV2RecipesService
     } else {
       this.recipeFileLoader.replaceAll(candidate);
       this.installed = { forms: candidate.size, at: new Date() };
+      // Contracts built from the previous set are stale (EmailBodyBuilder).
+      this.events.emit("form-recipes.installed");
     }
     this.etag = response.headers.get("etag") ?? undefined;
   }
