@@ -122,7 +122,14 @@ import * as formsLibMock from "@forms/lib";
 // form-validation-error payload tests (#3929).
 import { collectStepErrorCodes as realCollectStepErrorCodes } from "../lib/form-builder/validation-builder";
 
-vi.mock("@forms/lib", () => ({
+vi.mock("@forms/lib", async () => ({
+  // The real one, so per-answer titles, labels and hints resolve from the
+  // values each test feeds the store.
+  getVisibleValues: (
+    await vi.importActual<
+      typeof import("../lib/form-builder/helpers/behavior-helper")
+    >("../lib/form-builder/helpers/behavior-helper")
+  ).getVisibleValues,
   getFullFieldId: (step: string, field: string) => `${step}_${field}`,
   addRepeatableStep: vi.fn(() => []),
   removeRepeatableStep: vi.fn(() => []),
@@ -2181,6 +2188,6 @@ describe("FormRenderer — returning from a Change (#2812)", () => {
     const target = makeStep("s2");
 
     expect(renderAt(true).isStepValid(target)).toBe(false);
-    expect(stepPassesValidation).toHaveBeenCalledWith(target, mockForm);
+    expect(stepPassesValidation).toHaveBeenCalledWith(target, mockForm, []);
   });
 });

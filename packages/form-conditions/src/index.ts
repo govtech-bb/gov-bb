@@ -1,4 +1,5 @@
 import type {
+  Behaviour,
   ConditionalHint,
   ConditionalLabel,
   FieldConditionalOnBehaviour,
@@ -6,7 +7,6 @@ import type {
   OptionalIfBehaviour,
   StepConditionalOnBehaviour,
   RepeatableBehaviour,
-  ServiceContract,
   SubmissionValues,
 } from "@govtech-bb/form-types";
 import { evaluateCondition, firstMatch, flattenStepValues } from "./internals";
@@ -97,18 +97,32 @@ export interface ConditionResult {
    * matches. These fields stay active/visible; the set only flags them as
    * not-required so callers can relax the `required` rule. */
   optionalFieldsByInstance: Map<string, Array<Set<string>>>;
+  /** The values without any answer on a hidden step or a hidden field: what
+   * every condition was judged against, and what a per-answer title, label,
+   * hint or passage should be resolved from. */
+  visibleValues: SubmissionValues;
 }
 
-function isRepeatable(
-  step: ServiceContract["steps"][number],
-): RepeatableBehaviour | undefined {
+/** The parts of a step the walk reads. The API passes its contract's steps;
+ * the forms app passes its own, so both judge visibility by this one rule. */
+export interface ConditionStep {
+  stepId: string;
+  behaviours?: Behaviour[];
+  elements: Array<{
+    fieldId: string;
+    isHidden?: boolean;
+    behaviours?: Behaviour[];
+  }>;
+}
+
+function isRepeatable(step: ConditionStep): RepeatableBehaviour | undefined {
   return step.behaviours?.find(
     (b): b is RepeatableBehaviour => b.type === "repeatable",
   );
 }
 
 function getInstances(
-  step: ServiceContract["steps"][number],
+  step: ConditionStep,
   values: SubmissionValues,
 ): Array<Record<string, unknown>> | null {
   const raw = values[step.stepId];
@@ -117,11 +131,35 @@ function getInstances(
   return [raw];
 }
 
+// A copy deep enough that dropping an answer never touches the caller's values,
+// so an answer comes back when its step or field shows again.
+function copyValues(values: SubmissionValues): SubmissionValues {
+  const copy: Record<string, unknown> = {};
+  for (const [stepId, stepValue] of Object.entries(values)) {
+    copy[stepId] = Array.isArray(stepValue)
+      ? stepValue.map((instance) => ({ ...instance }))
+      : { ...stepValue };
+  }
+  return copy as SubmissionValues;
+}
+
+// Steps are judged in order, and the fields inside each step in order. An
+// answer the applicant can no longer see is dropped before anything after it is
+// judged, so a stale answer can't show or hide a later step or field.
 export function evaluateFormConditions(
-  contract: ServiceContract,
+  contract: { steps: ConditionStep[] },
   values: SubmissionValues,
 ): ConditionResult {
-  const flatValues = flattenStepValues(values);
+  const visibleValues = copyValues(values);
+  let flatValues = flattenStepValues(visibleValues);
+  const dropAnswer = (
+    stepValues: Record<string, unknown>,
+    fieldId: string,
+  ): void => {
+    if (!(fieldId in stepValues)) return;
+    delete stepValues[fieldId];
+    flatValues = flattenStepValues(visibleValues);
+  };
 
   const result: ConditionResult = {
     activeStepIds: new Set(),
@@ -130,6 +168,7 @@ export function evaluateFormConditions(
     activeFieldsByInstance: new Map(),
     hiddenFieldsByInstance: new Map(),
     optionalFieldsByInstance: new Map(),
+    visibleValues,
   };
 
   for (const step of contract.steps) {
@@ -138,12 +177,18 @@ export function evaluateFormConditions(
     );
     const stepActive =
       stepConditions.length === 0 ||
-      stepConditions.every((b) => evaluateCondition(b, values, flatValues));
+      stepConditions.every((b) =>
+        evaluateCondition(b, visibleValues, flatValues),
+      );
 
     if (!stepActive) {
       result.hiddenStepIds.add(step.stepId);
       const hidden = new Set(step.elements.map((p) => p.fieldId));
       result.hiddenFieldIds.set(step.stepId, hidden);
+      if (step.stepId in visibleValues) {
+        delete visibleValues[step.stepId];
+        flatValues = flattenStepValues(visibleValues);
+      }
       continue;
     }
 
@@ -152,11 +197,13 @@ export function evaluateFormConditions(
     const repeatable = isRepeatable(step);
     let instances: Array<Record<string, unknown>>;
     if (repeatable) {
-      const got = getInstances(step, values);
+      const got = getInstances(step, visibleValues);
       if (got === null) continue;
       instances = got;
     } else {
-      instances = [(values[step.stepId] as Record<string, unknown>) ?? {}];
+      instances = [
+        (visibleValues[step.stepId] as Record<string, unknown>) ?? {},
+      ];
     }
 
     const activeByInstance: Array<Set<string>> = [];
@@ -171,6 +218,7 @@ export function evaluateFormConditions(
       for (const primitive of step.elements) {
         if (primitive.isHidden === true) {
           hiddenInStep.add(primitive.fieldId);
+          dropAnswer(instanceValues, primitive.fieldId);
           continue;
         }
         const fieldConditions = (primitive.behaviours ?? []).filter(
@@ -180,7 +228,7 @@ export function evaluateFormConditions(
         const fieldActive =
           fieldConditions.length === 0 ||
           fieldConditions.every((b) =>
-            evaluateCondition(b, values, flatValues, instanceValues),
+            evaluateCondition(b, visibleValues, flatValues, instanceValues),
           );
         if (fieldActive) activeInStep.add(primitive.fieldId);
         else hiddenInStep.add(primitive.fieldId);
@@ -194,11 +242,13 @@ export function evaluateFormConditions(
         if (
           optionalConditions.length > 0 &&
           optionalConditions.every((b) =>
-            evaluateCondition(b, values, flatValues, instanceValues),
+            evaluateCondition(b, visibleValues, flatValues, instanceValues),
           )
         ) {
           optionalInStep.add(primitive.fieldId);
         }
+
+        if (!fieldActive) dropAnswer(instanceValues, primitive.fieldId);
       }
 
       activeByInstance.push(activeInStep);

@@ -91,7 +91,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={makeMockForm() as never}
         visibleSteps={steps}
       />,
@@ -134,7 +134,7 @@ describe("Review", () => {
 
     const { rerender } = render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: [conditionalStep] } as FormMeta}
         form={form as never}
         visibleSteps={[conditionalStep]}
       />,
@@ -146,7 +146,7 @@ describe("Review", () => {
     // Flip the watched answer → the static title is used instead.
     rerender(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: [conditionalStep] } as FormMeta}
         form={
           makeMockForm({
             "applying-for-yourself_applying-for-yourself": "no",
@@ -189,7 +189,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={form as never}
         visibleSteps={steps}
       />,
@@ -228,7 +228,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={makeMockForm({ "step-1.visible": "Answered" }) as never}
         visibleSteps={steps}
       />,
@@ -272,7 +272,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={
           makeMockForm({
             "step-1_hasJob": "no",
@@ -314,7 +314,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={
           makeMockForm({
             "step-1_hasJob": "yes",
@@ -356,7 +356,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={form as never}
         visibleSteps={steps}
       />,
@@ -404,7 +404,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={form as never}
         visibleSteps={steps}
       />,
@@ -440,7 +440,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={makeMockForm() as never}
         visibleSteps={steps}
       />,
@@ -484,7 +484,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={form as never}
         visibleSteps={steps}
       />,
@@ -513,7 +513,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={form as never}
         visibleSteps={steps}
       />,
@@ -540,7 +540,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={form as never}
         visibleSteps={steps}
       />,
@@ -571,7 +571,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={form as never}
         visibleSteps={steps}
       />,
@@ -594,7 +594,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={form as never}
         visibleSteps={steps}
       />,
@@ -627,7 +627,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={form as never}
         visibleSteps={steps}
       />,
@@ -654,7 +654,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={form as never}
         visibleSteps={steps}
       />,
@@ -682,7 +682,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={makeMockForm() as never}
         visibleSteps={steps}
       />,
@@ -704,7 +704,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={makeMockForm() as never}
         visibleSteps={steps}
       />,
@@ -730,7 +730,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={makeMockForm() as never}
         visibleSteps={steps}
       />,
@@ -766,7 +766,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={form as never}
         visibleSteps={steps}
       />,
@@ -794,7 +794,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={form as never}
         visibleSteps={steps}
       />,
@@ -827,7 +827,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={form as never}
         visibleSteps={steps}
       />,
@@ -855,7 +855,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={form as never}
         visibleSteps={steps}
       />,
@@ -883,7 +883,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={form as never}
         visibleSteps={steps}
       />,
@@ -907,7 +907,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={form as never}
         visibleSteps={steps}
       />,
@@ -930,7 +930,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={form as never}
         visibleSteps={steps}
       />,
@@ -955,7 +955,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={makeMockForm() as never}
         visibleSteps={steps}
       />,
@@ -976,7 +976,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={{ ...baseFormMeta, formId: "my-form" } as FormMeta}
+        formMeta={{ ...baseFormMeta, formId: "my-form", steps } as FormMeta}
         form={makeMockForm() as never}
         visibleSteps={steps}
       />,
@@ -1002,7 +1002,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={{ ...baseFormMeta, formId: "my-form" } as FormMeta}
+        formMeta={{ ...baseFormMeta, formId: "my-form", steps } as FormMeta}
         form={makeMockForm() as never}
         visibleSteps={steps}
         previewToken="prev-1"
@@ -1030,7 +1030,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={makeMockForm() as never}
         visibleSteps={steps}
       />,
@@ -1054,7 +1054,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={makeMockForm() as never}
         visibleSteps={steps}
       />,
@@ -1070,13 +1070,14 @@ describe("Review", () => {
   it.each(["metaKey", "ctrlKey", "shiftKey", "altKey"])(
     "preserves native Change link navigation with %s",
     (modifier) => {
+      const steps = [
+        makeStep({ stepId: "step-personal", title: "Personal Details" }),
+      ];
       render(
         <Review
-          formMeta={baseFormMeta as FormMeta}
+          formMeta={{ ...baseFormMeta, steps } as FormMeta}
           form={makeMockForm() as never}
-          visibleSteps={[
-            makeStep({ stepId: "step-personal", title: "Personal Details" }),
-          ]}
+          visibleSteps={steps}
         />,
       );
 
@@ -1103,7 +1104,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={makeMockForm() as never}
         visibleSteps={steps}
       />,
@@ -1154,7 +1155,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={form as never}
         visibleSteps={steps}
       />,
@@ -1178,7 +1179,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={makeMockForm() as never}
         visibleSteps={steps}
       />,
@@ -1201,7 +1202,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={makeMockForm() as never}
         visibleSteps={steps}
       />,
@@ -1228,7 +1229,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={makeMockForm() as never}
         visibleSteps={steps}
       />,
@@ -1259,7 +1260,7 @@ describe("Review", () => {
 
     const { container } = render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={form as never}
         visibleSteps={steps}
       />,
@@ -1293,7 +1294,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={form as never}
         visibleSteps={steps}
       />,
@@ -1322,7 +1323,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={form as never}
         visibleSteps={steps}
       />,
@@ -1351,7 +1352,7 @@ describe("Review", () => {
 
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
         form={form as never}
         visibleSteps={steps}
       />,
@@ -1384,18 +1385,19 @@ describe("Review — checkbox-accordion (#3064)", () => {
       },
     ],
   });
+  const steps = [
+    makeStep({
+      stepId: "step-1",
+      title: "Step One",
+      fields: [accordionField],
+    }),
+  ];
   const renderWith = (value: unknown) =>
     render(
       <Review
-        formMeta={baseFormMeta as FormMeta}
+        formMeta={{ ...baseFormMeta, steps } as FormMeta}
         form={makeMockForm({ "step-1.food-served": value }) as never}
-        visibleSteps={[
-          makeStep({
-            stepId: "step-1",
-            title: "Step One",
-            fields: [accordionField],
-          }),
-        ]}
+        visibleSteps={steps}
       />,
     );
 

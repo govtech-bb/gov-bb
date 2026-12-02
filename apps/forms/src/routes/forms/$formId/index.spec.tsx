@@ -1464,6 +1464,7 @@ describe("RouteComponent onSubmit handler", () => {
     expect(mockGetVisibleFields).toHaveBeenCalledWith(
       stepWithHiddenFields,
       mockFormInstance,
+      expect.any(Array),
     );
     // Inspect the actual hiddenFields arg passed to formatDataForSubmission
     // rather than just confirming the function was called. An inverted
