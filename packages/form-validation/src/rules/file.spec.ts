@@ -8,9 +8,18 @@ const file = (name: string, size: number, type?: string) => ({
   type,
 });
 
-// A crafted submission can put anything in a file value. Each of these threw a
-// TypeError (a 500 on submit) instead of failing the rule.
-const MALFORMED_ENTRIES: unknown[] = ["x", {}, null, { key: 1 }];
+// A crafted submission can put anything in a file value. None of these is a
+// file, so each must fail the rule: not throw (a 500 on submit), not pass.
+const MALFORMED_ENTRIES: unknown[] = [
+  "x",
+  {},
+  null,
+  { key: 1 },
+  { name: 5, size: 1 },
+  { name: "a.pdf" },
+  { name: "a.pdf", size: "1" },
+  { name: "a.pdf", size: 1, type: 5 },
+];
 
 describe("fileTypesRunner", () => {
   it("passes when all files have allowed extension", () => {
