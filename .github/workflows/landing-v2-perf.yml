@@ -141,11 +141,14 @@ jobs:
     permissions:
       contents: read
     # One perf job at a time on any ref, so no host takes two loads at once.
-    # A later run queues (the newest queued one wins) and never stops one
-    # that is measuring. Job-level, so a run the gate skips never waits.
+    # Later jobs queue in order and never stop one that is measuring:
+    # `queue: max`, because the default (`single`) lets a new pending job
+    # cancel an older pending one, and the Lighthouse job shares this group.
+    # Job-level, so a run the gate skips never waits.
     concurrency:
       group: landing-v2-perf
       cancel-in-progress: false
+      queue: max
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
@@ -176,20 +179,19 @@ jobs:
 
   lighthouse:
     name: Landing Lighthouse (api_v2)
-    # Starts after this run's TTFB job, even a failed one. If both queued in
-    # the shared group at once, a later run's pending job would cancel this
-    # run's pending one.
+    # Starts after this run's TTFB job, even a failed one.
     needs: [gate, ttfb]
     if: ${{ !cancelled() && needs.gate.outputs.run == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
-    # The TTFB job's group, so Lighthouse never measures sandbox while
-    # another run's k6 loads it.
+    # The TTFB job's group and queue, so Lighthouse never measures sandbox
+    # while another run's k6 loads it, and no run's pending job is cancelled.
     concurrency:
       group: landing-v2-perf
       cancel-in-progress: false
+      queue: max
     env:
       LHCI: "@lhci/cli@0.16.1"
     steps:
@@ -203,7 +205,7 @@ jobs:
 
       # The visual parity check's template pages, 3 runs each in the runner's
       # Google Chrome. A page sandbox answers 404 for (not public yet) is
-      # skipped, as there. Fixed budgets only: staging reads api_v2 too
+      # skipped. Fixed budgets only: staging reads api_v2 too
       # (alpha-infra#865), so it is no static baseline.
       - name: Run Lighthouse
         run: |
@@ -241,5 +243,7 @@ jobs:
                 "| \(.requestedUrl | sub("^https://[^/]+"; "")) | \($s.performance) | \($s.accessibility) | \($s["best-practices"]) | \($s.seo) | \($a["largest-contentful-paint"].numericValue | round) ms | \($a["cumulative-layout-shift"].numericValue * 1000 | round / 1000) | \($a["total-blocking-time"].numericValue | round) ms |"'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Runs even if the summary step fails, so the budget lines always show.
       - name: Check budgets
+        if: ${{ !cancelled() }}
         run: pnpm dlx "$LHCI" assert --config=apps/landing/perf/lighthouserc.yml
