@@ -45,6 +45,7 @@ If this file conflicts in a merge, don't resolve it by hand: run `pnpm adr-index
 | [0138](0138-landing-tools-send-shared-fixed-name-events.md) | Landing tools send shared, fixed-name events |
 | [0139](0139-api-v2-generates-migrations-from-schema.md) | api_v2 generates migrations from schema.ts |
 | [0140](0140-interactive-tools-keep-their-code-in-landing-and-read-their-data-from-api-v2.md) | Interactive tools keep their code in landing and read their data from api_v2 |
+| [0141](0141-hidden-answers-count-as-empty-when-conditions-are-judged.md) | Hidden answers count as empty when conditions are judged |
 
 ## Deferred
 
