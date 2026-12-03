@@ -6,6 +6,9 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type * as analytics from '../lib/analytics'
 import type { CategoryTreeResult } from '../lib/api-v2-categories'
+import type { ViewLevel } from '../lib/frontmatter'
+import type { ServiceStatusEntry } from '../lib/service-status'
+import { categoryServices } from '../content/registry'
 import type { Route as SearchResultsRoute } from './search-results'
 
 vi.mock('../lib/analytics', async (importOriginal) => ({
@@ -33,11 +36,16 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function renderResults(q: string, categoryTree: CategoryTreeResult) {
+function renderResults(
+  q: string,
+  categoryTree: CategoryTreeResult,
+  level: ViewLevel = 'public',
+  serviceStatuses: ServiceStatusEntry[] = [],
+) {
   vi.spyOn(Route, 'useSearch').mockReturnValue({ q } as never)
   vi.spyOn(Route, 'useRouteContext').mockReturnValue({
-    level: 'public',
-    serviceStatuses: [],
+    level,
+    serviceStatuses,
     categoryTree,
   } as never)
   vi.spyOn(Route, 'useLoaderData').mockReturnValue([] as never)
@@ -81,5 +89,31 @@ describe('search results: categories (#3965)', () => {
       null,
     )
     expect(screen.getByText(/We could not find any results/)).toBeTruthy()
+  })
+
+  // The page must offer exactly the categories the home page shows this viewer.
+  // Pensions and Gratuities has only a preview service, so the public never sees
+  // it unless a service status makes that service public.
+  describe('a category only some viewers can see', () => {
+    const pensions = () => screen.queryByRole('link', { name: /Pensions/ })
+
+    it('is hidden from the public', () => {
+      renderResults('pensions', { kind: 'disabled' }, 'public')
+      expect(pensions()).toBe(null)
+    })
+
+    it('is offered to a reviewer at preview level', () => {
+      renderResults('pensions', { kind: 'disabled' }, 'preview')
+      expect(pensions()?.getAttribute('href')).toBe('/pensions-and-gratuities')
+    })
+
+    it('is offered to the public once a service status makes its service public', () => {
+      const [service] = categoryServices('pensions-and-gratuities', 'preview')
+      const key = service.frontmatter.form_id ?? service.slug
+      renderResults('pensions', { kind: 'disabled' }, 'public', [
+        [key, 'enabled'],
+      ])
+      expect(pensions()?.getAttribute('href')).toBe('/pensions-and-gratuities')
+    })
   })
 })
