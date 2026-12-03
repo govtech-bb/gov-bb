@@ -93,7 +93,9 @@ test.describe("Journey 4 — a submission reaches case management and back", () 
     let step = expectStep(page, "details", { exact: true });
     await expect(page.locator("h1")).toContainText("Your details");
     await selectDropdown(page, step, "title", "mr");
-    await fillField(page, step, "first-name", "E2E");
+    // Letters only — the name fields reject digits ("E2E" tripped the
+    // first-name validation and the step never advanced).
+    await fillField(page, step, "first-name", "Casey");
     await fillField(page, step, "last-name", "CaseCheck");
     await selectRadio(page, step, "sex", "male");
     await selectDropdown(page, step, "nationality", "barbadian");

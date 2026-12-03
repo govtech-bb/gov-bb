@@ -942,6 +942,12 @@ jobs:
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
+    # TEMPORARY: J4 now runs for real on staging but is still being stabilised
+    # (first real runs). It is not a gate yet (not in summary.needs), but a failed
+    # job would still mark the whole Deploy Staging run red. Tolerate its failure
+    # so a red J4 doesn't mask the actual deploy's status. REMOVE this when the
+    # journey is green and we re-arm it fail-closed + into the prod gate (#3861).
+    continue-on-error: true
     # E2E_CAMS_API_KEY lives in this GitHub Environment, visible only to a job
     # that declares it. This job assumes no AWS role, so the environment adds no
     # OIDC behaviour.
