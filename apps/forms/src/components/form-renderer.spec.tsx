@@ -122,7 +122,14 @@ import * as formsLibMock from "@forms/lib";
 // form-validation-error payload tests (#3929).
 import { collectStepErrorCodes as realCollectStepErrorCodes } from "../lib/form-builder/validation-builder";
 
-vi.mock("@forms/lib", () => ({
+vi.mock("@forms/lib", async () => ({
+  // The real one, so per-answer titles, labels and hints resolve from the
+  // values each test feeds the store.
+  getVisibleValues: (
+    await vi.importActual<
+      typeof import("../lib/form-builder/helpers/behavior-helper")
+    >("../lib/form-builder/helpers/behavior-helper")
+  ).getVisibleValues,
   getFullFieldId: (step: string, field: string) => `${step}_${field}`,
   addRepeatableStep: vi.fn(() => []),
   removeRepeatableStep: vi.fn(() => []),
@@ -155,7 +162,6 @@ function makeMeta(overrides: Record<string, unknown> = {}) {
     contactDetails: undefined,
     defaultValues: {},
     repeatSettings: {},
-    stepConditionalTargets: {},
     ...overrides,
   };
 }
@@ -174,7 +180,6 @@ function makePlainField(id: string, fieldId: string, stepId: string) {
     htmlType: "text" as const,
     disabled: false,
     hidden: false,
-    conditionallyHidden: false,
     behaviours: [],
   };
 }
@@ -792,6 +797,105 @@ describe("FormRenderer", () => {
     });
   });
 
+  describe("an answer on a step that is now hidden (#3948)", () => {
+    // The applicant said they own property, answered "with another person" on
+    // the step that question opens, then went back and said they own none.
+    // That step is now hidden, but form state keeps its answer (keep-but-hide),
+    // so the label, hint and title must not resolve from it.
+    const steps = [
+      makeStep("owns-property", [
+        makePlainField("owns-property_owns", "owns", "owns-property"),
+      ]),
+      makeStep(
+        "applying-with",
+        [
+          makePlainField(
+            "applying-with_applying-with",
+            "applying-with",
+            "applying-with",
+          ),
+        ],
+        [
+          {
+            type: "stepConditionalOn",
+            targetStepId: "owns-property",
+            targetFieldId: "owns",
+            operator: "equal",
+            value: "yes",
+          },
+        ],
+      ),
+    ];
+    const watchesApplyingWith = {
+      targetStepId: "applying-with",
+      targetFieldId: "applying-with",
+      operator: "equal" as const,
+      value: "with-another-person",
+    };
+    const propertyStep = {
+      ...makeStep("property", [
+        {
+          ...makePlainField("property_land", "land", "property"),
+          label: "Land you own",
+          conditionalLabel: [
+            { ...watchesApplyingWith, label: "Land you own jointly" },
+          ],
+          hint: "Static hint",
+          conditionalHint: [
+            { ...watchesApplyingWith, hint: "Include land you own jointly." },
+          ],
+        },
+      ]),
+      title: "Tell us about your land",
+      conditionalTitle: [
+        { ...watchesApplyingWith, title: "Tell us about your joint land" },
+      ],
+    };
+
+    beforeEach(() => {
+      mockUseStore.mockImplementation(
+        (_store: unknown, selector: (state: any) => any) =>
+          selector({
+            values: {
+              "owns-property_owns": "no",
+              "applying-with_applying-with": "with-another-person", // stale
+            },
+            fieldMeta: {},
+          }),
+      );
+      render(
+        <FormRenderer
+          form={mockForm}
+          formMeta={makeMeta({ steps: [...steps, propertyStep] }) as any}
+          stepId="property"
+          visibleSteps={[propertyStep]}
+          repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
+          submissionState={mockSubmissionState as any}
+        />,
+      );
+    });
+
+    it("renders the field's default label", () => {
+      expect(screen.getByTestId("field-renderer")).toHaveAttribute(
+        "data-label",
+        "Land you own",
+      );
+    });
+
+    it("renders the field's static hint", () => {
+      expect(screen.getByTestId("field-renderer")).toHaveAttribute(
+        "data-hint",
+        "Static hint",
+      );
+    });
+
+    it("renders the step's default title", () => {
+      expect(
+        screen.getByRole("heading", { name: /Tell us about your land/ }),
+      ).toBeInTheDocument();
+    });
+  });
+
   it("renders a FieldRenderer for each plain field in the step", () => {
     const fields = [
       makePlainField("step-1_field-a", "field-a", "step-1"),
@@ -858,7 +962,6 @@ describe("FormRenderer", () => {
       htmlType: "show-hide" as any,
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       behaviours: [],
     };
     const controlledField = {
@@ -870,7 +973,6 @@ describe("FormRenderer", () => {
       htmlType: "text" as const,
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       behaviours: [{ type: "fieldConditionalOn", targetFieldId: "toggle" }],
     };
     const step = makeStep("step1", [toggleField, controlledField]);
@@ -907,7 +1009,6 @@ describe("FormRenderer", () => {
       htmlType: "radio" as const,
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       options: [
         { value: "yes", label: "Yes" },
         { value: "no", label: "No" },
@@ -923,7 +1024,6 @@ describe("FormRenderer", () => {
       htmlType: "text" as const,
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       behaviours: [
         {
           type: "fieldConditionalOn",
@@ -975,7 +1075,6 @@ describe("FormRenderer", () => {
       htmlType: "radio" as const,
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       options: [
         { value: "yes", label: "Yes" },
         { value: "no", label: "No" },
@@ -1051,7 +1150,6 @@ describe("FormRenderer", () => {
       htmlType: "select" as const,
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       options: [
         { value: "yes", label: "Yes" },
         { value: "no", label: "No" },
@@ -1067,7 +1165,6 @@ describe("FormRenderer", () => {
       htmlType: "text" as const,
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       behaviours: [
         {
           type: "fieldConditionalOn",
@@ -1115,7 +1212,6 @@ describe("FormRenderer", () => {
       htmlType: "checkbox" as const,
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       options: [
         { value: "yes", label: "Yes" },
         { value: "no", label: "No" },
@@ -1131,7 +1227,6 @@ describe("FormRenderer", () => {
       htmlType: "text" as const,
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       behaviours: [
         {
           type: "fieldConditionalOn",
@@ -1178,7 +1273,6 @@ describe("FormRenderer", () => {
       htmlType: "checkbox" as const,
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       options: [
         { value: "yes", label: "Yes" },
         { value: "maybe", label: "Maybe" },
@@ -1195,7 +1289,6 @@ describe("FormRenderer", () => {
       htmlType: "text" as const,
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       behaviours: [
         {
           type: "fieldConditionalOn",
@@ -2194,6 +2287,6 @@ describe("FormRenderer — returning from a Change (#2812)", () => {
     const target = makeStep("s2");
 
     expect(renderAt(true).isStepValid(target)).toBe(false);
-    expect(stepPassesValidation).toHaveBeenCalledWith(target, mockForm);
+    expect(stepPassesValidation).toHaveBeenCalledWith(target, mockForm, []);
   });
 });

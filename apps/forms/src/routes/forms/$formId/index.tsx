@@ -3,7 +3,7 @@ import { canDropPreviewToken } from "../../../lib/preview-url";
 import {
   getVisibleSteps,
   getVisibleFields,
-  getFullFieldId,
+  getVisibleValues,
   restoreRepeatableStepsFromStorage,
   contractQueryOptions,
   formMetaQueryOptions,
@@ -15,6 +15,7 @@ import {
   type FormSearchParams,
 } from "../../../types/form-search-param.type";
 import { useForm, useStore, revalidateLogic } from "@tanstack/react-form";
+import { shallow } from "@tanstack/react-store";
 import type {
   RepeatableStepSettings,
   FormValues,
@@ -49,7 +50,6 @@ import {
   resolveServerFieldErrors,
 } from "../../../lib/server-field-errors";
 import { resolveConditionalMarkdown } from "@govtech-bb/form-conditions";
-import { buildStepScopedValues } from "../../../lib/form-builder/helpers/value-tree";
 import { formCategory, rememberFormCategory } from "../../../lib/form-category";
 import {
   resolveSubmissionOutcome,
@@ -328,16 +328,13 @@ function FormView() {
     },
     onSubmit: async ({ value }) => {
       const values = value as FormValues;
-      // Hidden = the complement of the evaluated visible set (#737). The
-      // render-mutated conditionallyHidden flag goes stale for fields that
-      // never re-mounted after their controlling answer flipped, which
-      // would leak de-selected answers into the payload.
+      // Hidden = the complement of the evaluated visible set (#737).
       // Keyed by stepId, the visible field ids per step — the submission
       // payload's hidden set is its complement, and the printed confirmation's
       // answers are built from it below, so the two cannot disagree.
       const visibleFieldIdsByStep: Record<string, string[]> = {};
       const hiddenFields = visibleSteps.flatMap((step) => {
-        const visible = getVisibleFields(step, form);
+        const visible = getVisibleFields(step, form, formMeta.steps);
         const visibleFieldIds = new Set(visible.map((field) => field.id));
         visibleFieldIdsByStep[step.stepId] = visible.map(
           (field) => field.fieldId,
@@ -455,7 +452,7 @@ function FormView() {
       const resolvedMarkdown = confirmationStep
         ? resolveConditionalMarkdown(
             confirmationStep,
-            buildStepScopedValues(values as Record<string, unknown>),
+            getVisibleValues(formMeta.steps, values as Record<string, unknown>),
           )
         : undefined;
 
@@ -508,26 +505,14 @@ function FormView() {
     storeFormData(formMeta.formId, formValues);
   }, [formMeta.formId, formValues]);
 
-  // Visible steps depend on the values of the fields that other steps'
-  // visibility conditions reference. `formValues` (subscribed above) already
-  // updates on every value change, so derive a stable primitive key from just
-  // those conditional-target values and recompute only when one of them
-  // changes. This replaces a `useStore`-in-a-loop (a rules-of-hooks violation)
-  // whose fresh-array dependency also defeated the memo on every render.
-  const conditionalTargetKey = Object.entries(formMeta.stepConditionalTargets)
-    .flatMap(([stepId, fieldIds]) =>
-      fieldIds.map((fieldId) =>
-        String(formValues[getFullFieldId(stepId, fieldId)] ?? ""),
-      ),
-    )
-    .join("|");
-
-  const visibleSteps = React.useMemo(
+  // The steps whose conditions hold for the current answers, re-evaluated on
+  // every change, so any answer a condition reads (a date included, #3917)
+  // can show or hide a step. shallow keeps the same array while the steps
+  // shown are the same ones.
+  const visibleSteps = useStore(
+    form.store,
     () => getVisibleSteps(formMeta.steps, form),
-    // `form` is a stable ref; the recompute is intentionally keyed off the
-    // conditional-target values captured in conditionalTargetKey.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [conditionalTargetKey, formMeta.steps],
+    shallow,
   );
 
   return (
