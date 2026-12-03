@@ -10,8 +10,9 @@ editor_v2 keeps its own series in [apps/editor_v2/docs/decisions](../../apps/edi
 Every ADR needs a status line under its title, for example `**Status:** Accepted`.
 After you add an ADR or change a status, run `pnpm adr-index` to update this
 file. CI (`pnpm validate-adrs`) fails if a status is missing or this file is out of date.
+If this file conflicts in a merge, don't resolve it by hand: run `pnpm adr-index` again.
 
-## Accepted (29)
+## Accepted
 
 | ADR | Decision |
 | --- | --- |
@@ -24,7 +25,7 @@ file. CI (`pnpm validate-adrs`) fails if a status is missing or this file is out
 | [0052](0052-landing-resolves-form-availability-at-runtime.md) | Landing resolves form availability at runtime, not at build time |
 | [0078](0078-chat-form-handoff-can-be-rag-driven.md) | Chat form handoff can be RAG-driven, but RAG never collects inline |
 | [0080](0080-chat-rag-suggestions-must-be-above-threshold-grounded.md) | Chat service suggestions must be above-threshold grounded |
-| [0083](0083-chat-funnel-state-machine-and-rag-confirm-offers.md) | 83. Chat funnel is an explicit state machine; RAG matches become confirmable offers |
+| [0083](0083-chat-funnel-state-machine-and-rag-confirm-offers.md) | Chat funnel is an explicit state machine; RAG matches become confirmable offers |
 | [0084](0084-chat-auto-confirms-unremovable-recipe-ceremony.md) | The chat auto-confirms recipe ceremony it can't remove |
 | [0086](0086-red-deploy-smoke-is-triage-not-a-spec-update.md) | A red deploy-gate smoke is triage, not an automatic spec update |
 | [0087](0087-smoke-submissions-produce-zero-side-effects-every-consumer-gates.md) | A smoke submission produces zero side-effects; every `submission.created` consumer gates on it |
@@ -45,13 +46,13 @@ file. CI (`pnpm validate-adrs`) fails if a status is missing or this file is out
 | [0139](0139-api-v2-generates-migrations-from-schema.md) | api_v2 generates migrations from schema.ts |
 | [0140](0140-interactive-tools-keep-their-code-in-landing-and-read-their-data-from-api-v2.md) | Interactive tools keep their code in landing and read their data from api_v2 |
 
-## Deferred (1)
+## Deferred
 
 | ADR | Decision |
 | --- | --- |
 | [0123](0123-content-pages-store-a-block-document-not-markdown.md) | `content_pages` stores a block document, not markdown |
 
-## Superseded (8)
+## Superseded
 
 | ADR | Decision | Superseded by |
 | --- | --- | --- |
@@ -64,7 +65,7 @@ file. CI (`pnpm validate-adrs`) fails if a status is missing or this file is out
 | [0071](0071-recipe-versions-are-immutable-and-deploy-claims-are-reserved.md) | Recipe versions are immutable, and a deploy claims its version before touching GitHub | 0097 |
 | [0113](0113-preview-submissions-opt-in-per-environment.md) | Feature-flagged forms are submittable per-environment via an opt-in flag | 0114 |
 
-## Deprecated (102)
+## Deprecated
 
 | ADR | Decision |
 | --- | --- |

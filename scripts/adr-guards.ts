@@ -62,6 +62,36 @@ export function parseAdr(file: string, text: string): Adr | string {
   return { file, number: name[1], title, status, kind };
 }
 
+/**
+ * Parses every ADR and renders the index. `readme` is the committed README
+ * ("" if it is missing): when given, a README that differs from the index is
+ * an error. Leave it out to only build the index.
+ */
+export function checkAdrs(
+  files: { name: string; text: string }[],
+  readme?: string,
+): { index: string; errors: string[] } {
+  const adrs: Adr[] = [];
+  const errors: string[] = [];
+  for (const { name, text } of files) {
+    const result = parseAdr(name, text);
+    if (typeof result === "string") errors.push(result);
+    else adrs.push(result);
+  }
+  // A guard that inspects nothing passes (#504), so finding no ADRs is an error.
+  if (files.length === 0) {
+    errors.push("no ADRs found: the guard inspected nothing");
+  }
+
+  const index = renderIndex(adrs);
+  if (errors.length === 0 && readme !== undefined && readme !== index) {
+    errors.push(
+      "docs/decisions/README.md is out of date. Run `pnpm adr-index` and commit it",
+    );
+  }
+  return { index, errors };
+}
+
 function supersededBy(status: string): string {
   const match = /Superseded by \[(?:ADR )?(\d{4})/i.exec(status);
   return match ? match[1] : "";
@@ -82,13 +112,14 @@ export function renderIndex(adrs: Adr[]): string {
     "Every ADR needs a status line under its title, for example `**Status:** Accepted`.",
     "After you add an ADR or change a status, run `pnpm adr-index` to update this",
     "file. CI (`pnpm validate-adrs`) fails if a status is missing or this file is out of date.",
+    "If this file conflicts in a merge, don't resolve it by hand: run `pnpm adr-index` again.",
   ];
 
   for (const kind of STATUS_KINDS) {
     const group = sorted.filter((a) => a.kind === kind);
     if (group.length === 0) continue;
     const showBy = kind === "Superseded";
-    out.push("", `## ${kind} (${group.length})`, "");
+    out.push("", `## ${kind}`, "");
     out.push(
       showBy ? "| ADR | Decision | Superseded by |" : "| ADR | Decision |",
     );
