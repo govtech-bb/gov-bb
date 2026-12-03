@@ -11,7 +11,7 @@ Every ADR needs a status line under its title, for example `**Status:** Accepted
 After you add an ADR or change a status, run `pnpm adr-index` to update this
 file. CI (`pnpm validate-adrs`) fails if a status is missing or this file is out of date.
 
-## Accepted (120)
+## Accepted (121)
 
 | ADR | Decision |
 | --- | --- |
@@ -23,6 +23,7 @@ file. CI (`pnpm validate-adrs`) fails if a status is missing or this file is out
 | [0010](0010-analytics-events-use-fixed-names-and-structured-data.md) | Analytics events use fixed names and structured data |
 | [0012](0012-markdown-loaders-must-be-browser-safe.md) | Markdown loaders in client-bundled modules must be browser-safe |
 | [0013](0013-vite-env-vars-use-import-meta-env-only.md) | Vite frontend env vars use `import.meta.env` only |
+| [0014](0014-submission-processors-iterate-internally.md) | Submission processors iterate over their own matching configs |
 | [0015](0015-exclude-infrastructure-files-from-coverage.md) | Exclude infrastructure files from Jest coverage collection |
 | [0016](0016-valueIsEmpty-treats-false-as-empty-by-design.md) | `valueIsEmpty` treats boolean `false` as empty by design |
 | [0017](0017-runtime-recipes-load-from-files-not-form_definitions-table.md) | Runtime recipes load from files, not the `form_definitions` table |
@@ -136,7 +137,7 @@ file. CI (`pnpm validate-adrs`) fails if a status is missing or this file is out
 | [0139](0139-api-v2-generates-migrations-from-schema.md) | api_v2 generates migrations from schema.ts |
 | [0140](0140-interactive-tools-keep-their-code-in-landing-and-read-their-data-from-api-v2.md) | Interactive tools keep their code in landing and read their data from api_v2 |
 
-## Superseded (9)
+## Superseded (11)
 
 | ADR | Decision | Superseded by |
 | --- | --- | --- |
@@ -145,23 +146,22 @@ file. CI (`pnpm validate-adrs`) fails if a status is missing or this file is out
 | [0011](0011-build-time-manifest-for-cross-app-link-availability.md) | Cross-app link availability is sourced from the destination app's API at build time | 0052 |
 | [0024](0024-builder-mode-handoff-goes-through-persistence.md) | Builder-mode handoff goes through persistence | 0041 |
 | [0038](0038-builder-version-bumps-are-client-side-and-deterministic.md) | Builder version bumps are client-side and deterministic | 0097 |
+| [0062](0062-validation-relaxing-recipe-edits-are-in-place.md) | Validation-relaxing recipe edits are in-place, no version bump | 0097 |
 | [0070](0070-declaration-step-contains-exactly-one-field.md) | The declaration step contains exactly one field | 0131 |
 | [0071](0071-recipe-versions-are-immutable-and-deploy-claims-are-reserved.md) | Recipe versions are immutable, and a deploy claims its version before touching GitHub | 0097 |
+| [0081](0081-save-changes-overwrites-in-place-deploy-cuts-versions.md) | Save Changes overwrites in place; Deploy is the only path that cuts a version | 0097 |
 | [0113](0113-preview-submissions-opt-in-per-environment.md) | Feature-flagged forms are submittable per-environment via an opt-in flag | 0114 |
 | [0123](0123-content-pages-store-a-block-document-not-markdown.md) | `content_pages` stores a block document, not markdown | editor_v2 ADR 0007 |
 
-## Deprecated (11)
+## Deprecated (8)
 
 | ADR | Decision |
 | --- | --- |
 | [0002](0002-web-jest-uses-separate-tsconfig.md) | Web Jest compilation uses a separate tsconfig |
 | [0007](0007-form-authoring-lives-in-form_builder.md) | Form-authoring tooling lives in apps/form_builder |
-| [0014](0014-submission-processors-iterate-internally.md) | Submission processors iterate over their own matching configs |
 | [0027](0027-forms-ui-styled-with-govbb-styles.md) | Forms UI is styled with the `@govtech-bb/styles` package |
-| [0062](0062-validation-relaxing-recipe-edits-are-in-place.md) | Validation-relaxing recipe edits are in-place, no version bump |
 | [0078](0078-chat-form-handoff-can-be-rag-driven.md) | Chat form handoff can be RAG-driven, but RAG never collects inline |
 | [0080](0080-chat-rag-suggestions-must-be-above-threshold-grounded.md) | Chat service suggestions must be above-threshold grounded |
-| [0081](0081-save-changes-overwrites-in-place-deploy-cuts-versions.md) | Save Changes overwrites in place; Deploy is the only path that cuts a version |
 | [0083](0083-chat-funnel-state-machine-and-rag-confirm-offers.md) | 83. Chat funnel is an explicit state machine; RAG matches become confirmable offers |
 | [0084](0084-chat-auto-confirms-unremovable-recipe-ceremony.md) | The chat auto-confirms recipe ceremony it can't remove |
 | [0093](0093-node10-apps-consume-esm-workspace-packages-via-subpath.md) | Node10/CJS apps consume shared ESM workspace packages via a narrow subpath |

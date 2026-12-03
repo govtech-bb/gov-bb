@@ -5,7 +5,9 @@
 **Issue:** [#1196](https://github.com/govtech-bb/gov-bb/issues/1196)
 **Supersedes:**
 [0038](0038-builder-version-bumps-are-client-side-and-deterministic.md),
-[0071 — recipe versions are immutable and deploy claims are reserved](0071-recipe-versions-are-immutable-and-deploy-claims-are-reserved.md)
+[0071 — recipe versions are immutable and deploy claims are reserved](0071-recipe-versions-are-immutable-and-deploy-claims-are-reserved.md),
+[0062](0062-validation-relaxing-recipe-edits-are-in-place.md),
+[0081](0081-save-changes-overwrites-in-place-deploy-cuts-versions.md)
 **Amends:** [0017](0017-runtime-recipes-load-from-files-not-form_definitions-table.md)
 
 ## Context

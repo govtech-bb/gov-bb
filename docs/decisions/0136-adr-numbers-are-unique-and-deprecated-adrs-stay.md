@@ -32,7 +32,7 @@ with a date, a reason and its previous status. It is never deleted or
 renumbered:
 
 ```text
-**Status:** Deprecated (2026-11-10, #3120): about `apps/forms`, a v1 app; kept as a historical record. Previously: Accepted
+**Status:** Deprecated (2026-11-30): `packages/ai-bedrock` is gone; `apps/form_builder_api` uses `@tanstack/ai-bedrock`. Kept as a historical record. Previously: Accepted
 ```
 
 A superseded ADR keeps its Superseded status.
@@ -56,17 +56,24 @@ This covers `docs/decisions/` only. editor_v2 keeps its own series in
 
 ## Amendment (2026-11-30)
 
-**An ADR stops applying only when the code it governs is gone.** Being
-about a v1 app is not enough. Mark an ADR Deprecated only when its code is
-no longer on `main`, or no longer runs anywhere, and no CI check or test
-still enforces it.
+**An ADR stops applying only when the code it governs is gone, or `main`
+no longer follows it.** Being about a v1 app is not enough. Mark an ADR
+Deprecated only when its code is no longer on `main` or no longer runs
+anywhere, or `main` has stopped following its rule, and no CI check or test
+still enforces it. The status line names that reason.
+
+**When another ADR replaces the rule, mark it Superseded by that ADR, not
+Deprecated.** For example, 0062 and 0081 are Superseded by 0097, which
+removed recipe versions.
 
 #3120 marked 102 ADRs Deprecated because they were about v1 apps. But
 `apps/api`, `apps/forms` and `landing` still deploy to prod, and
 `form_builder` is still the live authoring tool. An audit against `main`
-found that 95 of those ADRs still governed live code, so they were restored
-to Accepted. Four ADRs about `apps/chat`, which moved to the govbb-chatbot
-repo (#3739), were deprecated, and 0123 was marked superseded.
+found that 96 of those ADRs still governed live code, so they were restored
+to Accepted. 0062 and 0081 were marked Superseded by 0097. The other 4 stay
+Deprecated, and each status line now gives the real reason. Four ADRs about
+`apps/chat`, which moved to the govbb-chatbot repo (#3739), were deprecated,
+and 0123 was marked superseded.
 
 The last Consequences bullet no longer applies: `v2-rewrite` has merged
 into `main`.
