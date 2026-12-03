@@ -294,21 +294,37 @@ function rankingTier(
   return identityTier(result)
 }
 
+/** A result with the ranking tier it was sorted by. */
+interface RankedResult {
+  result: SearchResult
+  tier: number
+}
+
+/** A hit with its ranking tier, so services and categories can be merged. */
+interface TieredHit {
+  tier: number
+  hit: SearchHit
+}
+
+/** Results in display order. Each tier is worked out once and kept. */
 function rankResults(
   results: Array<SearchResult>,
   documents: ReadonlyMap<string, IndexDoc>,
   queryTerms: ReadonlyArray<string>,
-): Array<SearchResult> {
-  return results.sort((left, right) => {
-    const leftDocument = documents.get(String(left.id))
-    const rightDocument = documents.get(String(right.id))
-    return (
-      rankingTier(right, rightDocument, queryTerms) -
-        rankingTier(left, leftDocument, queryTerms) ||
-      right.score - left.score ||
-      (leftDocument?.title ?? '').localeCompare(rightDocument?.title ?? '')
+): Array<RankedResult> {
+  const title = (result: SearchResult) =>
+    documents.get(String(result.id))?.title ?? ''
+  return results
+    .map((result) => ({
+      result,
+      tier: rankingTier(result, documents.get(String(result.id)), queryTerms),
+    }))
+    .sort(
+      (left, right) =>
+        right.tier - left.tier ||
+        right.result.score - left.result.score ||
+        title(left.result).localeCompare(title(right.result)),
     )
-  })
 }
 
 function isStrongStrictResult(result: SearchResult): boolean {
@@ -332,12 +348,12 @@ function isStrongRelaxedResult(
 }
 
 function visibleHits(
-  results: ReadonlyArray<SearchResult>,
+  ranked: ReadonlyArray<RankedResult>,
   documents: ReadonlyMap<string, IndexDoc>,
   viewer: ViewLevel,
   overlay?: ReadonlyMap<string, ViewLevel>,
-): Array<SearchHit> {
-  return results.flatMap((result) => {
+): Array<TieredHit> {
+  return ranked.flatMap(({ result, tier }) => {
     const document = documents.get(String(result.id))
     if (
       !document ||
@@ -345,7 +361,7 @@ function visibleHits(
     ) {
       return []
     }
-    return [toSearchHit(document)]
+    return [{ tier, hit: toSearchHit(document) }]
   })
 }
 
@@ -354,7 +370,7 @@ function rankedServiceResults(
   documents: ReadonlyMap<string, IndexDoc>,
   normalized: string,
   queryTerms: ReadonlyArray<string>,
-): Array<SearchResult> {
+): Array<RankedResult> {
   const strictIdentityResults = engine
     .search(normalized, { fields: IDENTITY_FIELDS })
     .filter(isStrongStrictResult)
@@ -377,11 +393,6 @@ function rankedServiceResults(
     .filter((result) => isStrongRelaxedResult(result, queryTerms.length))
 
   return rankResults(relaxedResults, documents, queryTerms)
-}
-
-interface TieredHit {
-  tier: number
-  hit: SearchHit
 }
 
 /**
@@ -463,20 +474,13 @@ export function search(
 
   const { engine, documents } = getIndex(extra)
   const queryTerms = normalized.split(' ')
-  const services = rankedServiceResults(
-    engine,
-    documents,
-    normalized,
-    queryTerms,
-  ).flatMap((result) =>
-    visibleHits([result], documents, viewer, overlay).map((hit) => ({
-      tier: rankingTier(result, documents.get(hit.id), queryTerms),
-      hit,
-    })),
-  )
-
   return mergeByTier(
-    services,
+    visibleHits(
+      rankedServiceResults(engine, documents, normalized, queryTerms),
+      documents,
+      viewer,
+      overlay,
+    ),
     categoryMatches(categories, normalized, queryTerms),
   )
 }
@@ -503,7 +507,7 @@ export function suggest(
         engine.search(normalizedQuery, AUTOCOMPLETE_OPTIONS),
         documents,
         normalizedQuery.split(' '),
-      ).flatMap((result) => documents.get(String(result.id)) ?? [])
+      ).flatMap(({ result }) => documents.get(String(result.id)) ?? [])
     : []
 
   const suggestions: Array<SearchHit> = []
