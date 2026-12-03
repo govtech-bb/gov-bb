@@ -45,6 +45,11 @@ describe('query normalization', () => {
       '',
     )
   })
+
+  it('treats "services" as scaffolding, as it does "service"', () => {
+    expect(normalizeSearchQuery('education services')).toBe('education')
+    expect(normalizeSearchQuery('government services')).toBe('')
+  })
 })
 
 describe('full search', () => {

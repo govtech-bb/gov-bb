@@ -249,6 +249,29 @@ export const SEARCH_RELEVANCE_CASES: ReadonlyArray<SearchRelevanceCase> = [
     expectedHref: '/education',
     expectedWithin: 1,
   },
+  {
+    // "services" is scaffolding, like "service" (#3965 review).
+    kind: 'positive',
+    name: 'category name with "services"',
+    query: 'education services',
+    expectedHref: '/education',
+    expectedWithin: 1,
+  },
+  {
+    kind: 'positive',
+    name: 'category word with "services"',
+    query: 'employment services',
+    expectedHref: '/work-employment',
+    expectedWithin: 1,
+  },
+  {
+    // Its title contains "services", which search now ignores.
+    kind: 'positive',
+    name: 'title containing "services"',
+    query: 'sell goods or services at a beach',
+    expectedHref: '/business-trade/sell-goods-services-beach-park',
+    expectedWithin: 1,
+  },
 
   // Ranking: several services are relevant, but the named service must stay near the top.
   {

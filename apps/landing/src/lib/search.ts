@@ -79,6 +79,7 @@ const STOPWORDS = new Set([
   'please',
   's',
   'service',
+  'services',
   'the',
   'to',
   'want',

@@ -41,8 +41,8 @@ Index text and incoming queries use the same normalization:
 - splitting on punctuation and whitespace, including straight and curly
   apostrophes
 - lower-casing and collapsing repeated whitespace
-- removing question scaffolding such as `where can I`, `please`, `government`
-  and `service`
+- removing question scaffolding such as `where can I`, `please`, `government`,
+  `service` and `services`
 - a small reviewed spelling map, including `license` → `licence`, `color` →
   `colour`, `program` → `programme`, `center` → `centre`, and common inflected
   forms
@@ -173,8 +173,8 @@ The CI gates are at least 85% at rank 1, 100% in the top 3 and top 5, 100%
 negative-query success, and 0% incorrect cases. Each individual case also has
 to meet its own expected rank. The relevance suite searches with the categories
 the site lists at each case's viewer level, so every negative case also proves
-that no category intrudes. The current 54-case baseline is 91.2% for rank 1
-and 100% for top 3, top 5, and negative success; 37% zero results (the 20
+that no category intrudes. The current 57-case baseline is 91.9% for rank 1
+and 100% for top 3, top 5, and negative success; 35.1% zero results (the 20
 intended negatives); and 0% incorrect. The `birth` category case is
 deliberately behind its two services, at rank 3.
 
