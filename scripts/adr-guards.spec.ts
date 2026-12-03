@@ -1,4 +1,4 @@
-import { findStatus, parseAdr, renderIndex } from "./adr-guards";
+import { checkAdrs, findStatus, parseAdr, renderIndex } from "./adr-guards";
 
 describe("findStatus", () => {
   it("reads a bold status line", () => {
@@ -107,7 +107,7 @@ describe("renderIndex", () => {
       },
     ]);
     expect(index).toContain(
-      "## Accepted (1)\n\n| ADR | Decision |\n| --- | --- |\n| [0002](0002-b.md) | B |",
+      "## Accepted\n\n| ADR | Decision |\n| --- | --- |\n| [0002](0002-b.md) | B |",
     );
     expect(index).toContain("| [0001](0001-a.md) | A \\| pipe | 0002 |");
     expect(index.indexOf("## Accepted")).toBeLessThan(
@@ -127,5 +127,41 @@ describe("renderIndex", () => {
       },
     ]);
     expect(index).toContain("| [0123](0123-a.md) | A | editor_v2 ADR 0007 |");
+  });
+});
+
+describe("checkAdrs", () => {
+  const files = [
+    { name: "0001-a.md", text: "# 0001 — A\n\n**Status:** Accepted\n" },
+  ];
+
+  it("accepts a README that matches the index", () => {
+    const { index } = checkAdrs(files);
+    expect(checkAdrs(files, index).errors).toEqual([]);
+  });
+
+  it("refuses a README that is out of date", () => {
+    const { index } = checkAdrs(files);
+    expect(checkAdrs(files, index + "edited by hand\n").errors).toEqual([
+      expect.stringMatching(/README.md is out of date/),
+    ]);
+  });
+
+  it("refuses a missing README", () => {
+    expect(checkAdrs(files, "").errors).toEqual([
+      expect.stringMatching(/README.md is out of date/),
+    ]);
+  });
+
+  it("refuses an empty file list, because the guard inspected nothing", () => {
+    expect(checkAdrs([], "").errors).toEqual([
+      expect.stringMatching(/inspected nothing/),
+    ]);
+  });
+
+  it("reports a bad ADR", () => {
+    expect(
+      checkAdrs([{ name: "0002-b.md", text: "# 0002 — B\n" }], "").errors,
+    ).toEqual([expect.stringMatching(/0002-b.md: no status line/)]);
   });
 });

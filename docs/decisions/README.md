@@ -10,8 +10,9 @@ editor_v2 keeps its own series in [apps/editor_v2/docs/decisions](../../apps/edi
 Every ADR needs a status line under its title, for example `**Status:** Accepted`.
 After you add an ADR or change a status, run `pnpm adr-index` to update this
 file. CI (`pnpm validate-adrs`) fails if a status is missing or this file is out of date.
+If this file conflicts in a merge, don't resolve it by hand: run `pnpm adr-index` again.
 
-## Accepted (121)
+## Accepted
 
 | ADR | Decision |
 | --- | --- |
@@ -137,7 +138,7 @@ file. CI (`pnpm validate-adrs`) fails if a status is missing or this file is out
 | [0139](0139-api-v2-generates-migrations-from-schema.md) | api_v2 generates migrations from schema.ts |
 | [0140](0140-interactive-tools-keep-their-code-in-landing-and-read-their-data-from-api-v2.md) | Interactive tools keep their code in landing and read their data from api_v2 |
 
-## Superseded (11)
+## Superseded
 
 | ADR | Decision | Superseded by |
 | --- | --- | --- |
@@ -153,7 +154,7 @@ file. CI (`pnpm validate-adrs`) fails if a status is missing or this file is out
 | [0113](0113-preview-submissions-opt-in-per-environment.md) | Feature-flagged forms are submittable per-environment via an opt-in flag | 0114 |
 | [0123](0123-content-pages-store-a-block-document-not-markdown.md) | `content_pages` stores a block document, not markdown | editor_v2 ADR 0007 |
 
-## Deprecated (8)
+## Deprecated
 
 | ADR | Decision |
 | --- | --- |
@@ -162,6 +163,6 @@ file. CI (`pnpm validate-adrs`) fails if a status is missing or this file is out
 | [0027](0027-forms-ui-styled-with-govbb-styles.md) | Forms UI is styled with the `@govtech-bb/styles` package |
 | [0078](0078-chat-form-handoff-can-be-rag-driven.md) | Chat form handoff can be RAG-driven, but RAG never collects inline |
 | [0080](0080-chat-rag-suggestions-must-be-above-threshold-grounded.md) | Chat service suggestions must be above-threshold grounded |
-| [0083](0083-chat-funnel-state-machine-and-rag-confirm-offers.md) | 83. Chat funnel is an explicit state machine; RAG matches become confirmable offers |
+| [0083](0083-chat-funnel-state-machine-and-rag-confirm-offers.md) | Chat funnel is an explicit state machine; RAG matches become confirmable offers |
 | [0084](0084-chat-auto-confirms-unremovable-recipe-ceremony.md) | The chat auto-confirms recipe ceremony it can't remove |
 | [0093](0093-node10-apps-consume-esm-workspace-packages-via-subpath.md) | Node10/CJS apps consume shared ESM workspace packages via a narrow subpath |
