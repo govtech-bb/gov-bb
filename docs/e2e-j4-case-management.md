@@ -117,14 +117,15 @@ Once the journey is green on staging, make J4 a real gate (tracked in #4008):
 
 ## Open acceptance criteria (tracked until re-arm)
 
-This feature delivers the J4 code but leaves the gate dormant, so two of #3011's
-acceptance criteria are not yet satisfied and live on #3861 until re-arm:
+J4 now runs for real on staging, but it isn't a gate yet (the job is
+`continue-on-error`), so two of #3011's acceptance criteria are still open and
+live on #3861 until re-arm:
 
 - **Tracker status (#3011 AC): not checked** — no non-prod tracker exists yet;
   recorded as a gap here per #3011's "or the gap is recorded" escape hatch.
-- **First real run** (case created + reference match + files copied) and the
-  [re-arming](#re-arming-the-gate) steps (fail-closed guard, `summary.needs`, the
-  prod gate) — all pending case-management#812 + the provisioning above.
+- **First real run** (case created + reference match + files copied) proven
+  green, then the [re-arming](#re-arming-the-gate) steps (fail-closed guard,
+  remove `continue-on-error`, the prod gate) — tracked in #4008.
 
 ## Related
 
