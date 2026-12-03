@@ -10,8 +10,9 @@ import {
 import type { ViewLevel } from './frontmatter'
 import type { ApiV2SearchDocument } from './api-v2-site'
 import { sitePath } from './breadcrumb-trail'
+import type { ListedCategory } from './listed-categories'
 
-type SearchKind = 'service'
+type SearchKind = 'service' | 'category'
 
 export interface SearchHit {
   id: string
@@ -170,6 +171,7 @@ function normalizeLiteralPrefix(text: string): string {
 }
 
 const NO_EXTRA: readonly ApiV2SearchDocument[] = []
+const NO_CATEGORIES: readonly ListedCategory[] = []
 
 let staticDocuments: Map<string, IndexDoc> | undefined
 
@@ -281,7 +283,7 @@ function identityTier(result: SearchResult): number {
 
 function rankingTier(
   result: SearchResult,
-  document: IndexDoc | undefined,
+  document: { title: string } | undefined,
   queryTerms: ReadonlyArray<string>,
 ): number {
   const title = document ? meaningfulTerms(document.title).join(' ') : ''
@@ -347,17 +349,12 @@ function visibleHits(
   })
 }
 
-export function search(
-  query: string,
-  viewer: ViewLevel = 'public',
-  overlay?: ReadonlyMap<string, ViewLevel>,
-  extra: readonly ApiV2SearchDocument[] = NO_EXTRA,
-): Array<SearchHit> {
-  const normalized = normalizeSearchQuery(query)
-  if (!normalized) return []
-
-  const { engine, documents } = getIndex(extra)
-  const queryTerms = normalized.split(' ')
+function rankedServiceResults(
+  engine: MiniSearch<IndexDoc>,
+  documents: ReadonlyMap<string, IndexDoc>,
+  normalized: string,
+  queryTerms: ReadonlyArray<string>,
+): Array<SearchResult> {
   const strictIdentityResults = engine
     .search(normalized, { fields: IDENTITY_FIELDS })
     .filter(isStrongStrictResult)
@@ -366,17 +363,12 @@ export function search(
     const identityMatches = new Set(
       strictIdentityResults.map((result) => String(result.id)),
     )
-    return visibleHits(
-      rankResults(
-        engine
-          .search(normalized)
-          .filter((result) => identityMatches.has(String(result.id))),
-        documents,
-        queryTerms,
-      ),
+    return rankResults(
+      engine
+        .search(normalized)
+        .filter((result) => identityMatches.has(String(result.id))),
       documents,
-      viewer,
-      overlay,
+      queryTerms,
     )
   }
 
@@ -384,11 +376,108 @@ export function search(
     .search(normalized, RELAXED_OPTIONS)
     .filter((result) => isStrongRelaxedResult(result, queryTerms.length))
 
-  return visibleHits(
-    rankResults(relaxedResults, documents, queryTerms),
+  return rankResults(relaxedResults, documents, queryTerms)
+}
+
+interface TieredHit {
+  tier: number
+  hit: SearchHit
+}
+
+/**
+ * Category pages whose title holds every query word (#3965). Titles only: a
+ * description's broad words ("taxes", "benefits") would send searches for
+ * services we don't have to a category. The list is the one the home page
+ * shows, so visibility is already decided; it is a dozen entries, so the
+ * index is built per search.
+ */
+function categoryMatches(
+  categories: readonly ListedCategory[],
+  normalized: string,
+  queryTerms: ReadonlyArray<string>,
+): Array<TieredHit> {
+  if (categories.length === 0) return []
+
+  const hits = new Map<string, SearchHit>()
+  for (const category of categories) {
+    const href = sitePath(category.href)
+    hits.set(`category:${href}`, {
+      id: `category:${href}`,
+      title: category.title,
+      description: category.description ?? '',
+      href,
+      digital: false,
+      kind: 'category',
+    })
+  }
+
+  const engine = new MiniSearch<SearchHit>({
+    idField: 'id',
+    fields: ['title'],
+    tokenize,
+    processTerm,
+  })
+  engine.addAll([...hits.values()])
+
+  // MiniSearch returns best score first, and the sort is stable, so each
+  // tier keeps that order.
+  return engine
+    .search(normalized, MATCH_OPTIONS)
+    .flatMap((result) => {
+      const hit = hits.get(String(result.id))
+      return hit ? [{ tier: rankingTier(result, hit, queryTerms), hit }] : []
+    })
+    .sort((left, right) => right.tier - left.tier)
+}
+
+/**
+ * Services and categories in one list, by ranking tier. A tie goes to the
+ * service, so `birth` still leads with a birth service and `education` leads
+ * with the Education category. Both lists arrive sorted by tier.
+ */
+function mergeByTier(
+  services: ReadonlyArray<TieredHit>,
+  categories: ReadonlyArray<TieredHit>,
+): Array<SearchHit> {
+  const merged: Array<SearchHit> = []
+  let next = 0
+  for (const service of services) {
+    while (next < categories.length && categories[next].tier > service.tier) {
+      merged.push(categories[next++].hit)
+    }
+    merged.push(service.hit)
+  }
+  for (; next < categories.length; next++) merged.push(categories[next].hit)
+  return merged
+}
+
+export function search(
+  query: string,
+  viewer: ViewLevel = 'public',
+  overlay?: ReadonlyMap<string, ViewLevel>,
+  extra: readonly ApiV2SearchDocument[] = NO_EXTRA,
+  categories: readonly ListedCategory[] = NO_CATEGORIES,
+): Array<SearchHit> {
+  const normalized = normalizeSearchQuery(query)
+  if (!normalized) return []
+
+  const { engine, documents } = getIndex(extra)
+  const queryTerms = normalized.split(' ')
+  const services = rankedServiceResults(
+    engine,
     documents,
-    viewer,
-    overlay,
+    normalized,
+    queryTerms,
+  ).flatMap((result) =>
+    visibleHits([result], documents, viewer, overlay).map((hit) => ({
+      tier: rankingTier(result, documents.get(hit.id), queryTerms),
+      hit,
+    })),
+  )
+
+  return mergeByTier(
+    services,
+    categoryMatches(categories, normalized, queryTerms),
   )
 }
 
