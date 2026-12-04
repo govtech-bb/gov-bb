@@ -1,7 +1,7 @@
 # 0036 — Recipe ref resolution fails loud
 
 **Date:** 2026-05-28
-**Status:** Deprecated (2026-11-10, #3120): about `apps/api`, a v1 app; kept as a historical record. Previously: Accepted
+**Status:** Accepted (2026-11-30): restored, because the code it governs is still on `main` and still runs (prod, or the form builder) or is enforced by CI or tests. Previously: Deprecated (2026-11-10, #3120), as about `apps/api`; before that Accepted
 
 > **Note 2026-10-13 ([#2024](https://github.com/govtech-bb/gov-bb/issues/2024)):**
 > `apps/api/src/registry/resolution.ts` was retired by #2044. The API now hydrates
