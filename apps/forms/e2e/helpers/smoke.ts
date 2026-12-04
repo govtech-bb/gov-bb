@@ -734,12 +734,14 @@ export async function submitAndConfirm(
   await primaryButton(page).click();
 
   const response = await submissionResponse;
-  // On a non-2xx, include the API's reason (e.g. "Bad submission payload" or a
+  // On a non-2xx, append the API's reason (e.g. "Bad submission payload" or a
   // visibility refusal), not just the status — a bare 400 is undiagnosable from
-  // the trace alone.
-  const failureDetail = response.ok()
+  // the trace alone. An empty body leaves the message bare, as the upload
+  // helpers do.
+  const body = response.ok()
     ? ""
-    : `: ${(await response.text().catch(() => "")).slice(0, 600)}`;
+    : (await response.text().catch(() => "")).trim();
+  const failureDetail = body ? `: ${body.slice(0, 600)}` : "";
   expect(
     response.ok(),
     `POST /submissions failed with ${response.status()}${failureDetail}`,
