@@ -112,7 +112,7 @@ only writer.**
   deploys run until #3221 (#3973).
 - When this ADR is accepted and #3221 is done, the six ADRs listed under
   "Will supersede" become Superseded by this ADR. The form builder ADRs end
-  with #3218 instead.
+  when #3222 retires the apps, not with this ADR (ADR 0136).
 
 ## Open questions
 
