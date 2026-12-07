@@ -44,13 +44,7 @@ import {
 import { reviewDwellSeconds } from "./review-dwell";
 import { buildValidationErrorPayload } from "./validation-error-event";
 import { stepCompleteEventName } from "./step-events";
-import {
-  Button,
-  ButtonGroup,
-  Hint,
-  ServiceHeading,
-  StatusBanner,
-} from "@govtech-bb/react";
+import { Button, ButtonGroup, ServiceHeading } from "@govtech-bb/react";
 import {
   resolveConditionalMarkdown,
   resolveFieldHint,
@@ -277,9 +271,7 @@ export default function FormRenderer({
   visibleSteps,
   repeatableStepSettingsRef,
   submissionState,
-  isDraft = false,
   previewToken,
-  draftToken,
   returnToReview,
 }: FormRendererProps) {
   // Judges steps the applicant isn't on, for the return from a Change (#2812).
@@ -385,9 +377,7 @@ export default function FormRenderer({
       visibleSteps={visibleSteps}
       repeatableStepSettingsRef={repeatableStepSettingsRef}
       submissionState={submissionState}
-      isDraft={isDraft}
       previewToken={previewToken}
-      draftToken={draftToken}
       navigateToStep={navigateToStep}
       completeAndContinue={completeAndContinue}
     />
@@ -420,9 +410,7 @@ function ActiveStep({
   visibleSteps,
   repeatableStepSettingsRef,
   submissionState,
-  isDraft = false,
   previewToken,
-  draftToken,
   navigateToStep,
   completeAndContinue,
 }: ActiveStepProps) {
@@ -832,16 +820,6 @@ function ActiveStep({
   return (
     <div className="govbb-width-container govbb-main-wrapper govbb-grid-row">
       <div className="form-page govbb-grid-column-two-thirds-from-desktop">
-        {isDraft && (
-          <StatusBanner
-            variant="service"
-            data-testid="draft-banner"
-            className="mb-8"
-            rounded
-          >
-            Draft mode — this is an unpublished draft and cannot be submitted.
-          </StatusBanner>
-        )}
         {isContentStep ? (
           <div className="govbb-service-heading mb-8">
             <p className="govbb-service-heading__service">
@@ -896,7 +874,6 @@ function ActiveStep({
               form={form}
               visibleSteps={visibleSteps}
               previewToken={previewToken}
-              draftToken={draftToken}
             />
           )}
 
@@ -920,7 +897,6 @@ function ActiveStep({
                   validationProperties={resolveValidators(group.toggle)}
                   formId={formMeta.formId}
                   previewToken={previewToken}
-                  draftToken={draftToken}
                 >
                   {group.controlled.map((field) => (
                     <FieldRenderer
@@ -931,7 +907,6 @@ function ActiveStep({
                       validationProperties={resolveValidators(field)}
                       formId={formMeta.formId}
                       previewToken={previewToken}
-                      draftToken={draftToken}
                     />
                   ))}
                 </FieldRenderer>
@@ -983,31 +958,17 @@ function ActiveStep({
                 </Button>
               )}
               <Button
-                disabled={
-                  (isLastFormStep && isSubmitting) ||
-                  (isLastFormStep && isDraft)
-                }
+                disabled={isLastFormStep && isSubmitting}
                 onClick={isLastFormStep ? handleSubmit : handleContinue}
               >
                 {isLastFormStep && isSubmitting
                   ? "Submitting…"
-                  : isLastFormStep && isDraft
-                    ? "Submit (draft)"
-                    : isLastFormStep
-                      ? "Submit"
-                      : "Continue"}
+                  : isLastFormStep
+                    ? "Submit"
+                    : "Continue"}
               </Button>
             </ButtonGroup>
           )}
-          {currentStep.stepId !== "submission-confirmation" &&
-            isLastFormStep &&
-            isDraft && (
-              <Hint data-testid="draft-submit-hint">
-                Submitting is disabled for an unpublished draft. Set the
-                form&apos;s visibility to Preview or Public and publish it to
-                enable submission.
-              </Hint>
-            )}
         </div>
       </div>
     </div>
