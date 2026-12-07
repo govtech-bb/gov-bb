@@ -1,6 +1,6 @@
 # 0104 — API DataSource bootstrap is shared and verifies TLS in production
 
-**Status:** Accepted (2026-11-30) for api v1 (`apps/api`), until submissions move to api_v2 (#3233). It is not guidance for api_v2 (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/api`; before that no status recorded.
+**Status:** Accepted (restored 2026-11-30, scoped 2026-12-07) for api v1 (`apps/api`), until submissions move to api_v2 (#3233). It is not guidance for api_v2 (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/api`; before that no status recorded.
 
 ## Context
 

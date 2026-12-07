@@ -1,6 +1,6 @@
 # 0105 — Untrusted DB content is sanitized before entering LLM prompts
 
-**Status:** Accepted (2026-11-30): restored. It applies to v2 work too, because it is a general rule, not one about a v1 app (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that no status recorded.
+**Status:** Accepted (restored 2026-11-30, scoped 2026-12-07). It applies to v2 work too, because it is a general rule, not one about a v1 app (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that no status recorded.
 
 ## Context
 

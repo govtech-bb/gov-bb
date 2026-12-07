@@ -1,7 +1,7 @@
 # 0097 — Recipe versioning removed; one flat file per form
 
 **Date:** 2026-06-23
-**Status:** Accepted (2026-11-30) for v1's recipe files and their git publishing flow, until api v1 reads every recipe from api_v2 (#3156). It is not guidance for api_v2 or editor_v2 (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/api`; before that Accepted
+**Status:** Accepted (restored 2026-11-30, scoped 2026-12-07) for v1's recipe files and their git publishing flow, until the recipe files are removed (#3221). It is not guidance for api_v2 or editor_v2 (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/api`; before that Accepted
 **Issue:** [#1196](https://github.com/govtech-bb/gov-bb/issues/1196)
 **Supersedes:**
 [0038](0038-builder-version-bumps-are-client-side-and-deterministic.md),

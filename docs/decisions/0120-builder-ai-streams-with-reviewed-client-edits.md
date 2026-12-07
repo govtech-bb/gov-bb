@@ -1,6 +1,6 @@
 # 0120 — Builder AI streams with reviewed client edits
 
-Status: Accepted (2026-11-30) for `apps/form_builder`, until editor_v2 replaces it (#3218). It is not guidance for editor_v2 (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that accepted
+Status: Accepted (restored 2026-11-30, scoped 2026-12-07) for `apps/form_builder`, until it is retired (#3222). It is not guidance for editor_v2 (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that accepted
 Date: 2026-09-09
 Amended: 2026-09-12 — permission modes, harness layout, and service workspace targets
 Supersedes the AI transport and apply flow in ADR 0041; retains ADR 0082's

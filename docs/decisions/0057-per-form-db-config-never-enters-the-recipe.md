@@ -1,7 +1,7 @@
 # 0057 — Per-form DB config never enters the recipe
 
 **Date:** 2026-06-03
-**Status:** Accepted (2026-11-30) for `apps/form_builder`, until editor_v2 replaces it (#3218). It is not guidance for editor_v2 (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that Accepted — extends [ADR 0056](0056-recipient-resolution-degrades-on-miss-not-on-infra-error.md)
+**Status:** Accepted (restored 2026-11-30, scoped 2026-12-07) for `apps/form_builder`, until it is retired (#3222). It is not guidance for editor_v2 (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that Accepted — extends [ADR 0056](0056-recipient-resolution-degrades-on-miss-not-on-infra-error.md)
 
 ## Context
 

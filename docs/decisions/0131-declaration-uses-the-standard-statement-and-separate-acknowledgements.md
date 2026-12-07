@@ -1,7 +1,7 @@
 # 0131 — The declaration uses the standard statement; anything extra is a separate acknowledgement
 
 **Date:** 2026-10-08
-**Status:** Accepted (2026-11-30): restored. It applies to v2 work too, because it governs the recipe contract, which api_v2 stores and editor_v2 writes (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/forms`; before that Accepted
+**Status:** Accepted (restored 2026-11-30, scoped 2026-12-07). It applies to v2 work too, because it governs the recipe contract, which api_v2 stores and editor_v2 writes (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/forms`; before that Accepted
 **Supersedes:** [ADR 0070](./0070-declaration-step-contains-exactly-one-field.md)
 **Related:** [#2920](https://github.com/govtech-bb/gov-bb/issues/2920) (the
 content designer's standard), [#2930](https://github.com/govtech-bb/gov-bb/pull/2930)
