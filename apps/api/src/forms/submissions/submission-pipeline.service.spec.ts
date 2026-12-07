@@ -17,7 +17,7 @@ import { INFECTED_FILE_MESSAGE } from "@/files/malware-scan-status";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { serviceContractRecipeSchema } from "@govtech-bb/form-types";
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { hydrateForm } from "@/registry/hydrate-form";
 
 const mockDraft = (overrides: Partial<FormDraftEntity> = {}): FormDraftEntity =>
   ({
@@ -673,7 +673,6 @@ describe("SubmissionPipelineService", () => {
         definitionsService.findByFormId.mockResolvedValue(
           hydrateForm(
             serviceContractRecipeSchema.parse(raw),
-            getCatalog(),
           ) as unknown as ServiceContract,
         );
         const run = (dob: string) =>
