@@ -1,7 +1,7 @@
 # 0068 — Cross-deploy payload fields are optional with consumer-side fallback
 
 **Date:** 2026-06-04
-**Status:** Accepted (2026-11-30): restored, because the code it governs is still on `main` and still runs (prod, or the form builder) or is enforced by CI or tests. Previously: Deprecated (2026-11-10, #3120), as about `apps/api`; before that Accepted
+**Status:** Accepted (2026-11-30): restored. It applies to v2 work too, because it is a general rule, not one about a v1 app (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/api`; before that Accepted
 
 ## Context
 

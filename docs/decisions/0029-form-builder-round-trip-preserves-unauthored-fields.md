@@ -1,7 +1,7 @@
 # 0029 — Form builder round-trip preserves unauthored fields
 
 **Date:** 2026-05-27
-**Status:** Accepted (2026-11-30): restored, because the code it governs is still on `main` and still runs (prod, or the form builder) or is enforced by CI or tests. Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that Accepted
+**Status:** Accepted (2026-11-30) for `apps/form_builder`, until editor_v2 replaces it (#3218). It is not guidance for editor_v2 (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that Accepted
 **Related:** [#255](https://github.com/govtech-bb/gov-bb/issues/255), [ADR 0019](./0019-form-builder-instance-ids-are-editor-only.md)
 
 ## Context

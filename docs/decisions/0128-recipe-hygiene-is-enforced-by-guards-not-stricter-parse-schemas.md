@@ -1,7 +1,7 @@
 # 0128 — Recipe hygiene is enforced by guards, not by stricter parse schemas
 
 **Date:** 2026-10-13
-**Status:** Accepted (2026-11-30): restored, because the code it governs is still on `main` and still runs (prod, or the form builder) or is enforced by CI or tests. Previously: Deprecated (2026-11-10, #3120), as about `apps/api`; before that Accepted
+**Status:** Accepted (2026-11-30): restored. It applies to v2 work too, because it governs the recipe contract, which api_v2 stores and editor_v2 writes (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/api`; before that Accepted
 **Related:** [#2713](https://github.com/govtech-bb/gov-bb/issues/2713) (this
 decision), [#2877](https://github.com/govtech-bb/gov-bb/issues/2877)
 (`checkCatchmentRoutingHasMapping`, the same shape), ADR 0125

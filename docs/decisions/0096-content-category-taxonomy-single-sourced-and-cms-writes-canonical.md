@@ -1,6 +1,6 @@
 # 0096 — The content category taxonomy is single-sourced, and the CMS writes the canonical file
 
-**Status:** Accepted (2026-11-30): restored, because the code it governs is still on `main` and still runs (prod, or the form builder) or is enforced by CI or tests. Previously: Deprecated (2026-11-10, #3120), as about `apps/landing`'s static-markdown content; before that no status recorded.
+**Status:** Accepted (2026-11-30) for landing's static markdown, until it is removed (#3220). It is not guidance for content in api_v2 (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/landing`'s static-markdown content; before that no status recorded.
 
 ## Context
 

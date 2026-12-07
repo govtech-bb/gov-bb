@@ -1,6 +1,6 @@
 # 0109 — form_builder_api keeps bare response bodies; apps/api keeps its envelope
 
-**Status:** Accepted (2026-11-30): restored, because the code it governs is still on `main` and still runs (prod, or the form builder) or is enforced by CI or tests. Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder_api`; before that no status recorded.
+**Status:** Accepted (2026-11-30) for `apps/form_builder_api`, until editor_v2 replaces it (#3218). It is not guidance for api_v2 or editor_v2 (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder_api`; before that no status recorded.
 
 ## Context
 

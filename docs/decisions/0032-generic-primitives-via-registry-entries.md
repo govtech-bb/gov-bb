@@ -1,7 +1,7 @@
 # 0032 — Generic primitives via registry entries
 
 **Date:** 2026-05-28
-**Status:** Accepted (2026-11-30): restored, because the code it governs is still on `main` and still runs (prod, or the form builder) or is enforced by CI or tests. Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that Accepted
+**Status:** Accepted (2026-11-30): restored. It applies to v2 work too, because it governs the recipe contract, which api_v2 stores and editor_v2 writes (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that Accepted
 **Related:** [#310](https://github.com/govtech-bb/gov-bb/issues/310), [ADR 0018](./0018-form-builder-catalog-aligns-with-api-registry.md)
 
 ## Context

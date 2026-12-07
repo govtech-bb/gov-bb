@@ -1,6 +1,6 @@
 # 0095 — A package's barrel is for external consumers only
 
-**Status:** Accepted (2026-11-30): restored, because the code it governs is still on `main` and still runs (prod, or the form builder) or is enforced by CI or tests. Previously: Deprecated (2026-11-10, #3120), as about `apps/forms`; before that no status recorded.
+**Status:** Accepted (2026-11-30): restored. It applies to v2 work too, because it governs `apps/forms`, which v2 does not replace (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/forms`; before that no status recorded.
 
 ## Context
 

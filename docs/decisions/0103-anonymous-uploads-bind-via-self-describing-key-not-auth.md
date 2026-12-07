@@ -1,6 +1,6 @@
 # 0103 — Anonymous uploads bind presign↔confirm via a self-describing key, not auth
 
-**Status:** Accepted (2026-11-30): restored, because the code it governs is still on `main` and still runs (prod, or the form builder) or is enforced by CI or tests. Previously: Deprecated (2026-11-10, #3120), as about `apps/api`; before that no status recorded.
+**Status:** Accepted (2026-11-30) for api v1 (`apps/api`). When submissions move to api_v2 (#3233), api_v2 must meet the same rule (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/api`; before that no status recorded.
 
 ## Context
 

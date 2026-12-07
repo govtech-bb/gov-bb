@@ -1,7 +1,7 @@
 # 0044 — Form builder `ui` controls are schema-derived
 
 **Date:** 2026-06-01
-**Status:** Accepted (2026-11-30): restored, because the code it governs is still on `main` and still runs (prod, or the form builder) or is enforced by CI or tests. Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that Accepted
+**Status:** Accepted (2026-11-30) for `apps/form_builder`, until editor_v2 replaces it (#3218). It is not guidance for editor_v2 (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that Accepted
 **Related:** [#533](https://github.com/govtech-bb/gov-bb/issues/533), [#522](https://github.com/govtech-bb/gov-bb/issues/522), [ADR 0029](./0029-form-builder-round-trip-preserves-unauthored-fields.md), [ADR 0030](./0030-form-builder-processor-config-edits-preserve-unrendered-keys.md)
 
 ## Context

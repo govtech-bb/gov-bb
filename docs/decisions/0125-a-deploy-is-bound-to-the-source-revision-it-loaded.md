@@ -1,7 +1,7 @@
 # 0125 — A PR-based authoring flow binds a deploy to the source revision it loaded
 
 **Date:** 2026-10-03
-**Status:** Accepted (2026-11-30): restored, because the code it governs is still on `main` and still runs (prod, or the form builder) or is enforced by CI or tests. Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that Accepted
+**Status:** Accepted (2026-11-30) for `apps/form_builder`, until editor_v2 replaces it (#3218). It is not guidance for editor_v2 (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that Accepted
 **Related:** [#2489](https://github.com/govtech-bb/gov-bb/issues/2489) (this
 decision), [#2409](https://github.com/govtech-bb/gov-bb/issues/2409) (same
 root cause, wider evidence), [#2477](https://github.com/govtech-bb/gov-bb/pull/2477)

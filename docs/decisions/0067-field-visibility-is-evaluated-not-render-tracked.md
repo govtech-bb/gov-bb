@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-11-30): restored, because the code it governs is still on `main` and still runs (prod, or the form builder) or is enforced by CI or tests. Previously: Deprecated (2026-11-10, #3120), as about `apps/forms`; before that Accepted (2026-06-04)
+Accepted (2026-11-30): restored. It applies to v2 work too, because it governs `apps/forms`, which v2 does not replace (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/forms`; before that Accepted (2026-06-04)
 
 > **Amended 2026-12-02 ([#3948](https://github.com/govtech-bb/gov-bb/issues/3948)):**
 > how an answer on a hidden step or field is judged in later conditions is now

@@ -1,7 +1,7 @@
 # 0136. ADR numbers are unique, and deprecated ADRs stay
 
 **Date:** 2026-11-10
-**Status:** Accepted (amended 2026-11-30: when an ADR stops applying)
+**Status:** Accepted (amended 2026-11-30: when an ADR stops applying, and how an ADR about v1 code is scoped)
 
 ## Context
 
@@ -66,14 +66,30 @@ still enforces it. The status line names that reason.
 Deprecated.** For example, 0062 and 0081 are Superseded by 0097, which
 removed recipe versions.
 
-#3120 marked 102 ADRs Deprecated because they were about v1 apps. But
+**An ADR about v1 code that v2 replaces says so in its status line.** It
+names the code it binds and the issue that replaces that code, and says it
+is not guidance for v2 work:
+
+```text
+**Status:** Accepted (2026-11-30) for `apps/form_builder`, until editor_v2 replaces it (#3218). It is not guidance for editor_v2 (ADR 0136).
+```
+
+When that issue closes, mark the ADR Superseded by the ADR that records the
+replacement, or Deprecated if no ADR does. A security rule says instead
+that the replacement must meet the same rule. An ADR whose rule v2 must
+also follow has no scope. Examples are the recipe contract, which api_v2
+stores and editor_v2 writes, shared packages, and `apps/forms`, which v2
+does not replace. Its status line says that it applies to v2 work too.
+
+#3120 marked 102 ADRs Deprecated because they were about v1 apps. Its
+purpose was to stop v1 rules from being read as guidance for v2 work. But
 `apps/api`, `apps/forms` and `landing` still deploy to prod, and
 `form_builder` is still the live authoring tool. An audit against `main`
 found that 96 of those ADRs still governed live code, so they were restored
-to Accepted. 0062 and 0081 were marked Superseded by 0097. The other 4 stay
-Deprecated, and each status line now gives the real reason. Four ADRs about
-`apps/chat`, which moved to the govbb-chatbot repo (#3739), were deprecated,
-and 0123 was marked superseded.
+to Accepted, each with a scope as above. 0062 and 0081 were marked
+Superseded by 0097. The other 4 stay Deprecated, and each status line now
+gives the real reason. Four ADRs about `apps/chat`, which moved to the
+govbb-chatbot repo (#3739), were deprecated, and 0123 was marked superseded.
 
 The last Consequences bullet no longer applies: `v2-rewrite` has merged
 into `main`.

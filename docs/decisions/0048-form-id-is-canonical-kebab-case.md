@@ -1,7 +1,7 @@
 # 0048 — A form's `formId` is a canonical kebab-case identifier, from one shared pattern
 
 **Date:** 2026-06-02
-**Status:** Accepted (2026-11-30): restored, because the code it governs is still on `main` and still runs (prod, or the form builder) or is enforced by CI or tests. Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that Accepted
+**Status:** Accepted (2026-11-30): restored. It applies to v2 work too, because it governs the recipe contract, which api_v2 stores and editor_v2 writes (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that Accepted
 **Related:** [#573](https://github.com/govtech-bb/gov-bb/issues/573)
 
 ## Context

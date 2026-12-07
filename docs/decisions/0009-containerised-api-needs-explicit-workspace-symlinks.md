@@ -1,7 +1,7 @@
 # 0009 — Containerised api needs explicit workspace symlinks at root `node_modules`
 
 **Date:** 2026-05-21
-**Status:** Accepted (2026-11-30): restored, because the code it governs is still on `main` and still runs (prod, or the form builder) or is enforced by CI or tests. Previously: Deprecated (2026-11-10, #3120), as about `apps/api`; before that Accepted — amended by [ADR 0122](./0122-pnpm-uses-the-default-isolated-node-linker.md) (2026-09-21): the workspace now installs isolated; the flat runtime layout this ADR relies on is produced explicitly by the `prod-deps` stage (`--config.node-linker=hoisted`), and the compiled api lives at `apps/api/dist`
+**Status:** Accepted (2026-11-30) for api v1 (`apps/api`), until submissions move to api_v2 (#3233). It is not guidance for api_v2 (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/api`; before that Accepted — amended by [ADR 0122](./0122-pnpm-uses-the-default-isolated-node-linker.md) (2026-09-21): the workspace now installs isolated; the flat runtime layout this ADR relies on is produced explicitly by the `prod-deps` stage (`--config.node-linker=hoisted`), and the compiled api lives at `apps/api/dist`
 
 ## Context
 
