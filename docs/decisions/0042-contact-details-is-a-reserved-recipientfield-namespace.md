@@ -1,7 +1,7 @@
 # 0042 — `contactDetails.` is a reserved recipientField namespace
 
 **Date:** 2026-06-01
-**Status:** Accepted (2026-11-30) for api v1 (`apps/api`), until submissions move to api_v2 (#3233). It is not guidance for api_v2 (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/api`; before that Accepted
+**Status:** Accepted (restored 2026-11-30, scoped 2026-12-07) for api v1 (`apps/api`), until submissions move to api_v2 (#3233). It is not guidance for api_v2 (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/api`; before that Accepted
 **Related:** [#501](https://github.com/govtech-bb/gov-bb/issues/501). Builds on
 the multiple-same-type-processor iteration guarantee from
 [0014](0014-submission-processors-iterate-internally.md).

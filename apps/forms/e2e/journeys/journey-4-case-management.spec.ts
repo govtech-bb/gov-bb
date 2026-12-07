@@ -2,10 +2,11 @@
  * Journey 4 (#3011/#3861): a submission reaches case-management (CaMS) and back.
  *
  * Runs post-deploy against STAGING (its own `playwright.journey.config.ts`, NOT
- * the smoke config — it must never be swept into `test:smoke`), gating nothing
- * yet: the CaMS read + removeTestCase endpoints are a PROPOSED contract that is
- * not provisioned, so the CI job SOFT-SKIPS (exit 0) until `E2E_CAMS_API_KEY` is
- * set. See the fail-closed re-arming note in deploy-staging.yml.
+ * the smoke config — it must never be swept into `test:smoke`). It runs for real
+ * now (provisioned in #3899/#4002; the CaMS read + removeTestCase endpoints are
+ * live, case-management#821), but is not yet a gate: the job is
+ * `continue-on-error` while it is stabilised (#4006). See the re-arming note in
+ * deploy-staging.yml.
  *
  * The journey, against a DEDICATED non-public test service (`e2e-j4-case-check`)
  * whose webhook maps to a reserved `E2E_`-prefixed test programme (ADR 0087):
@@ -52,7 +53,11 @@ import {
   submitAndConfirm,
   uploadOne,
 } from "../helpers/smoke";
-import { getCaseByCode, removeTestCase } from "../helpers/cams-client";
+import {
+  getCaseByCode,
+  removeTestCase,
+  postCasePayload,
+} from "../helpers/cams-client";
 
 const FORM_ID = "e2e-j4-case-check";
 
@@ -93,7 +98,9 @@ test.describe("Journey 4 — a submission reaches case management and back", () 
     let step = expectStep(page, "details", { exact: true });
     await expect(page.locator("h1")).toContainText("Your details");
     await selectDropdown(page, step, "title", "mr");
-    await fillField(page, step, "first-name", "E2E");
+    // Letters only — the name fields reject digits ("E2E" tripped the
+    // first-name validation and the step never advanced).
+    await fillField(page, step, "first-name", "Casey");
     await fillField(page, step, "last-name", "CaseCheck");
     await selectRadio(page, step, "sex", "male");
     await selectDropdown(page, step, "nationality", "barbadian");
@@ -199,5 +206,33 @@ test.describe("Journey 4 — a submission reaches case management and back", () 
         `J4 could not remove test case ${code} from CaMS — it may be left behind: ${cleanupError}`,
       );
     }
+  });
+
+  // #3862: fail the J4 run if CaMS stops refusing a contract-violating payload.
+  // A payload missing the required `programme_code` must be rejected at parse
+  // (400) before any programme lookup or write, so nothing is created. This is
+  // the boundary that makes a *drifted real payload* fail the webhook (→ no case
+  // → the happy-path test above goes red), so assert it is live.
+  //
+  // Scope: this catches a missing/dropped required field. It does NOT catch
+  // additive drift — an extra field CaMS silently strips (its schema is not
+  // `.strict()`) — which needs the vendored-contract test in #2842, blocked on
+  // case-management#86.
+  test("CaMS refuses a contract-violating case payload (#3862)", async () => {
+    const camsBase = required("E2E_CAMS_BASE_URL");
+    const camsApiKey = required("E2E_CAMS_API_KEY");
+
+    const status = await postCasePayload(camsBase, camsApiKey, {
+      code: "e2e-contract-refusal-check",
+      applicant: {},
+      form_data: {},
+      submitted_at: "2026-01-01T00:00:00.000Z",
+      // programme_code deliberately omitted — a required-field violation.
+    });
+
+    expect(
+      status,
+      "CaMS should 400 a payload missing the required programme_code",
+    ).toBe(400);
   });
 });

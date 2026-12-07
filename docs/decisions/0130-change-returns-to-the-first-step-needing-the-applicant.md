@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-11-30): restored. It applies to v2 work too, because it governs `apps/forms`, which v2 does not replace (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/forms`; before that Accepted (2026-10-06)
+Accepted (restored 2026-11-30, scoped 2026-12-07). It applies to v2 work too, because it governs `apps/forms`, which v2 does not replace (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/forms`; before that Accepted (2026-10-06)
 
 ## Context
 

@@ -1,7 +1,7 @@
 # 0046 — A field's value type is defined by its renderer, not its `htmlType` name
 
 **Date:** 2026-06-02
-**Status:** Accepted (2026-11-30): restored. It applies to v2 work too, because it governs the recipe contract, which api_v2 stores and editor_v2 writes (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that Accepted
+**Status:** Accepted (restored 2026-11-30, scoped 2026-12-07). It applies to v2 work too, because it governs the recipe contract, which api_v2 stores and editor_v2 writes (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that Accepted
 **Related:** [#565](https://github.com/govtech-bb/gov-bb/issues/565), [ADR 0020](./0020-form-data-fieldids-are-recipe-wide-unique.md)
 
 ## Context

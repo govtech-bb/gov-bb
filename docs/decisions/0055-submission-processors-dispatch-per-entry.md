@@ -1,7 +1,7 @@
 # 0055 — Submission processors dispatch one SQS message per entry
 
 **Date:** 2026-06-03
-**Status:** Accepted (2026-11-30) for api v1 (`apps/api`), until submissions move to api_v2 (#3233). It is not guidance for api_v2 (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/api`; before that Accepted — supersedes the **dispatch** decision of
+**Status:** Accepted (restored 2026-11-30, scoped 2026-12-07) for api v1 (`apps/api`), until submissions move to api_v2 (#3233). It is not guidance for api_v2 (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/api`; before that Accepted — supersedes the **dispatch** decision of
 [ADR 0014](0014-submission-processors-iterate-internally.md)
 
 ## Context
