@@ -7,7 +7,7 @@ import {
   type ServiceContract,
 } from "@govtech-bb/form-types";
 import { validateField } from "@govtech-bb/form-validation";
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { hydrateForm } from "@/registry/hydrate-form";
 
 // A new per-form spec, which ADR 0144 rule 4 would not normally add. It exists
 // because #4306's acceptance criteria ask for it and nothing else checks these
@@ -25,7 +25,7 @@ const RECIPE_PATH = path.resolve(
 async function contract(): Promise<ServiceContract> {
   const raw = JSON.parse(await fs.readFile(RECIPE_PATH, "utf8"));
   const recipe = serviceContractRecipeSchema.parse(raw);
-  return hydrateForm(recipe, getCatalog()) as unknown as ServiceContract;
+  return hydrateForm(recipe) as unknown as ServiceContract;
 }
 
 function field(c: ServiceContract, stepId: string, fieldId: string) {

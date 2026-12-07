@@ -1,42 +1,70 @@
 import type {
+  Block,
+  FieldOverrides,
+  Primitive,
   ServiceContract,
   ServiceContractRecipe,
-  Primitive,
-  FieldOverrides,
 } from "@govtech-bb/form-types";
 import { applyFieldOverrides } from "@govtech-bb/form-types";
-import { requiredMessageDefect } from "@govtech-bb/form-validation";
-import type { RequiredMessageDefect } from "@govtech-bb/form-validation";
-import type { RegistryCatalog } from "./catalog";
-import type { ComponentDefinition, BlockDefinition } from "./definition-types";
-import { getRegistryItem } from "./catalog";
-import { UnknownRefError, type UnknownRef } from "./errors";
+import { REGISTRY_BLOCKS, REGISTRY_COMPONENTS } from "@govtech-bb/registry";
+
+/** A DB-backed custom component, by its `components/<namespace>/<type>` ref. */
+export interface CustomComponentEntry {
+  ref: string;
+  definition: Record<string, unknown>;
+}
+
+/** What one recipe ref stands for: a single field, or a block of fields. */
+type RegistryItem = { primitive: Primitive } | { block: Block };
 
 /**
- * Collect every component/block ref in `recipe` that does not resolve against
- * `catalog`, paired with the recipe path that pointed at it. One pass, all
- * misses — callers can report them together rather than failing on the first.
- *
- * This is the single definition of "does this ref resolve against this
- * catalog?" — reused by `hydrateForm` (preview), the API `validateHandler`,
- * the AI convert path, and publish enforcement, so every entry point agrees.
+ * An offending ref discovered during hydration, paired with the recipe path
+ * that pointed at it.
  */
-export function collectUnknownRefs(
-  recipe: ServiceContractRecipe,
-  catalog: RegistryCatalog,
-): UnknownRef[] {
-  const unknownRefs: UnknownRef[] = [];
-  recipe.steps.forEach((recipeStep) => {
-    recipeStep.elements.forEach((field, index) => {
-      if (!getRegistryItem(field.ref, catalog)) {
-        unknownRefs.push({
-          ref: field.ref,
-          path: `steps[${recipeStep.stepId}].elements[${index}].ref`,
-        });
-      }
-    });
-  });
-  return unknownRefs;
+export interface UnknownRef {
+  ref: string;
+  path: string;
+}
+
+/**
+ * Thrown by `hydrateForm` when a recipe references one or more
+ * component/block refs that resolve nowhere. Collects *all* unknown refs in a
+ * single pass so callers can surface a complete report.
+ */
+export class UnknownRefError extends Error {
+  constructor(public readonly unknownRefs: UnknownRef[]) {
+    super(
+      `Unknown component/block ref(s): ${unknownRefs
+        .map((u) => `"${u.ref}"`)
+        .join(", ")}`,
+    );
+    this.name = "UnknownRefError";
+  }
+}
+
+/** Custom components first, then the built-in registry. */
+export function getRegistryItem(
+  ref: string,
+  custom: readonly CustomComponentEntry[],
+): RegistryItem | undefined {
+  if (ref.startsWith("components/")) {
+    const found = custom.find((c) => c.ref === ref);
+    if (found) {
+      // A custom component's ref is always `components/…`, but its definition
+      // can be a whole block (it has a `blockId`). Say which, so hydration
+      // expands a block into its fields.
+      return "blockId" in found.definition
+        ? { block: found.definition as unknown as Block }
+        : { primitive: found.definition as unknown as Primitive };
+    }
+    const registry = REGISTRY_COMPONENTS[ref as `components/${string}`];
+    return registry ? { primitive: registry } : undefined;
+  }
+  if (ref.startsWith("blocks/")) {
+    const registry = REGISTRY_BLOCKS[ref as `blocks/${string}`];
+    return registry ? { block: registry } : undefined;
+  }
+  return undefined;
 }
 
 /**
@@ -45,10 +73,8 @@ export function collectUnknownRefs(
  */
 function resolveElementFields(
   element: { ref: string; overrides?: unknown },
-  item: ComponentDefinition | BlockDefinition,
+  item: RegistryItem,
 ): Primitive[] {
-  // By what the ref resolved to, not its prefix: a custom component
-  // (`components/<ns>/<type>`) can be a block too.
   if ("block" in item) {
     const childOverrides =
       (element.overrides as Record<string, FieldOverrides> | undefined) ?? {};
@@ -64,57 +90,13 @@ function resolveElementFields(
   // without this the served element's nested objects (validations / ui /
   // options) alias the module-level REGISTRY_* singleton. In a long-lived
   // process a single in-place mutation would then corrupt every subsequent
-  // request. The retired api-side resolver cloned here too.
+  // request.
   return [
     applyFieldOverrides(
       structuredClone(item.primitive),
       (element.overrides as FieldOverrides | undefined) ?? {},
     ),
   ];
-}
-
-export interface GenericRequiredMessage {
-  path: string;
-  fieldId: string;
-  defect: RequiredMessageDefect;
-}
-
-/**
- * Collect every effectively-required field in `recipe` that would show the
- * applicant a message naming no field, resolved against `catalog` the way the
- * serving path does.
- *
- * The effective message can come from either side of the merge: the generic
- * primitives ship the sentinel, so a recipe that overrides only `fieldId` and
- * `label` inherits it; and because `validations` merge per rule key, an
- * override that restates `required: { value: true }` over a component with a
- * good message replaces the whole rule and drops it (#2710). Both resolve here.
- *
- * The rule itself is `requiredMessageDefect` in @govtech-bb/form-validation —
- * shared with the `pnpm validate-recipes` guard so the trunk check and the
- * Deploy gate cannot disagree (#2227, #2714). Unresolved refs are skipped;
- * `collectUnknownRefs` owns those and runs first.
- */
-export function collectGenericRequiredMessages(
-  recipe: ServiceContractRecipe,
-  catalog: RegistryCatalog,
-): GenericRequiredMessage[] {
-  const found: GenericRequiredMessage[] = [];
-
-  recipe.steps.forEach((recipeStep) => {
-    recipeStep.elements.forEach((element, index) => {
-      const item = getRegistryItem(element.ref, catalog);
-      if (!item) return;
-
-      const path = `steps[${recipeStep.stepId}].elements[${index}]`;
-      for (const field of resolveElementFields(element, item)) {
-        const defect = requiredMessageDefect(field);
-        if (defect) found.push({ path, fieldId: field.fieldId, defect });
-      }
-    });
-  });
-
-  return found;
 }
 
 export interface MissingDeclarantNameField {
@@ -124,25 +106,24 @@ export interface MissingDeclarantNameField {
 
 /**
  * Collect every `declarantName` source whose step or name field does not exist
- * once refs are resolved against `catalog`. A step with `declarantName` no
- * longer falls back to matching the name by field id, so a renamed or removed
- * field would leave the declaration showing no name, with nothing erroring.
+ * once refs are resolved. A step with `declarantName` no longer falls back to
+ * matching the name by field id, so a renamed or removed field would leave the
+ * declaration showing no name, with nothing erroring.
  *
- * Shared by the `pnpm validate-recipes` guard and the Deploy gate. A source
- * step with an unresolved ref is skipped, since its fields can't be known:
- * the script's catalog has no DB custom components, and in the Deploy gate
- * `collectUnknownRefs` rejects unresolved refs first.
+ * Used by the `pnpm validate-recipes` guard. A source step with an unresolved
+ * ref is skipped, since its fields can't be known: the script has no DB
+ * custom components.
  */
 export function collectMissingDeclarantNameFields(
   recipe: ServiceContractRecipe,
-  catalog: RegistryCatalog,
+  custom: readonly CustomComponentEntry[] = [],
 ): MissingDeclarantNameField[] {
   const fieldIdsByStep = new Map<string, Set<string>>();
   const unresolvedSteps = new Set<string>();
   for (const recipeStep of recipe.steps) {
     const fieldIds = new Set<string>();
     for (const element of recipeStep.elements) {
-      const item = getRegistryItem(element.ref, catalog);
+      const item = getRegistryItem(element.ref, custom);
       if (!item) {
         unresolvedSteps.add(recipeStep.stepId);
         continue;
@@ -160,7 +141,7 @@ export function collectMissingDeclarantNameFields(
       const path = `steps[${recipeStep.stepId}].declarantName[${index}]`;
       // editor_v2's publish shows only the message, so it names the entry too.
       const entry = `declarantName[${index}] on step "${recipeStep.stepId}"`;
-      // Neither builder can edit declarantName, so say what an author can do.
+      // No editor can edit declarantName, so say what an author can do.
       const fix = "Put it back, or ask a developer to update declarantName.";
       const fieldIds = fieldIdsByStep.get(stepId);
       if (!fieldIds) {
@@ -185,30 +166,24 @@ export function collectMissingDeclarantNameFields(
 
 /**
  * Resolve a ServiceContractRecipe into a full ServiceContract by expanding
- * component and block refs using the provided catalog.
+ * each component and block ref. Throws `UnknownRefError` listing every ref
+ * that resolves nowhere.
  */
 export function hydrateForm(
   recipe: ServiceContractRecipe,
-  catalog: RegistryCatalog,
+  custom: readonly CustomComponentEntry[] = [],
 ): ServiceContract {
-  // Reject up front if any ref is unresolvable — collect them all together,
-  // then throw (the API resolver throws too — this keeps the preview path
-  // consistent instead of silently dropping fields).
-  const unknownRefs = collectUnknownRefs(recipe, catalog);
-  if (unknownRefs.length > 0) {
-    throw new UnknownRefError(unknownRefs);
-  }
+  const unknownRefs: UnknownRef[] = [];
 
   const steps = recipe.steps.map((recipeStep) => {
-    const elements: Primitive[] = [];
-
-    recipeStep.elements.forEach((field) => {
-      // Guaranteed present: collectUnknownRefs above already rejected misses,
-      // and getRegistryItem returns undefined for any other ref prefix — so a
-      // prefix check here would always pass. collectGenericRequiredMessages
-      // resolves the same way.
-      const item = getRegistryItem(field.ref, catalog)!;
-      elements.push(...resolveElementFields(field, item));
+    const elements = recipeStep.elements.flatMap((element, index) => {
+      const item = getRegistryItem(element.ref, custom);
+      if (item) return resolveElementFields(element, item);
+      unknownRefs.push({
+        ref: element.ref,
+        path: `steps[${recipeStep.stepId}].elements[${index}].ref`,
+      });
+      return [];
     });
 
     return {
@@ -248,6 +223,10 @@ export function hydrateForm(
     };
   });
 
+  if (unknownRefs.length > 0) {
+    throw new UnknownRefError(unknownRefs);
+  }
+
   return {
     formId: recipe.formId,
     title: recipe.title,
@@ -268,8 +247,7 @@ export function hydrateForm(
     ...(recipe.catchmentRouting !== undefined
       ? { catchmentRouting: recipe.catchmentRouting }
       : {}),
-    // Preserve the recipe's own timestamps rather than regenerating them, so a
-    // client-side hydrated preview matches exactly what the API serves.
+    // The recipe's own timestamps, never regenerated.
     createdAt: recipe.createdAt,
     updatedAt: recipe.updatedAt,
     // Lift the optional application deadline (#1936) onto the served contract.

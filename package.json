@@ -41,7 +41,6 @@
   },
   "devDependencies": {
     "@govtech-bb/content": "workspace:*",
-    "@govtech-bb/form-builder": "workspace:*",
     "@govtech-bb/form-conditions": "workspace:*",
     "@govtech-bb/form-types": "workspace:*",
     "@govtech-bb/form-validation": "workspace:*",
