@@ -766,9 +766,9 @@ Locally, from this directory, run `pnpm import-collections --dry-run` (or withou
 
 What it does, in one transaction:
 
-- It creates each seed collection the database does not have, with all its records, and adds each seed record an existing collection does not have.
+- It creates each seed collection the database does not have, with all its records, and adds each seed record an existing collection does not have, except one that was deleted (below).
 - It skips each stored record whose data differs from the seed, which is an editor's change, and names it. `--force "<reason>"` replaces those records with the seed's.
-- It skips a seed record that an existing collection does not have when `change_events` shows that key deleted from that collection, which is an editor's delete (#4073), and names it in `skipped` too. `--force` does not add it back: it only replaces stored records. To bring one back, add it in the editor. A record deleted and then added again is stored, so the rule above applies to it. A delete whose history event was redacted no longer names its key, so that record comes back.
+- It skips a seed record that an existing collection does not have when `change_events` shows that key deleted from that collection (#4073), and names it in `skipped` too. Any logged delete counts: an editor's, or an operator's SQL delete, which the trigger logs by `system`. `--force` does not add it back: it only replaces stored records. To bring one back, add it in the editor. A record deleted and then added again is stored, so the rule above applies to it. A delete whose history event was redacted no longer names its key, so that record comes back.
 - It refuses, with exit code 1, when a stored collection's field list or record key differs from the seed's, names each one with both field lists, and writes nothing. It never changes a field list: change the seed to match the stored one.
 - It never deletes, and never touches pages, categories, redirects or revisions.
 - Every write is checked as the editor's would be (`parseNewCollection`, `parseRecord`), and the `record_change` trigger records it in `change_events` by `system`. A second run with no seed change writes nothing.

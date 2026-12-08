@@ -9,11 +9,11 @@
  * records and adds a missing record to an existing collection. A stored
  * record that differs from the seed is an editor's change, so it is skipped
  * and named, unless `force` gives a reason to replace it. A missing record
- * whose key `change_events` shows deleted from that collection is an editor's
- * delete, so it is skipped and named too (#4073), with or without `force`.
- * A stored field list that differs from the seed's is refused, and nothing is
- * written. It never deletes, and never touches pages, categories, redirects
- * or revisions.
+ * whose key `change_events` shows deleted from that collection (by an editor,
+ * or an operator's SQL) is skipped and named too (#4073), with or without
+ * `force`. A stored field list that differs from the seed's is refused, and
+ * nothing is written. It never deletes, and never touches pages, categories,
+ * redirects or revisions.
  *
  * Writes go through `PostgresCollections`, checked by `parseNewCollection`
  * and `parseRecord`, in one transaction that names no user, so the
