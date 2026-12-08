@@ -10,10 +10,15 @@
  *
  * `public-holidays` (#3205) holds the one-off public holidays landing adds to
  * its bank holiday calendar.
+ *
+ * `stormready-checklist-sections` and `stormready-checklist-items` (#4081)
+ * hold the StormReady household checklist.
  */
 
 import type { CollectionSchema, RecordData } from "../modules/collection";
 import { NIS_RATES } from "./nis-rates";
+import { STORMREADY_CHECKLIST_ITEMS } from "./stormready-checklist-items";
+import { STORMREADY_CHECKLIST_SECTIONS } from "./stormready-checklist-sections";
 import { STORMREADY_CONTACTS } from "./stormready-contacts";
 
 /** A collection as the seed writes it. */
@@ -87,5 +92,7 @@ export const PUBLIC_HOLIDAYS: SeedCollection = {
 export const COLLECTIONS: readonly SeedCollection[] = [
   CONTACTS,
   PUBLIC_HOLIDAYS,
+  STORMREADY_CHECKLIST_SECTIONS,
+  STORMREADY_CHECKLIST_ITEMS,
   NIS_RATES,
 ];
