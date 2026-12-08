@@ -1,5 +1,6 @@
 import { CROP_OVER_PERMITS } from '@api-v2-seed/crop-over-permits'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { MockInstance } from 'vitest'
 import { apiV2Breaker } from '@/lib/api-v2-reader'
 import { EMPTY_FEATURES, getActivePermits } from './compute'
 import type { Features } from './compute'
@@ -59,7 +60,7 @@ const editing = (key: string, change: Record<string, unknown>) =>
 const byId = (permits: ReturnType<typeof permitsFromRecords>, id: string) =>
   permits.find((p) => p.id === id)!
 
-let warn: ReturnType<typeof vi.spyOn>
+let warn: MockInstance<typeof console.warn>
 const warned = () =>
   warn.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown)
 
@@ -166,10 +167,11 @@ describe('permitsFromRecords', () => {
     ).toEqual(getActivePermits('beach', EMPTY_FEATURES).map((p) => p.id))
     expect(warned()).toEqual([
       {
-        event: 'api_v2_fallback',
+        event: 'api_v2_collection_fallback',
         level: 'warn',
+        collection: 'crop-over-permits',
         reason: 'missing_record',
-        url: '/collections/crop-over-permits/records/venue',
+        records: ['venue'],
       },
     ])
   })
@@ -186,7 +188,7 @@ describe('permitsFromRecords', () => {
       expect(warned()).toEqual([
         expect.objectContaining({
           reason: 'invalid_record',
-          url: '/collections/crop-over-permits/records/fire-safety',
+          records: ['fire-safety'],
         }),
       ])
     },
@@ -226,27 +228,42 @@ describe('resolveCropOverPermits', () => {
     expect(await resolveCropOverPermits(BASE, fetchImpl)).toBe(PERMITS)
     expect(warned()).toEqual([
       {
-        event: 'api_v2_fallback',
+        event: 'api_v2_collection_fallback',
         level: 'warn',
+        collection: 'crop-over-permits',
         reason: 'not_found',
-        url: '/collections/crop-over-permits/records',
       },
     ])
   })
 
+  // ADR 0140: until the cutover a failed read falls back, with no error page.
   it.each([
     ['a server error', json(500, {}), 'status'],
     ['a malformed body', json(200, { records: 'no' }), 'malformed'],
     ['a network failure', new Error('ECONNREFUSED'), 'network'],
   ])(
-    'throws on %s, so the visitor gets the error page',
+    'uses the in-code permits on %s, logged once by the reader',
     async (_, response, reason) => {
-      vi.spyOn(console, 'error').mockImplementation(() => {})
-      await expect(
-        resolveCropOverPermits(BASE, stubFetch(response)),
-      ).rejects.toThrow(
-        `api_v2 ${reason} for /collections/crop-over-permits/records`,
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      expect(await resolveCropOverPermits(BASE, stubFetch(response))).toBe(
+        PERMITS,
       )
+      expect(error).toHaveBeenCalledTimes(1)
+      expect(JSON.parse(String(error.mock.calls[0][0]))).toMatchObject({
+        event: 'api_v2_fallback',
+        reason,
+        url: '/collections/crop-over-permits/records',
+      })
+      expect(warn).not.toHaveBeenCalled()
     },
   )
+
+  it('uses the in-code permits, with no request, while the breaker is open', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    for (let i = 0; i < 3; i++)
+      await resolveCropOverPermits(BASE, stubFetch(json(500, {})))
+    const fetchImpl = stubFetch()
+    expect(await resolveCropOverPermits(BASE, fetchImpl)).toBe(PERMITS)
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
 })

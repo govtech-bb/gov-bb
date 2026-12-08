@@ -14,13 +14,15 @@ import type { Permit } from './permits'
  * code: the in-code permits are the list, and a record only gives one its
  * details.
  *
- * - `VITE_API_V2_URL` unset: the in-code permits, unchanged.
+ * Until the cutover the tool falls back to its in-code permits, and the
+ * citizen sees no error (ADR 0140):
+ * - `VITE_API_V2_URL` unset: the in-code permits, with no request.
  * - The collection isn't there (404, not imported yet): the in-code permits,
  *   with a warning.
+ * - Any other failed read: the in-code permits. `readPublic` has logged it.
  * - A permit's record is missing (an editor deleted it) or unusable (no name,
  *   agency or lead time, or an urgency the tool doesn't know): that permit's
  *   in-code details, with a warning, so the tool still lists it.
- * - Any other failure throws, so the visitor gets the error page.
  *
  * Records with no in-code permit are ignored: the tool can't tell when an
  * event needs them.
@@ -86,9 +88,19 @@ export function permitDetails(
   }
 }
 
-function warn(reason: string, url: string) {
+/**
+ * The tool used in-code data: `api_v2_collection_fallback`, as the severance
+ * calculator logs it (#4084), not the page reads' `api_v2_fallback`.
+ */
+function warn(reason: string, records?: Array<string>) {
   console.warn(
-    JSON.stringify({ event: 'api_v2_fallback', level: 'warn', reason, url }),
+    JSON.stringify({
+      event: 'api_v2_collection_fallback',
+      level: 'warn',
+      collection: COLLECTION,
+      reason,
+      ...(records && { records }),
+    }),
   )
 }
 
@@ -97,16 +109,22 @@ export function permitsFromRecords(
   records: Array<{ record_key: string; data: Record<string, RecordValue> }>,
 ): Array<Permit> {
   const byKey = new Map(records.map((r) => [r.record_key, r.data]))
-  return PERMITS.map((permit) => {
+  const missing: Array<string> = []
+  const invalid: Array<string> = []
+  const permits = PERMITS.map((permit) => {
     const data = byKey.get(permit.id)
     const details = data && permitDetails(data)
     if (details) {
       const { id, step, conditions } = permit
       return { id, step, ...details, conditions }
     }
-    warn(data ? 'invalid_record' : 'missing_record', `${PATH}/${permit.id}`)
+    if (data) invalid.push(permit.id)
+    else missing.push(permit.id)
     return permit
   })
+  if (missing.length > 0) warn('missing_record', missing)
+  if (invalid.length > 0) warn('invalid_record', invalid)
+  return permits
 }
 
 /** The permits with api_v2's details; see the top of this file for each case. */
@@ -124,11 +142,8 @@ export async function resolveCropOverPermits(
     token,
   )
   if (result.kind === 'ok') return permitsFromRecords(result.value.records)
-  if (result.reason === 'not_found') {
-    warn('not_found', PATH)
-    return PERMITS
-  }
-  throw new Error(`api_v2 ${result.reason} for ${PATH}`)
+  if (result.reason === 'not_found') warn('not_found')
+  return PERMITS
 }
 
 /** Server function: `resolveCropOverPermits` against the configured api_v2. */

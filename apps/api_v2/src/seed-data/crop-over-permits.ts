@@ -8,7 +8,9 @@ import type { SeedCollection } from "./collections";
  * needs, and the order they are listed in, stay in landing's code.
  *
  * `urgency` is one of urgent, amber, green or normal. `has-fees` left unset
- * means no fees. `documents` is a `list`, shown in its order. Landing's test
+ * means no fees. `documents` is a `list`, shown in its order. `phone`,
+ * `email` and `note` show under `address`: clearing `address` drops the whole
+ * "apply in person" block, those three with it. Landing's test
  * `-lib/permit-details.test.ts` checks these records equal its in-code data.
  */
 export const CROP_OVER_PERMITS: SeedCollection = {
