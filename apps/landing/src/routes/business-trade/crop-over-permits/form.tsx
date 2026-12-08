@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { CropOverPermitsForm } from './-ui/CropOverPermitsForm'
+import { getCropOverPermits } from './-lib/permit-details'
 import { gateOnContentUrl } from '@/lib/content-gate'
 import { pageHead } from '../../../lib/page-head'
 
@@ -16,5 +17,12 @@ export const Route = createFileRoute('/business-trade/crop-over-permits/form')({
       'Answer a few questions and get a tailored checklist of the permits you need to run a Crop Over event in Barbados.',
       { noindex: match.context.serviceLevel !== 'public' },
     ),
-  component: CropOverPermitsForm,
+  // The permit details from api_v2 (#3209), read at request time. A failed
+  // read throws, so the visitor gets the error page.
+  loader: () => getCropOverPermits(),
+  component: CropOverPermitsPage,
 })
+
+function CropOverPermitsPage() {
+  return <CropOverPermitsForm permits={Route.useLoaderData()} />
+}
