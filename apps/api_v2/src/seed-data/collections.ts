@@ -25,6 +25,7 @@ import { EMERGENCY_PHONE_DIRECTORY } from "./emergency-phone-directory";
 import { EMERGENCY_SHELTERS } from "./emergency-shelters";
 import { HURRICANE_TERMS } from "./hurricane-terms";
 import { NIS_RATES } from "./nis-rates";
+import { PENSION_RATES } from "./pension-rates";
 import { SEVERANCE_RATES } from "./severance-rates";
 import { STORMREADY_CHECKLIST_ITEMS } from "./stormready-checklist-items";
 import { STORMREADY_CHECKLIST_SECTIONS } from "./stormready-checklist-sections";
@@ -109,4 +110,5 @@ export const COLLECTIONS: readonly SeedCollection[] = [
   HURRICANE_TERMS,
   EMERGENCY_PHONE_DIRECTORY,
   NIS_RATES,
+  PENSION_RATES,
 ];
