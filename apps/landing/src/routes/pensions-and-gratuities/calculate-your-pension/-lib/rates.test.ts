@@ -209,29 +209,35 @@ describe('resolvePensionRates', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2)
   })
 
-  it('uses the in-code rates, with a warning, when the collection is not there (404)', async () => {
-    const fetchImpl = stubFetch(json(404, { message: 'Not found' }))
-    expect(await resolvePensionRates(BASE, fetchImpl)).toBe(
+  // ADR 0140: until the cutover a failed read uses the in-code data, and the
+  // citizen sees no error.
+  it.each([
+    ['the collection is not there (404)', () => json(404, {})],
+    ['a 500', () => json(500, {})],
+    ['a malformed body', () => json(200, { records: 'nope' })],
+    ['a network error', () => new TypeError('fetch failed')],
+    ['a refused request', () => json(403, {})],
+  ])('uses the in-code rates, with a warning, on %s', async (_, response) => {
+    expect(await resolvePensionRates(BASE, stubFetch(response()))).toBe(
       DEFAULT_PENSION_RATES,
     )
     expect(warnings(warn)).toEqual([
       {
         event: 'pension_rates_fallback',
         level: 'warn',
-        reason: 'not_found',
-        url: '/collections/pension-rates/records',
+        reason: 'unavailable',
+        collection: 'pension-rates',
       },
     ])
   })
 
-  it.each([
-    ['a 500', () => json(500, {})],
-    ['a malformed body', () => json(200, { records: 'nope' })],
-    ['a network error', () => new TypeError('fetch failed')],
-    ['a refused request', () => json(403, {})],
-  ])('throws on %s, so the route shows the error page', async (_, response) => {
-    await expect(
-      resolvePensionRates(BASE, stubFetch(response())),
-    ).rejects.toThrow('Could not read the pension rates')
+  it('uses the in-code rates, with no request, while the breaker is open', async () => {
+    for (let i = 0; i < 3; i++)
+      await resolvePensionRates(BASE, stubFetch(json(500, {})))
+    const fetchImpl = stubFetch()
+    expect(await resolvePensionRates(BASE, fetchImpl)).toBe(
+      DEFAULT_PENSION_RATES,
+    )
+    expect(fetchImpl).not.toHaveBeenCalled()
   })
 })

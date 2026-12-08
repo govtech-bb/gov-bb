@@ -36,7 +36,7 @@ const RecordValue = z.union([
 export type RecordValue = z.infer<typeof RecordValue>
 
 /** Copied from apps/api_v2/src/routes/contracts.ts (`getCollectionRecords`). */
-export const CollectionRecords = z.object({
+const CollectionRecords = z.object({
   collection: z.object({
     key: z.string(),
     schema: z.object({
