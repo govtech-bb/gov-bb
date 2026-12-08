@@ -10,7 +10,9 @@ import { FormDraftRepository } from "./form-draft.repository";
 import { FormDefinitionsService } from "../form-definitions/form-definitions.service";
 import { AppError } from "@/common/errors";
 
-const DRAFT_EXPIRY_DAYS = 7;
+// Exported so the out-of-process upload-cleanup job (#3740) derives its minimum
+// upload age from the same constant rather than hard-coding a second number.
+export const DRAFT_EXPIRY_DAYS = 7;
 
 @Injectable()
 export class FormDraftsService {
