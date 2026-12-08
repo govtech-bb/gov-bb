@@ -25,6 +25,7 @@ import { EMERGENCY_PHONE_DIRECTORY } from "./emergency-phone-directory";
 import { EMERGENCY_SHELTERS } from "./emergency-shelters";
 import { HURRICANE_TERMS } from "./hurricane-terms";
 import { NIS_RATES } from "./nis-rates";
+import { SEVERANCE_RATES } from "./severance-rates";
 import { STORMREADY_CHECKLIST_ITEMS } from "./stormready-checklist-items";
 import { STORMREADY_CHECKLIST_SECTIONS } from "./stormready-checklist-sections";
 import { STORMREADY_CONTACTS } from "./stormready-contacts";
@@ -100,6 +101,7 @@ export const PUBLIC_HOLIDAYS: SeedCollection = {
 export const COLLECTIONS: readonly SeedCollection[] = [
   CONTACTS,
   PUBLIC_HOLIDAYS,
+  SEVERANCE_RATES,
   STORMREADY_CHECKLIST_SECTIONS,
   STORMREADY_CHECKLIST_ITEMS,
   EMERGENCY_SHELTERS,
