@@ -9,7 +9,7 @@ import {
 import { FormSubmissionEntity } from "@/database/entities/form-submission.entity";
 import { FormDraftEntity } from "@/database/entities/form-draft.entity";
 import { SUBMISSION_KEY_PATTERN } from "../files/submission-key";
-import { DRAFT_EXPIRY_DAYS } from "../forms/form-drafts/form-drafts.service";
+import { DRAFT_EXPIRY_DAYS } from "../forms/form-drafts/form-drafts.constants";
 
 const UPLOAD_PREFIX = "uploads/";
 

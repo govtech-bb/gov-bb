@@ -9,7 +9,7 @@ import {
 } from "vitest";
 import { Test, type TestingModule } from "@nestjs/testing";
 import { ConfigService } from "@nestjs/config";
-import { DataSource } from "typeorm";
+import { DataSource, MoreThanOrEqual } from "typeorm";
 import {
   DeleteObjectsCommand,
   ListObjectsV2Command,
@@ -233,6 +233,58 @@ describe("UploadCleanupService", () => {
     expect(counts.listed).toBe(2);
     expect(counts.deleted).toBe(2);
     expect(deletedKeys().sort()).toEqual([a, b].sort());
+  });
+
+  it("queries submissions from the OLDEST stale upload (the safety bound)", async () => {
+    // This filter is the only thing stopping a file on a real submission from
+    // being deleted. Two stale uploads a day apart: the reference query must
+    // look back to the OLDER one, since a submission referencing either file was
+    // created at/after its upload. A LessThan, an updatedAt filter, or the newer
+    // date here would silently drop references and delete real attachments.
+    const older = OLD;
+    const newer = new Date(OLD.getTime() + 24 * 60 * 60 * 1000);
+    listReturns([
+      { Key: uploadKey("newer.pdf"), LastModified: newer },
+      { Key: uploadKey("older.pdf"), LastModified: older },
+    ]);
+    s3Mock.on(DeleteObjectsCommand).resolves({
+      Deleted: [
+        { Key: uploadKey("newer.pdf") },
+        { Key: uploadKey("older.pdf") },
+      ],
+    });
+
+    const service = await makeService();
+    await service.run();
+
+    expect(submissionRepo.find).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { createdAt: MoreThanOrEqual(older) } }),
+    );
+    // Drafts are loaded in full — no age bound (the table self-limits at 7 days).
+    expect(draftRepo.find).toHaveBeenCalledWith({ select: { values: true } });
+  });
+
+  it("batches DeleteObjects at 1000 keys per call", async () => {
+    // S3 rejects a DeleteObjects call over 1000 keys. The first real run clears
+    // a backlog that goes back to launch, so it is the run most likely to exceed
+    // that — an off-by-one or a single call for everything would fail or skip.
+    const keys = Array.from({ length: 1001 }, (_, i) => uploadKey(`f${i}.pdf`));
+    listReturns(keys.map((Key) => ({ Key, LastModified: OLD })));
+    // Echo each call's objects so `deleted` sums the batches, not a fixed reply.
+    s3Mock.on(DeleteObjectsCommand).callsFake((input) => ({
+      Deleted: (input.Delete?.Objects ?? []).map((o: { Key?: string }) => ({
+        Key: o.Key,
+      })),
+    }));
+
+    const service = await makeService();
+    const counts = await service.run();
+
+    const calls = s3Mock.commandCalls(DeleteObjectsCommand);
+    expect(calls).toHaveLength(2);
+    expect(calls[0].args[0].input.Delete?.Objects).toHaveLength(1000);
+    expect(calls[1].args[0].input.Delete?.Objects).toHaveLength(1);
+    expect(counts.deleted).toBe(1001);
   });
 });
 
