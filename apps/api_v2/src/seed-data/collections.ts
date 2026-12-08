@@ -18,6 +18,7 @@
  */
 
 import type { CollectionSchema, RecordData } from "../modules/collection";
+import { CROP_OVER_PERMITS } from "./crop-over-permits";
 import { NIS_RATES } from "./nis-rates";
 import { PENSION_RATES } from "./pension-rates";
 import { PHARMACIES } from "./pharmacies";
@@ -102,5 +103,6 @@ export const COLLECTIONS: readonly SeedCollection[] = [
   STORMREADY_CHECKLIST_ITEMS,
   NIS_RATES,
   PHARMACIES,
+  CROP_OVER_PERMITS,
   PENSION_RATES,
 ];
