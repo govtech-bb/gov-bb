@@ -42,15 +42,10 @@ jobs:
     steps:
       - name: Require the secrets
         env:
-          PREVIEW_TOKEN: ${{ secrets.E2E_RECIPE_PREVIEW_TOKEN }}
           SESSION_SECRET: ${{ secrets.E2E_FORM_BUILDER_SESSION_SECRET }}
           GITHUB_TOKEN_FOR_BUILDER: ${{ secrets.E2E_FORM_BUILDER_GITHUB_TOKEN }}
         run: |
           missing=0
-          if [ -z "$PREVIEW_TOKEN" ]; then
-            echo "::error::E2E_RECIPE_PREVIEW_TOKEN is not set — it must match sandbox's RECIPE_PREVIEW_TOKEN so the run can open the preview test service."
-            missing=1
-          fi
           if [ -z "$SESSION_SECRET" ]; then
             echo "::error::E2E_FORM_BUILDER_SESSION_SECRET is not set — it must match the sandbox form builder's session_secret so the run can sign in."
             missing=1
@@ -90,8 +85,6 @@ jobs:
         env:
           SMOKE_BASE_URL: https://forms.sandbox.alpha.gov.bb
           E2E_FORM_BUILDER_URL: https://builder.sandbox.alpha.gov.bb
-          E2E_API_URL: https://forms.api.sandbox.alpha.gov.bb
-          PREVIEW_TOKEN: ${{ secrets.E2E_RECIPE_PREVIEW_TOKEN }}
           E2E_FORM_BUILDER_SESSION_SECRET: ${{ secrets.E2E_FORM_BUILDER_SESSION_SECRET }}
           E2E_FORM_BUILDER_GITHUB_TOKEN: ${{ secrets.E2E_FORM_BUILDER_GITHUB_TOKEN }}
         run: >

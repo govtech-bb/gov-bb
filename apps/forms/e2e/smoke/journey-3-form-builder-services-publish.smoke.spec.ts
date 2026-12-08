@@ -21,16 +21,15 @@
  * it is red on purpose until #3947 truncates the service branch (this journey's
  * acceptance criterion in #3946).
  *
- * The helpers (mintSessionCookie, github, recipeAt, required, baseUrl) are
+ * The helpers (mintSessionCookie, github, jsonAt, required, baseUrl) are
  * duplicated from journey-2 on purpose: J2 is a working nightly and this keeps
  * the blast radius zero. A shared e2e/helpers/form-builder.ts is a reasonable
  * follow-up once both have settled.
  *
- * Required env (same as J2):
- *   SMOKE_BASE_URL                    forms base URL (shared smoke convention)
- *   PREVIEW_TOKEN                     the API's RECIPE_PREVIEW_TOKEN
+ * Required env (a subset of J2's — J3 never opens the public form, so it needs
+ * no PREVIEW_TOKEN or E2E_API_URL):
+ *   SMOKE_BASE_URL                    forms base URL (playwright.smoke.config needs it)
  *   E2E_FORM_BUILDER_URL              form builder base URL
- *   E2E_API_URL                       forms API base URL
  *   E2E_FORM_BUILDER_SESSION_SECRET   the builder's session_secret (base64, 32 bytes)
  *   E2E_FORM_BUILDER_GITHUB_TOKEN     GitHub token with write access to gov-bb
  */
@@ -210,8 +209,14 @@ test.describe("Journey 3 — form builder services publish", () => {
           sameSite: "Lax",
         },
       ]);
+      // Key the service by `form:<formId>`, not the bare serviceId. In a fresh
+      // context the only row for this service is the one buildServiceRows makes
+      // from the form, keyed `form:<formId>`; a bare-serviceId key exists only
+      // for a stored localStorage draft, which a new browser has none of. That
+      // row has no serviceId, so useServiceState adopts it by formId and loads
+      // services/<formId>.json from the base branch.
       await page.goto(
-        `${builderUrl}/services?service=${SERVICE_ID}&tab=details`,
+        `${builderUrl}/services?service=form:${FORM_ID}&tab=details`,
       );
       await expect(
         page,
@@ -224,7 +229,7 @@ test.describe("Journey 3 — form builder services publish", () => {
       const name = page.getByLabel("Service name", { exact: true });
       await expect(
         name,
-        "the Details tab is read-only — someone else may hold the editing lock",
+        "the Service name field never became editable — did the service load? (the row is keyed form:<formId>, adopted from the sandbox manifest)",
       ).toBeEditable();
       await name.fill(serviceTitle);
       await page.getByRole("button", { name: "Save changes" }).click();
@@ -235,7 +240,7 @@ test.describe("Journey 3 — form builder services publish", () => {
 
     const prNumber = await test.step("publish a version", async () => {
       await page.goto(
-        `${builderUrl}/services?service=${SERVICE_ID}&tab=publish`,
+        `${builderUrl}/services?service=form:${FORM_ID}&tab=publish`,
       );
       await page.waitForLoadState("networkidle");
       await page.getByLabel("Version name").fill(versionName);
