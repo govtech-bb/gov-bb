@@ -71,6 +71,9 @@ interface FieldErrors {
 /** A share as a percentage, without float noise: 0.75 → 75. */
 const percent = (share: number) => Number((share * 100).toFixed(2))
 
+/** Months as years, to one decimal place: 120 → 10, 126 → 10.5. */
+const years = (months: number) => Number((months / 12).toFixed(1))
+
 export function PensionCalculator({ rates }: { rates: PensionRates }) {
   const navigate = useNavigate()
   const [startMonth, setStartMonth] = useState('')
@@ -314,7 +317,7 @@ export function PensionCalculator({ rates }: { rates: PensionRates }) {
             <div className="border-yellow-80 border-l-4 bg-yellow-10 p-4">
               <Text as="p" size="body">
                 <strong>You may not be entitled to a pension.</strong> Workers
-                with fewer than {rates.serviceWarningMonths / 12} years (
+                with fewer than {years(rates.serviceWarningMonths)} years (
                 {rates.serviceWarningMonths} months) of pensionable service who
                 leave during that period do not receive a pension. The figures
                 below are shown for information only. Contact the PRC to confirm

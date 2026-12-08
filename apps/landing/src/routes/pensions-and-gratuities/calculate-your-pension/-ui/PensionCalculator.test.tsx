@@ -175,4 +175,9 @@ describe('pension calculator rates', () => {
     )
     expect(text()).toContain('60 months ÷ 480 × $60,000.00 = $7,500.00')
   })
+
+  it('rounds the warning years to one decimal place', () => {
+    estimate({ ...DEFAULT_PENSION_RATES, serviceWarningMonths: 100 })
+    expect(text()).toContain('fewer than 8.3 years (100 months)')
+  })
 })

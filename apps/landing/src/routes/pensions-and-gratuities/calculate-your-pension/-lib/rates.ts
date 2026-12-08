@@ -29,7 +29,16 @@ export const RATE_KEYS: Record<keyof PensionRates, string> = {
   gratuityMultiplier: 'gratuity-multiplier',
 }
 
-/** A number the calculation can use: finite and above 0, and a share no more than 1. */
+/** Rates that count months, so must be whole numbers. */
+const MONTHS: ReadonlySet<keyof PensionRates> = new Set([
+  'maxPensionableMonths',
+  'serviceWarningMonths',
+])
+
+/**
+ * A number the calculation can use: finite and above 0, a whole number of
+ * months for a month rate, and a share no more than 1.
+ */
 function usable(
   rate: keyof PensionRates,
   value: RecordValue | undefined,
@@ -38,6 +47,7 @@ function usable(
     typeof value === 'number' &&
     Number.isFinite(value) &&
     value > 0 &&
+    (!MONTHS.has(rate) || Number.isInteger(value)) &&
     (rate !== 'reducedPensionFraction' || value <= 1)
   )
 }

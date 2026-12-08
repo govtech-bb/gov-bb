@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MockInstance } from 'vitest'
 import type { RecordValue } from '@/lib/api-v2-collections'
@@ -67,10 +68,12 @@ afterEach(() => vi.restoreAllMocks())
 describe('the pension-rates seed collection', () => {
   it('holds exactly the in-code rates, so the two cannot drift', async () => {
     // api_v2's seed file, by path: landing doesn't depend on api_v2.
-    const seed = new URL(
-      '../../../../../../api_v2/src/seed-data/pension-rates.ts',
-      import.meta.url,
-    ).pathname
+    const seed = fileURLToPath(
+      new URL(
+        '../../../../../../api_v2/src/seed-data/pension-rates.ts',
+        import.meta.url,
+      ),
+    )
     const { PENSION_RATES } = (await import(/* @vite-ignore */ seed)) as {
       PENSION_RATES: {
         key: string
@@ -129,6 +132,7 @@ describe('pensionRates', () => {
     ['negative', -1],
     ['a list', ['600']],
     ['true', true],
+    ['a part month', 600.5],
   ])('uses the in-code value, with a warning, for %s', (_, value) => {
     const rates = pensionRates(
       collection({ ...DEFAULT_RECORDS, 'max-pensionable-months': value })
