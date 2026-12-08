@@ -113,7 +113,7 @@ export function permitsFromRecords(
 export async function resolveCropOverPermits(
   base: string | null,
   fetchImpl: typeof fetch = fetch,
-  landingToken?: string,
+  token?: string,
 ): Promise<Array<Permit>> {
   if (!base) return PERMITS
   const result = await readPublic(
@@ -121,7 +121,7 @@ export async function resolveCropOverPermits(
     PATH,
     CollectionRecords,
     fetchImpl,
-    landingToken,
+    token,
   )
   if (result.kind === 'ok') return permitsFromRecords(result.value.records)
   if (result.reason === 'not_found') {
