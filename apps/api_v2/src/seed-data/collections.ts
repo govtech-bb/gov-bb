@@ -10,9 +10,12 @@
  *
  * `public-holidays` (#3205) holds the one-off public holidays landing adds to
  * its bank holiday calendar.
+ *
+ * `pharmacies` (#3206) holds the pharmacy finder's records.
  */
 
 import type { CollectionSchema, RecordData } from "../modules/collection";
+import { PHARMACIES } from "./pharmacies";
 import { STORMREADY_CONTACTS } from "./stormready-contacts";
 
 /** A collection as the seed writes it. */
@@ -86,4 +89,5 @@ export const PUBLIC_HOLIDAYS: SeedCollection = {
 export const COLLECTIONS: readonly SeedCollection[] = [
   CONTACTS,
   PUBLIC_HOLIDAYS,
+  PHARMACIES,
 ];

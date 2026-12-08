@@ -4,6 +4,7 @@ import { gateOnContentUrl } from '@/lib/content-gate'
 import { pageHead } from '../../../lib/page-head'
 import { SITE_URL } from '../../../lib/site-url'
 import { pharmacyJsonLd } from './-lib/json-ld'
+import { getPharmacies } from './-lib/pharmacy-records'
 import { findPharmacyBySlug } from './-lib/pharmacy-slug'
 import { PharmacyDetailPage } from './-ui/detail-page'
 
@@ -14,14 +15,17 @@ export const Route = createFileRoute(
 )({
   staticData: { breadcrumbMode: 'location' },
   // Mirror the markdown service page's rollout gate, then resolve the
-  // pharmacy - unknown slugs 404.
+  // pharmacy - unknown slugs 404. The list is read at request time (#3206);
+  // a failure shows the error page.
   beforeLoad: ({ context }) => gateOnContentUrl(CONTENT_URL, context),
-  loader: ({ params }) => {
-    const pharmacy = findPharmacyBySlug(params.slug)
+  loader: async ({ params }) => {
+    const { pharmacies, lastUpdated } = await getPharmacies()
+    const pharmacy = findPharmacyBySlug(pharmacies, params.slug)
     if (!pharmacy) throw notFound()
-    return pharmacy
+    return { pharmacy, pharmacies, lastUpdated }
   },
-  head: ({ params, loaderData: pharmacy, match }) => {
+  head: ({ params, loaderData, match }) => {
+    const pharmacy = loaderData?.pharmacy
     const isPublic = match.context.serviceLevel === 'public'
     const path = `/${CONTENT_URL}/${params.slug}`
     const head = pageHead(
@@ -48,10 +52,14 @@ export const Route = createFileRoute(
 })
 
 function RouteComponent() {
-  const pharmacy = Route.useLoaderData()
+  const { pharmacy, pharmacies, lastUpdated } = Route.useLoaderData()
   return (
     <PageShell>
-      <PharmacyDetailPage pharmacy={pharmacy} />
+      <PharmacyDetailPage
+        lastUpdated={lastUpdated}
+        pharmacies={pharmacies}
+        pharmacy={pharmacy}
+      />
     </PageShell>
   )
 }
