@@ -5,6 +5,7 @@ import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { trackEvent } from '@/lib/analytics'
 import { EMERGENCY_SHELTERS } from '../-data/emergency-shelters'
+import { IN_CODE_GUIDANCE } from '../-lib/shelter-data'
 import { FindEmergencyShelterPage } from './find-page'
 import { EmergencyShelterGuidancePage } from './guidance-page'
 
@@ -41,7 +42,7 @@ afterEach(() => {
 function renderFinder() {
   render(
     <StrictMode>
-      <FindEmergencyShelterPage />
+      <FindEmergencyShelterPage shelters={EMERGENCY_SHELTERS} />
     </StrictMode>,
   )
 }
@@ -267,7 +268,7 @@ describe('shelter finder tool-action call (#3509)', () => {
   })
 
   it('sends call with step guidance and a code-defined target for every phone link on the guidance page', () => {
-    render(<EmergencyShelterGuidancePage />)
+    render(<EmergencyShelterGuidancePage {...IN_CODE_GUIDANCE} />)
     const links = telLinks()
     expect(links.length).toBeGreaterThan(40)
     for (const link of links) fireEvent.click(link)
