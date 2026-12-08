@@ -144,6 +144,8 @@ function SidebarRoot({ sidebar, label, rail = false, footer, children }: RootPro
           className={cn(
             "sticky top-0 max-h-dvh shrink-0 overflow-y-auto overscroll-contain",
             rail ? "w-14" : "w-60",
+            // On a short screen the footer covers its end, so the last rows can scroll clear of it
+            footer ? "pb-16" : undefined,
           )}
         >
           {children}

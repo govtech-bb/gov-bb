@@ -77,7 +77,8 @@ export function TourProvider({
 }) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(0);
-  // Closing can be asked for twice at once, such as by Escape and by the drawer it's in: it ends only once
+  // Closing can be asked for twice at once, such as by a press outside it on a link that also closes the drawer: it
+  // ends only once
   const running = useRef(false);
 
   const startTour = useCallback(() => {
