@@ -17,6 +17,9 @@ type Data = Record<string, string | number>
 /** The seed's records, as data. */
 const SEED = SEVERANCE_RATES.records as Data[]
 
+/** A record an editor added. */
+const rate = (key: string, value: number) => ({ key, label: key, value })
+
 /** `GET /collections/severance-rates/records` holding `data`. */
 const records = (data: Data[]) =>
   new Response(
@@ -193,8 +196,8 @@ describe('resolveSeveranceRates', () => {
     const fetchImpl = stubFetch(
       records([
         ...SEED,
-        { key: 'insurable-ceiling-2027-weekly', label: '2027', value: 1257 },
-        { key: 'insurable-ceiling-2027-monthly', label: '2027', value: 5440 },
+        rate('insurable-ceiling-2027-weekly', 1257),
+        rate('insurable-ceiling-2027-monthly', 5440),
       ]),
     )
     const rates = await resolveSeveranceRates(BASE, fetchImpl)
@@ -207,10 +210,7 @@ describe('resolveSeveranceRates', () => {
 
   it("leaves out, and warns about, an added year's ceiling with one record", async () => {
     const fetchImpl = stubFetch(
-      records([
-        ...SEED,
-        { key: 'insurable-ceiling-2027-weekly', label: '2027', value: 1257 },
-      ]),
+      records([...SEED, rate('insurable-ceiling-2027-weekly', 1257)]),
     )
     const rates = await resolveSeveranceRates(BASE, fetchImpl)
     expect(rates.insurableCeilings).toEqual(
