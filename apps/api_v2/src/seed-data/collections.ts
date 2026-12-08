@@ -13,6 +13,7 @@
  */
 
 import type { CollectionSchema, RecordData } from "../modules/collection";
+import { PENSION_RATES } from "./pension-rates";
 import { STORMREADY_CONTACTS } from "./stormready-contacts";
 
 /** A collection as the seed writes it. */
@@ -86,4 +87,5 @@ export const PUBLIC_HOLIDAYS: SeedCollection = {
 export const COLLECTIONS: readonly SeedCollection[] = [
   CONTACTS,
   PUBLIC_HOLIDAYS,
+  PENSION_RATES,
 ];
