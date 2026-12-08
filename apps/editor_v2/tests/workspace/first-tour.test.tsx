@@ -163,8 +163,12 @@ test.each(ends)(
     await vi.waitFor(() => expect(step()).toBeNull());
     await vi.waitFor(() => expect(recorded()).toHaveLength(1));
 
-    // A read that still says they haven't, such as one sent before the record landed, doesn't start it again
-    await readMeAgain();
+    // Entering the workspace again in this tab doesn't start it again, though a read sent before the record landed
+    // still says they haven't finished it
+    await act(async () => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    await enter();
+    await settle();
     expect(step()).toBeNull();
     expect(recorded()).toHaveLength(1);
   },
@@ -242,6 +246,11 @@ test("if the editor can't read who the person is, the tour doesn't start by itse
   await settle();
 
   expect(sent).toContain("GET /editor/me");
+  expect(step()).toBeNull();
+
+  // Nor later, in the middle of their work, when a read works
+  meAnswer = () => me(null);
+  await readMeAgain();
   expect(step()).toBeNull();
 
   await act(async () => help().click());
