@@ -1,6 +1,6 @@
 import { SEVERANCE_RATES } from '@api-v2-seed/severance-rates'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiV2Breaker } from '@/lib/api-v2-reader'
+import { API_V2_TIMEOUT_MS, apiV2Breaker } from '@/lib/api-v2-reader'
 import {
   calculateSeverance,
   DEFAULT_SEVERANCE_RATES,
@@ -54,7 +54,10 @@ beforeEach(() => {
   warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 /** The warning lines, parsed. */
 const warnings = () =>
@@ -248,34 +251,49 @@ describe('resolveSeveranceRates', () => {
     ])
   })
 
-  it('throws while the api_v2 breaker is open', async () => {
+  it('uses the in-code rates, with no request, while the api_v2 breaker is open', async () => {
     for (let i = 0; i < 3; i++)
       await resolveSeveranceRates(
         BASE,
         stubFetch(new Response('down', { status: 500 })),
-      ).catch(() => {})
+      )
     const fetchImpl = stubFetch()
-    await expect(resolveSeveranceRates(BASE, fetchImpl)).rejects.toThrow(
-      'api_v2 circuit_open for collection severance-rates',
+    await expect(resolveSeveranceRates(BASE, fetchImpl)).resolves.toBe(
+      DEFAULT_SEVERANCE_RATES,
     )
     expect(fetchImpl).not.toHaveBeenCalled()
   })
 
   it.each([
-    ['a 500', new Response('down', { status: 500 }), 'status'],
-    ['a 401', new Response(null, { status: 401 }), 'rejected'],
-    [
-      'a malformed body',
-      new Response('{"nope":1}', { status: 200 }),
-      'malformed',
-    ],
-    ['a network error', new TypeError('fetch failed'), 'network'],
+    ['a 500', () => new Response('down', { status: 500 })],
+    ['a 401', () => new Response(null, { status: 401 })],
+    ['a malformed body', () => new Response('{"nope":1}', { status: 200 })],
+    ['a network error', () => new TypeError('fetch failed')],
   ])(
-    'throws on %s, so the visitor gets the error page',
-    async (_, response, reason) => {
+    'uses the in-code rates on %s, with no error page',
+    async (_, response) => {
       await expect(
-        resolveSeveranceRates(BASE, stubFetch(response)),
-      ).rejects.toThrow(`api_v2 ${reason} for collection severance-rates`)
+        resolveSeveranceRates(BASE, stubFetch(response())),
+      ).resolves.toBe(DEFAULT_SEVERANCE_RATES)
+      // readPublic logs the reason; this adds no line of its own.
+      expect(warnings()).not.toContainEqual(
+        expect.objectContaining({ event: 'api_v2_collection_fallback' }),
+      )
     },
   )
+
+  it(`uses the in-code rates when api_v2 doesn't answer in ${API_V2_TIMEOUT_MS} ms`, async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const fetchImpl = vi.fn<typeof fetch>(
+      (_url, init) =>
+        new Promise((_resolve, reject) =>
+          init?.signal?.addEventListener('abort', () =>
+            reject(init.signal?.reason),
+          ),
+        ),
+    )
+    const rates = resolveSeveranceRates(BASE, fetchImpl)
+    await vi.advanceTimersByTimeAsync(API_V2_TIMEOUT_MS)
+    await expect(rates).resolves.toBe(DEFAULT_SEVERANCE_RATES)
+  })
 })

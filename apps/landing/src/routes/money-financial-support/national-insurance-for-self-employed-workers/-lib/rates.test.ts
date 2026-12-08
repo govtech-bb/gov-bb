@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MockInstance } from 'vitest'
 import { NIS_RATES } from '@api-v2-seed/nis-rates'
-import { apiV2Breaker } from '@/lib/api-v2-reader'
+import { API_V2_TIMEOUT_MS, apiV2Breaker } from '@/lib/api-v2-reader'
 import { estimateBenefits, NIS, suggestedContributions, Tier } from './compute'
 import type { EarningsInputs, NisRates } from './compute'
 import {
@@ -64,6 +64,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   apiV2Breaker.reset()
 })
@@ -142,10 +143,36 @@ describe('resolveNisRates', () => {
     ['a 401', () => json(401, {})],
     ['a malformed body', () => json(200, { records: 'none' })],
     ['a network error', () => new Error('ECONNREFUSED')],
-  ])('throws, for the error page, on %s', async (_, response) => {
-    await expect(resolveNisRates(BASE, stubFetch(response()))).rejects.toThrow(
-      /nis-rates/,
+  ])(
+    'uses the in-code rates on %s, with no error page',
+    async (_, response) => {
+      expect(await resolveNisRates(BASE, stubFetch(response()))).toBe(NIS)
+      // readPublic logs the reason; this adds no line of its own.
+      expect(fallbacks()).toEqual([])
+    },
+  )
+
+  it(`uses the in-code rates when api_v2 doesn't answer in ${API_V2_TIMEOUT_MS} ms`, async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const fetchImpl = vi.fn<typeof fetch>(
+      (_url, init) =>
+        new Promise((_resolve, reject) =>
+          init?.signal?.addEventListener('abort', () =>
+            reject(init.signal?.reason),
+          ),
+        ),
     )
+    const rates = resolveNisRates(BASE, fetchImpl)
+    await vi.advanceTimersByTimeAsync(API_V2_TIMEOUT_MS)
+    expect(await rates).toBe(NIS)
+  })
+
+  it('uses the in-code rates, with no request, while the api_v2 breaker is open', async () => {
+    for (let i = 0; i < 3; i++)
+      await resolveNisRates(BASE, stubFetch(json(500, {})))
+    const fetchImpl = stubFetch()
+    expect(await resolveNisRates(BASE, fetchImpl)).toBe(NIS)
+    expect(fetchImpl).not.toHaveBeenCalled()
   })
 })
 

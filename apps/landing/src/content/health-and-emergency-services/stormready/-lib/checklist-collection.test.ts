@@ -1,7 +1,7 @@
 import { STORMREADY_CHECKLIST_ITEMS } from '@api-v2-seed/stormready-checklist-items'
 import { STORMREADY_CHECKLIST_SECTIONS } from '@api-v2-seed/stormready-checklist-sections'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { apiV2Breaker } from '@/lib/api-v2-reader'
+import { API_V2_TIMEOUT_MS, apiV2Breaker } from '@/lib/api-v2-reader'
 import { STORMREADY_CHECKLIST } from '../-data/stormready-checklist'
 import {
   checklistFromRecords,
@@ -51,6 +51,7 @@ const seeded = () =>
   })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   apiV2Breaker.reset()
 })
@@ -226,15 +227,60 @@ describe('resolveStormReadyChecklist', () => {
 
   it.each([
     ['a 500', () => json(500, {})],
+    ['a 401', () => json(401, {})],
     ['a malformed answer', () => json(200, { records: 'nope' })],
-  ])('throws on %s, so the visitor gets the error page', async (_, answer) => {
+    [
+      'a network error',
+      (): Response => {
+        throw new TypeError('fetch failed')
+      },
+    ],
+  ])(
+    'is the in-code checklist on %s, with no error page',
+    async (_, answer) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const fetchImpl = stubFetch({
+        [SECTIONS_COLLECTION]: answer,
+        [ITEMS_COLLECTION]: () => json(200, body(ITEMS_COLLECTION, SEED_ITEMS)),
+      })
+      await expect(resolveStormReadyChecklist(BASE, fetchImpl)).resolves.toBe(
+        STORMREADY_CHECKLIST,
+      )
+      // readPublic logs the reason; this adds no line of its own.
+      expect(warn).not.toHaveBeenCalledWith(
+        expect.stringContaining('api_v2_collection_missing'),
+      )
+    },
+  )
+
+  it(`is the in-code checklist when api_v2 doesn't answer in ${API_V2_TIMEOUT_MS} ms`, async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    const fetchImpl = stubFetch({
-      [SECTIONS_COLLECTION]: answer,
-      [ITEMS_COLLECTION]: () => json(200, body(ITEMS_COLLECTION, SEED_ITEMS)),
-    })
-    await expect(resolveStormReadyChecklist(BASE, fetchImpl)).rejects.toThrow(
-      `/collections/${SECTIONS_COLLECTION}/records`,
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const fetchImpl = vi.fn<typeof fetch>(
+      (_url, init) =>
+        new Promise((_resolve, reject) =>
+          init?.signal?.addEventListener('abort', () =>
+            reject(init.signal?.reason),
+          ),
+        ),
     )
+    const checklist = resolveStormReadyChecklist(BASE, fetchImpl)
+    await vi.advanceTimersByTimeAsync(API_V2_TIMEOUT_MS)
+    await expect(checklist).resolves.toBe(STORMREADY_CHECKLIST)
+  })
+
+  it('is the in-code checklist, with no request, while the api_v2 breaker is open', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const down = stubFetch({
+      [SECTIONS_COLLECTION]: () => json(500, {}),
+      [ITEMS_COLLECTION]: () => json(500, {}),
+    })
+    for (let i = 0; i < 2; i++) await resolveStormReadyChecklist(BASE, down)
+    const fetchImpl = seeded()
+    await expect(resolveStormReadyChecklist(BASE, fetchImpl)).resolves.toBe(
+      STORMREADY_CHECKLIST,
+    )
+    expect(fetchImpl).not.toHaveBeenCalled()
   })
 })
