@@ -20,6 +20,7 @@
  */
 
 import type { CollectionSchema, RecordData } from "../modules/collection";
+import { CROP_OVER_PERMITS } from "./crop-over-permits";
 import { DEO_CHAIRPERSONS } from "./deo-chairpersons";
 import { EMERGENCY_PHONE_DIRECTORY } from "./emergency-phone-directory";
 import { EMERGENCY_SHELTERS } from "./emergency-shelters";
@@ -110,5 +111,6 @@ export const COLLECTIONS: readonly SeedCollection[] = [
   HURRICANE_TERMS,
   EMERGENCY_PHONE_DIRECTORY,
   NIS_RATES,
+  CROP_OVER_PERMITS,
   PENSION_RATES,
 ];
