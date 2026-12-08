@@ -55,7 +55,9 @@ afterEach(() => vi.restoreAllMocks())
 
 /** The warning lines, parsed. */
 const warnings = () =>
-  warn.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown)
+  warn.mock.calls.map(
+    ([line]: unknown[]) => JSON.parse(String(line)) as unknown,
+  )
 
 describe('severance-rates seed', () => {
   it('holds the in-code rates, so the two cannot drift', () => {
@@ -187,8 +189,81 @@ describe('resolveSeveranceRates', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
+  it("uses a year's ceiling an editor added", async () => {
+    const fetchImpl = stubFetch(
+      records([
+        ...SEED,
+        { key: 'insurable-ceiling-2027-weekly', label: '2027', value: 1257 },
+        { key: 'insurable-ceiling-2027-monthly', label: '2027', value: 5440 },
+      ]),
+    )
+    const rates = await resolveSeveranceRates(BASE, fetchImpl)
+    expect(rates.insurableCeilings).toEqual({
+      ...DEFAULT_SEVERANCE_RATES.insurableCeilings,
+      2027: { weekly: 1257, monthly: 5440 },
+    })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it("leaves out, and warns about, an added year's ceiling with one record", async () => {
+    const fetchImpl = stubFetch(
+      records([
+        ...SEED,
+        { key: 'insurable-ceiling-2027-weekly', label: '2027', value: 1257 },
+      ]),
+    )
+    const rates = await resolveSeveranceRates(BASE, fetchImpl)
+    expect(rates.insurableCeilings).toEqual(
+      DEFAULT_SEVERANCE_RATES.insurableCeilings,
+    )
+    expect(warnings()).toMatchObject([
+      {
+        reason: 'invalid_record',
+        records: ['insurable-ceiling-2027-monthly'],
+      },
+    ])
+  })
+
+  it.each([
+    ['tier 1 past tier 2', { 'tier-1-last-year': 25 }],
+    ['tier 2 past the most years', { 'tier-2-last-year': 40 }],
+    ['a part year', { 'tier-1-last-year': 10.5 }],
+  ])('uses the in-code year rates, and warns, for %s', async (_, changes) => {
+    const fetchImpl = stubFetch(
+      records(edited({ ...changes, 'tier-2-weeks-per-year': 4 })),
+    )
+    const rates = await resolveSeveranceRates(BASE, fetchImpl)
+    expect(rates).toEqual({
+      ...DEFAULT_SEVERANCE_RATES,
+      weeksPerYear: { ...DEFAULT_SEVERANCE_RATES.weeksPerYear, tier2: 4 },
+    })
+    expect(warnings()).toEqual([
+      {
+        event: 'api_v2_collection_fallback',
+        level: 'warn',
+        collection: 'severance-rates',
+        reason: 'inconsistent_years',
+        records: ['max-years-counted', 'tier-1-last-year', 'tier-2-last-year'],
+      },
+    ])
+  })
+
+  it('throws while the api_v2 breaker is open', async () => {
+    for (let i = 0; i < 3; i++)
+      await resolveSeveranceRates(
+        BASE,
+        stubFetch(new Response('down', { status: 500 })),
+      ).catch(() => {})
+    const fetchImpl = stubFetch()
+    await expect(resolveSeveranceRates(BASE, fetchImpl)).rejects.toThrow(
+      'api_v2 circuit_open for collection severance-rates',
+    )
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['a 500', new Response('down', { status: 500 }), 'status'],
+    ['a 401', new Response(null, { status: 401 }), 'rejected'],
     [
       'a malformed body',
       new Response('{"nope":1}', { status: 200 }),

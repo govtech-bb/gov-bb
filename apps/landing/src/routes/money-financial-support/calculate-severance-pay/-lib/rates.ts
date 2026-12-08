@@ -14,8 +14,13 @@ import type { InsurableCeiling, SeveranceRates } from './compute'
  * - The collection is not there (404, not imported yet): the in-code rates,
  *   and a warning.
  * - A record missing, or not a positive number: the in-code value for that
- *   rate, and a warning naming it. A wrong rate is never used.
+ *   rate, and a warning naming it.
+ * - Year rates that aren't whole numbers with tier 1 < tier 2 <= the most
+ *   years counted: the in-code year rates, all three, and a warning.
  * - Any other failure: an error, so the visitor gets the error page.
+ *
+ * A year's insurable earnings ceiling an editor adds (both its `weekly` and
+ * `monthly` records) is used for that year with no code change.
  */
 
 export const SEVERANCE_RATES_COLLECTION = 'severance-rates'
@@ -49,14 +54,19 @@ export function rateRecords(rates: SeveranceRates): Record<string, number> {
   return records
 }
 
-/** `rateRecords` the other way: the years are the in-code ones. */
+/** A ceiling record's key: its year and which of the two it is. */
+const CEILING_KEY = /^insurable-ceiling-(\d{4})-(?:weekly|monthly)$/
+
+/** `rateRecords` the other way: a year's ceiling needs both its records. */
 function fromRateRecords(values: Record<string, number>): SeveranceRates {
   const insurableCeilings: Record<number, InsurableCeiling> = {}
-  for (const year of Object.keys(DEFAULT_SEVERANCE_RATES.insurableCeilings))
-    insurableCeilings[Number(year)] = {
-      weekly: values[`insurable-ceiling-${year}-weekly`],
-      monthly: values[`insurable-ceiling-${year}-monthly`],
-    }
+  for (const key of Object.keys(values)) {
+    const year = CEILING_KEY.exec(key)?.[1]
+    const weekly = values[`insurable-ceiling-${year}-weekly`]
+    const monthly = values[`insurable-ceiling-${year}-monthly`]
+    if (year && weekly !== undefined && monthly !== undefined)
+      insurableCeilings[Number(year)] = { weekly, monthly }
+  }
   return {
     insurableCeilings,
     maxYearsCounted: values['max-years-counted'],
@@ -112,16 +122,43 @@ export async function resolveSeveranceRates(
       record.data.value,
     ]),
   )
-  const values = rateRecords(DEFAULT_SEVERANCE_RATES)
+  const defaults = rateRecords(DEFAULT_SEVERANCE_RATES)
+  // The in-code rates, and both records of any year's ceiling an editor added.
+  const keys = new Set(Object.keys(defaults))
+  for (const key of stored.keys()) {
+    const year = CEILING_KEY.exec(key)?.[1]
+    if (!year) continue
+    keys.add(`insurable-ceiling-${year}-weekly`)
+    keys.add(`insurable-ceiling-${year}-monthly`)
+  }
+  const values: Record<string, number> = {}
   const fellBack: string[] = []
-  for (const key of Object.keys(values)) {
+  for (const key of keys) {
     const value = stored.get(key)
     if (typeof value === 'number' && Number.isFinite(value) && value > 0)
       values[key] = value
-    else fellBack.push(key)
+    else {
+      fellBack.push(key)
+      if (key in defaults) values[key] = defaults[key]
+    }
   }
   if (fellBack.length) warn({ reason: 'invalid_record', records: fellBack })
-  return fromRateRecords(values)
+
+  const rates = fromRateRecords(values)
+  const { maxYearsCounted, tierBoundaries } = rates
+  const { tier1, tier2 } = tierBoundaries
+  if (
+    ![maxYearsCounted, tier1, tier2].every(Number.isInteger) ||
+    !(tier1 < tier2 && tier2 <= maxYearsCounted)
+  ) {
+    warn({
+      reason: 'inconsistent_years',
+      records: ['max-years-counted', 'tier-1-last-year', 'tier-2-last-year'],
+    })
+    rates.maxYearsCounted = DEFAULT_SEVERANCE_RATES.maxYearsCounted
+    rates.tierBoundaries = DEFAULT_SEVERANCE_RATES.tierBoundaries
+  }
+  return rates
 }
 
 /** Server function: `resolveSeveranceRates` against the configured api_v2. */
