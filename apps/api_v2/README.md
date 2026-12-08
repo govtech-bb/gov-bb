@@ -789,7 +789,7 @@ Sandbox runs it whenever a deploy adds seed collections or records. Staging and 
    aws ecs execute-command --cluster "$CLUSTER" --task "$TASK" --container api-v2 --interactive --command /bin/sh
    ```
 
-3. Inside that shell, dry run first. Read the `database:` line and the counts. For each record in `skipped`, check it in the editor. If it is there, its details differ from the seed: decide whether the editor's change stays. If it is not there, an editor deleted it, and it stays deleted.
+3. Inside that shell, dry run first. Read the `database:` line and the counts. For each record in `skipped`, check it in the editor. If it is there, its details differ from the seed: decide whether the editor's change stays. If it is not there, it was deleted (the record's history shows by whom), and it stays deleted.
 
    ```sh
    node dist/src/import-collections.js --dry-run
