@@ -252,13 +252,40 @@ describe('resolveShelters', () => {
 
   it.each([
     ['a server error', () => json(500, {})],
+    ['a request api_v2 rejects', () => json(400, {})],
     ['a network failure', () => new TypeError('fetch failed')],
     ['a malformed body', () => json(200, { records: 'no' })],
-  ])('throws on %s, so the visitor gets the error page', async (_, answer) => {
+  ])(
+    'gives the in-code shelters on %s, so the citizen sees no error (ADR 0140)',
+    async (_, answer) => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      expect(
+        await resolveShelters(
+          BASE,
+          stubFetch({ 'emergency-shelters': answer }),
+        ),
+      ).toBe(EMERGENCY_SHELTERS)
+      // readPublic logs why, once; nothing here adds a second line.
+      const lines = [...error.mock.calls, ...warn.mock.calls].map(([line]) =>
+        JSON.parse(String(line)),
+      )
+      expect(lines).toEqual([
+        expect.objectContaining({
+          event: 'api_v2_fallback',
+          url: '/collections/emergency-shelters/records',
+        }),
+      ])
+    },
+  )
+
+  it('gives the in-code shelters, with no request, while the breaker is open', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    await expect(
-      resolveShelters(BASE, stubFetch({ 'emergency-shelters': answer })),
-    ).rejects.toThrow('/collections/emergency-shelters/records')
+    const failing = stubFetch({ 'emergency-shelters': () => json(500, {}) })
+    for (let i = 0; i < 3; i++) await resolveShelters(BASE, failing)
+    const fetchImpl = stubFetch({})
+    expect(await resolveShelters(BASE, fetchImpl)).toBe(EMERGENCY_SHELTERS)
+    expect(fetchImpl).not.toHaveBeenCalled()
   })
 })
 
@@ -296,14 +323,23 @@ describe('resolveShelterGuidance', () => {
     expect(guidance.districtChairs).toBe(DISTRICT_CHAIRS)
   })
 
-  it('throws when one collection fails', async () => {
+  it('uses the in-code data for one collection that fails, and api_v2 for the rest', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await expect(
-      resolveShelterGuidance(
-        BASE,
-        stubFetch({ 'deo-chairpersons': () => json(503, {}) }),
-      ),
-    ).rejects.toThrow('/collections/deo-chairpersons/records')
+    const term = { key: 'eye', term: 'Eye', definition: 'The calm centre.' }
+    const guidance = await resolveShelterGuidance(
+      BASE,
+      stubFetch({
+        'emergency-shelters': () =>
+          json(200, body('emergency-shelters', [COMBERMERE])),
+        'deo-chairpersons': () => json(503, {}),
+        'hurricane-terms': () => json(200, body('hurricane-terms', [term])),
+      }),
+    )
+    expect(guidance.shelters.map((s) => s.name)).toEqual(['Combermere School'])
+    expect(guidance.districtChairs).toBe(DISTRICT_CHAIRS)
+    expect(guidance.hurricaneTerms).toEqual([
+      { term: 'Eye', definition: 'The calm centre.' },
+    ])
   })
 })

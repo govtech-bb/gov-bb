@@ -4,10 +4,13 @@
  * changes in editor_v2 shows with no deploy. The distance and route code
  * stays here and takes these as input (ADR 0140).
  *
- * - `VITE_API_V2_URL` unset: the in-code data in `-data/`, as before.
+ * Until the cutover, a collection that can't be read falls back to its
+ * in-code data in `-data/`, and the citizen sees no error (ADR 0140):
+ * - `VITE_API_V2_URL` unset: the in-code data, with no request.
  * - A collection api_v2 doesn't have yet (404): that collection's in-code
  *   data, and a warning line.
- * - Any other failure: an error, so the visitor gets the error page.
+ * - Any other failed read (5xx, timeout, network, malformed, rejected, open
+ *   breaker): that collection's in-code data. `readPublic` already logs why.
  *
  * The in-code data stays until the prod cutover; a test keeps api_v2's seed
  * records equal to it.
@@ -218,8 +221,8 @@ export function phoneDirectoryFromRecords(records: Records): PhoneGroup[] {
 }
 
 /**
- * One collection's records, mapped. A collection api_v2 doesn't have gives
- * `inCode` and logs a warning; any other miss throws.
+ * One collection's records, mapped, or `inCode` when they can't be read. A
+ * missing collection logs a warning here; `readPublic` logs every failure.
  */
 async function readCollection<T>(
   base: string,
@@ -246,9 +249,8 @@ async function readCollection<T>(
         url: path,
       }),
     )
-    return inCode
   }
-  throw new Error(`api_v2 ${result.reason} for ${path}`)
+  return inCode
 }
 
 /** The finder's shelters: the in-code ones when api_v2 isn't configured. */
