@@ -19,6 +19,7 @@
 
 import type { CollectionSchema, RecordData } from "../modules/collection";
 import { NIS_RATES } from "./nis-rates";
+import { PENSION_RATES } from "./pension-rates";
 import { PHARMACIES } from "./pharmacies";
 import { SEVERANCE_RATES } from "./severance-rates";
 import { STORMREADY_CHECKLIST_ITEMS } from "./stormready-checklist-items";
@@ -101,4 +102,5 @@ export const COLLECTIONS: readonly SeedCollection[] = [
   STORMREADY_CHECKLIST_ITEMS,
   NIS_RATES,
   PHARMACIES,
+  PENSION_RATES,
 ];
