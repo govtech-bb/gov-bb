@@ -205,6 +205,25 @@ describe('resolveStormReadyChecklist', () => {
     },
   )
 
+  it('is the in-code checklist, with a warning, when the collections have no item to show', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fetchImpl = stubFetch({
+      [SECTIONS_COLLECTION]: () =>
+        json(200, body(SECTIONS_COLLECTION, SEED_SECTIONS)),
+      [ITEMS_COLLECTION]: () => json(200, body(ITEMS_COLLECTION, [])),
+    })
+    await expect(resolveStormReadyChecklist(BASE, fetchImpl)).resolves.toBe(
+      STORMREADY_CHECKLIST,
+    )
+    expect(warn).toHaveBeenCalledWith(
+      JSON.stringify({
+        event: 'api_v2_checklist_empty',
+        level: 'warn',
+        url: `/collections/${ITEMS_COLLECTION}/records`,
+      }),
+    )
+  })
+
   it.each([
     ['a 500', () => json(500, {})],
     ['a malformed answer', () => json(200, { records: 'nope' })],

@@ -8,6 +8,9 @@
  * - `VITE_API_V2_URL` unset: the in-code checklist in `-data/`, as before.
  * - Either collection missing in api_v2 (404): the in-code checklist, and a
  *   warning line. The two are one list, so they are never mixed.
+ * - Both there but no item to show (a collection created in editor_v2 before
+ *   its records, or no item naming a section): the in-code checklist, and a
+ *   warning line, rather than an empty page.
  * - Any other failure: an error, so the visitor gets the error page.
  *
  * An item's record key is its `id`, the `localStorage` key of a visitor's
@@ -117,7 +120,7 @@ async function readRecords(
   throw new Error(`api_v2 ${result.reason} for ${path}`)
 }
 
-/** The checklist: the in-code one when api_v2 isn't configured or lacks either collection. */
+/** The checklist: the in-code one when api_v2 isn't configured, lacks either collection or gives no items. */
 export async function resolveStormReadyChecklist(
   base: string | null,
   fetchImpl: typeof fetch = fetch,
@@ -128,9 +131,17 @@ export async function resolveStormReadyChecklist(
     readRecords(base, SECTIONS_COLLECTION, fetchImpl, token),
     readRecords(base, ITEMS_COLLECTION, fetchImpl, token),
   ])
-  return sections && items
-    ? checklistFromRecords(sections, items)
-    : STORMREADY_CHECKLIST
+  if (!sections || !items) return STORMREADY_CHECKLIST
+  const checklist = checklistFromRecords(sections, items)
+  if (checklist.length > 0) return checklist
+  console.warn(
+    JSON.stringify({
+      event: 'api_v2_checklist_empty',
+      level: 'warn',
+      url: `/collections/${ITEMS_COLLECTION}/records`,
+    }),
+  )
+  return STORMREADY_CHECKLIST
 }
 
 /** Server function: `resolveStormReadyChecklist` against the configured api_v2. */

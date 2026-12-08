@@ -27,10 +27,10 @@ export const meta = {
 export const loader = async (): Promise<ChecklistSection[] | undefined> =>
   import.meta.env.VITE_API_V2_URL ? getStormReadyChecklist() : undefined
 
-export default function StormReadyChecklist({ data }: { data?: unknown }) {
-  return (
-    <StormReadyChecklistPage
-      sections={data as ChecklistSection[] | undefined}
-    />
-  )
+export default function StormReadyChecklist({
+  data,
+}: {
+  data?: Awaited<ReturnType<typeof loader>>
+}) {
+  return <StormReadyChecklistPage sections={data} />
 }
