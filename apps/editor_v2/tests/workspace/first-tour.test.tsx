@@ -133,6 +133,14 @@ const readMeAgain = async () => {
   expect(sent.filter((request) => request === "GET /editor/me").length).toBe(reads + 1);
 };
 
+// Leaves the workspace and enters it again in the same tab, which keeps what's been read
+const enterAgain = async () => {
+  await act(async () => root.unmount());
+  root = createRoot(document.body.appendChild(document.createElement("div")));
+  await enter();
+  await settle();
+};
+
 const ends = [
   {
     name: "Done",
@@ -165,10 +173,7 @@ test.each(ends)(
 
     // Entering the workspace again in this tab doesn't start it again, though a read sent before the record landed
     // still says they haven't finished it
-    await act(async () => root.unmount());
-    root = createRoot(document.body.appendChild(document.createElement("div")));
-    await enter();
-    await settle();
+    await enterAgain();
     expect(step()).toBeNull();
     expect(recorded()).toHaveLength(1);
   },
@@ -238,6 +243,11 @@ test("if recording it fails, nothing interrupts the person, and it doesn't start
   meAnswer = () => me(null);
   await readMeAgain();
   expect(step()).toBeNull();
+
+  // Nor on entering the workspace again in this tab, though the cache now says they haven't finished it
+  await enterAgain();
+  expect(step()).toBeNull();
+  expect(recorded()).toHaveLength(1);
 });
 
 test("if the editor can't read who the person is, the tour doesn't start by itself; Help still plays it", async () => {
@@ -255,4 +265,21 @@ test("if the editor can't read who the person is, the tour doesn't start by itse
 
   await act(async () => help().click());
   await vi.waitFor(() => expect(step()).not.toBeNull());
+});
+
+test("an answer that doesn't say whether they've finished it, as from an older API, doesn't start it", async () => {
+  meAnswer = () =>
+    Response.json({
+      id: "me",
+      email: "author@govtech.bb",
+      name: "Author",
+      roles: ["reader"],
+      permissions: ["content:read"],
+    });
+  await enter();
+  await settle();
+
+  expect(sent).toContain("GET /editor/me");
+  expect(step()).toBeNull();
+  expect(recorded()).toEqual([]);
 });
