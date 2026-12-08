@@ -13,7 +13,8 @@
  *   warning line, rather than an empty page.
  * - Either read failing (a 5xx, timeout, network error, malformed body,
  *   rejected request or open breaker): the in-code checklist, with no error
- *   page (ADR 0140). `readPublic` logs the reason.
+ *   page (ADR 0140). `readPublic` logs the reason (an open breaker logs once,
+ *   when it trips).
  *
  * An item's record key is its `id`, the `localStorage` key of a visitor's
  * saved tick, so it must not change. The in-code checklist stays until the

@@ -19,7 +19,8 @@ import type { InsurableCeiling, SeveranceRates } from './compute'
  *   years counted: the in-code year rates, all three, and a warning.
  * - Any other failed read (a 5xx, timeout, network error, malformed body,
  *   rejected request or open breaker): the in-code rates, with no error page
- *   (ADR 0140). `readPublic` logs the reason.
+ *   (ADR 0140). `readPublic` logs the reason (an open breaker logs once, when
+ *   it trips).
  *
  * A year's insurable earnings ceiling an editor adds (both its `weekly` and
  * `monthly` records) is used for that year with no code change.

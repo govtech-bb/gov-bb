@@ -16,7 +16,7 @@ import type { NisRates } from './compute'
  *   rate's `NIS` value, with a warning. The other records still apply.
  * - Any other failed read (a 5xx, timeout, network error, malformed body,
  *   rejected request or open breaker): `NIS`, with no error page (ADR 0140).
- *   `readPublic` logs the reason.
+ *   `readPublic` logs the reason (an open breaker logs once, when it trips).
  */
 
 export const NIS_RATES_COLLECTION = 'nis-rates'

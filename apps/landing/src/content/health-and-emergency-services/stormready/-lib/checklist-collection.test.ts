@@ -50,6 +50,14 @@ const seeded = () =>
     [ITEMS_COLLECTION]: () => json(200, body(ITEMS_COLLECTION, SEED_ITEMS)),
   })
 
+/** Every line `spies` logged, parsed. */
+const logged = (...spies: Array<ReturnType<typeof vi.spyOn>>) =>
+  spies.flatMap((spy) =>
+    spy.mock.calls.map(
+      ([line]: unknown[]) => JSON.parse(String(line)) as unknown,
+    ),
+  )
+
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
@@ -226,19 +234,20 @@ describe('resolveStormReadyChecklist', () => {
   })
 
   it.each([
-    ['a 500', () => json(500, {})],
-    ['a 401', () => json(401, {})],
-    ['a malformed answer', () => json(200, { records: 'nope' })],
+    ['a 500', () => json(500, {}), 'status'],
+    ['a 401', () => json(401, {}), 'rejected'],
+    ['a malformed answer', () => json(200, { records: 'nope' }), 'malformed'],
     [
       'a network error',
       (): Response => {
         throw new TypeError('fetch failed')
       },
+      'network',
     ],
   ])(
     'is the in-code checklist on %s, with no error page',
-    async (_, answer) => {
-      vi.spyOn(console, 'error').mockImplementation(() => {})
+    async (_, answer, reason) => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const fetchImpl = stubFetch({
         [SECTIONS_COLLECTION]: answer,
@@ -247,15 +256,20 @@ describe('resolveStormReadyChecklist', () => {
       await expect(resolveStormReadyChecklist(BASE, fetchImpl)).resolves.toBe(
         STORMREADY_CHECKLIST,
       )
-      // readPublic logs the reason; this adds no line of its own.
-      expect(warn).not.toHaveBeenCalledWith(
-        expect.stringContaining('api_v2_collection_missing'),
-      )
+      // readPublic's line, and no second one from this reader.
+      expect(logged(warn, error)).toEqual([
+        expect.objectContaining({
+          event: 'api_v2_fallback',
+          reason,
+          url: `/collections/${SECTIONS_COLLECTION}/records`,
+        }),
+      ])
     },
   )
 
   it(`is the in-code checklist when api_v2 doesn't answer in ${API_V2_TIMEOUT_MS} ms`, async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const fetchImpl = vi.fn<typeof fetch>(
       (_url, init) =>
@@ -268,19 +282,30 @@ describe('resolveStormReadyChecklist', () => {
     const checklist = resolveStormReadyChecklist(BASE, fetchImpl)
     await vi.advanceTimersByTimeAsync(API_V2_TIMEOUT_MS)
     await expect(checklist).resolves.toBe(STORMREADY_CHECKLIST)
+    // One line for each collection's read.
+    expect(logged(warn, error)).toEqual([
+      expect.objectContaining({ event: 'api_v2_fallback', reason: 'timeout' }),
+      expect.objectContaining({ event: 'api_v2_fallback', reason: 'timeout' }),
+    ])
   })
 
   it('is the in-code checklist, with no request, while the api_v2 breaker is open', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const down = stubFetch({
       [SECTIONS_COLLECTION]: () => json(500, {}),
       [ITEMS_COLLECTION]: () => json(500, {}),
     })
+    // Two reads per call, so two calls count four failures; three open it.
     for (let i = 0; i < 2; i++) await resolveStormReadyChecklist(BASE, down)
+    error.mockClear()
+    warn.mockClear()
     const fetchImpl = seeded()
     await expect(resolveStormReadyChecklist(BASE, fetchImpl)).resolves.toBe(
       STORMREADY_CHECKLIST,
     )
     expect(fetchImpl).not.toHaveBeenCalled()
+    // The breaker logged once, when it opened; a refused read logs nothing.
+    expect(logged(warn, error)).toEqual([])
   })
 })

@@ -57,10 +57,11 @@ function stubFetch(...responses: Array<Response | Error>) {
 }
 
 let warn: MockInstance<typeof console.warn>
+let error: MockInstance<typeof console.error>
 
 beforeEach(() => {
   warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  vi.spyOn(console, 'error').mockImplementation(() => {})
+  error = vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
 afterEach(() => {
@@ -74,6 +75,12 @@ const fallbacks = () =>
   warn.mock.calls
     .map(([line]) => JSON.parse(String(line)) as Record<string, string>)
     .filter((line) => line.event === 'nis_rates_fallback')
+
+/** Every line logged, at either level, parsed. */
+const logged = () =>
+  [...warn.mock.calls, ...error.mock.calls].map(
+    ([line]) => JSON.parse(String(line)) as Record<string, string>,
+  )
 
 describe('the api_v2 seed', () => {
   it('holds every in-code rate, with the same value, and nothing else', () => {
@@ -139,16 +146,18 @@ describe('resolveNisRates', () => {
   })
 
   it.each([
-    ['a 500', () => json(500, {})],
-    ['a 401', () => json(401, {})],
-    ['a malformed body', () => json(200, { records: 'none' })],
-    ['a network error', () => new Error('ECONNREFUSED')],
+    ['a 500', () => json(500, {}), 'status'],
+    ['a 401', () => json(401, {}), 'rejected'],
+    ['a malformed body', () => json(200, { records: 'none' }), 'malformed'],
+    ['a network error', () => new Error('ECONNREFUSED'), 'network'],
   ])(
     'uses the in-code rates on %s, with no error page',
-    async (_, response) => {
+    async (_, response, reason) => {
       expect(await resolveNisRates(BASE, stubFetch(response()))).toBe(NIS)
-      // readPublic logs the reason; this adds no line of its own.
-      expect(fallbacks()).toEqual([])
+      // readPublic's line, and no second one from this reader.
+      expect(logged()).toEqual([
+        expect.objectContaining({ event: 'api_v2_fallback', reason }),
+      ])
     },
   )
 
@@ -165,14 +174,21 @@ describe('resolveNisRates', () => {
     const rates = resolveNisRates(BASE, fetchImpl)
     await vi.advanceTimersByTimeAsync(API_V2_TIMEOUT_MS)
     expect(await rates).toBe(NIS)
+    expect(logged()).toEqual([
+      expect.objectContaining({ event: 'api_v2_fallback', reason: 'timeout' }),
+    ])
   })
 
   it('uses the in-code rates, with no request, while the api_v2 breaker is open', async () => {
     for (let i = 0; i < 3; i++)
       await resolveNisRates(BASE, stubFetch(json(500, {})))
+    warn.mockClear()
+    error.mockClear()
     const fetchImpl = stubFetch()
     expect(await resolveNisRates(BASE, fetchImpl)).toBe(NIS)
     expect(fetchImpl).not.toHaveBeenCalled()
+    // The breaker logged once, when it opened; a refused read logs nothing.
+    expect(logged()).toEqual([])
   })
 })
 

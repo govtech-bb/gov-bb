@@ -49,10 +49,11 @@ function stubFetch(...responses: Array<Response | Error>) {
 }
 
 let warn: ReturnType<typeof vi.spyOn>
+let error: ReturnType<typeof vi.spyOn>
 beforeEach(() => {
   apiV2Breaker.reset()
   warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  vi.spyOn(console, 'error').mockImplementation(() => {})
+  error = vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -62,6 +63,12 @@ afterEach(() => {
 /** The warning lines, parsed. */
 const warnings = () =>
   warn.mock.calls.map(
+    ([line]: unknown[]) => JSON.parse(String(line)) as unknown,
+  )
+
+/** Every line logged, at either level, parsed. */
+const logged = () =>
+  [...warn.mock.calls, ...error.mock.calls].map(
     ([line]: unknown[]) => JSON.parse(String(line)) as unknown,
   )
 
@@ -257,28 +264,36 @@ describe('resolveSeveranceRates', () => {
         BASE,
         stubFetch(new Response('down', { status: 500 })),
       )
+    warn.mockClear()
+    error.mockClear()
     const fetchImpl = stubFetch()
     await expect(resolveSeveranceRates(BASE, fetchImpl)).resolves.toBe(
       DEFAULT_SEVERANCE_RATES,
     )
     expect(fetchImpl).not.toHaveBeenCalled()
+    // The breaker logged once, when it opened; a refused read logs nothing.
+    expect(logged()).toEqual([])
   })
 
   it.each([
-    ['a 500', () => new Response('down', { status: 500 })],
-    ['a 401', () => new Response(null, { status: 401 })],
-    ['a malformed body', () => new Response('{"nope":1}', { status: 200 })],
-    ['a network error', () => new TypeError('fetch failed')],
+    ['a 500', () => new Response('down', { status: 500 }), 'status'],
+    ['a 401', () => new Response(null, { status: 401 }), 'rejected'],
+    [
+      'a malformed body',
+      () => new Response('{"nope":1}', { status: 200 }),
+      'malformed',
+    ],
+    ['a network error', () => new TypeError('fetch failed'), 'network'],
   ])(
     'uses the in-code rates on %s, with no error page',
-    async (_, response) => {
+    async (_, response, reason) => {
       await expect(
         resolveSeveranceRates(BASE, stubFetch(response())),
       ).resolves.toBe(DEFAULT_SEVERANCE_RATES)
-      // readPublic logs the reason; this adds no line of its own.
-      expect(warnings()).not.toContainEqual(
-        expect.objectContaining({ event: 'api_v2_collection_fallback' }),
-      )
+      // readPublic's line, and no second one from this reader.
+      expect(logged()).toEqual([
+        expect.objectContaining({ event: 'api_v2_fallback', reason }),
+      ])
     },
   )
 
@@ -295,5 +310,8 @@ describe('resolveSeveranceRates', () => {
     const rates = resolveSeveranceRates(BASE, fetchImpl)
     await vi.advanceTimersByTimeAsync(API_V2_TIMEOUT_MS)
     await expect(rates).resolves.toBe(DEFAULT_SEVERANCE_RATES)
+    expect(logged()).toEqual([
+      expect.objectContaining({ event: 'api_v2_fallback', reason: 'timeout' }),
+    ])
   })
 })
