@@ -186,6 +186,21 @@ describe('pharmacyFromRecord', () => {
     expect(pharmacy).not.toHaveProperty('coords')
   })
 
+  it('reads type, participation and parish whatever their case or full stops', () => {
+    expect(
+      pharmacyFromRecord(CS.slug, {
+        ...CS,
+        type: 'Private',
+        'ppp-status': 'PARTICIPATING',
+        parish: 'st michael',
+      }),
+    ).toMatchObject({
+      type: 'private',
+      pppStatus: 'participating',
+      parish: 'St. Michael',
+    })
+  })
+
   it.each([
     { name: undefined },
     { address: ' ' },
@@ -205,11 +220,18 @@ describe('pharmacyFromRecord', () => {
 
 describe('pharmacyList', () => {
   it('is dated the Barbados day the newest record changed on', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
     const records = [
       { record_key: CS.slug, data: CS, updated_at: '2026-11-02T12:00:00Z' },
       // 1 December 2026, 02:00 UTC is still 30 November in Barbados.
       { record_key: 'b', data: CS, updated_at: '2026-12-01T02:00:00.000Z' },
       { record_key: 'c', data: CS, updated_at: 'not a date' },
+      // A record the finder can't show doesn't date the list.
+      {
+        record_key: 'd',
+        data: { ...CS, type: 'clinic' },
+        updated_at: '2026-12-05T12:00:00.000Z',
+      },
     ]
     expect(pharmacyList(records).lastUpdated).toBe('2026-11-30')
   })

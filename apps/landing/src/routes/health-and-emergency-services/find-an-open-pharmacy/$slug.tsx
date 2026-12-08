@@ -3,6 +3,7 @@ import { PageShell } from '../../../components/PageShell'
 import { gateOnContentUrl } from '@/lib/content-gate'
 import { pageHead } from '../../../lib/page-head'
 import { SITE_URL } from '../../../lib/site-url'
+import { ldJsonScriptText } from '../../../lib/structured-data'
 import { pharmacyJsonLd } from './-lib/json-ld'
 import { getPharmacies } from './-lib/pharmacy-records'
 import { findPharmacyBySlug } from './-lib/pharmacy-slug'
@@ -41,7 +42,8 @@ export const Route = createFileRoute(
       scripts: [
         {
           type: 'application/ld+json',
-          children: JSON.stringify(
+          // Names and addresses are editor-typed in api_v2 (#3206).
+          children: ldJsonScriptText(
             pharmacyJsonLd(pharmacy, `${SITE_URL}${path}`),
           ),
         },

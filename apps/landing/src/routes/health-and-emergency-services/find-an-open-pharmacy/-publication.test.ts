@@ -5,13 +5,17 @@ import { deriveVisibilityOverlay } from '@/lib/service-status'
 import type { ServiceStatusEntry } from '@/lib/service-status'
 import type { Route as FinderRoute } from './find'
 import type { Route as DetailRoute } from './$slug'
-import { PHARMACIES } from './-data/pharmacies'
+import { PHARMACIES, PHARMACIES_LAST_UPDATED } from './-data/pharmacies'
+import { getPharmacies } from './-lib/pharmacy-records'
 import type * as PharmacyRecords from './-lib/pharmacy-records'
 
 // The loaders read the list through a server fn: here, the in-code list.
 vi.mock('./-lib/pharmacy-records', async (importOriginal) => {
   const actual = await importOriginal<typeof PharmacyRecords>()
-  return { ...actual, getPharmacies: () => actual.resolvePharmacies(null) }
+  return {
+    ...actual,
+    getPharmacies: vi.fn(() => actual.resolvePharmacies(null)),
+  }
 })
 
 const service = 'health-and-emergency-services/find-an-open-pharmacy'
@@ -198,5 +202,30 @@ describe('pharmacy publication', () => {
         params: { slug: 'unknown-pharmacy' },
       }),
     ).rejects.toMatchObject({ isNotFound: true })
+  })
+
+  // #3206: names now come from api_v2 records an editor types.
+  it('escapes an editor-typed name in the detail page JSON-LD', async () => {
+    const name = '</script><script>alert(1)</script>'
+    const pharmacy = { ...PHARMACIES[0]!, name, address: '<b>&</b>' }
+    vi.mocked(getPharmacies).mockResolvedValueOnce({
+      pharmacies: [pharmacy],
+      lastUpdated: PHARMACIES_LAST_UPDATED,
+    })
+    const params = { slug: pharmacy.slug }
+    const context = call(detail.options.beforeLoad, {
+      context: { level: 'public', serviceStatuses: enabled },
+    })
+    const head = call(detail.options.head, {
+      loaderData: await call(detail.options.loader, { params }),
+      params,
+      match: { context },
+    })
+    const [script] = head.scripts as Array<{ children: string }>
+    expect(script!.children).not.toMatch(/<\/script|<|>|&/i)
+    expect(JSON.parse(script!.children)).toMatchObject({
+      name,
+      address: expect.objectContaining({ streetAddress: '<b>&</b>' }),
+    })
   })
 })

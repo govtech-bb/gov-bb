@@ -39,7 +39,7 @@ const PHARMACIES_COLLECTION = 'pharmacies'
 
 /** The pharmacies a page shows, and the day they last changed (`YYYY-MM-DD`). */
 export interface PharmacyList {
-  pharmacies: Array<Pharmacy>
+  pharmacies: ReadonlyArray<Pharmacy>
   lastUpdated: string
 }
 
@@ -80,10 +80,18 @@ export function parseRanges(value: string): Array<TimeRange> | null {
 const text = (value: RecordValue | undefined) =>
   typeof value === 'string' && value.trim() ? value.trim() : undefined
 
+/** Ignores case and full stops, so `st michael` is `St. Michael`. */
+const loose = (value: string) => value.toLowerCase().replaceAll('.', '')
+
 const oneOf = <T extends string>(
   value: RecordValue | undefined,
   allowed: ReadonlyArray<T>,
-) => allowed.find((item) => item === text(value))
+) => {
+  const given = text(value)
+  return given === undefined
+    ? undefined
+    : allowed.find((item) => loose(item) === loose(given))
+}
 
 function warn(record: string, problem: string) {
   console.warn(
@@ -186,7 +194,8 @@ export function pharmacyList(
   let newest = Number.NEGATIVE_INFINITY
   for (const { record_key, data, updated_at } of records) {
     const pharmacy = pharmacyFromRecord(record_key, data)
-    if (pharmacy) pharmacies.push(pharmacy)
+    if (!pharmacy) continue
+    pharmacies.push(pharmacy)
     const changed = Date.parse(updated_at ?? '')
     if (changed > newest) newest = changed
   }
@@ -200,7 +209,7 @@ export function pharmacyList(
 
 /** The in-code list, for when api_v2 isn't configured or has no collection. */
 const IN_CODE: PharmacyList = {
-  pharmacies: [...PHARMACIES],
+  pharmacies: PHARMACIES,
   lastUpdated: PHARMACIES_LAST_UPDATED,
 }
 
