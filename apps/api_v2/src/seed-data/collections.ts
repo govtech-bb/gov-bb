@@ -11,6 +11,9 @@
  * `public-holidays` (#3205) holds the one-off public holidays landing adds to
  * its bank holiday calendar.
  *
+ * `stormready-checklist-sections` and `stormready-checklist-items` (#4081)
+ * hold the StormReady household checklist.
+ *
  * `emergency-shelters`, `deo-chairpersons`, `hurricane-terms` and
  * `emergency-phone-directory` (#3207) hold the shelter finder's records and
  * its guidance page's lists.
@@ -21,6 +24,8 @@ import { DEO_CHAIRPERSONS } from "./deo-chairpersons";
 import { EMERGENCY_PHONE_DIRECTORY } from "./emergency-phone-directory";
 import { EMERGENCY_SHELTERS } from "./emergency-shelters";
 import { HURRICANE_TERMS } from "./hurricane-terms";
+import { STORMREADY_CHECKLIST_ITEMS } from "./stormready-checklist-items";
+import { STORMREADY_CHECKLIST_SECTIONS } from "./stormready-checklist-sections";
 import { STORMREADY_CONTACTS } from "./stormready-contacts";
 
 /** A collection as the seed writes it. */
@@ -94,6 +99,8 @@ export const PUBLIC_HOLIDAYS: SeedCollection = {
 export const COLLECTIONS: readonly SeedCollection[] = [
   CONTACTS,
   PUBLIC_HOLIDAYS,
+  STORMREADY_CHECKLIST_SECTIONS,
+  STORMREADY_CHECKLIST_ITEMS,
   EMERGENCY_SHELTERS,
   DEO_CHAIRPERSONS,
   HURRICANE_TERMS,
