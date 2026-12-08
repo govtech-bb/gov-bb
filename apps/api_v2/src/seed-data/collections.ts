@@ -14,6 +14,8 @@
  * `stormready-checklist-sections` and `stormready-checklist-items` (#4081)
  * hold the StormReady household checklist.
  *
+ * `pharmacies` (#3206) holds the pharmacy finder's records.
+ *
  * `emergency-shelters`, `deo-chairpersons`, `hurricane-terms` and
  * `emergency-phone-directory` (#3207) hold the shelter finder's records and
  * its guidance page's lists.
@@ -27,6 +29,7 @@ import { EMERGENCY_SHELTERS } from "./emergency-shelters";
 import { HURRICANE_TERMS } from "./hurricane-terms";
 import { NIS_RATES } from "./nis-rates";
 import { PENSION_RATES } from "./pension-rates";
+import { PHARMACIES } from "./pharmacies";
 import { SEVERANCE_RATES } from "./severance-rates";
 import { STORMREADY_CHECKLIST_ITEMS } from "./stormready-checklist-items";
 import { STORMREADY_CHECKLIST_SECTIONS } from "./stormready-checklist-sections";
@@ -111,6 +114,7 @@ export const COLLECTIONS: readonly SeedCollection[] = [
   HURRICANE_TERMS,
   EMERGENCY_PHONE_DIRECTORY,
   NIS_RATES,
+  PHARMACIES,
   CROP_OVER_PERMITS,
   PENSION_RATES,
 ];
