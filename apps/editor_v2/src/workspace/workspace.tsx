@@ -9,7 +9,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ApiFailure, type EditorApi } from "../api/client";
 import {
   permissionsQuery,
@@ -190,11 +190,11 @@ export function ServiceWorkspace({
 
   const openDialog = (kind: "service" | "page" | "delete") => {
     if (kind === "delete") {
-      const session = selected && pageSessionsRef.current.get(selected.id);
+      const session = deletable && pageSessionsRef.current.get(deletable.id);
 
-      if (!selected || !session || session.isSaving()) return;
+      if (!deletable || !session || session.isSaving()) return;
       const page = session.getBaseline().page;
-      setDeleteSnapshot({ ...selected, title: page.title, version: page.version });
+      setDeleteSnapshot({ ...deletable, title: page.title, version: page.version });
     }
 
     setOpened((count) => count + 1);
@@ -239,6 +239,22 @@ export function ServiceWorkspace({
   const rows = useMemo(() => (remote.data ? remoteServiceRows(remote.data) : []), [remote.data]);
   const selected = rows.find((row) => row.document.id === documentId)?.document;
   const activePageId = sitePageId ?? selected?.id;
+
+  // What Delete page removes: the service's selected page, or the open site page, which the dialog names by its title
+  const deletable: PageDocument | undefined = sitePageId
+    ? sitePage && { id: sitePage.id, title: sitePage.title, kind: "page", role: "supporting" }
+    : selected;
+
+  const sitePageReason = useId();
+
+  const sitePageBlocked = readOnly
+    ? "You need the editor role to delete pages."
+    : !publisher && sitePage?.visibility === "public"
+      ? unchecked
+        ? UNCHECKED
+        : "Only approvers can delete a public page."
+      : undefined;
+
   // The page being deleted, kept while its dialog fades away after the page itself has gone
   const deleting = useLatched(dialog === "delete" ? deleteSnapshot : null);
 
@@ -673,12 +689,29 @@ export function ServiceWorkspace({
                   sessions={sessions}
                   nav={
                     id === sitePageId ? (
-                      <TextLink
-                        className="inline-flex min-h-11 items-center text-14"
-                        render={<Link to="/history/$pageId" params={{ pageId: id }} search={{}} />}
-                      >
-                        Page history
-                      </TextLink>
+                      <>
+                        <TextLink
+                          className="inline-flex min-h-11 items-center text-14"
+                          render={
+                            <Link to="/history/$pageId" params={{ pageId: id }} search={{}} />
+                          }
+                        >
+                          Page history
+                        </TextLink>
+                        {/* Held back rather than disabled, so the toolbar still reaches it and reads out why */}
+                        <Button
+                          aria-disabled={!!sitePageBlocked || undefined}
+                          aria-describedby={sitePageBlocked ? sitePageReason : undefined}
+                          onClick={() => openDialog("delete")}
+                        >
+                          Delete page
+                        </Button>
+                        {sitePageBlocked && (
+                          <span id={sitePageReason} className="text-14 text-muted">
+                            {sitePageBlocked}
+                          </span>
+                        )}
+                      </>
                     ) : (
                       showPages
                     )
@@ -726,11 +759,13 @@ export function ServiceWorkspace({
           onDone={() => {
             setDialog(null);
             discardPages([deleting.id]);
-            void navigate(
-              !location || deleting.id === location.serviceId
-                ? undefined
-                : { serviceId: location.serviceId, documentId: location.serviceId },
-            );
+            void (sitePageId
+              ? routerNavigate({ to: "/site-pages" })
+              : navigate(
+                  !location || deleting.id === location.serviceId
+                    ? undefined
+                    : { serviceId: location.serviceId, documentId: location.serviceId },
+                ));
           }}
         />
       )}
