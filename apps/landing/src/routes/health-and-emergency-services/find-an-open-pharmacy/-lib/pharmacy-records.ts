@@ -5,9 +5,10 @@
  * sort and JSON-LD stay here and take the list as input.
  *
  * With `VITE_API_V2_URL` unset, the in-code list (-data/pharmacies.json) is
- * used as before. Set, a 404 (the collection isn't imported yet) uses the
- * in-code list too and logs a warning; any other failure throws, so the
- * route shows its error page.
+ * used as before. Set, any failed read uses the in-code list too, so the
+ * citizen sees no error (ADR 0140, until the cutover): a 404 (the collection
+ * isn't imported yet) logs `api_v2_collection_missing`, and `readPublic`
+ * logs every other failure itself.
  *
  * A record is flat (ADR 0140): each weekday's hours are one text field,
  * `hours-mon` to `hours-sun`, holding `Closed` or 24-hour ranges separated by
@@ -229,7 +230,7 @@ export async function resolvePharmacies(
     landingToken,
   )
   if (result.kind === 'ok') return pharmacyList(result.value.records)
-  if (result.reason === 'not_found') {
+  if (result.reason === 'not_found')
     console.warn(
       JSON.stringify({
         event: 'api_v2_collection_missing',
@@ -237,9 +238,7 @@ export async function resolvePharmacies(
         url: path,
       }),
     )
-    return IN_CODE
-  }
-  throw new Error(`Could not read ${path} from api_v2: ${result.reason}`)
+  return IN_CODE
 }
 
 /** Server function: `resolvePharmacies` against the configured api_v2. */

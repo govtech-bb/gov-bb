@@ -17,7 +17,7 @@ export const Route = createFileRoute(
   staticData: { breadcrumbMode: 'location' },
   // Mirror the markdown service page's rollout gate, then resolve the
   // pharmacy - unknown slugs 404. The list is read at request time (#3206);
-  // a failure shows the error page.
+  // a failed read uses the in-code list.
   beforeLoad: ({ context }) => gateOnContentUrl(CONTENT_URL, context),
   loader: async ({ params }) => {
     const { pharmacies, lastUpdated } = await getPharmacies()

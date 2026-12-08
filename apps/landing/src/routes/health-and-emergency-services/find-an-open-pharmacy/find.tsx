@@ -15,7 +15,7 @@ export const Route = createFileRoute(
   // Mirror the markdown service page's rollout gate: hidden unless the
   // viewer's level meets the service's.
   beforeLoad: ({ context }) => gateOnContentUrl(CONTENT_URL, context),
-  // Read at request time (#3206); a failure shows the error page.
+  // Read at request time (#3206); a failed read uses the in-code list.
   loader: () => getPharmacies(),
   head: ({ match }) =>
     pageHead(TITLE, DESCRIPTION, {

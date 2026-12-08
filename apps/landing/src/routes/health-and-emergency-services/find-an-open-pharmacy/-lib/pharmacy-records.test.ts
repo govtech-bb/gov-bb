@@ -287,14 +287,33 @@ describe('resolvePharmacies', () => {
     })
   })
 
+  // ADR 0140: until the cutover, a failed read shows the in-code list and
+  // no error. readPublic logs the failure; no second line is added.
   it.each([
     ['a 5xx', () => json(503, {})],
+    ['a refused request', () => json(403, {})],
     ['a malformed body', () => json(200, { records: 'none' })],
     ['a network failure', () => new TypeError('fetch failed')],
-  ])('throws on %s, so the route shows its error page', async (_, response) => {
+  ])('uses the in-code list on %s', async (_, response) => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    await expect(
-      resolvePharmacies(BASE, stubFetch(response())),
-    ).rejects.toThrow('Could not read /collections/pharmacies/records')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(await resolvePharmacies(BASE, stubFetch(response()))).toEqual({
+      pharmacies: PHARMACIES,
+      lastUpdated: PHARMACIES_LAST_UPDATED,
+    })
+    for (const [line] of warn.mock.calls)
+      expect(String(line)).not.toContain('api_v2_collection_missing')
+  })
+
+  it('uses the in-code list, with no request, while the breaker is open', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failing = stubFetch(json(503, {}))
+    for (let i = 0; i < 3; i++) await resolvePharmacies(BASE, failing)
+    const fetchImpl = stubFetch(json(200, body()))
+    expect(await resolvePharmacies(BASE, fetchImpl)).toEqual({
+      pharmacies: PHARMACIES,
+      lastUpdated: PHARMACIES_LAST_UPDATED,
+    })
+    expect(fetchImpl).not.toHaveBeenCalled()
   })
 })
