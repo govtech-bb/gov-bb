@@ -132,7 +132,7 @@ describe('permitsFromRecords', () => {
       const {
         website: _w,
         phone: _p,
-        has_fees: _f,
+        'has-fees': _f,
         documents: _d,
         ...data
       } = row.data
@@ -152,7 +152,7 @@ describe('permitsFromRecords', () => {
 
   it('drops a link that isn’t http(s)', () => {
     const permits = permitsFromRecords(
-      editing('liquor-licence', { apply_online: 'javascript:alert(1)' }),
+      editing('liquor-licence', { 'apply-online': 'javascript:alert(1)' }),
     )
     expect(byId(permits, 'liquor-licence').applyOnline).toBeUndefined()
   })

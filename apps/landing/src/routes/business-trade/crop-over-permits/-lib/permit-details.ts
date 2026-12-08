@@ -49,7 +49,7 @@ const link = (value: RecordValue | undefined) => {
 
 /**
  * A record's permit details, or null when it lacks one the card needs. A
- * value of the wrong kind is left out, and `has_fees` left unset is no fees.
+ * value of the wrong kind is left out, and `has-fees` left unset is no fees.
  */
 export function permitDetails(
   data: Record<string, RecordValue>,
@@ -61,7 +61,7 @@ export function permitDetails(
   if (!name || !agency || !lead || !urgency) return null
 
   const website = link(data.website)
-  const applyOnline = link(data.apply_online)
+  const applyOnline = link(data['apply-online'])
   const address = text(data.address)
   const tel = text(data.phone)
   const email = text(data.email)
@@ -72,7 +72,7 @@ export function permitDetails(
     ...(website && { link: website }),
     lead,
     urgency,
-    hasFees: data.has_fees === true,
+    hasFees: data['has-fees'] === true,
     ...(applyOnline && { applyOnline }),
     ...(address && {
       applyInPerson: {

@@ -7,7 +7,7 @@ import type { SeedCollection } from "./collections";
  * (`business-trade/crop-over-permits/-lib/permits.ts`). Which permits an event
  * needs, and the order they are listed in, stay in landing's code.
  *
- * `urgency` is one of urgent, amber, green or normal. `has_fees` left unset
+ * `urgency` is one of urgent, amber, green or normal. `has-fees` left unset
  * means no fees. `documents` is a `list`, shown in its order. Landing's test
  * `-lib/permit-details.test.ts` checks these records equal its in-code data.
  */
@@ -27,8 +27,8 @@ export const CROP_OVER_PERMITS: SeedCollection = {
         label: "Urgency (urgent, amber, green or normal)",
         type: "text",
       },
-      { key: "has_fees", label: "Has fees", type: "boolean" },
-      { key: "apply_online", label: "Apply online link", type: "text" },
+      { key: "has-fees", label: "Has fees", type: "boolean" },
+      { key: "apply-online", label: "Apply online link", type: "text" },
       { key: "address", label: "Address to apply in person", type: "text" },
       { key: "phone", label: "Telephone", type: "text" },
       { key: "email", label: "Email", type: "email" },
@@ -44,7 +44,7 @@ export const CROP_OVER_PERMITS: SeedCollection = {
       website: "https://ncc.gov.bb",
       lead: "Apply first — 3 weeks minimum",
       urgency: "urgent",
-      has_fees: true,
+      "has-fees": true,
       address: "NCC, Codrington House, Haggatt Hall, St. Michael",
       phone: "(246) 536-0617",
       email: "specialprojectsoffice@ncc.gov.bb",
@@ -65,8 +65,8 @@ export const CROP_OVER_PERMITS: SeedCollection = {
       website: "https://bra.gov.bb",
       lead: "3 weeks (renewed annually)",
       urgency: "amber",
-      has_fees: true,
-      apply_online: "https://publicentertainment.bra.gov.bb/Place",
+      "has-fees": true,
+      "apply-online": "https://publicentertainment.bra.gov.bb/Place",
       address:
         "BRA Public Entertainment Unit, Weymouth Corporate Centre, Spring Garden Highway, St. Michael",
       phone: "(246) 232-2045",
@@ -86,8 +86,8 @@ export const CROP_OVER_PERMITS: SeedCollection = {
       website: "https://bra.gov.bb",
       lead: "3 weeks before tickets go on sale",
       urgency: "amber",
-      has_fees: false,
-      apply_online: "https://publicentertainment.bra.gov.bb/Promotion",
+      "has-fees": false,
+      "apply-online": "https://publicentertainment.bra.gov.bb/Promotion",
       address:
         "BRA Public Entertainment Unit, Weymouth Corporate Centre, Spring Garden Highway, St. Michael",
       phone: "(246) 232-2045",
@@ -108,7 +108,7 @@ export const CROP_OVER_PERMITS: SeedCollection = {
       website: "https://defence.gov.bb",
       lead: "Start immediately — longest lead time",
       urgency: "urgent",
-      has_fees: false,
+      "has-fees": false,
       address:
         "Ministry of Defence and Security, St. Ann's Fort, The Garrison, St. Michael",
       note: "BFS Chief Fire Officer approval also required separately",
@@ -128,7 +128,7 @@ export const CROP_OVER_PERMITS: SeedCollection = {
       website: "https://police.gov.bb",
       lead: "6 weeks",
       urgency: "amber",
-      has_fees: false,
+      "has-fees": false,
       address: "BPS Headquarters, Lower Roebuck Street, Bridgetown",
       phone: "(246) 430-7100",
       note: "No public online application available",
@@ -145,7 +145,7 @@ export const CROP_OVER_PERMITS: SeedCollection = {
       website: "https://police.gov.bb",
       lead: "6 weeks",
       urgency: "amber",
-      has_fees: false,
+      "has-fees": false,
       address: "BPS Headquarters, Lower Roebuck Street, Bridgetown",
       phone: "(246) 430-7100",
       note: "No public online application available",
@@ -162,8 +162,8 @@ export const CROP_OVER_PERMITS: SeedCollection = {
       website: "https://coscap.org",
       lead: "2 to 3 weeks",
       urgency: "normal",
-      has_fees: true,
-      apply_online: "https://forms.coscap.org/node/11",
+      "has-fees": true,
+      "apply-online": "https://forms.coscap.org/node/11",
       address: "COSCAP, 11 8th Avenue, Belleville, St. Michael",
       note: "Book an appointment at appointments.coscap.org",
       documents: [
@@ -179,8 +179,8 @@ export const CROP_OVER_PERMITS: SeedCollection = {
       website: "https://commerce.gov.bb",
       lead: "4 working days",
       urgency: "green",
-      has_fees: true,
-      apply_online: "https://liquorlicence.gov.bb/",
+      "has-fees": true,
+      "apply-online": "https://liquorlicence.gov.bb/",
       address: "Liquor Licence Authority, DCCA, Country Road, St. Michael",
       phone: "(246) 535-7011",
       documents: [
@@ -195,7 +195,7 @@ export const CROP_OVER_PERMITS: SeedCollection = {
       agency: "Any registered doctor's office in Barbados",
       lead: "Allow a week or two",
       urgency: "amber",
-      has_fees: true,
+      "has-fees": true,
       address: "Any registered doctor's office in Barbados",
       note: "No central application — each food handler must be seen individually",
       documents: [
@@ -211,7 +211,7 @@ export const CROP_OVER_PERMITS: SeedCollection = {
       website: "https://bfs.gov.bb",
       lead: "5 weeks",
       urgency: "amber",
-      has_fees: true,
+      "has-fees": true,
       address:
         "BFS Fire Prevention Unit, CMM Emergency Services Complex, Prince Road, St. Michael",
       phone: "(246) 535-7829",
