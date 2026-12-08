@@ -297,3 +297,39 @@ describe('shelter finder tool-action call (#3509)', () => {
     expect(allData()).not.toMatch(/\d{3}|Bradshaw|Hinds/)
   })
 })
+
+describe('accessible-bathroom count (#3207)', () => {
+  // Combermere and Harrison College: one has an accessible bathroom.
+  const [accessible, notAccessible] = [
+    EMERGENCY_SHELTERS.find((s) => s.name === 'Combermere School')!,
+    EMERGENCY_SHELTERS.find((s) => s.name === 'Harrison College')!,
+  ]
+  const second = { ...accessible, name: 'A second accessible shelter' }
+
+  it.each([
+    [[accessible, notAccessible], 'Only 1 shelter has a bathroom'],
+    [[accessible, second, notAccessible], 'Only 2 shelters have a bathroom'],
+  ])(
+    'counts the finder hint from the shelters it is given',
+    (shelters, text) => {
+      render(<FindEmergencyShelterPage shelters={shelters} />)
+      expect(screen.getByText(text, { exact: false })).toBeTruthy()
+    },
+  )
+
+  it.each([
+    [[accessible, notAccessible], '1 shelter has a bathroom'],
+    [[accessible, second, notAccessible], '2 shelters have a bathroom'],
+  ])(
+    'counts the guidance page sentence from the shelters it is given',
+    (shelters, text) => {
+      render(
+        <EmergencyShelterGuidancePage
+          {...IN_CODE_GUIDANCE}
+          shelters={shelters}
+        />,
+      )
+      expect(screen.getByText(text, { exact: false })).toBeTruthy()
+    },
+  )
+})

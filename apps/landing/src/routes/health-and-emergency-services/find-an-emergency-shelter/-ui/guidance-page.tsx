@@ -19,6 +19,7 @@ import type { PhoneEntry } from '../-data/guidance-data'
 import { EMERGENCY_SHELTER_FIND_HREF } from '../-lib/routes'
 import type { ShelterGuidance } from '../-lib/shelter-data'
 import { trackCall } from '../-lib/track-call'
+import { accessibleLabel } from './shelter-finder'
 
 const DEM_TEL = 'tel:+12464387575'
 
@@ -202,7 +203,7 @@ export function EmergencyShelterGuidancePage({
         id="accessible-shelters"
       >
         <Text as="p">
-          {accessibleShelters.length} shelters have a bathroom suitable for
+          {accessibleLabel(accessibleShelters.length)} a bathroom suitable for
           people who use a wheelchair. The rest of the building may not be
           step-free — call ahead if you need to check.
         </Text>

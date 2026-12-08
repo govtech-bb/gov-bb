@@ -142,7 +142,7 @@ function parishCode(parish: string): string {
 }
 
 /** "14 shelters have", or "1 shelter has". */
-function accessibleLabel(count: number): string {
+export function accessibleLabel(count: number): string {
   return count === 1 ? '1 shelter has' : `${count} shelters have`
 }
 
