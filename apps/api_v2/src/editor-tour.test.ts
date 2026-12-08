@@ -9,6 +9,8 @@ import type { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "./db";
 import { UserId, type Employee } from "./modules/auth";
+import { ContentStoreUnavailable } from "./modules/page";
+import { err } from "./modules/result";
 import {
   createTestApp,
   createTestDb,
@@ -134,5 +136,35 @@ describe("the editor tour", () => {
 
     expect(response.statusCode).toBe(403);
     expect(await me(NEWCOMER)).toBeNull();
+  });
+});
+
+describe("when the tour can't be read or recorded", () => {
+  it("answers 500 rather than a time it doesn't know, and says nothing of why", async () => {
+    const broken = await createTestApp(db, {
+      sessions: sessionsFor([NEWCOMER]),
+      tour: {
+        completedAt: async () =>
+          err(
+            new ContentStoreUnavailable("tourCompletedAt", new Error("down")),
+          ),
+        complete: async () =>
+          err(new ContentStoreUnavailable("completeTour", new Error("down"))),
+      },
+    });
+    try {
+      for (const request of [
+        { method: "GET" as const, url: "/editor/me" },
+        { method: "POST" as const, url: "/editor/me/tour" },
+      ]) {
+        const response = await requestAs(broken, NEWCOMER, request);
+        expect(response.statusCode, request.method).toBe(500);
+        expect(response.json(), request.method).toEqual({
+          error: "internal_error",
+        });
+      }
+    } finally {
+      await broken.close();
+    }
   });
 });

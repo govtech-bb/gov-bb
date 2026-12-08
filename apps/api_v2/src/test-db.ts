@@ -243,6 +243,7 @@ export async function createTestApp(
       | "landingSecret"
       | "formRecipesSecret"
       | "ready"
+      | "tour"
     >
   > & {
     sessions?: SessionReader;
@@ -265,7 +266,7 @@ export async function createTestApp(
       roles,
     ),
     people: new People(roles, ["govtech.bb"]),
-    tour: new PostgresTour(db),
+    tour: options.tour ?? new PostgresTour(db),
     auth: options.auth ?? {
       handle: async () =>
         Response.json({ error: "test_auth_not_configured" }, { status: 404 }),
