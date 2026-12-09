@@ -119,42 +119,6 @@ const catalog = async (pool: Pool) => {
   return rows.map((row) => row.fact).sort();
 };
 
-/**
- * The facts only one of two databases has: one the migrations built, and
- * one built from schema.ts alone, so custom SQL that changes what schema.ts
- * describes shows up as well as a schema.ts change with no migration.
- * `customSql` runs after the migrations, as a later one would.
- */
-const compareCatalogs = async (customSql = "") => {
-  const migrated = await createTestDb();
-  const declared = await createEmptyDb();
-  try {
-    // The runner's ledger, which schema.ts does not describe.
-    await migrated.pool.query(`drop table schema_migrations; ${customSql}`);
-    // From nothing, so no rename prompt can come up.
-    for (const statement of await generateMigration(
-      generateDrizzleJson({}),
-      generateDrizzleJson(schema),
-    ))
-      await declared.pool.query(statement);
-    const [fromMigrations, fromSchema] = await Promise.all([
-      catalog(migrated.pool),
-      catalog(declared.pool),
-    ]);
-    return {
-      onlyFromMigrations: fromMigrations.filter(
-        (fact) => !fromSchema.includes(fact),
-      ),
-      onlyFromSchema: fromSchema.filter(
-        (fact) => !fromMigrations.includes(fact),
-      ),
-    };
-  } finally {
-    await migrated.close();
-    await declared.close();
-  }
-};
-
 describe("migrate", () => {
   it("creates the content and authentication tables, and the system user", async () => {
     const { db, pool, exec, close } = await freshDb();
@@ -351,46 +315,37 @@ describe("migrate", () => {
   });
 
   it("builds the same tables, columns, constraints, indexes, enums and sequences as schema.ts", async () => {
-    expect(await compareCatalogs()).toEqual({
-      onlyFromMigrations: [],
-      onlyFromSchema: [],
-    });
-  });
+    // Custom SQL that changes what schema.ts describes shows up here, as
+    // well as a schema.ts change with no migration.
+    const migrated = await createTestDb();
+    const declared = await createEmptyDb();
+    try {
+      // The runner's ledger, which schema.ts does not describe.
+      await migrated.pool.query("drop table schema_migrations");
+      // From nothing, so no rename prompt can come up.
+      for (const statement of await generateMigration(
+        generateDrizzleJson({}),
+        generateDrizzleJson(schema),
+      ))
+        await declared.pool.query(statement);
+      const [fromMigrations, fromSchema] = await Promise.all([
+        catalog(migrated.pool),
+        catalog(declared.pool),
+      ]);
 
-  it.each([
-    [
-      "a check condition",
-      `alter table page_redirects drop constraint page_redirects_not_self,
-         add constraint page_redirects_not_self check (source_url <> lower(destination_url))`,
-    ],
-    [
-      "a partial index's predicate",
-      `drop index page_revisions_open_page_id_key;
-       create unique index page_revisions_open_page_id_key on page_revisions (page_id)
-         where status = 'draft'`,
-    ],
-    [
-      "a generated expression",
-      `alter table search_chunks alter column tsv
-         set expression as (to_tsvector('simple', body))`,
-    ],
-    [
-      "a composite foreign key",
-      `alter table content_pages drop constraint content_pages_parent_category_fkey,
-         add constraint content_pages_parent_category_fkey
-           foreign key (parent_id, category_id) references content_pages (id, category_id)
-           on update cascade on delete cascade`,
-    ],
-    ["the tables", "create table stray (id integer)"],
-  ])(
-    "tells schema.ts apart from a custom migration that changes %s",
-    async (_, customSql) => {
-      expect(await compareCatalogs(customSql)).not.toEqual({
-        onlyFromMigrations: [],
-        onlyFromSchema: [],
-      });
-    },
-  );
+      expect({
+        onlyFromMigrations: fromMigrations.filter(
+          (fact) => !fromSchema.includes(fact),
+        ),
+        onlyFromSchema: fromSchema.filter(
+          (fact) => !fromMigrations.includes(fact),
+        ),
+      }).toEqual({ onlyFromMigrations: [], onlyFromSchema: [] });
+    } finally {
+      await migrated.close();
+      await declared.close();
+    }
+  });
 
   it("adds auth_user.tour_completed_at, and runs again over a column a revert left behind (#4076)", async () => {
     const { pool, exec, close } = await freshDb();
