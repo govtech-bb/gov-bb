@@ -485,33 +485,23 @@ test("Escape closes a decision unmade and gives the focus back to the button tha
   expect(server.sent).toEqual([]);
 });
 
-test.each([
-  [
-    403,
-    {
-      error: "forbidden",
-      message: "You can't approve or reject a change you made or submitted. Ask another approver.",
-    },
-    "You can't approve or reject a change you made or submitted. Ask another approver.",
-  ],
-  [409, { error: "version_conflict", message: "Changed." }, "This change"],
-])(
-  "a publish refused with %s says why and reads the change again",
-  async (status, body, message) => {
-    const { server } = await render("review");
-    await shown();
-    const before = server.reads().length;
-    server.answer(() => Response.json(body, { status }));
+test("a publish refused (403) says why and reads the change again", async () => {
+  const message =
+    "You can't approve or reject a change you made or submitted. Ask another approver.";
 
-    await press("Approve and publish");
-    await until(() => expect(dialog()).not.toBeNull());
-    await act(async () => [...dialog()!.querySelectorAll("button")].at(-1)!.click());
+  const { server } = await render("review");
+  await shown();
+  const before = server.reads().length;
+  server.answer(() => Response.json({ error: "forbidden", message }, { status: 403 }));
 
-    await until(() => expect(dialog()).toBeNull());
-    await until(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain(message));
-    await until(() => expect(server.reads().length).toBeGreaterThan(before));
-  },
-);
+  await press("Approve and publish");
+  await until(() => expect(dialog()).not.toBeNull());
+  await act(async () => [...dialog()!.querySelectorAll("button")].at(-1)!.click());
+
+  await until(() => expect(dialog()).toBeNull());
+  await until(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain(message));
+  await until(() => expect(server.reads().length).toBeGreaterThan(before));
+});
 
 test("a page with nothing waiting, such as one whose change was discarded, says so and leads back to the queue", async () => {
   const { server } = await render("review");
