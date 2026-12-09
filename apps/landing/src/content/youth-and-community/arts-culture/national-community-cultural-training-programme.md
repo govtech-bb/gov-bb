@@ -1,0 +1,69 @@
+---
+title: "Register for the National Community Cultural Training Programme"
+description: "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme."
+stage: "alpha"
+publish_date: 2026-12-09
+category: youth-and-community
+subcategory: arts-culture
+visibility: preview
+service_type: digital
+form_id: cultural-training-registration-2026-2027
+---
+
+Use this service to register for the National Community Cultural Training Programme 2026 to 2027.
+
+The Youth Development Programme, in the Division of Youth and Culture, Prime Minister's Office, runs the training.
+
+Each programme is 40 hours of beginner training, 4 hours a week for 10 weeks.
+
+You can learn:
+
+- cheerleading
+- crochet
+- dance
+- drama
+- drumming
+- landship
+- Shaggy Bear
+- stilt walking
+- Tuk Band
+- violin
+- voice training
+
+Training takes place in communities across Barbados, for example at community centres, schools and churches. Locations may change before the programme starts.
+
+## Who can apply
+
+You can register if you are aged 9 to 21. Some training areas may have their own age limits, for example stilt walking.
+
+A parent or guardian can register their child, or a young person in their care.
+
+If you are under 18 and registering yourself, your parent or guardian must give their details and agree to your registration. Have them with you when you fill in the form.
+
+## Before you start
+
+You will need:
+
+- the Barbados National Identification (ID) number of the person taking part
+- contact details for a parent or guardian, if the person taking part is under 18
+- contact details for an emergency contact
+- details of any medical conditions, allergies or medication
+
+## Complete the form
+
+There are 2 ways to register. You can:
+
+1. **Register online**
+
+   <a data-start-link>Start now</a>
+
+2. **Fill in a paper registration form**
+
+   Paper forms are available at community centres, libraries and other places in your community.
+
+## What happens after you apply
+
+- The Youth Development Programme will tell you when and where your training starts.
+- A programme may be cancelled if not enough people register for it.
+
+Registering does not guarantee a place on the programme.
