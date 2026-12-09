@@ -78,6 +78,10 @@ test.each([
   "mailto:help@gov.bb",
   "tel:+12465351000",
   "irc:help",
+  // #4124: a file, not a page, so the page list never has it
+  "https://www.gov.bb/media_files/PostOffice_RedirNotice.pdf",
+  "/media_files/form.PDF",
+  "guide.docx?v=2#top",
 ])("does not check %s against internal pages", (url) => {
   expect(collectInternalPageLinks(pageState(`[Go](${url})`), pageUrl)).toEqual([]);
 });
