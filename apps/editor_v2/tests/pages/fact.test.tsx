@@ -84,16 +84,32 @@ describe("a fact's Markdown", () => {
   });
 
   test.each([
+    ["a sentence", `Call ${FACT}.`],
     ["a list item", `- Call ${FACT}`],
     ["a heading", `## Call ${FACT}`],
     ["a notice", `:::notice\nCall ${FACT}\n:::`],
     ["a details body", `:::details[More information]\nCall ${FACT}\n:::`],
     ["a table cell", `| Office | Phone |\n| - | - |\n| Drug Service | ${FACT} |`],
-  ])("keeps a fact in %s", (_, body) => {
-    const saved = govbbPageCodec.encode(visual(page(body)));
+  ])("saves and reopens a fact in %s, its edited fallback as literal text", (_, body) => {
+    const editor = createHeadlessEditor(govbbPageEditor, visual(page(body)));
+    editor.update(() => $nodesOfType(PageFactNode)[0]!.setSettings({ fallback: "a]b *x*" }), {
+      discrete: true,
+    });
+    const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
+    const reopened = createHeadlessEditor(govbbPageEditor, visual(saved));
 
-    expect(saved).toContain(FACT);
-    expect(govbbPageCodec.encode(visual(saved))).toBe(saved);
+    expect(
+      reopened
+        .getEditorState()
+        .read(() => $nodesOfType(PageFactNode).map((node) => node.getSettings())),
+    ).toEqual([
+      {
+        collection: "contacts",
+        record: "barbados-drug-service",
+        field: "phone",
+        fallback: "a]b *x*",
+      },
+    ]);
   });
 
   test("keeps its attributes as written until the page is edited, then writes them in order", () => {
@@ -114,24 +130,6 @@ describe("a fact's Markdown", () => {
     expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toContain(
       ':fact{collection="contacts" record="x" field="phone"}. Thank you.',
     );
-  });
-
-  test("saves and reopens an edited fallback as literal text", () => {
-    const editor = createHeadlessEditor(govbbPageEditor, visual(page(`Call ${FACT}.`)));
-    editor.update(() => $nodesOfType(PageFactNode)[0]!.setSettings({ fallback: "a]b *x*" }), {
-      discrete: true,
-    });
-    const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
-    const reopened = createHeadlessEditor(govbbPageEditor, visual(saved));
-
-    expect(
-      reopened.getEditorState().read(() => $nodesOfType(PageFactNode)[0]?.getSettings()),
-    ).toEqual({
-      collection: "contacts",
-      record: "barbados-drug-service",
-      field: "phone",
-      fallback: "a]b *x*",
-    });
   });
 
   test.each([
