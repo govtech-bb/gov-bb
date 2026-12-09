@@ -1,6 +1,7 @@
 /**
  * GET /form-recipes (#3213) against real Postgres: api v1's read of every
- * stored recipe, which only the form recipes token opens.
+ * stored recipe, which only the form recipes token opens. And GET
+ * /editor/forms (#3215), the editor's list of the same forms.
  */
 
 import { createHash } from "node:crypto";
@@ -16,7 +17,12 @@ import { Redacted } from "./modules/redacted";
 import { FORM_RECIPES_TOKEN } from "./routes/form-recipes";
 import { PREVIEW_TOKEN } from "./routes/site";
 import { forms } from "./schema";
-import { createTestApp, createTestDb, type TestDb } from "./test-db";
+import {
+  createTestApp,
+  createTestDb,
+  TEST_HEADERS,
+  type TestDb,
+} from "./test-db";
 
 const SECRET = "form-recipes-test-secret";
 const PREVIEW_SECRET = "preview-test-secret";
@@ -286,5 +292,55 @@ describe("GET /form-recipes", () => {
     expect(response.statusCode).toBe(500);
     expect(response.json()).toEqual({ error: "internal_error" });
     expect(response.headers.etag).toBeUndefined();
+  });
+});
+
+describe("GET /editor/forms", () => {
+  let testDb: TestDb;
+  let app: FastifyInstance;
+
+  beforeEach(async () => {
+    testDb = await createTestDb();
+    app = await createTestApp(testDb.db);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    await testDb.close();
+  });
+
+  const list = () =>
+    app.inject({ url: "/editor/forms", headers: TEST_HEADERS });
+
+  it("lists each form's id and title, by title whatever its case, and a recipe with no title by its id", async () => {
+    await importFormRecipes(testDb.db, [
+      LICENCE,
+      PERMIT,
+      {
+        formId: "book-a-test",
+        text: '{"formId":"book-a-test","title":"Book a test","processors":[]}',
+      },
+    ]);
+
+    const response = await list();
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(response.json()).toEqual({
+      forms: [
+        { form_id: "apply-for-a-permit", title: "apply-for-a-permit" },
+        { form_id: "book-a-test", title: "Book a test" },
+        { form_id: "renew-a-licence", title: "Renew a licence" },
+      ],
+    });
+  });
+
+  it("answers 500 without detail when the table cannot be read", async () => {
+    await testDb.db.execute(sql`drop table forms`);
+
+    const response = await list();
+
+    expect(response.statusCode).toBe(500);
+    expect(response.json()).toEqual({ error: "internal_error" });
   });
 });

@@ -2,6 +2,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type { ICategoryEditing } from "../services/category-editing";
 import type { CollectionEditing } from "../services/collection-editing";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
+import type { FormSummary } from "../form-recipes";
 import type { Employee, SelfApproval } from "../modules/auth";
 import {
   permissionsOf,
@@ -17,6 +18,7 @@ import type {
   RevisionStateConflict,
 } from "../modules/page";
 import { Redacted } from "../modules/redacted";
+import type { Result } from "../modules/result";
 import type { EmployeeGate } from "../services/editor-access";
 import type { EditorTour } from "../services/editor-tour";
 import type { IPeople } from "../services/people";
@@ -80,6 +82,7 @@ export const editorRoutes: FastifyPluginAsyncZod<{
   index: EditorIndex;
   categories: ICategoryEditing;
   collections: CollectionEditing;
+  forms: () => Promise<Result<FormSummary[], ContentStoreUnavailable>>;
   access: EmployeeGate;
   people: IPeople;
   tour: EditorTour;
@@ -91,6 +94,7 @@ export const editorRoutes: FastifyPluginAsyncZod<{
     index,
     categories,
     collections,
+    forms,
     access,
     people,
     tour,
@@ -218,6 +222,22 @@ export const editorRoutes: FastifyPluginAsyncZod<{
       return pages.ok
         ? { pages: pages.value }
         : reply.status(500).send(storageFailed(request.log, pages.error));
+    },
+  });
+  editor.route({
+    method: "GET",
+    url: "/editor/forms",
+    schema: SCHEMAS.listForms,
+    handler: async (request, reply) => {
+      const stored = await forms();
+      return stored.ok
+        ? {
+            forms: stored.value.map(({ formId, title }) => ({
+              form_id: formId,
+              title,
+            })),
+          }
+        : reply.status(500).send(storageFailed(request.log, stored.error));
     },
   });
   editor.route({

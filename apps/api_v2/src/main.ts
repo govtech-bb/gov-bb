@@ -19,7 +19,7 @@ import {
   ping,
   type DatabaseFailure,
 } from "./db";
-import { storedFormRecipes } from "./form-recipes";
+import { storedFormRecipes, storedForms } from "./form-recipes";
 import { migrate } from "./migrate";
 import { authBypass, registerBypassEmployee } from "./adapters/auth-bypass";
 import type { AuthHandler } from "./routes/auth";
@@ -174,6 +174,7 @@ async function main(): Promise<void> {
       categories: new CategoryEditing(pages),
       collections: new CollectionEditing(new PostgresCollections(db)),
       formRecipes: () => storedFormRecipes(db),
+      forms: () => storedForms(db),
       access,
       people: new People(roles, config.auth.allowedDomains),
       tour: new PostgresTour(db),

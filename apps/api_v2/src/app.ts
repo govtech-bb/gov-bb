@@ -15,7 +15,7 @@ import {
   validatorCompiler,
 } from "fastify-type-provider-zod";
 import { OPENAPI_DOCUMENT } from "./openapi";
-import type { StoredFormRecipe } from "./form-recipes";
+import type { FormSummary, StoredFormRecipe } from "./form-recipes";
 import type { ContentStoreUnavailable } from "./modules/page";
 import type { Redacted } from "./modules/redacted";
 import type { Result } from "./modules/result";
@@ -67,6 +67,8 @@ export interface AppOptions {
   readonly formRecipes: () => Promise<
     Result<StoredFormRecipe[], ContentStoreUnavailable>
   >;
+  /** Every stored form's id and title, for the editor's list. */
+  readonly forms: () => Promise<Result<FormSummary[], ContentStoreUnavailable>>;
   readonly access: EmployeeGate;
   /** Who has signed in and which roles they hold, for the admin routes. */
   readonly people: IPeople;
@@ -203,6 +205,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
         index: options.index,
         categories: options.categories,
         collections: options.collections,
+        forms: options.forms,
         access: options.access,
         people: options.people,
         tour: options.tour,

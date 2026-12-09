@@ -608,6 +608,22 @@ export const SCHEMAS = {
     },
   },
 
+  listForms: {
+    summary: "List forms",
+    description:
+      "Every stored form's id and its recipe's title, ordered by title; a " +
+      "recipe with no title is listed by its form id. Requires an employee session.",
+    tags: ["forms"],
+    security: editorSecurity,
+    response: {
+      200: z.object({
+        forms: z.array(z.object({ form_id: z.string(), title: z.string() })),
+      }),
+      500: error,
+      ...authErrors,
+    },
+  },
+
   listServices: {
     summary: "List services",
     description:

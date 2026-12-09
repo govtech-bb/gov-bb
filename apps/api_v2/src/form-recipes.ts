@@ -155,6 +155,35 @@ export async function storedFormRecipes(
   }
 }
 
+/** A stored form as the editor's list shows it. */
+export interface FormSummary {
+  formId: string;
+  /** The recipe's title, or its form id when it has none. */
+  title: string;
+}
+
+/** Every stored form's id and title, ordered by title. */
+export async function storedForms(
+  db: Database,
+): Promise<Result<FormSummary[], ContentStoreUnavailable>> {
+  try {
+    const rows = await db
+      .select({
+        formId: forms.formId,
+        title: sql<string>`coalesce(${forms.recipe} ->> 'title', ${forms.formId})`,
+      })
+      .from(forms);
+    return ok(
+      rows.sort(
+        (a, b) =>
+          a.title.localeCompare(b.title) || byFormId(a.formId, b.formId),
+      ),
+    );
+  } catch (cause) {
+    return err(new ContentStoreUnavailable("storedForms", cause));
+  }
+}
+
 /**
  * Make the stored recipes match `files`, in one transaction, and say what
  * changed. The transaction names no user, so the `record_change` trigger
