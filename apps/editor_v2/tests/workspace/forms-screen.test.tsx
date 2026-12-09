@@ -66,7 +66,7 @@ test("shows a loading state, then each form's title and id", async () => {
       ["Renew a licence", "renew-a-licence"],
     ]),
   );
-  expect(h.fetch.mock.calls[0]?.[0]).toBe("http://localhost:3020/editor/forms");
+  expect(h.fetch).toHaveBeenCalledWith("http://localhost:3020/editor/forms", expect.anything());
 });
 
 test("distinguishes no forms from a failed read, and lets a failed read retry", async () => {
