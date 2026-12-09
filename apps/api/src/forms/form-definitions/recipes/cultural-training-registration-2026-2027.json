@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-09T13:41:31.000Z",
+  "updatedAt": "2026-12-09T13:53:38.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -2617,6 +2617,36 @@
           }
         },
         {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "emergency-relationship-other",
+            "label": "Tell us their relationship to you",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Tell us the emergency contact's relationship"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Tell us their relationship to the person you are registering"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "emergency-relationship",
+                "operator": "equal",
+                "value": "other"
+              }
+            ]
+          }
+        },
+        {
           "ref": "components/telephone",
           "overrides": {
             "fieldId": "emergency-telephone"
@@ -2868,7 +2898,7 @@
       "stepId": "submission-confirmation",
       "title": "Registration submitted",
       "elements": [],
-      "markdownContent": "## What happens next\n\nWe have received your registration. You will receive a confirmation email at the address you provided."
+      "markdownContent": "## What happens next\n\nWe have received your registration and sent a confirmation email."
     }
   ],
   "processors": [

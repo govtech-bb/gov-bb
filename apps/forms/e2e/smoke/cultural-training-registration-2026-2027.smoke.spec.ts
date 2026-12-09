@@ -45,7 +45,8 @@
  * skipped. The experience, medical and clubs questions are answered "no".
  * Test 3, a 20-year-old registering themselves, sees no parent steps and no
  * parent agreement, gives the required email (the confirmation goes there),
- * and reveals "Tell us what you are doing" and the emergency contact step.
+ * and reveals "Tell us what you are doing", the emergency contact step and
+ * its "Other" relationship box.
  */
 import { faker } from "@faker-js/faker";
 import { expect, test, type Page } from "@playwright/test";
@@ -321,7 +322,8 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
     // ─── Your emergency contact: shown, as no parent step was answered ───────
     step = expectStep(page, "emergency-contact", { exact: true });
     await fillName(page, step, "emergency");
-    await selectDropdown(page, step, "emergency-relationship", "sibling");
+    await selectDropdown(page, step, "emergency-relationship", "other");
+    await fillField(page, step, "emergency-relationship-other", "Godparent");
     await fillField(page, step, "emergency-telephone", "246-421-5678");
     await selectRadio(page, step, "emergency-same-address", "yes");
     await advance(page, step);
