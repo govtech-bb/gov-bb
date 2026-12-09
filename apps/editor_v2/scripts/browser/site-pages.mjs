@@ -32,7 +32,6 @@ const originals = estate.pages
 assert.deepEqual(originals.map((page) => page.url).sort(), [
   "/terms-conditions",
   "/what-we-mean-by-alpha",
-  "/whats-changing",
 ]);
 
 const working = new Map(originals.map((page) => [page.id, page]));
@@ -48,6 +47,8 @@ const errors = [];
 const writes = [];
 
 const serviceReads = [];
+
+const deletes = [];
 
 page.on("pageerror", (error) => errors.push(error.message));
 
@@ -69,7 +70,7 @@ await context.route("**/*", async (route) => {
   const headers = {
     "access-control-allow-origin": request.headers().origin ?? new URL(page.url()).origin,
     "access-control-allow-credentials": "true",
-    "access-control-allow-methods": "GET, PUT, OPTIONS",
+    "access-control-allow-methods": "GET, PUT, DELETE, OPTIONS",
     "access-control-allow-headers": "content-type",
     "cache-control": "no-store",
   };
@@ -80,7 +81,9 @@ await context.route("**/*", async (route) => {
 
   if (path === "/editor/site-pages")
     return reply({
-      pages: originals.map(({ id, title, url, visibility }) => ({ id, title, url, visibility })),
+      pages: originals.flatMap(({ id, title, url, visibility }) =>
+        working.has(id) ? [{ id, title, url, visibility }] : [],
+      ),
     });
 
   if (path === "/editor/categories") return reply({ categories: [] });
@@ -91,6 +94,15 @@ await context.route("**/*", async (route) => {
     return reply({ count: originals.length, latest: originals[0].updated_at });
 
   if (request.method() === "GET") return reply(current);
+
+  if (request.method() === "DELETE") {
+    assert.equal(new URL(request.url()).searchParams.get("expected_version"), `${current.version}`);
+    deletes.push(current.id);
+    working.delete(current.id);
+
+    return route.fulfill({ status: 204, headers });
+  }
+
   assert.equal(request.method(), "PUT");
   const { expected_version, ...fields } = request.postDataJSON();
   assert.equal(expected_version, current.version);
@@ -184,7 +196,27 @@ try {
     await leave.getByRole("button", { name: "Leave without saving", exact: true }).click();
   }
 
+  // An approver deletes a public site page from its screen, and is taken back to a list without it
+  const deleted = originals.at(-1);
   await page.getByRole("heading", { name: "Site pages", exact: true }).waitFor();
+  await page.locator("main").getByRole("link", { name: deleted.title, exact: true }).click();
+  await title.waitFor();
+  // Deleting is in the page's own menu, in its bar
+  await button("More page actions").click();
+  const remove = page.getByRole("menuitem", { name: "Delete page…", exact: true });
+  assert.notEqual(await remove.getAttribute("aria-disabled"), "true");
+  await remove.click();
+  const confirm = page.getByRole("alertdialog");
+  await confirm.getByText("Delete this page?", { exact: true }).waitFor();
+  await confirm.getByRole("button", { name: "Delete page", exact: true }).click();
+  await page.getByRole("heading", { name: "Site pages", exact: true }).waitFor();
+  await page.getByText("Page deleted", { exact: true }).waitFor();
+  assert.equal(
+    await page.locator("main").getByRole("link", { name: deleted.title, exact: true }).count(),
+    0,
+  );
+  assert.deepEqual(deletes, [deleted.id]);
+
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
@@ -198,19 +230,16 @@ try {
   await page.locator("main").getByRole("link", { name: originals[0].title, exact: true }).click();
   await title.waitFor();
   assert.equal(await button("Save").isVisible(), true);
-  assert.equal(
-    await page.getByRole("link", { name: "Page history", exact: true }).isVisible(),
-    true,
-  );
+  assert.equal(await button("More page actions").isVisible(), true);
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     true,
   );
-  assert.equal(writes.length, 6);
+  assert.equal(writes.length, 4);
   assert.deepEqual(serviceReads, []);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS site pages: all three seeded bodies, details-only preservation, save/reload, review notices, leave guard, keyboard and mobile navigation",
+    "PASS site pages: both seeded bodies, details-only preservation, save/reload, review notices, leave guard, delete, keyboard and mobile navigation",
   );
 } finally {
   await browser.close();

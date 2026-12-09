@@ -588,11 +588,7 @@ describe("GET /editor/site-pages", () => {
   it("lists the seeded site pages by title, and Services lists none of them", async () => {
     await seed(db);
     const indexed = expectOk(await new PostgresPages(db).indexedPages());
-    const sitePages = [
-      "/terms-conditions",
-      "/what-we-mean-by-alpha",
-      "/whats-changing",
-    ].map(
+    const sitePages = ["/terms-conditions", "/what-we-mean-by-alpha"].map(
       (url) =>
         indexed.find((page) => page.url === url) ?? expect.unreachable(url),
     );
@@ -865,7 +861,12 @@ describe("POST /pages", () => {
       expect(response.statusCode).toBe(400);
       expect(await db.select().from(contentPages)).toEqual([]);
       expect(await db.select().from(searchChunks)).toEqual([]);
-      expect(await db.select().from(changeEvents)).toEqual([]);
+      expect(
+        await db
+          .select()
+          .from(changeEvents)
+          .where(eq(changeEvents.entityKind, "content_page")),
+      ).toEqual([]);
     },
   );
 
@@ -1108,6 +1109,7 @@ describe("PUT /pages/:id", () => {
     const rows = await db
       .select({ action: changeEvents.action })
       .from(changeEvents)
+      .where(eq(changeEvents.entityKind, "content_page"))
       .orderBy(changeEvents.versionNo);
     expect(rows.map((row) => row.action)).toEqual([
       "created",
@@ -1465,6 +1467,7 @@ describe("DELETE /pages/:id", () => {
     const events = await db
       .select({ action: changeEvents.action, actor: changeEvents.actor })
       .from(changeEvents)
+      .where(eq(changeEvents.entityKind, "content_page"))
       .orderBy(changeEvents.versionNo);
     expect(events).toEqual([
       { action: "created", actor: TEST_EMPLOYEE.id },
@@ -1814,7 +1817,8 @@ describe("employee access", () => {
     expect(saved.statusCode).toBe(200);
     const events = await db
       .select({ actor: changeEvents.actor })
-      .from(changeEvents);
+      .from(changeEvents)
+      .where(eq(changeEvents.entityKind, "content_page"));
     expect(events).toEqual([
       { actor: TEST_EMPLOYEE.id },
       { actor: TEST_EMPLOYEE.id },

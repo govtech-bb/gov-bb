@@ -7,7 +7,7 @@ import { Menu } from "../ui/menu";
 /**
  * What the open page itself can do, from its bar: its history, and deleting it. A Delete that can't run yet says why
  * under it, such as the pages still beneath it, rather than failing once confirmed. The entry page is the service, so
- * deleting it deletes the service.
+ * deleting it deletes the service. A site page has no service.
  */
 export function PageActions({
   pageId,
@@ -17,7 +17,7 @@ export function PageActions({
   onDelete,
 }: {
   pageId: string;
-  serviceId: string;
+  serviceId?: string;
   /** The service's entry page. */
   entry: boolean;
   /** Why the page can't be deleted yet. */
@@ -35,7 +35,11 @@ export function PageActions({
         <Menu.Item
           icon={<ClockCounterClockwise />}
           render={
-            <Link to="/history/$pageId" params={{ pageId }} search={{ service: serviceId }} />
+            <Link
+              to="/history/$pageId"
+              params={{ pageId }}
+              search={serviceId ? { service: serviceId } : {}}
+            />
           }
         >
           Page history

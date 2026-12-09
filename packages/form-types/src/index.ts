@@ -91,6 +91,7 @@ export {
 } from "./behavior.type";
 
 export type {
+  Condition,
   Behaviour,
   FieldConditionalOnBehaviour,
   OptionalIfBehaviour,
@@ -217,6 +218,10 @@ export {
   eraseBranchName,
   fitBranchSegment,
   formIdFromDeployBranch,
+  serviceBranchLabel,
+  serviceBranchPrefix,
+  serviceBranchName,
+  serviceIdFromServiceBranch,
 } from "./deploy-branch";
 
 export type {

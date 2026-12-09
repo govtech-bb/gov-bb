@@ -1,5 +1,8 @@
+import { readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import {
+  featureRouteUrls,
   gatedForms,
   gatedPages,
   previewPageUrls,
@@ -12,10 +15,13 @@ import {
   checkPreviewHidden,
 } from './visibility'
 
+const routesDir = fileURLToPath(new URL('../../src/routes', import.meta.url))
+
 // #3143: api_v2 pages landing must keep from the public. Preview pages 404;
 // a page whose own form is under maintenance, switched off by its service
 // status, or closed shows the notice and no Start link, and its `/start`
-// step 404s.
+// step 404s. Feature routes are rendered by landing itself, so they stay live
+// when set to Preview and the preview check skips them (#3856).
 
 const message = (error: unknown) => (error as Error).message.split('\n')[0]
 
@@ -25,6 +31,36 @@ function skip(reason: string): void {
   test.skip(true, reason)
 }
 
+// #4020: an address that doesn't exist answers 404 and says so in its title,
+// rather than presenting itself as the homepage. The title is read from the
+// server's HTML, so it also catches a router upgrade that stops marking the
+// root as the not-found boundary.
+test('a made-up address is not found', async ({ request }) => {
+  const env = readSmokeEnv(process.env)
+  const response = await request.get(
+    `${env.landing}/smoke-made-up-address-4020`,
+    { maxRedirects: 0 },
+  )
+  expect(response.status()).toBe(404)
+  const title = (await response.text()).match(/<title>([^<]*)<\/title>/)?.[1]
+  expect(title).toBe('Page not found | Government of Barbados')
+})
+
+// #4017: the removed What's changing page sends its address to the homepage,
+// permanently and uncached, in whichever mode the site reads its pages.
+test("the old What's changing address goes to the homepage", async ({
+  request,
+}) => {
+  const env = readSmokeEnv(process.env)
+  const response = await request.get(`${env.landing}/whats-changing`, {
+    maxRedirects: 0,
+  })
+  expect(response.status()).toBe(301)
+  const location = response.headers().location ?? ''
+  expect(new URL(location, env.landing).pathname).toBe('/')
+  expect(response.headers()['cache-control']).toBe('no-store')
+})
+
 test('preview pages are hidden from the public', async ({ request }) => {
   const env = readSmokeEnv(process.env)
   const token = process.env.SMOKE_API_V2_PREVIEW_TOKEN
@@ -32,7 +68,10 @@ test('preview pages are hidden from the public', async ({ request }) => {
   if (!token && process.env.CI)
     throw new Error('SMOKE_API_V2_PREVIEW_TOKEN is unset in CI')
   if (!token) return skip('preview: SMOKE_API_V2_PREVIEW_TOKEN is unset')
-  const urls = await previewPageUrls(env.apiV2, token)
+  const featureRoutes = featureRouteUrls(
+    readdirSync(routesDir, { recursive: true, encoding: 'utf8' }),
+  )
+  const urls = await previewPageUrls(env.apiV2, token, fetch, featureRoutes)
   if (urls.length === 0) return skip('preview: no live example on sandbox')
   const problems: string[] = []
   for (const url of urls) {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chromium } from "./playwright.mjs";
 
 // Opt-in, against a real api_v2 and its database: nothing here is intercepted. Set up as for categories-live.mjs,
-// but start api_v2 with SEED=true over a fresh disposable database, so it holds the estate's three site pages as
+// but start api_v2 with SEED=true over a fresh disposable database, so it holds the estate's two site pages as
 // seeded. Every run leaves a pending revision on each of them, so run it once per database.
 //
 //   node scripts/browser/site-pages-live.mjs http://localhost:43108/ [api-origin] [screenshot-dir]
@@ -32,7 +32,6 @@ const { pages: listed } = await read("/editor/site-pages");
 assert.deepEqual(listed.map((page) => page.url).sort(), [
   "/terms-conditions",
   "/what-we-mean-by-alpha",
-  "/whats-changing",
 ]);
 
 const services = await read("/services");
@@ -176,7 +175,8 @@ try {
     await button("Close preview").click();
     await title.waitFor();
 
-    await page.getByRole("link", { name: "Page history", exact: true }).click();
+    await button("More page actions").click();
+    await page.getByRole("menuitem", { name: "Page history", exact: true }).click();
     await page.getByRole("heading", { name: `History: ${original.title}`, exact: true }).waitFor();
     await page.getByRole("link", { name: "Back to the page", exact: true }).click();
     await title.waitFor();
@@ -198,7 +198,7 @@ try {
   await page.screenshot({ path: `${shots}-page-390.png` });
   assert.deepEqual(errors, []);
   console.log(
-    `PASS site pages live: three seeded pages edited, saved into revisions and reopened; screenshots at ${shots}-*.png`,
+    `PASS site pages live: both seeded pages edited, saved into revisions and reopened; screenshots at ${shots}-*.png`,
   );
 } finally {
   await browser.close();

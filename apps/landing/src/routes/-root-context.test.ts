@@ -1,6 +1,7 @@
 import { QueryClient, dehydrate, hydrate } from '@tanstack/react-query'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { resolveViewLevel } from '../lib/preview'
+import type * as ApiV2Categories from '../lib/api-v2-categories'
 
 // The root beforeLoad resolves the viewer level + service statuses through the
 // router's QueryClient. Mock the two server functions so we can assert how
@@ -21,7 +22,31 @@ const statusMocks = vi.hoisted(() => ({
 }))
 vi.mock('../lib/service-status', () => statusMocks)
 
-type Head = () => { scripts?: Record<string, unknown>[] }
+// The real tree read settles at once without an api_v2 URL. A test sets
+// `treeGate` to hold it in flight, as a slow api_v2 would.
+const treeMocks = vi.hoisted(() => ({
+  treeGate: undefined as Promise<void> | undefined,
+}))
+vi.mock('../lib/api-v2-categories', async (importOriginal) => {
+  const actual = await importOriginal<typeof ApiV2Categories>()
+  return {
+    ...actual,
+    categoryTreeQuery: () => {
+      const query = actual.categoryTreeQuery()
+      return {
+        ...query,
+        queryFn: async () => {
+          await treeMocks.treeGate
+          return query.queryFn()
+        },
+      }
+    },
+  }
+})
+
+type Head = (arg: { matches: unknown[] }) => {
+  scripts?: Record<string, unknown>[]
+}
 
 type BeforeLoad = (arg: {
   context: { queryClient: QueryClient }
@@ -52,6 +77,7 @@ const freshClient = () =>
 
 beforeEach(() => {
   vi.clearAllMocks()
+  treeMocks.treeGate = undefined
 })
 
 describe('root beforeLoad context resolution', () => {
@@ -141,6 +167,63 @@ describe('root beforeLoad context resolution', () => {
     expect(JSON.stringify(thrown)).toContain('/business-trade')
   })
 
+  // #3858: the redirect ends the request, and the SSR integration then clears
+  // the request's QueryClient. A query still in flight at that point is
+  // cancelled, and nothing handles its CancelledError (before #3860's guard,
+  // that exited the server process).
+  it('leaves no query in flight when it redirects', async () => {
+    previewMocks.resolveViewLevel.mockResolvedValueOnce({
+      level: 'preview',
+      redirectTo: '/business-trade',
+    })
+    const queryClient = freshClient()
+
+    await beforeLoad({
+      context: { queryClient },
+      location: { search: { preview: 'secret' } },
+    }).catch(() => undefined)
+
+    expect(queryClient.isFetching()).toBe(0)
+    expect(
+      queryClient.getQueryCache().find({ queryKey: ['root', 'category-tree'] }),
+    ).toBeUndefined()
+  })
+
+  // #3860: a sibling read that rejects ends the request the same way, so the
+  // tree read must have settled before the rejection reaches the router.
+  it.each([
+    ['an ordinary', {}],
+    ['a token', { preview: 'secret' }],
+  ])(
+    'leaves no query in flight when a sibling read rejects on %s navigation',
+    async (_, search) => {
+      let openGate = () => {}
+      treeMocks.treeGate = new Promise((resolve) => {
+        openGate = resolve
+      })
+      statusMocks.getServiceStatuses.mockRejectedValueOnce(new Error('down'))
+      const queryClient = freshClient()
+
+      let settled: Error | undefined
+      const done = beforeLoad({
+        context: { queryClient },
+        location: { search },
+      }).catch((e: Error) => {
+        settled = e
+        // What the request does next: end, and clear its QueryClient.
+        expect(queryClient.isFetching()).toBe(0)
+      })
+      await vi.waitFor(() =>
+        expect(statusMocks.getServiceStatuses).toHaveBeenCalled(),
+      )
+
+      openGate()
+      await done
+
+      expect(settled?.message).toBe('down')
+    },
+  )
+
   it('refreshes expired statuses hydrated from the server before navigation', async () => {
     const serverClient = freshClient()
     serverClient.setQueryData(
@@ -173,7 +256,9 @@ describe('root head Umami script', () => {
   // TanStack <Link> stops navigating in place. Clicks go through
   // installClickListener instead.
   it('keeps Umami auto-track off', () => {
-    const umami = head().scripts?.find((s) => 'data-website-id' in s)
+    const umami = head({ matches: [] }).scripts?.find(
+      (s) => 'data-website-id' in s,
+    )
     expect(umami).toMatchObject({
       'data-website-id': 'test-website-id',
       'data-auto-track': 'false',
@@ -183,7 +268,9 @@ describe('root head Umami script', () => {
 
   // #3503: the query string can hold water alert tokens and search text.
   it('keeps query strings out of the URLs Umami records', () => {
-    const umami = head().scripts?.find((s) => 'data-website-id' in s)
+    const umami = head({ matches: [] }).scripts?.find(
+      (s) => 'data-website-id' in s,
+    )
     expect(umami).toMatchObject({ 'data-exclude-search': 'true' })
   })
 })

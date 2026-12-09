@@ -1,11 +1,22 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { findPage, isVisible } from '@/content/registry'
 import { collectSitemapEntries } from '@/lib/sitemap'
 import { deriveVisibilityOverlay } from '@/lib/service-status'
 import type { ServiceStatusEntry } from '@/lib/service-status'
 import type { Route as FinderRoute } from './find'
 import type { Route as DetailRoute } from './$slug'
-import { PHARMACIES } from './-data/pharmacies'
+import { PHARMACIES, PHARMACIES_LAST_UPDATED } from './-data/pharmacies'
+import { getPharmacies } from './-lib/pharmacy-records'
+import type * as PharmacyRecords from './-lib/pharmacy-records'
+
+// The loaders read the list through a server fn: here, the in-code list.
+vi.mock('./-lib/pharmacy-records', async (importOriginal) => {
+  const actual = await importOriginal<typeof PharmacyRecords>()
+  return {
+    ...actual,
+    getPharmacies: vi.fn(() => actual.resolvePharmacies(null)),
+  }
+})
 
 const service = 'health-and-emergency-services/find-an-open-pharmacy'
 const enabled: ServiceStatusEntry[] = [[service, 'enabled']]
@@ -17,8 +28,21 @@ beforeAll(async () => {
   ;({ Route: detail } = await import('./$slug'))
 }, 60_000)
 
+// The registry gate; api_v2's is covered in lib/content-gate.test.ts (#4045).
+beforeEach(() => {
+  vi.stubEnv('VITE_API_V2_URL', '')
+})
+
 function call(hook: unknown, args: unknown) {
   return (hook as (args: unknown) => Record<string, unknown>)(args)
+}
+
+function gate(route: { options: { beforeLoad?: unknown } }, args: unknown) {
+  return (
+    route.options.beforeLoad as (
+      args: unknown,
+    ) => Promise<Record<string, unknown>>
+  )(args)
 }
 
 describe('pharmacy publication', () => {
@@ -34,14 +58,16 @@ describe('pharmacy publication', () => {
     )
   })
 
-  it('uses effective public visibility for gates, canonical tags and structured data', () => {
+  it('uses effective public visibility for gates, canonical tags and structured data', async () => {
     for (const route of [finder, detail]) {
-      const context = call(route.options.beforeLoad, {
+      const context = await gate(route, {
         context: { level: 'public', serviceStatuses: enabled },
       })
       const params = { slug: 'winston-scott-polyclinic' }
       const loaderData =
-        route === detail ? call(detail.options.loader, { params }) : undefined
+        route === detail
+          ? await call(detail.options.loader, { params })
+          : undefined
       const head = call(route.options.head, {
         loaderData,
         params,
@@ -70,20 +96,22 @@ describe('pharmacy publication', () => {
     expect(paths).toContain(`/${service}/market-hill-dispensary`)
   })
 
-  it('keeps withdrawn services private throughout the route family', () => {
+  it('keeps withdrawn services private throughout the route family', async () => {
     for (const serviceStatuses of [[[service, 'disabled']]]) {
       for (const route of [finder, detail]) {
-        expect(() =>
-          call(route.options.beforeLoad, {
+        await expect(
+          gate(route, {
             context: { level: 'public', serviceStatuses },
           }),
-        ).toThrow()
-        const context = call(route.options.beforeLoad, {
+        ).rejects.toBeDefined()
+        const context = await gate(route, {
           context: { level: 'preview', serviceStatuses },
         })
         const params = { slug: 'winston-scott-polyclinic' }
         const loaderData =
-          route === detail ? call(detail.options.loader, { params }) : undefined
+          route === detail
+            ? await call(detail.options.loader, { params })
+            : undefined
         const head = call(route.options.head, {
           loaderData,
           params,
@@ -110,16 +138,21 @@ describe('pharmacy publication', () => {
       const route = () => (name === 'find' ? finder : detail)
 
       // A route's `match.context` carries its own `beforeLoad` return value.
-      function gate(level: string, serviceStatuses: ServiceStatusEntry[]) {
+      async function gateAt(
+        level: string,
+        serviceStatuses: ServiceStatusEntry[],
+      ) {
         const context: Record<string, unknown> = {
           level,
           serviceStatuses,
-          ...call(route().options.beforeLoad, {
+          ...(await gate(route(), {
             context: { level, serviceStatuses },
-          }),
+          })),
         }
         const loaderData =
-          name === '$slug' ? call(detail.options.loader, { params }) : undefined
+          name === '$slug'
+            ? await call(detail.options.loader, { params })
+            : undefined
         const head = call(route().options.head, {
           loaderData,
           params,
@@ -128,8 +161,8 @@ describe('pharmacy publication', () => {
         return { context, head }
       }
 
-      it('is indexable at the public level', () => {
-        const { context, head } = gate('public', enabled)
+      it('is indexable at the public level', async () => {
+        const { context, head } = await gateAt('public', enabled)
         expect(context.serviceLevel).toBe('public')
         expect(head.meta).not.toContainEqual(NOINDEX)
         const path = name === 'find' ? 'find' : params.slug
@@ -145,19 +178,19 @@ describe('pharmacy publication', () => {
           ])
       })
 
-      it('stays indexable for a preview viewer when the service is public', () => {
-        const { head } = gate('preview', enabled)
+      it('stays indexable for a preview viewer when the service is public', async () => {
+        const { head } = await gateAt('preview', enabled)
         expect(head.meta).not.toContainEqual(NOINDEX)
       })
 
-      it('404s for the public and is noindexed when service_status puts it in Preview', () => {
+      it('404s for the public and is noindexed when service_status puts it in Preview', async () => {
         const serviceStatuses: ServiceStatusEntry[] = [[service, 'disabled']]
-        expect(() =>
-          call(route().options.beforeLoad, {
+        await expect(
+          gate(route(), {
             context: { level: 'public', serviceStatuses },
           }),
-        ).toThrow(expect.objectContaining({ isNotFound: true }))
-        const { context, head } = gate('preview', serviceStatuses)
+        ).rejects.toMatchObject({ isNotFound: true })
+        const { context, head } = await gateAt('preview', serviceStatuses)
         expect(context.serviceLevel).toBe('preview')
         expect(head.meta).toContainEqual(NOINDEX)
         expect(head).not.toHaveProperty('scripts')
@@ -165,22 +198,47 @@ describe('pharmacy publication', () => {
     },
   )
 
-  it('resolves pharmacies without hours and returns not found for unknown slugs', () => {
+  it('resolves pharmacies without hours and returns not found for unknown slugs', async () => {
     for (const slug of [
       'market-hill-dispensary',
       'holborn-pharmacy',
       'dasae-pharmacy-sparman-clinic',
     ]) {
-      expect(
+      await expect(
         call(detail.options.loader, {
           params: { slug },
         }),
-      ).toMatchObject({ slug })
+      ).resolves.toMatchObject({ pharmacy: { slug } })
     }
-    expect(() =>
+    await expect(
       call(detail.options.loader, {
         params: { slug: 'unknown-pharmacy' },
       }),
-    ).toThrow()
+    ).rejects.toMatchObject({ isNotFound: true })
+  })
+
+  // #3206: names now come from api_v2 records an editor types.
+  it('escapes an editor-typed name in the detail page JSON-LD', async () => {
+    const name = '</script><script>alert(1)</script>'
+    const pharmacy = { ...PHARMACIES[0]!, name, address: '<b>&</b>' }
+    vi.mocked(getPharmacies).mockResolvedValueOnce({
+      pharmacies: [pharmacy],
+      lastUpdated: PHARMACIES_LAST_UPDATED,
+    })
+    const params = { slug: pharmacy.slug }
+    const context = await gate(detail, {
+      context: { level: 'public', serviceStatuses: enabled },
+    })
+    const head = call(detail.options.head, {
+      loaderData: await call(detail.options.loader, { params }),
+      params,
+      match: { context },
+    })
+    const [script] = head.scripts as Array<{ children: string }>
+    expect(script!.children).not.toMatch(/<\/script|<|>|&/i)
+    expect(JSON.parse(script!.children)).toMatchObject({
+      name,
+      address: expect.objectContaining({ streetAddress: '<b>&</b>' }),
+    })
   })
 })

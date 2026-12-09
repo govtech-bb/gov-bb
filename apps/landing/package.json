@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite dev --port 3000",
-    "build": "vite build && node scripts/check-no-secret-leak.mjs",
+    "build": "vite build && node scripts/check-no-secret-leak.mjs && node scripts/check-unhandled-rejection-guard.mjs",
     "preview": "nitro preview",
     "start": "node .amplify-hosting/compute/default/server.js",
     "test": "vitest run",
@@ -47,6 +47,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.12.1",
     "@playwright/test": "^1.60.0",
     "@size-limit/file": "14.3.0",
     "@tailwindcss/typography": "^0.5.19",
