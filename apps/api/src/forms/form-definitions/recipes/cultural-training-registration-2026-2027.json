@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-09T18:21:00.000Z",
+  "updatedAt": "2026-12-09T19:47:16.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -807,11 +807,11 @@
                 "value": "self-employed"
               },
               {
-                "label": "At school full-time",
+                "label": "In school, college or university (full-time)",
                 "value": "at-school-full-time"
               },
               {
-                "label": "At school part-time",
+                "label": "In school, college or university (part-time)",
                 "value": "at-school-part-time"
               },
               {
@@ -826,7 +826,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Select at least one option for what you are doing at the moment"
+                "error": "Select at least one current work or study option"
               }
             }
           }
@@ -872,7 +872,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Tell us what you are doing at the moment"
+                "error": "Tell us about the other current work or study"
               }
             },
             "conditionalLabel": [
@@ -1147,11 +1147,11 @@
           "ref": "components/generic-text",
           "overrides": {
             "fieldId": "cheerleading-training-place",
-            "label": "Where did you train in cheerleading?",
+            "label": "Where did you get your cheerleading training or experience?",
             "validations": {
               "required": {
                 "value": true,
-                "error": "Where you trained in cheerleading is required"
+                "error": "Enter where the cheerleading training or experience was gained"
               }
             },
             "conditionalLabel": [
@@ -1160,7 +1160,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Where did they train in cheerleading?"
+                "label": "Where did they get their cheerleading training or experience?"
               }
             ],
             "behaviours": [
@@ -1335,11 +1335,11 @@
           "ref": "components/generic-text",
           "overrides": {
             "fieldId": "crochet-training-place",
-            "label": "Where did you train in crochet?",
+            "label": "Where did you get your crochet training or experience?",
             "validations": {
               "required": {
                 "value": true,
-                "error": "Where you trained in crochet is required"
+                "error": "Enter where the crochet training or experience was gained"
               }
             },
             "conditionalLabel": [
@@ -1348,7 +1348,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Where did they train in crochet?"
+                "label": "Where did they get their crochet training or experience?"
               }
             ],
             "behaviours": [
@@ -1523,11 +1523,11 @@
           "ref": "components/generic-text",
           "overrides": {
             "fieldId": "dance-training-place",
-            "label": "Where did you train in dance?",
+            "label": "Where did you get your dance training or experience?",
             "validations": {
               "required": {
                 "value": true,
-                "error": "Where you trained in dance is required"
+                "error": "Enter where the dance training or experience was gained"
               }
             },
             "conditionalLabel": [
@@ -1536,7 +1536,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Where did they train in dance?"
+                "label": "Where did they get their dance training or experience?"
               }
             ],
             "behaviours": [
@@ -1711,11 +1711,11 @@
           "ref": "components/generic-text",
           "overrides": {
             "fieldId": "drama-training-place",
-            "label": "Where did you train in drama?",
+            "label": "Where did you get your drama training or experience?",
             "validations": {
               "required": {
                 "value": true,
-                "error": "Where you trained in drama is required"
+                "error": "Enter where the drama training or experience was gained"
               }
             },
             "conditionalLabel": [
@@ -1724,7 +1724,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Where did they train in drama?"
+                "label": "Where did they get their drama training or experience?"
               }
             ],
             "behaviours": [
@@ -1899,11 +1899,11 @@
           "ref": "components/generic-text",
           "overrides": {
             "fieldId": "drumming-training-place",
-            "label": "Where did you train in drumming?",
+            "label": "Where did you get your drumming training or experience?",
             "validations": {
               "required": {
                 "value": true,
-                "error": "Where you trained in drumming is required"
+                "error": "Enter where the drumming training or experience was gained"
               }
             },
             "conditionalLabel": [
@@ -1912,7 +1912,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Where did they train in drumming?"
+                "label": "Where did they get their drumming training or experience?"
               }
             ],
             "behaviours": [
@@ -2087,11 +2087,11 @@
           "ref": "components/generic-text",
           "overrides": {
             "fieldId": "landship-training-place",
-            "label": "Where did you train in landship?",
+            "label": "Where did you get your landship training or experience?",
             "validations": {
               "required": {
                 "value": true,
-                "error": "Where you trained in landship is required"
+                "error": "Enter where the landship training or experience was gained"
               }
             },
             "conditionalLabel": [
@@ -2100,7 +2100,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Where did they train in landship?"
+                "label": "Where did they get their landship training or experience?"
               }
             ],
             "behaviours": [
@@ -2275,11 +2275,11 @@
           "ref": "components/generic-text",
           "overrides": {
             "fieldId": "shaggy-bear-training-place",
-            "label": "Where did you train in Shaggy Bear?",
+            "label": "Where did you get your Shaggy Bear training or experience?",
             "validations": {
               "required": {
                 "value": true,
-                "error": "Where you trained in Shaggy Bear is required"
+                "error": "Enter where the Shaggy Bear training or experience was gained"
               }
             },
             "conditionalLabel": [
@@ -2288,7 +2288,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Where did they train in Shaggy Bear?"
+                "label": "Where did they get their Shaggy Bear training or experience?"
               }
             ],
             "behaviours": [
@@ -2463,11 +2463,11 @@
           "ref": "components/generic-text",
           "overrides": {
             "fieldId": "stilt-walking-training-place",
-            "label": "Where did you train in stilt walking?",
+            "label": "Where did you get your stilt walking training or experience?",
             "validations": {
               "required": {
                 "value": true,
-                "error": "Where you trained in stilt walking is required"
+                "error": "Enter where the stilt walking training or experience was gained"
               }
             },
             "conditionalLabel": [
@@ -2476,7 +2476,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Where did they train in stilt walking?"
+                "label": "Where did they get their stilt walking training or experience?"
               }
             ],
             "behaviours": [
@@ -2651,11 +2651,11 @@
           "ref": "components/generic-text",
           "overrides": {
             "fieldId": "tuk-band-training-place",
-            "label": "Where did you train in Tuk Band?",
+            "label": "Where did you get your Tuk Band training or experience?",
             "validations": {
               "required": {
                 "value": true,
-                "error": "Where you trained in Tuk Band is required"
+                "error": "Enter where the Tuk Band training or experience was gained"
               }
             },
             "conditionalLabel": [
@@ -2664,7 +2664,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Where did they train in Tuk Band?"
+                "label": "Where did they get their Tuk Band training or experience?"
               }
             ],
             "behaviours": [
@@ -2839,11 +2839,11 @@
           "ref": "components/generic-text",
           "overrides": {
             "fieldId": "violin-training-place",
-            "label": "Where did you train in violin?",
+            "label": "Where did you get your violin training or experience?",
             "validations": {
               "required": {
                 "value": true,
-                "error": "Where you trained in violin is required"
+                "error": "Enter where the violin training or experience was gained"
               }
             },
             "conditionalLabel": [
@@ -2852,7 +2852,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Where did they train in violin?"
+                "label": "Where did they get their violin training or experience?"
               }
             ],
             "behaviours": [
@@ -3027,11 +3027,11 @@
           "ref": "components/generic-text",
           "overrides": {
             "fieldId": "voice-training-training-place",
-            "label": "Where did you have voice training?",
+            "label": "Where did you get your voice training or singing experience?",
             "validations": {
               "required": {
                 "value": true,
-                "error": "Where you had voice training is required"
+                "error": "Enter where the voice training or singing experience was gained"
               }
             },
             "conditionalLabel": [
@@ -3040,7 +3040,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Where did they have voice training?"
+                "label": "Where did they get their voice training or singing experience?"
               }
             ],
             "behaviours": [
@@ -3201,10 +3201,13 @@
           }
         },
         {
-          "ref": "components/generic-text",
+          "ref": "components/additional-details",
           "overrides": {
             "fieldId": "medical-condition-other",
             "label": "Tell us about the condition",
+            "ui": {
+              "width": "long"
+            },
             "validations": {
               "required": {
                 "value": true,
