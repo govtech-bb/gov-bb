@@ -19,7 +19,7 @@
  *    `guardian-details` and `guardian-contact-details` steps before the young
  *    person's details. "myself" with an age under 17 shows `parent-details`
  *    and `parent-contact-details` after them. "myself" aged 17 or over shows
- *    neither (not walked here).
+ *    neither.
  *  - `date-of-birth` has no age limit; the age it gives only picks the route
  *    (under 17 shows the parent steps).
  *  - `applicant-email` is optional under 17; `applicant-telephone` is optional
@@ -30,18 +30,22 @@
  *    (no suggestion picked), with the geocoder mocked so nothing reaches the
  *    metered provider.
  *  - The declaration step shows one parent or guardian agreement checkbox on
- *    both routes walked here: `guardian-confirmed` or `parent-confirmed`.
- *
+ *    the two parent routes (`guardian-confirmed` or `parent-confirmed`) and
+ *    none for "myself" aged 17 or over.
  *  - `experience` shows only when `has-experience` is "yes". It asks level,
  *    years and place trained once for each area ticked in `training-areas`
  *    (`<area>-level`, `<area>-experience-years`, `<area>-training-place`).
  *
- * Test 1, a parent registering a 12-year-old, reveals every conditional field:
- * school name, experience for 2 areas, medical condition "other", a club,
- * and a separate emergency contact with their own address.
+ * Test 1, a parent registering a 12-year-old, reveals the school name,
+ * experience for 2 areas, medical condition "other", a club, and a separate
+ * emergency contact with their own address. The young person lives with the
+ * parent, so their own address fields stay hidden.
  * Test 2, a 15-year-old registering themselves, takes the parent route. The
- * parent is the emergency contact, so that step is skipped, and every yes/no
- * gate is answered "no".
+ * parent lives with them and is their emergency contact, so that step is
+ * skipped. The experience, medical and clubs questions are answered "no".
+ * Test 3, a 20-year-old registering themselves, sees no parent steps and no
+ * parent agreement, gives the required email (the confirmation goes there),
+ * and reveals "Tell us what you are doing" and the emergency contact step.
  */
 import { faker } from "@faker-js/faker";
 import { expect, test, type Page } from "@playwright/test";
@@ -109,7 +113,7 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
     await mockGeocoder(page);
   });
 
-  test("a parent registers a 12-year-old, revealing every conditional field", async ({
+  test("a parent registers a 12-year-old, revealing the experience, medical and club fields", async ({
     page,
   }) => {
     await openForm(page);
@@ -271,6 +275,70 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
     step = expectStep(page, "declaration", { exact: true });
     await tickCheckbox(page, step, "declaration-confirmed", "confirmed");
     await tickCheckbox(page, step, "parent-confirmed", "confirmed");
+
+    await submitAndConfirm(page, { heading: "Registration submitted" });
+  });
+
+  test("a 20-year-old registers themselves, with no parent steps", async ({
+    page,
+  }) => {
+    await openForm(page);
+
+    let step = expectStep(page, "who-are-you-registering", { exact: true });
+    await selectRadio(page, step, "who-are-you-registering", "myself");
+    await advance(page, step);
+
+    await fillApplicantDetails(page, 20);
+
+    // ─── Your contact details: email is required at 17 or over ───────────────
+    step = expectStep(page, "applicant-contact-details", { exact: true });
+    await fillField(page, step, "applicant-email", "smoke-test@example.com");
+    await fillField(page, step, "applicant-telephone", "246-230-1234");
+    await fillAddress(page, step, "applicant");
+    await advance(page, step);
+
+    // ─── No parent steps: straight to school or work ─────────────────────────
+    step = expectStep(page, "school-or-work", { exact: true });
+    await tickCheckbox(page, step, "current-status", "working-part-time");
+    await tickCheckbox(page, step, "current-status", "other");
+    await fillField(page, step, "current-status-other", "Volunteering");
+    await advance(page, step);
+
+    step = expectStep(page, "training", { exact: true });
+    await tickCheckbox(page, step, "training-areas", "violin");
+    await selectRadio(page, step, "has-experience", "no");
+    await advance(page, step);
+
+    step = expectStep(page, "health", { exact: true });
+    await selectRadio(page, step, "has-medical-conditions", "no");
+    await advance(page, step);
+
+    step = expectStep(page, "clubs-and-groups", { exact: true });
+    await selectRadio(page, step, "belongs-to-clubs", "no");
+    await fillField(page, step, "how-did-you-find-out", "Word of mouth");
+    await advance(page, step);
+
+    // ─── Your emergency contact: shown, as no parent step was answered ───────
+    step = expectStep(page, "emergency-contact", { exact: true });
+    await fillName(page, step, "emergency");
+    await selectDropdown(page, step, "emergency-relationship", "sibling");
+    await fillField(page, step, "emergency-telephone", "246-421-5678");
+    await selectRadio(page, step, "emergency-same-address", "yes");
+    await advance(page, step);
+
+    step = expectStep(page, "photos", { exact: true });
+    await selectRadio(page, step, "photo-permission", "yes");
+    await advance(page, step);
+
+    step = expectStep(page, "check-your-answers", { exact: true });
+    await advance(page, step);
+
+    step = expectStep(page, "declaration", { exact: true });
+    await expect(
+      page.locator(`[id="${step}_parent-confirmed"]`),
+      "no parent agreement at 17 or over",
+    ).toHaveCount(0);
+    await tickCheckbox(page, step, "declaration-confirmed", "confirmed");
 
     await submitAndConfirm(page, { heading: "Registration submitted" });
   });

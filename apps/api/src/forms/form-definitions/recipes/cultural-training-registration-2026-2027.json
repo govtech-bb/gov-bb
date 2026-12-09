@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-09T00:00:00.000Z",
+  "updatedAt": "2026-12-09T13:41:31.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -1731,7 +1731,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Shaggy Bear level is required"
+                "error": "Shaggy bear level is required"
               }
             },
             "behaviours": [
@@ -1979,7 +1979,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Tuk Band level is required"
+                "error": "Tuk band level is required"
               }
             },
             "behaviours": [
@@ -2613,13 +2613,7 @@
                 "value": "someone-else",
                 "label": "What is this person's relationship to the person you are registering?"
               }
-            ],
-            "validations": {
-              "required": {
-                "value": true,
-                "error": "Relationship is required"
-              }
-            }
+            ]
           }
         },
         {
@@ -2882,16 +2876,16 @@
       "type": "email",
       "config": {
         "recipientField": {
-          "or": [
+          "if": [
             {
               "var": "values.guardian-contact-details.guardian-email"
             },
+            "guardian-contact-details.guardian-email",
             {
               "var": "values.parent-contact-details.parent-email"
             },
-            {
-              "var": "values.applicant-contact-details.applicant-email"
-            }
+            "parent-contact-details.parent-email",
+            "applicant-contact-details.applicant-email"
           ]
         },
         "subject": "National Community Cultural Training Programme: registration received",
