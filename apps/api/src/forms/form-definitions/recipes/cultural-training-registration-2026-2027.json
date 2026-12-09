@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-09T19:47:16.000Z",
+  "updatedAt": "2026-12-09T19:48:41.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -3607,22 +3607,21 @@
     },
     {
       "stepId": "photos",
-      "title": "Can we take photos of you during the programme?",
-      "conditionalTitle": [
-        {
-          "targetStepId": "who-are-you-registering",
-          "targetFieldId": "who-are-you-registering",
-          "operator": "equal",
-          "value": "someone-else",
-          "title": "Can we take photos of the person you are registering during the programme?"
-        }
-      ],
+      "title": "Photos during the programme",
       "elements": [
+        {
+          "ref": "components/content",
+          "overrides": {
+            "fieldId": "photo-use",
+            "variant": "text",
+            "content": "We may take photos during training sessions and showcases. We may use them to promote the programme, for example on social media, on our website and in printed materials."
+          }
+        },
         {
           "ref": "components/generic-radio",
           "overrides": {
             "fieldId": "photo-permission",
-            "label": "Photo permission",
+            "label": "I agree to photos of me being taken and used in this way",
             "options": [
               {
                 "label": "Yes",
@@ -3636,12 +3635,18 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Select whether we can take photos during the programme"
+                "error": "Select whether you agree to photos being taken and used"
               }
             },
-            "ui": {
-              "hideLabel": true
-            }
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "I agree to photos of the person I am registering being taken and used in this way"
+              }
+            ]
           }
         }
       ]
