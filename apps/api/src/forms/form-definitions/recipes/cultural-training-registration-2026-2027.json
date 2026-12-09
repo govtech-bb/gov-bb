@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-09T18:09:06.000Z",
+  "updatedAt": "2026-12-09T18:13:24.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -333,12 +333,39 @@
             "fieldId": "applicant-email",
             "behaviours": [
               {
+                "type": "fieldConditionalOn",
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "myself"
+              },
+              {
                 "type": "optionalIf",
                 "targetStepId": "applicant-details",
                 "targetFieldId": "date-of-birth",
                 "transform": "yearsSince",
                 "operator": "lt",
-                "value": 17
+                "value": 18
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/email",
+          "overrides": {
+            "fieldId": "young-person-email",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else"
               }
             ]
           }
@@ -349,7 +376,35 @@
             "fieldId": "applicant-telephone",
             "behaviours": [
               {
+                "type": "fieldConditionalOn",
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "myself"
+              },
+              {
                 "type": "optionalIf",
+                "targetStepId": "applicant-details",
+                "targetFieldId": "date-of-birth",
+                "transform": "yearsSince",
+                "operator": "lt",
+                "value": 18
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/telephone",
+          "overrides": {
+            "fieldId": "young-person-telephone",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
                 "targetStepId": "who-are-you-registering",
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
@@ -532,7 +587,7 @@
           "targetFieldId": "date-of-birth",
           "transform": "yearsSince",
           "operator": "lt",
-          "value": 17
+          "value": 18
         }
       ]
     },
@@ -686,7 +741,7 @@
           "targetFieldId": "date-of-birth",
           "transform": "yearsSince",
           "operator": "lt",
-          "value": 17
+          "value": 18
         }
       ]
     },
@@ -2052,7 +2107,7 @@
           "ref": "components/generic-radio",
           "overrides": {
             "fieldId": "has-shaggy-bear-experience",
-            "label": "Do you have any training or experience in shaggy bear?",
+            "label": "Do you have any training or experience in Shaggy Bear?",
             "options": [
               {
                 "label": "Yes",
@@ -2066,7 +2121,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Select whether there is any training or experience in shaggy bear"
+                "error": "Select whether there is any training or experience in Shaggy Bear"
               }
             },
             "conditionalLabel": [
@@ -2075,7 +2130,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Do they have any training or experience in shaggy bear?"
+                "label": "Do they have any training or experience in Shaggy Bear?"
               }
             ],
             "behaviours": [
@@ -2095,14 +2150,14 @@
           "ref": "components/generic-select",
           "overrides": {
             "fieldId": "shaggy-bear-level",
-            "label": "What is your level in shaggy bear?",
+            "label": "What is your level in Shaggy Bear?",
             "conditionalLabel": [
               {
                 "targetStepId": "who-are-you-registering",
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "What is their level in shaggy bear?"
+                "label": "What is their level in Shaggy Bear?"
               }
             ],
             "options": [
@@ -2126,7 +2181,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Shaggy bear level is required"
+                "error": "Shaggy Bear level is required"
               }
             },
             "behaviours": [
@@ -2153,14 +2208,14 @@
           "ref": "components/generic-number",
           "overrides": {
             "fieldId": "shaggy-bear-experience-years",
-            "label": "How many years of shaggy bear experience do you have?",
+            "label": "How many years of Shaggy Bear experience do you have?",
             "conditionalLabel": [
               {
                 "targetStepId": "who-are-you-registering",
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "How many years of shaggy bear experience do they have?"
+                "label": "How many years of Shaggy Bear experience do they have?"
               }
             ],
             "ui": {
@@ -2169,11 +2224,11 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Years of shaggy bear experience is required"
+                "error": "Years of Shaggy Bear experience is required"
               },
               "min": {
                 "value": 0,
-                "error": "Years of shaggy bear experience must be 0 or more"
+                "error": "Years of Shaggy Bear experience must be 0 or more"
               }
             },
             "behaviours": [
@@ -2200,11 +2255,11 @@
           "ref": "components/generic-text",
           "overrides": {
             "fieldId": "shaggy-bear-training-place",
-            "label": "Where did you train in shaggy bear?",
+            "label": "Where did you train in Shaggy Bear?",
             "validations": {
               "required": {
                 "value": true,
-                "error": "Where you trained in shaggy bear is required"
+                "error": "Where you trained in Shaggy Bear is required"
               }
             },
             "conditionalLabel": [
@@ -2213,7 +2268,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Where did they train in shaggy bear?"
+                "label": "Where did they train in Shaggy Bear?"
               }
             ],
             "behaviours": [
@@ -2428,7 +2483,7 @@
           "ref": "components/generic-radio",
           "overrides": {
             "fieldId": "has-tuk-band-experience",
-            "label": "Do you have any training or experience in tuk band?",
+            "label": "Do you have any training or experience in Tuk Band?",
             "options": [
               {
                 "label": "Yes",
@@ -2442,7 +2497,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Select whether there is any training or experience in tuk band"
+                "error": "Select whether there is any training or experience in Tuk Band"
               }
             },
             "conditionalLabel": [
@@ -2451,7 +2506,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Do they have any training or experience in tuk band?"
+                "label": "Do they have any training or experience in Tuk Band?"
               }
             ],
             "behaviours": [
@@ -2471,14 +2526,14 @@
           "ref": "components/generic-select",
           "overrides": {
             "fieldId": "tuk-band-level",
-            "label": "What is your level in tuk band?",
+            "label": "What is your level in Tuk Band?",
             "conditionalLabel": [
               {
                 "targetStepId": "who-are-you-registering",
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "What is their level in tuk band?"
+                "label": "What is their level in Tuk Band?"
               }
             ],
             "options": [
@@ -2502,7 +2557,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Tuk band level is required"
+                "error": "Tuk Band level is required"
               }
             },
             "behaviours": [
@@ -2529,14 +2584,14 @@
           "ref": "components/generic-number",
           "overrides": {
             "fieldId": "tuk-band-experience-years",
-            "label": "How many years of tuk band experience do you have?",
+            "label": "How many years of Tuk Band experience do you have?",
             "conditionalLabel": [
               {
                 "targetStepId": "who-are-you-registering",
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "How many years of tuk band experience do they have?"
+                "label": "How many years of Tuk Band experience do they have?"
               }
             ],
             "ui": {
@@ -2545,11 +2600,11 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Years of tuk band experience is required"
+                "error": "Years of Tuk Band experience is required"
               },
               "min": {
                 "value": 0,
-                "error": "Years of tuk band experience must be 0 or more"
+                "error": "Years of Tuk Band experience must be 0 or more"
               }
             },
             "behaviours": [
@@ -2576,11 +2631,11 @@
           "ref": "components/generic-text",
           "overrides": {
             "fieldId": "tuk-band-training-place",
-            "label": "Where did you train in tuk band?",
+            "label": "Where did you train in Tuk Band?",
             "validations": {
               "required": {
                 "value": true,
-                "error": "Where you trained in tuk band is required"
+                "error": "Where you trained in Tuk Band is required"
               }
             },
             "conditionalLabel": [
@@ -2589,7 +2644,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Where did they train in tuk band?"
+                "label": "Where did they train in Tuk Band?"
               }
             ],
             "behaviours": [
@@ -2804,7 +2859,7 @@
           "ref": "components/generic-radio",
           "overrides": {
             "fieldId": "has-voice-training-experience",
-            "label": "Do you have any training or experience in voice training?",
+            "label": "Do you have any voice training or singing experience?",
             "options": [
               {
                 "label": "Yes",
@@ -2818,7 +2873,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Select whether there is any training or experience in voice training"
+                "error": "Select whether there is any voice training or singing experience"
               }
             },
             "conditionalLabel": [
@@ -2827,7 +2882,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Do they have any training or experience in voice training?"
+                "label": "Do they have any voice training or singing experience?"
               }
             ],
             "behaviours": [
@@ -3122,6 +3177,36 @@
           }
         },
         {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "allergies-details",
+            "label": "Tell us about the allergies",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Tell us about the allergies"
+              }
+            },
+            "hint": "Include what causes them, how serious they are and any treatment, such as an EpiPen.",
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "has-medical-conditions",
+                "operator": "equal",
+                "value": "yes"
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "medical-conditions",
+                "operator": "in",
+                "value": [
+                  "allergies"
+                ]
+              }
+            ]
+          }
+        },
+        {
           "ref": "components/additional-details",
           "overrides": {
             "fieldId": "medication",
@@ -3209,18 +3294,82 @@
               }
             ]
           }
+        }
+      ]
+    },
+    {
+      "stepId": "how-did-you-find-out",
+      "title": "How did you find out about the training programme?",
+      "elements": [
+        {
+          "ref": "components/generic-select",
+          "overrides": {
+            "fieldId": "how-did-you-find-out",
+            "label": "How did you find out about the training programme?",
+            "ui": {
+              "hideLabel": true
+            },
+            "options": [
+              {
+                "label": "School",
+                "value": "school"
+              },
+              {
+                "label": "Radio",
+                "value": "radio"
+              },
+              {
+                "label": "Television",
+                "value": "television"
+              },
+              {
+                "label": "Newspaper",
+                "value": "newspaper"
+              },
+              {
+                "label": "Social media",
+                "value": "social-media"
+              },
+              {
+                "label": "Friend or family member",
+                "value": "friend-or-family"
+              },
+              {
+                "label": "Church or community group",
+                "value": "church-or-community-group"
+              },
+              {
+                "label": "Other",
+                "value": "other"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select how you found out about the training programme"
+              }
+            }
+          }
         },
         {
           "ref": "components/generic-text",
           "overrides": {
-            "fieldId": "how-did-you-find-out",
-            "label": "How did you find out about the training programme?",
+            "fieldId": "how-did-you-find-out-other",
+            "label": "Tell us how you found out",
             "validations": {
               "required": {
                 "value": true,
-                "error": "How you found out about the training programme is required"
+                "error": "Tell us how you found out"
               }
-            }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "how-did-you-find-out",
+                "operator": "equal",
+                "value": "other"
+              }
+            ]
           }
         }
       ]
@@ -3345,9 +3494,18 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Select whether their address is the same as yours"
+                "error": "Select whether the emergency contact's address is the same as yours"
               }
-            }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Does the emergency contact live at the same address as you?"
+              }
+            ]
           }
         },
         {
@@ -3550,7 +3708,7 @@
                 "targetFieldId": "date-of-birth",
                 "transform": "yearsSince",
                 "operator": "lt",
-                "value": 17
+                "value": 18
               }
             ]
           }

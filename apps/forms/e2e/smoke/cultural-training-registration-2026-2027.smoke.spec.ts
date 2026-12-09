@@ -17,13 +17,14 @@
  * Notes (from the recipe contract):
  *  - `who-are-you-registering` picks the route. "someone-else" shows the
  *    `guardian-details` and `guardian-contact-details` steps before the young
- *    person's details. "myself" with an age under 17 shows `parent-details`
- *    and `parent-contact-details` after them. "myself" aged 17 or over shows
+ *    person's details. "myself" with an age under 18 shows `parent-details`
+ *    and `parent-contact-details` after them. "myself" aged 18 or over shows
  *    neither.
  *  - `date-of-birth` has no age limit; the age it gives only picks the route
- *    (under 17 shows the parent steps).
- *  - `applicant-email` is optional under 17; `applicant-telephone` is optional
- *    on the "someone-else" route.
+ *    (under 18 shows the parent steps).
+ *  - On the "myself" route, `applicant-email` and `applicant-telephone` are
+ *    required at 18 or over and optional under 18. The "someone-else" route
+ *    shows optional `young-person-email` and `young-person-telephone` instead.
  *  - `emergency-contact` is skipped when the guardian or parent says they are
  *    the emergency contact.
  *  - Address line 1 fields are address lookups. They are filled as plain text
@@ -31,19 +32,21 @@
  *    metered provider.
  *  - The declaration step shows one parent or guardian agreement checkbox on
  *    the two parent routes (`guardian-confirmed` or `parent-confirmed`) and
- *    none for "myself" aged 17 or over.
+ *    none for "myself" aged 18 or over.
  *  - `experience` asks `has-<area>-experience` for each area ticked in
  *    `training-areas`. Level, years and place trained (`<area>-level`,
  *    `<area>-experience-years`, `<area>-training-place`) show only for the
  *    areas answered "yes".
  *
  * Test 1, a parent registering a 12-year-old, reveals the school name,
- * experience for 1 of its 2 areas, medical condition "other", a club, and a separate
+ * experience for 1 of its 2 areas, medical conditions "allergies" and "other",
+ * a club, "Other" for how they found out, and a separate
  * emergency contact with their own address. The young person lives with the
  * parent, so their own address fields stay hidden.
- * Test 2, a 15-year-old registering themselves, takes the parent route. The
- * parent lives with them and is their emergency contact, so that step is
- * skipped. The experience, medical and clubs questions are answered "no".
+ * Test 2, a 17-year-old registering themselves, takes the parent route and
+ * leaves their own email and telephone blank. The parent lives with them and
+ * is their emergency contact, so that step is skipped. The experience,
+ * medical and clubs questions are answered "no".
  * Test 3, a 20-year-old registering themselves, sees no parent steps and no
  * parent agreement, gives the required email (the confirmation goes there),
  * and reveals "Tell us what you are doing", the emergency contact step and
@@ -144,6 +147,13 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
 
     // ─── Their contact details: email and telephone are optional here ────────
     step = expectStep(page, "applicant-contact-details", { exact: true });
+    await expect(
+      page.locator(`[id="${step}_young-person-email"]`),
+    ).toBeVisible();
+    await expect(
+      page.locator(`[id="${step}_applicant-email"]`),
+      "the self-registering email field must not show on this route",
+    ).toHaveCount(0);
     await selectRadio(page, step, "applicant-same-address-as-guardian", "yes");
     await advance(page, step);
 
@@ -163,7 +173,7 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
     step = expectStep(page, "experience", { exact: true });
     await selectRadio(page, step, "has-dance-experience", "yes");
     await selectDropdown(page, step, "dance-level", "intermediate");
-    await fillField(page, step, "dance-experience-years", "2");
+    await fillField(page, step, "dance-experience-years", "0");
     await fillField(page, step, "dance-training-place", "Church dance group");
     await expect(
       page.locator(`[id="${step}_has-violin-experience"]`),
@@ -182,7 +192,13 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
     // ─── Their health ────────────────────────────────────────────────────────
     step = expectStep(page, "health", { exact: true });
     await selectRadio(page, step, "has-medical-conditions", "yes");
-    await tickCheckbox(page, step, "medical-conditions", "asthma");
+    await tickCheckbox(page, step, "medical-conditions", "allergies");
+    await fillField(
+      page,
+      step,
+      "allergies-details",
+      "Peanuts, severe. Carries an EpiPen.",
+    );
     await tickCheckbox(page, step, "medical-conditions", "other");
     await fillField(page, step, "medical-condition-other", "Mild eczema");
     await fillField(page, step, "medication", "Inhaler when needed");
@@ -192,7 +208,16 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
     step = expectStep(page, "clubs-and-groups", { exact: true });
     await selectRadio(page, step, "belongs-to-clubs", "yes");
     await fillField(page, step, "club-name", "Smoke Test Youth Club");
-    await fillField(page, step, "how-did-you-find-out", "Youth commissioner");
+    await advance(page, step);
+
+    step = expectStep(page, "how-did-you-find-out", { exact: true });
+    await selectDropdown(page, step, "how-did-you-find-out", "other");
+    await fillField(
+      page,
+      step,
+      "how-did-you-find-out-other",
+      "Youth commissioner",
+    );
     await advance(page, step);
 
     // ─── Their emergency contact (the guardian said they are not it) ─────────
@@ -220,7 +245,7 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
     await submitAndConfirm(page, { heading: "Registration submitted" });
   });
 
-  test("a 15-year-old registers themselves, with their parent as emergency contact", async ({
+  test("a 17-year-old registers themselves, with their parent as emergency contact", async ({
     page,
   }) => {
     await openForm(page);
@@ -230,15 +255,14 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
     await advance(page, step);
 
     // ─── Your details ────────────────────────────────────────────────────────
-    await fillApplicantDetails(page, 15);
+    await fillApplicantDetails(page, 17);
 
-    // ─── Your contact details: email optional under 17, telephone required ───
+    // ─── Your contact details: email and telephone optional under 18 ─────────
     step = expectStep(page, "applicant-contact-details", { exact: true });
-    await fillField(page, step, "applicant-telephone", "246-230-1234");
     await fillAddress(page, step, "applicant");
     await advance(page, step);
 
-    // ─── Your parent or guardian (shown because under 17) ────────────────────
+    // ─── Your parent or guardian (shown because under 18) ────────────────────
     step = expectStep(page, "parent-details", { exact: true });
     await fillName(page, step, "parent");
     await selectRadio(page, step, "parent-relationship", "guardian");
@@ -271,7 +295,10 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
 
     step = expectStep(page, "clubs-and-groups", { exact: true });
     await selectRadio(page, step, "belongs-to-clubs", "no");
-    await fillField(page, step, "how-did-you-find-out", "Radio");
+    await advance(page, step);
+
+    step = expectStep(page, "how-did-you-find-out", { exact: true });
+    await selectDropdown(page, step, "how-did-you-find-out", "radio");
     await advance(page, step);
 
     // ─── Emergency contact is skipped: straight to photos ────────────────────
@@ -300,7 +327,7 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
 
     await fillApplicantDetails(page, 20);
 
-    // ─── Your contact details: email is required at 17 or over ───────────────
+    // ─── Your contact details: email is required at 18 or over ───────────────
     step = expectStep(page, "applicant-contact-details", { exact: true });
     await fillField(page, step, "applicant-email", "smoke-test@example.com");
     await fillField(page, step, "applicant-telephone", "246-230-1234");
@@ -328,7 +355,15 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
 
     step = expectStep(page, "clubs-and-groups", { exact: true });
     await selectRadio(page, step, "belongs-to-clubs", "no");
-    await fillField(page, step, "how-did-you-find-out", "Word of mouth");
+    await advance(page, step);
+
+    step = expectStep(page, "how-did-you-find-out", { exact: true });
+    await selectDropdown(
+      page,
+      step,
+      "how-did-you-find-out",
+      "friend-or-family",
+    );
     await advance(page, step);
 
     // ─── Your emergency contact: shown, as no parent step was answered ───────
@@ -350,7 +385,7 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
     step = expectStep(page, "declaration", { exact: true });
     await expect(
       page.locator(`[id="${step}_parent-confirmed"]`),
-      "no parent agreement at 17 or over",
+      "no parent agreement at 18 or over",
     ).toHaveCount(0);
     await tickCheckbox(page, step, "declaration-confirmed", "confirmed");
 
