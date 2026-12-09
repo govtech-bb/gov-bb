@@ -42,7 +42,9 @@ Registering takes about `[PLACEHOLDER: 10 minutes — CONFIRM]`.
 
 > _MDA note: Confirm how registrations are processed and whether the person is contacted before attending._
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## What happens after you register
 

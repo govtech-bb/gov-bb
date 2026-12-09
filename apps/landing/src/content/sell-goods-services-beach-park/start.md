@@ -24,4 +24,6 @@ You will also be asked to upload:
 - a [Police Certificate of Character](https://forms.gov.bb/CertificateOfCharacter)
 - 2 passport-sized photos of yourself
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::

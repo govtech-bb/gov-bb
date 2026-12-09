@@ -36,7 +36,9 @@ The lowest contribution is BDS $1,200 a year (BDS $100 a month). This minimum ap
 
 The estimator uses your earnings to suggest contribution amounts. Your benefit estimates are based on the contribution you choose.
 
-<a data-start-link href="/money-financial-support/national-insurance-for-self-employed-workers/form">Estimate how much to pay</a>
+:::action{href="/money-financial-support/national-insurance-for-self-employed-workers/form"}
+Estimate how much to pay
+:::
 
 ## Before you pay
 

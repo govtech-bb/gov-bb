@@ -57,7 +57,9 @@ There are 2 ways to apply. You can:
 
    You should complete your application in one go. At the moment, it is not possible to save your answers and come back to them later.
 
-   <a data-start-link>Start now</a>
+   :::action{target="form"}
+   Start now
+   :::
 
 2. **Apply using a paper form**
 

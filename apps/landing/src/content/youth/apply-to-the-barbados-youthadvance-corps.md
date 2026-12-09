@@ -61,7 +61,9 @@ There are 2 ways to apply:
 
 1. **Online using this service**
 
-   <a data-start-link>Start now</a>
+   :::action{target="form"}
+   Start now
+   :::
 
 2. **In person**
 

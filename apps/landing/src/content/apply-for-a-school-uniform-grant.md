@@ -21,7 +21,9 @@ You can claim one grant per child per school year, and you can only apply once f
 
 You can apply online. It takes about 10 minutes.
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## What the form asks for
 

@@ -25,7 +25,9 @@ Before you submit a referral, you should have:
 
 You can complete the referral online. It takes about 15 minutes.
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## What the form asks for
 

@@ -21,4 +21,6 @@ Before you start, you will need to know:
 4. The details of a bank account that is used regularly and has been used within the last 3 months. If your bank account is frozen, the funds will not reach you.
 
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::

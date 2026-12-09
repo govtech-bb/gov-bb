@@ -103,9 +103,12 @@ describe('MarkdownBody', () => {
         new URL(`../../content/${path}`, import.meta.url),
         'utf8',
       )
+      const href = legacy.match(/href="([^"]+)"/)?.[1] ?? ''
       const actions =
         source.match(/^::::actions\n[\s\S]*?\n::::/m)?.[0] ??
-        source.match(/^:::action\{[^\n]+\}\n[\s\S]*?\n:::/m)?.[0]
+        source
+          .match(/^:::action\{[^\n]+\}\n[\s\S]*?\n:::/gm)
+          ?.find((action) => action.includes(href))
 
       if (!actions) throw new Error(`Missing action directive in ${path}`)
 

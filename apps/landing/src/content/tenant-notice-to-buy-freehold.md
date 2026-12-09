@@ -39,7 +39,9 @@ There is [PLACEHOLDER: no fee to send this notice — CONFIRM].
 
 The price of the freehold is set separately, later in the process.
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## What happens next
 

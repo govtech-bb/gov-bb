@@ -26,7 +26,9 @@ Approval is at the Ministry’s discretion.
 
 You can complete the online form.
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## What the form asks for
 

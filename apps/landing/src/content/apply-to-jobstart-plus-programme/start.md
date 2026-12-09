@@ -12,7 +12,9 @@ You should complete your registration in one go. At the moment, it is not possib
 It should not take more than 20 minutes
 
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## Information you will need to apply to online
 
