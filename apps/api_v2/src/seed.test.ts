@@ -116,7 +116,11 @@ describe("seed", () => {
       content_slug: "health-and-emergency-services/stormready/checklist",
       published_at: null,
       body_markdown: "",
-      frontmatter: { keywords: expect.arrayContaining(["hurricane"]) },
+      frontmatter: {
+        stage: "alpha",
+        service_type: "digital",
+        keywords: expect.arrayContaining(["hurricane"]),
+      },
     });
   });
 
