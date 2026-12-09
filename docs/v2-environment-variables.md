@@ -70,6 +70,8 @@ These belong to other apps but change at a v2 cutover.
 | api v1 (ECS) | `FORM_RECIPES_URL` | The api_v2 base URL with `/v2`, for `GET /form-recipes`. Required when `RECIPE_SOURCE` is `shadow` or `api_v2`. Use the final URL (`https`, the real host): api v1 follows no redirect, and `GET /monitoring/recipes` then shows `fetch failed: unexpected redirect`. Separate from `API_V2_URL`, which also moves `GET /services` |
 | api v1 (ECS) | `FORM_RECIPES_SECRET` | The key api v1 sends as `x-form-recipes-token`. Required when `RECIPE_SOURCE` is `shadow` or `api_v2` |
 | chat ingest | `API_V2_URL` | The api_v2 base URL with `/v2`. The ingest then reads api_v2 instead of the markdown (#3252) |
+| GitHub repository variable | `FORM_RECIPES_IMPORT_STAGING` | `true` turns on Deploy Staging's form recipes import and the check after it (#3217). Set `MONITORING_API_TOKEN_STAGING` first: the check fails without it |
+| GitHub secret | `MONITORING_API_TOKEN_STAGING` | Equal to staging api v1's `MONITORING_API_TOKEN`. Deploy Staging's import job and `check-form-recipes.yml` send it to `GET /monitoring/recipes` |
 | GitHub repository variable | `CONTENT_FREEZE` | `true` at step 0 of the prod import. CI then refuses landing markdown edits (`content-freeze.yml`) |
 
 ## Values that must match
@@ -95,4 +97,5 @@ As of 24 Nov 2026:
   - `LANDING_SECRET` and `VITE_LANDING_ORIGIN` are set by alpha-infra#848.
   - feature_flagging's `EDITOR_V2_URL` is set and built (alpha-infra#849).
   - Landing, api v1 and chat are switched in #3227.
+  - Form recipes (9 Dec): nothing is set. `FORM_RECIPES_SECRET` is on neither API, so `GET /form-recipes` refuses everyone; api v1's `RECIPE_SOURCE` is unset (so `files`); and `FORM_RECIPES_IMPORT_STAGING` is not `true`, so Deploy Staging skips the import (#3217).
 - **Prod:** nothing exists yet. The stack, including `API_V2_ADMIN_EMAILS` and `VITE_LANDING_ORIGIN = https://alpha.gov.bb`, comes with alpha-infra#821 and #3130. `deploy-prod.yml` has no api_v2 or editor_v2 job yet (#3130). Landing is switched in #3228.

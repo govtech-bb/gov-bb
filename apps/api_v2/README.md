@@ -839,6 +839,21 @@ It prints `database: <name> host: <addr>`, then one JSON line: `{"mode":"dry-run
 
 `GET /form-recipes` returns the table to a caller that sends `FORM_RECIPES_SECRET` as `x-form-recipes-token` (#3213): every recipe with its hash, in form id order, with an ETag of the body. The preview token does not open it, and without the secret set it refuses everyone. No environment runs the import yet, and api v1 does not read the route: it still serves its files.
 
+### Running it in staging
+
+Staging's deploy runs it once the repository variable `FORM_RECIPES_IMPORT_STAGING` is `true` (#3217): the "Import form recipes into api_v2" job in `deploy-staging.yml` starts the image's `import-forms` as a one-off task, a dry run and then the import. It runs after both api v1 and api_v2 are on the release, so a recipe never reaches the table before the code that reads it, and the forms smoke tests wait for it. No other environment runs it yet.
+
+- **Its output** is in the task's log, not the workflow's: `aws logs tail /ecs/api-v2-staging --since 15m` shows each run's `database:` line and its JSON line. The workflow shows each task's exit code.
+- **Whether api v1 agrees** is in api v1's `GET /monitoring/recipes`, which the same job reads once api v1 has read api_v2 after the import. In `shadow` mode the job fails on any form whose stored recipe differs from api v1's file, is missing, or has no file; in `api_v2` mode it fails when that read failed. `check-form-recipes.yml` runs the check by hand.
+- **By hand**, as for the other imports: open a shell in the running task ("Importing collections", "Running it in an environment", steps 1 and 2), then:
+
+  ```sh
+  node dist/src/import-forms.js --dry-run
+  node dist/src/import-forms.js
+  ```
+
+- **The way back** is on api v1, not here: set its `RECIPE_SOURCE` to `files` and roll the service. api v1 then makes no request to api_v2 and serves its files. The table can stay as it is, and the import can stay on: in `files` mode the check has nothing to check. `docs/form-recipes.md` has the steps.
+
 ## History protection
 
 `change_events_no_mutate` rejects ordinary updates and all deletes. The

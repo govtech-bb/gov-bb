@@ -664,6 +664,124 @@ jobs:
             URL="$API_V2_URL$path" LABEL="api_v2 $path" bash .github/scripts/smoke-test-url.sh
           done
 
+  # Copy this release's form recipe files into api_v2's `forms` table (epic
+  # #3156, #3217) by running the image's `import-forms` as a one-off task, as
+  # deploy-api runs its migrations: a dry run, then the import. It waits for
+  # api v1 and api_v2 to be on this release, so a recipe never reaches the
+  # table before the code that reads it. It runs on every deploy, because the
+  # first run after it is turned on must fill the table; with nothing to
+  # change it writes nothing.
+  #
+  # Then it asks api v1 (GET /monitoring/recipes) about its first read of
+  # api_v2 after the import (scripts/check-form-recipes-status.ts). In
+  # `shadow` mode every stored recipe must match api v1's file; in `api_v2`
+  # mode the read must have succeeded; in `files` mode api v1 reads nothing
+  # and there is nothing to check. The forms smoke tests and journeys wait for
+  # this job, so they test what api v1 serves after the import, and a failure
+  # here means Deploy Production won't ship this commit.
+  #
+  # Off until the repository variable FORM_RECIPES_IMPORT_STAGING is `true`.
+  # It needs the MONITORING_API_TOKEN_STAGING secret, equal to staging api
+  # v1's MONITORING_API_TOKEN (docs/v2-environment-variables.md).
+  import-form-recipes:
+    name: Import form recipes into api_v2
+    needs: [setup, deploy-api, deploy-api-v2]
+    if: always() && vars.FORM_RECIPES_IMPORT_STAGING == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ECS_SERVICE: api-v2-staging
+    steps:
+      # Fail, not skip: a skipped import would let the smoke tests pass while
+      # api v1 reads the last release's recipes from api_v2.
+      - name: Stop if api v1 or api_v2 did not deploy
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: |
+          echo "::error::api v1 or api_v2 did not deploy, so this release's form recipes were not imported."
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@254c19bd240aabef8777f48595e9d2d7b972184b # v6.2.1
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN_STAGING }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # The task definition and network are the running service's, so the
+      # task has the image deploy-api-v2 rolled out and the API's own
+      # configuration. Nothing from the task definition is printed.
+      - name: Run import-forms (dry run, then import)
+        id: import
+        run: |
+          set -euo pipefail
+          TASK_DEF=$(aws ecs describe-services \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
+            --query 'services[0].deployments[?status==`PRIMARY`].taskDefinition | [0]' \
+            --output text)
+          NETWORK=$(aws ecs describe-services \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
+            --query 'services[0].networkConfiguration' \
+            --output json)
+          CONTAINER=$(aws ecs describe-task-definition \
+            --task-definition "$TASK_DEF" \
+            --query 'taskDefinition.containerDefinitions[0].name' \
+            --output text)
+
+          # Runs `node dist/src/import-forms.js "$@"` to completion and fails
+          # on a non-zero exit, or on a task that never started its container.
+          import_forms() {
+            OVERRIDES=$(jq -nc --arg name "$CONTAINER" --arg flags "$*" \
+              '{containerOverrides: [{name: $name, command: (["node", "dist/src/import-forms.js"] + ($flags | split(" ") | map(select(length > 0))))}]}')
+            TASK_ARN=$(aws ecs run-task \
+              --cluster "$ECS_CLUSTER" \
+              --task-definition "$TASK_DEF" \
+              --launch-type FARGATE \
+              --network-configuration "$NETWORK" \
+              --overrides "$OVERRIDES" \
+              --query 'tasks[0].taskArn' \
+              --output text)
+            echo "import-forms $* started: $TASK_ARN"
+
+            aws ecs wait tasks-stopped --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN"
+
+            EXIT_CODE=$(aws ecs describe-tasks \
+              --cluster "$ECS_CLUSTER" \
+              --tasks "$TASK_ARN" \
+              --query "tasks[0].containers[?name=='$CONTAINER'].exitCode | [0]" \
+              --output text)
+            echo "import-forms $* exit code: $EXIT_CODE"
+            if [ "$EXIT_CODE" != "0" ]; then
+              echo "::error::import-forms $* failed (exit $EXIT_CODE). Its log: aws logs tail /ecs/api-v2-staging --since 15m"
+              exit 1
+            fi
+          }
+
+          import_forms --dry-run
+          import_forms
+          echo "imported-at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          echo "What each run added, updated and removed is in its log: aws logs tail /ecs/api-v2-staging --since 15m"
+
+      - name: Check api v1 read the imported recipes
+        env:
+          API_V1_URL: https://api.staging.alpha.gov.bb
+          MONITORING_API_TOKEN: ${{ secrets.MONITORING_API_TOKEN_STAGING }}
+          IMPORTED_AT: ${{ steps.import.outputs.imported-at }}
+        run: |
+          echo "::add-mask::$MONITORING_API_TOKEN"
+          pnpm tsx scripts/check-form-recipes-status.ts
+
   amplify-editor-v2:
     name: Amplify build (editor_v2)
     needs: setup
@@ -734,7 +852,15 @@ jobs:
     # ssr-smoke is listed directly: when it fails, amplify-landing is skipped
     # (not failed), so without it this would smoke the previous landing build
     # and the prod guard would accept a commit whose landing never deployed.
-    needs: [setup, deploy-api, ssr-smoke, amplify-forms, amplify-landing]
+    needs:
+      [
+        setup,
+        deploy-api,
+        ssr-smoke,
+        amplify-forms,
+        amplify-landing,
+        import-form-recipes,
+      ]
     if: |
       always() &&
       needs.setup.result == 'success' &&
@@ -826,7 +952,7 @@ jobs:
     # Deploy Production's guard finds this job by its name starting with
     # "Journey 5" — keep that prefix if you rename it.
     name: Journey 5 (EZ Pay payment → confirmation)
-    needs: [setup, deploy-api, amplify-forms]
+    needs: [setup, deploy-api, amplify-forms, import-form-recipes]
     if: |
       always() &&
       vars.E2E_PAYMENTS_ENABLED == 'true' &&
@@ -937,7 +1063,7 @@ jobs:
     # `staging`, or manual from the Actions tab) — never `push` — so gate on the
     # deploy's success, exactly like smoke-test-forms / journey-5-payments. A
     # `github.event_name == 'push'` guard would make this never run.
-    needs: [setup, deploy-api, amplify-forms]
+    needs: [setup, deploy-api, amplify-forms, import-form-recipes]
     if: |
       always() &&
       needs.setup.result == 'success' &&
@@ -1026,6 +1152,7 @@ jobs:
         amplify-landing,
         amplify-feature-flagging,
         deploy-api-v2,
+        import-form-recipes,
         amplify-editor-v2,
         smoke-test-forms,
         journey-5-payments,
@@ -1039,6 +1166,7 @@ jobs:
           # Via env, not inline ${{ }} in the script (zizmor template-injection).
           SMOKE_RESULT: ${{ needs.smoke-test-forms.result }}
           PREVIEW_TOKEN_RESULT: ${{ needs.preview-token.result }}
+          FORM_RECIPES_RESULT: ${{ needs.import-form-recipes.result }}
         run: |
           row() {
             local label="$1" result="$2"
@@ -1064,6 +1192,7 @@ jobs:
             row "Amplify landing"      "${{ needs.amplify-landing.result }}"
             row "Amplify feature-flagging" "${{ needs.amplify-feature-flagging.result }}"
             row "api_v2"               "${{ needs.deploy-api-v2.result }}"
+            row "Form recipes import"  "$FORM_RECIPES_RESULT"
             row "Amplify editor_v2"    "${{ needs.amplify-editor-v2.result }}"
             row "Forms smoke (J1)"     "$SMOKE_RESULT"
             row "Journey 5 (EZ Pay)"   "${{ needs.journey-5-payments.result }}"
