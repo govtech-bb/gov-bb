@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-09T20:19:09.000Z",
+  "updatedAt": "2026-12-09T20:24:05.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -1319,6 +1319,7 @@
                 "label": "How many years of cheerleading experience do they have?"
               }
             ],
+            "hint": "Enter 0 if it is less than a year.",
             "ui": {
               "width": "short"
             },
@@ -1507,6 +1508,7 @@
                 "label": "How many years of crochet experience do they have?"
               }
             ],
+            "hint": "Enter 0 if it is less than a year.",
             "ui": {
               "width": "short"
             },
@@ -1695,6 +1697,7 @@
                 "label": "How many years of dance experience do they have?"
               }
             ],
+            "hint": "Enter 0 if it is less than a year.",
             "ui": {
               "width": "short"
             },
@@ -1883,6 +1886,7 @@
                 "label": "How many years of drama experience do they have?"
               }
             ],
+            "hint": "Enter 0 if it is less than a year.",
             "ui": {
               "width": "short"
             },
@@ -2071,6 +2075,7 @@
                 "label": "How many years of drumming experience do they have?"
               }
             ],
+            "hint": "Enter 0 if it is less than a year.",
             "ui": {
               "width": "short"
             },
@@ -2259,6 +2264,7 @@
                 "label": "How many years of landship experience do they have?"
               }
             ],
+            "hint": "Enter 0 if it is less than a year.",
             "ui": {
               "width": "short"
             },
@@ -2447,6 +2453,7 @@
                 "label": "How many years of Shaggy Bear experience do they have?"
               }
             ],
+            "hint": "Enter 0 if it is less than a year.",
             "ui": {
               "width": "short"
             },
@@ -2635,6 +2642,7 @@
                 "label": "How many years of stilt walking experience do they have?"
               }
             ],
+            "hint": "Enter 0 if it is less than a year.",
             "ui": {
               "width": "short"
             },
@@ -2823,6 +2831,7 @@
                 "label": "How many years of Tuk Band experience do they have?"
               }
             ],
+            "hint": "Enter 0 if it is less than a year.",
             "ui": {
               "width": "short"
             },
@@ -3011,6 +3020,7 @@
                 "label": "How many years of violin experience do they have?"
               }
             ],
+            "hint": "Enter 0 if it is less than a year.",
             "ui": {
               "width": "short"
             },
@@ -3199,6 +3209,7 @@
                 "label": "How many years of voice training have they had?"
               }
             ],
+            "hint": "Enter 0 if it is less than a year.",
             "ui": {
               "width": "short"
             },
