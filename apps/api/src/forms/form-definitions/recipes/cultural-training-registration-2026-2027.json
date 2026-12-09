@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-09T13:53:38.000Z",
+  "updatedAt": "2026-12-09T16:30:00.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -904,38 +904,6 @@
               }
             }
           }
-        },
-        {
-          "ref": "components/generic-radio",
-          "overrides": {
-            "fieldId": "has-experience",
-            "label": "Do you have any training or experience in the areas you chose?",
-            "options": [
-              {
-                "label": "Yes",
-                "value": "yes"
-              },
-              {
-                "label": "No",
-                "value": "no"
-              }
-            ],
-            "validations": {
-              "required": {
-                "value": true,
-                "error": "Select whether there is any training or experience in the areas chosen"
-              }
-            },
-            "conditionalLabel": [
-              {
-                "targetStepId": "who-are-you-registering",
-                "targetFieldId": "who-are-you-registering",
-                "operator": "equal",
-                "value": "someone-else",
-                "label": "Do they have any training or experience in the areas chosen?"
-              }
-            ]
-          }
         }
       ]
     },
@@ -952,6 +920,49 @@
         }
       ],
       "elements": [
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "has-cheerleading-experience",
+            "label": "Do you have experience in cheerleading?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select whether there is experience in cheerleading"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Do they have experience in cheerleading?"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "cheerleading"
+                ]
+              }
+            ]
+          }
+        },
         {
           "ref": "components/generic-select",
           "overrides": {
@@ -999,6 +1010,13 @@
                 "value": [
                   "cheerleading"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-cheerleading-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
@@ -1039,6 +1057,13 @@
                 "value": [
                   "cheerleading"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-cheerleading-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
@@ -1071,6 +1096,56 @@
                 "operator": "in",
                 "value": [
                   "cheerleading"
+                ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-cheerleading-experience",
+                "operator": "equal",
+                "value": "yes"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "has-crochet-experience",
+            "label": "Do you have experience in crochet?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select whether there is experience in crochet"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Do they have experience in crochet?"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "crochet"
                 ]
               }
             ]
@@ -1123,6 +1198,13 @@
                 "value": [
                   "crochet"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-crochet-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
@@ -1163,6 +1245,13 @@
                 "value": [
                   "crochet"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-crochet-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
@@ -1195,6 +1284,56 @@
                 "operator": "in",
                 "value": [
                   "crochet"
+                ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-crochet-experience",
+                "operator": "equal",
+                "value": "yes"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "has-dance-experience",
+            "label": "Do you have experience in dance?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select whether there is experience in dance"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Do they have experience in dance?"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "dance"
                 ]
               }
             ]
@@ -1247,6 +1386,13 @@
                 "value": [
                   "dance"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-dance-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
@@ -1287,6 +1433,13 @@
                 "value": [
                   "dance"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-dance-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
@@ -1319,6 +1472,56 @@
                 "operator": "in",
                 "value": [
                   "dance"
+                ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-dance-experience",
+                "operator": "equal",
+                "value": "yes"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "has-drama-experience",
+            "label": "Do you have experience in drama?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select whether there is experience in drama"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Do they have experience in drama?"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "drama"
                 ]
               }
             ]
@@ -1371,6 +1574,13 @@
                 "value": [
                   "drama"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-drama-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
@@ -1411,6 +1621,13 @@
                 "value": [
                   "drama"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-drama-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
@@ -1443,6 +1660,56 @@
                 "operator": "in",
                 "value": [
                   "drama"
+                ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-drama-experience",
+                "operator": "equal",
+                "value": "yes"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "has-drumming-experience",
+            "label": "Do you have experience in drumming?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select whether there is experience in drumming"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Do they have experience in drumming?"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "drumming"
                 ]
               }
             ]
@@ -1495,6 +1762,13 @@
                 "value": [
                   "drumming"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-drumming-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
@@ -1535,6 +1809,13 @@
                 "value": [
                   "drumming"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-drumming-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
@@ -1567,6 +1848,56 @@
                 "operator": "in",
                 "value": [
                   "drumming"
+                ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-drumming-experience",
+                "operator": "equal",
+                "value": "yes"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "has-landship-experience",
+            "label": "Do you have experience in landship?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select whether there is experience in landship"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Do they have experience in landship?"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "landship"
                 ]
               }
             ]
@@ -1619,6 +1950,13 @@
                 "value": [
                   "landship"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-landship-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
@@ -1659,6 +1997,13 @@
                 "value": [
                   "landship"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-landship-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
@@ -1691,6 +2036,56 @@
                 "operator": "in",
                 "value": [
                   "landship"
+                ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-landship-experience",
+                "operator": "equal",
+                "value": "yes"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "has-shaggy-bear-experience",
+            "label": "Do you have experience in shaggy bear?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select whether there is experience in shaggy bear"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Do they have experience in shaggy bear?"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "shaggy-bear"
                 ]
               }
             ]
@@ -1743,6 +2138,13 @@
                 "value": [
                   "shaggy-bear"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-shaggy-bear-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
@@ -1783,6 +2185,13 @@
                 "value": [
                   "shaggy-bear"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-shaggy-bear-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
@@ -1815,6 +2224,56 @@
                 "operator": "in",
                 "value": [
                   "shaggy-bear"
+                ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-shaggy-bear-experience",
+                "operator": "equal",
+                "value": "yes"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "has-stilt-walking-experience",
+            "label": "Do you have experience in stilt walking?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select whether there is experience in stilt walking"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Do they have experience in stilt walking?"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "stilt-walking"
                 ]
               }
             ]
@@ -1867,6 +2326,13 @@
                 "value": [
                   "stilt-walking"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-stilt-walking-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
@@ -1907,6 +2373,13 @@
                 "value": [
                   "stilt-walking"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-stilt-walking-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
@@ -1939,6 +2412,56 @@
                 "operator": "in",
                 "value": [
                   "stilt-walking"
+                ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-stilt-walking-experience",
+                "operator": "equal",
+                "value": "yes"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "has-tuk-band-experience",
+            "label": "Do you have experience in tuk band?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select whether there is experience in tuk band"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Do they have experience in tuk band?"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "tuk-band"
                 ]
               }
             ]
@@ -1991,6 +2514,13 @@
                 "value": [
                   "tuk-band"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-tuk-band-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
@@ -2031,6 +2561,13 @@
                 "value": [
                   "tuk-band"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-tuk-band-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
@@ -2063,6 +2600,56 @@
                 "operator": "in",
                 "value": [
                   "tuk-band"
+                ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-tuk-band-experience",
+                "operator": "equal",
+                "value": "yes"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "has-violin-experience",
+            "label": "Do you have experience in violin?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select whether there is experience in violin"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Do they have experience in violin?"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "violin"
                 ]
               }
             ]
@@ -2115,6 +2702,13 @@
                 "value": [
                   "violin"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-violin-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
@@ -2155,6 +2749,13 @@
                 "value": [
                   "violin"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-violin-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
@@ -2187,6 +2788,56 @@
                 "operator": "in",
                 "value": [
                   "violin"
+                ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-violin-experience",
+                "operator": "equal",
+                "value": "yes"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "has-voice-training-experience",
+            "label": "Do you have experience in voice training?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select whether there is experience in voice training"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Do they have experience in voice training?"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "voice-training"
                 ]
               }
             ]
@@ -2239,6 +2890,13 @@
                 "value": [
                   "voice-training"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-voice-training-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
@@ -2279,6 +2937,13 @@
                 "value": [
                   "voice-training"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-voice-training-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
@@ -2312,18 +2977,16 @@
                 "value": [
                   "voice-training"
                 ]
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "experience",
+                "targetFieldId": "has-voice-training-experience",
+                "operator": "equal",
+                "value": "yes"
               }
             ]
           }
-        }
-      ],
-      "behaviours": [
-        {
-          "type": "stepConditionalOn",
-          "targetStepId": "training",
-          "targetFieldId": "has-experience",
-          "operator": "equal",
-          "value": "yes"
         }
       ]
     },

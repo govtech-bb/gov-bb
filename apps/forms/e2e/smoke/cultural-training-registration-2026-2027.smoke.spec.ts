@@ -32,12 +32,13 @@
  *  - The declaration step shows one parent or guardian agreement checkbox on
  *    the two parent routes (`guardian-confirmed` or `parent-confirmed`) and
  *    none for "myself" aged 17 or over.
- *  - `experience` shows only when `has-experience` is "yes". It asks level,
- *    years and place trained once for each area ticked in `training-areas`
- *    (`<area>-level`, `<area>-experience-years`, `<area>-training-place`).
+ *  - `experience` asks `has-<area>-experience` for each area ticked in
+ *    `training-areas`. Level, years and place trained (`<area>-level`,
+ *    `<area>-experience-years`, `<area>-training-place`) show only for the
+ *    areas answered "yes".
  *
  * Test 1, a parent registering a 12-year-old, reveals the school name,
- * experience for 2 areas, medical condition "other", a club, and a separate
+ * experience for 1 of its 2 areas, medical condition "other", a club, and a separate
  * emergency contact with their own address. The young person lives with the
  * parent, so their own address fields stay hidden.
  * Test 2, a 15-year-old registering themselves, takes the parent route. The
@@ -156,20 +157,22 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
     step = expectStep(page, "training", { exact: true });
     await tickCheckbox(page, step, "training-areas", "dance");
     await tickCheckbox(page, step, "training-areas", "drumming");
-    await selectRadio(page, step, "has-experience", "yes");
     await advance(page, step);
 
-    // ─── Their experience: level, years and place for each area ticked ───────
+    // ─── Their experience: details only for the areas answered "yes" ─────────
     step = expectStep(page, "experience", { exact: true });
+    await expect(
+      page.locator(`[id="${step}_has-violin-experience"]`),
+      "an area that was not ticked must not be asked about",
+    ).toHaveCount(0);
+    await selectRadio(page, step, "has-dance-experience", "yes");
     await selectDropdown(page, step, "dance-level", "intermediate");
     await fillField(page, step, "dance-experience-years", "2");
     await fillField(page, step, "dance-training-place", "Church dance group");
-    await selectDropdown(page, step, "drumming-level", "beginner");
-    await fillField(page, step, "drumming-experience-years", "0");
-    await fillField(page, step, "drumming-training-place", "School band");
+    await selectRadio(page, step, "has-drumming-experience", "no");
     await expect(
-      page.locator(`[id="${step}_violin-level"]`),
-      "an area that was not ticked must not be asked about",
+      page.locator(`[id="${step}_drumming-level"]`),
+      "an area answered no must not ask for details",
     ).toHaveCount(0);
     await advance(page, step);
 
@@ -253,7 +256,10 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
     // ─── The training you want ───────────────────────────────────────────────
     step = expectStep(page, "training", { exact: true });
     await tickCheckbox(page, step, "training-areas", "stilt-walking");
-    await selectRadio(page, step, "has-experience", "no");
+    await advance(page, step);
+
+    step = expectStep(page, "experience", { exact: true });
+    await selectRadio(page, step, "has-stilt-walking-experience", "no");
     await advance(page, step);
 
     step = expectStep(page, "health", { exact: true });
@@ -307,7 +313,10 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
 
     step = expectStep(page, "training", { exact: true });
     await tickCheckbox(page, step, "training-areas", "violin");
-    await selectRadio(page, step, "has-experience", "no");
+    await advance(page, step);
+
+    step = expectStep(page, "experience", { exact: true });
+    await selectRadio(page, step, "has-violin-experience", "no");
     await advance(page, step);
 
     step = expectStep(page, "health", { exact: true });
