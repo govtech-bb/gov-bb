@@ -1,6 +1,5 @@
 import { ClockCounterClockwise, DotsThree, Trash } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
-import { useId } from "react";
 import { Button } from "../ui/button";
 import { Menu } from "../ui/menu";
 
@@ -24,8 +23,6 @@ export function PageActions({
   deleteBlocked?: string;
   onDelete: () => void;
 }) {
-  const reason = useId();
-
   return (
     <Menu.Root>
       <Menu.Trigger
@@ -45,16 +42,9 @@ export function PageActions({
           Page history
         </Menu.Item>
         <Menu.Separator />
-        <Menu.Item
-          icon={<Trash />}
-          variant="danger"
-          disabled={!!deleteBlocked}
-          aria-describedby={deleteBlocked ? reason : undefined}
-          onClick={onDelete}
-        >
+        <Menu.Item icon={<Trash />} variant="danger" reason={deleteBlocked} onClick={onDelete}>
           {entry ? "Delete service…" : "Delete page…"}
         </Menu.Item>
-        {deleteBlocked && <Menu.Note id={reason}>{deleteBlocked}</Menu.Note>}
       </Menu.Content>
     </Menu.Root>
   );

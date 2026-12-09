@@ -1,6 +1,6 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { CaretRight, Check } from "@phosphor-icons/react";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { cn } from "../cn";
 import {
   group,
@@ -116,15 +116,38 @@ const itemVariants = {
 };
 
 type ItemProps = Omit<BaseMenu.Item.Props, "className" | "children"> &
-  RowParts & { variant?: keyof typeof itemVariants; className?: string };
+  RowParts & {
+    variant?: keyof typeof itemVariants;
+    /** Why it can't be chosen yet, such as a Delete that waits for the pages under it to go: it's held back with this. */
+    reason?: ReactNode;
+    className?: string;
+  };
 
-function MenuItem({ icon, detail, variant = "default", className, children, ...props }: ItemProps) {
+function MenuItem({
+  icon,
+  detail,
+  variant = "default",
+  reason,
+  className,
+  children,
+  ...props
+}: ItemProps) {
+  const note = useId();
+
   return (
-    <BaseMenu.Item {...props} className={cn(row, itemVariants[variant], className)}>
-      <RowContent icon={icon} detail={detail} danger={variant === "danger"}>
-        {children}
-      </RowContent>
-    </BaseMenu.Item>
+    <>
+      <BaseMenu.Item
+        {...props}
+        disabled={!!reason || props.disabled}
+        aria-describedby={reason ? note : props["aria-describedby"]}
+        className={cn(row, itemVariants[variant], className)}
+      >
+        <RowContent icon={icon} detail={detail} danger={variant === "danger"}>
+          {children}
+        </RowContent>
+      </BaseMenu.Item>
+      {reason && <MenuNote id={note}>{reason}</MenuNote>}
+    </>
   );
 }
 
@@ -205,8 +228,8 @@ function MenuGroup({ label, children }: { label?: ReactNode; children: ReactNode
 }
 
 /**
- * Why the row above can't be chosen yet, such as a Delete that waits for the pages under it to go: under the row, level
- * with its words. The row names it with `aria-describedby`, so its reason is read out with it.
+ * Why the row above can't be chosen yet, its `reason`: under the row, level with its words. The row names it with
+ * `aria-describedby`, so its reason is read out with it.
  */
 function MenuNote({ id, children }: { id: string; children: ReactNode }) {
   return (
@@ -238,7 +261,6 @@ export const Menu = {
   RadioGroup: BaseMenu.RadioGroup,
   RadioItem: MenuRadioItem,
   Separator: MenuSeparator,
-  Note: MenuNote,
   Sub: BaseMenu.SubmenuRoot,
   SubTrigger: MenuSubTrigger,
   SubContent: MenuSubContent,

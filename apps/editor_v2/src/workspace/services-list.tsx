@@ -6,7 +6,6 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -74,7 +73,6 @@ const RowActions = createContext<{
 /** Only an open menu needs an entry page read: the list has no version to confirm a delete against. */
 function ServiceDeleteItem({ api, service }: { api: EditorApi; service: ServiceSummary }) {
   const { onDelete, deleteBlocked } = useContext(RowActions);
-  const reason = useId();
   const blocked = deleteBlocked?.(service);
   const entry = useQuery({ ...pageQuery(api, service.id), enabled: !!onDelete && !blocked });
   const page = entry.data;
@@ -99,8 +97,7 @@ function ServiceDeleteItem({ api, service }: { api: EditorApi; service: ServiceS
       <Menu.Item
         icon={<Trash />}
         variant="danger"
-        disabled={!!why}
-        aria-describedby={why ? reason : undefined}
+        reason={why}
         onClick={() => {
           if (page && !why)
             onDelete({
@@ -114,7 +111,6 @@ function ServiceDeleteItem({ api, service }: { api: EditorApi; service: ServiceS
       >
         Delete service…
       </Menu.Item>
-      {why && <Menu.Note id={reason}>{why}</Menu.Note>}
     </>
   );
 }
