@@ -135,7 +135,9 @@ const crumb = (to: string) => ({
 })
 
 const startLinks = (markdown: string) =>
-  markdown.match(/<a data-start-link[^>]*>[^<]*<\/a>/g)
+  markdown.match(
+    /<a data-start-link[^>]*>[^<]*<\/a>|:::action\{target="form"\}\n[^\n]*\n:::/g,
+  )
 
 describe('Umami events on api_v2 pages (#3258)', () => {
   // The fixture is hand-written; tie the fields that drive events to api_v2's

@@ -48,7 +48,7 @@ export const START_PAGE: PageResponse = {
   frontmatter: { title: TITLE, stage: 'alpha' },
   body_markdown: [
     'You should complete your application in one go.',
-    '<a data-start-link>Start now</a>',
+    ':::action{target="form"}\nStart now\n:::',
   ].join('\n\n'),
   breadcrumbs: [
     CATEGORY_CRUMB,

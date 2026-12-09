@@ -32,7 +32,9 @@ If there is a discrepancy in the documents, an affidavit may also be required.
 
 Most people finish this in about 10 minutes.
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ### Apply by post
 

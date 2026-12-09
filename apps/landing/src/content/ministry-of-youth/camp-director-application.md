@@ -13,7 +13,9 @@ Director with the National Summer Camp Programme 2026.
 
 Applications close on **[date — to be confirmed]**.
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## What you need before you start
 
@@ -56,4 +58,6 @@ Minister's Office if you need help with your application.
 
 ## Start the service
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::

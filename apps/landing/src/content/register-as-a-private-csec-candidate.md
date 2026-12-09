@@ -23,7 +23,9 @@ CXC charges a fee for each subject. You will be told the fees due after you subm
 
 You can apply online. It takes about 10 to 20 minutes to complete, depending on the number of subjects you are entering.
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## What the form asks for
 

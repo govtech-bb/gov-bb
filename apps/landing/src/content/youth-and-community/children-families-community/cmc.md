@@ -24,7 +24,9 @@ Volunteer to review requests for use of community centres, review programme prop
 
 Complete the short application form to register your interest. Your progress is saved automatically.
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## More information
 

@@ -25,7 +25,9 @@ Workshop teaching young entrepreneurs to design and maintain their own websites.
 
 Complete the short application form to register your interest. Your progress is saved automatically.
 
-<a data-start-link>Apply now</a>
+:::action{target="form"}
+Apply now
+:::
 
 ## More information
 

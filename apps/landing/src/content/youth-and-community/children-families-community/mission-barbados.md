@@ -24,7 +24,9 @@ National initiative around six 2030 missions: sustainability, social cohesion, f
 
 Complete the short application form to register your interest. Your progress is saved automatically.
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## More information
 

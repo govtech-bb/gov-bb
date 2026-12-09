@@ -63,7 +63,9 @@ Completing an application form typically takes 15 to 20 minutes.
 
 The length of time it takes to receive an offer from the NHC varies and depends on several factors, including eligibility, the availability of land or housing, and the specific requirements for the development.
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## What happens after you apply?
 

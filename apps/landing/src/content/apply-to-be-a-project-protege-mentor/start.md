@@ -12,7 +12,9 @@ You should complete your application in one go. At the moment, it is not possibl
 It should not take more than 30 minutes.
 
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## Information you will need to apply to online
 

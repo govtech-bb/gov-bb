@@ -43,7 +43,9 @@ You will need:
 
 You can apply online. It takes about 15 to 45 minutes, depending on how many duties you are claiming for.
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## What the form asks for
 

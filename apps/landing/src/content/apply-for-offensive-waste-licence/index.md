@@ -60,7 +60,9 @@ There are 2 ways to apply for an offensive trade licence. You can:
 
    Allow about 5 to 10 minutes to complete the form.
 
-   <a data-start-link>Start now</a>
+   :::action{target="form"}
+   Start now
+   :::
 
 2. **Apply using a paper form**
 
