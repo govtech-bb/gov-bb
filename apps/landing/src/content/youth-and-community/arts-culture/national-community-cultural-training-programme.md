@@ -12,7 +12,7 @@ form_id: cultural-training-registration-2026-2027
 
 Use this service to register for the National Community Cultural Training Programme 2026 to 2027.
 
-The training is run by the Youth Development Programme. This is part of the Division of Youth and Culture in the Prime Minister's Office.
+The training is run by the Youth Development Programme. This is part of the Division of Youth Affairs.
 
 Training lasts 10 weeks, for 4 hours a week. This is 40 hours of beginner training in total.
 
