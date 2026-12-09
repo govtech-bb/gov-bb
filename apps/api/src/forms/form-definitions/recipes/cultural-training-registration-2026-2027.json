@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-09T16:30:00.000Z",
+  "updatedAt": "2026-12-09T18:09:06.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -924,7 +924,7 @@
           "ref": "components/generic-radio",
           "overrides": {
             "fieldId": "has-cheerleading-experience",
-            "label": "Do you have experience in cheerleading?",
+            "label": "Do you have any training or experience in cheerleading?",
             "options": [
               {
                 "label": "Yes",
@@ -938,7 +938,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Select whether there is experience in cheerleading"
+                "error": "Select whether there is any training or experience in cheerleading"
               }
             },
             "conditionalLabel": [
@@ -947,7 +947,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Do they have experience in cheerleading?"
+                "label": "Do they have any training or experience in cheerleading?"
               }
             ],
             "behaviours": [
@@ -1112,7 +1112,7 @@
           "ref": "components/generic-radio",
           "overrides": {
             "fieldId": "has-crochet-experience",
-            "label": "Do you have experience in crochet?",
+            "label": "Do you have any training or experience in crochet?",
             "options": [
               {
                 "label": "Yes",
@@ -1126,7 +1126,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Select whether there is experience in crochet"
+                "error": "Select whether there is any training or experience in crochet"
               }
             },
             "conditionalLabel": [
@@ -1135,7 +1135,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Do they have experience in crochet?"
+                "label": "Do they have any training or experience in crochet?"
               }
             ],
             "behaviours": [
@@ -1300,7 +1300,7 @@
           "ref": "components/generic-radio",
           "overrides": {
             "fieldId": "has-dance-experience",
-            "label": "Do you have experience in dance?",
+            "label": "Do you have any training or experience in dance?",
             "options": [
               {
                 "label": "Yes",
@@ -1314,7 +1314,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Select whether there is experience in dance"
+                "error": "Select whether there is any training or experience in dance"
               }
             },
             "conditionalLabel": [
@@ -1323,7 +1323,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Do they have experience in dance?"
+                "label": "Do they have any training or experience in dance?"
               }
             ],
             "behaviours": [
@@ -1488,7 +1488,7 @@
           "ref": "components/generic-radio",
           "overrides": {
             "fieldId": "has-drama-experience",
-            "label": "Do you have experience in drama?",
+            "label": "Do you have any training or experience in drama?",
             "options": [
               {
                 "label": "Yes",
@@ -1502,7 +1502,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Select whether there is experience in drama"
+                "error": "Select whether there is any training or experience in drama"
               }
             },
             "conditionalLabel": [
@@ -1511,7 +1511,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Do they have experience in drama?"
+                "label": "Do they have any training or experience in drama?"
               }
             ],
             "behaviours": [
@@ -1676,7 +1676,7 @@
           "ref": "components/generic-radio",
           "overrides": {
             "fieldId": "has-drumming-experience",
-            "label": "Do you have experience in drumming?",
+            "label": "Do you have any training or experience in drumming?",
             "options": [
               {
                 "label": "Yes",
@@ -1690,7 +1690,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Select whether there is experience in drumming"
+                "error": "Select whether there is any training or experience in drumming"
               }
             },
             "conditionalLabel": [
@@ -1699,7 +1699,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Do they have experience in drumming?"
+                "label": "Do they have any training or experience in drumming?"
               }
             ],
             "behaviours": [
@@ -1864,7 +1864,7 @@
           "ref": "components/generic-radio",
           "overrides": {
             "fieldId": "has-landship-experience",
-            "label": "Do you have experience in landship?",
+            "label": "Do you have any training or experience in landship?",
             "options": [
               {
                 "label": "Yes",
@@ -1878,7 +1878,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Select whether there is experience in landship"
+                "error": "Select whether there is any training or experience in landship"
               }
             },
             "conditionalLabel": [
@@ -1887,7 +1887,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Do they have experience in landship?"
+                "label": "Do they have any training or experience in landship?"
               }
             ],
             "behaviours": [
@@ -2052,7 +2052,7 @@
           "ref": "components/generic-radio",
           "overrides": {
             "fieldId": "has-shaggy-bear-experience",
-            "label": "Do you have experience in shaggy bear?",
+            "label": "Do you have any training or experience in shaggy bear?",
             "options": [
               {
                 "label": "Yes",
@@ -2066,7 +2066,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Select whether there is experience in shaggy bear"
+                "error": "Select whether there is any training or experience in shaggy bear"
               }
             },
             "conditionalLabel": [
@@ -2075,7 +2075,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Do they have experience in shaggy bear?"
+                "label": "Do they have any training or experience in shaggy bear?"
               }
             ],
             "behaviours": [
@@ -2240,7 +2240,7 @@
           "ref": "components/generic-radio",
           "overrides": {
             "fieldId": "has-stilt-walking-experience",
-            "label": "Do you have experience in stilt walking?",
+            "label": "Do you have any training or experience in stilt walking?",
             "options": [
               {
                 "label": "Yes",
@@ -2254,7 +2254,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Select whether there is experience in stilt walking"
+                "error": "Select whether there is any training or experience in stilt walking"
               }
             },
             "conditionalLabel": [
@@ -2263,7 +2263,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Do they have experience in stilt walking?"
+                "label": "Do they have any training or experience in stilt walking?"
               }
             ],
             "behaviours": [
@@ -2428,7 +2428,7 @@
           "ref": "components/generic-radio",
           "overrides": {
             "fieldId": "has-tuk-band-experience",
-            "label": "Do you have experience in tuk band?",
+            "label": "Do you have any training or experience in tuk band?",
             "options": [
               {
                 "label": "Yes",
@@ -2442,7 +2442,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Select whether there is experience in tuk band"
+                "error": "Select whether there is any training or experience in tuk band"
               }
             },
             "conditionalLabel": [
@@ -2451,7 +2451,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Do they have experience in tuk band?"
+                "label": "Do they have any training or experience in tuk band?"
               }
             ],
             "behaviours": [
@@ -2616,7 +2616,7 @@
           "ref": "components/generic-radio",
           "overrides": {
             "fieldId": "has-violin-experience",
-            "label": "Do you have experience in violin?",
+            "label": "Do you have any training or experience in violin?",
             "options": [
               {
                 "label": "Yes",
@@ -2630,7 +2630,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Select whether there is experience in violin"
+                "error": "Select whether there is any training or experience in violin"
               }
             },
             "conditionalLabel": [
@@ -2639,7 +2639,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Do they have experience in violin?"
+                "label": "Do they have any training or experience in violin?"
               }
             ],
             "behaviours": [
@@ -2804,7 +2804,7 @@
           "ref": "components/generic-radio",
           "overrides": {
             "fieldId": "has-voice-training-experience",
-            "label": "Do you have experience in voice training?",
+            "label": "Do you have any training or experience in voice training?",
             "options": [
               {
                 "label": "Yes",
@@ -2818,7 +2818,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Select whether there is experience in voice training"
+                "error": "Select whether there is any training or experience in voice training"
               }
             },
             "conditionalLabel": [
@@ -2827,7 +2827,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Do they have experience in voice training?"
+                "label": "Do they have any training or experience in voice training?"
               }
             ],
             "behaviours": [

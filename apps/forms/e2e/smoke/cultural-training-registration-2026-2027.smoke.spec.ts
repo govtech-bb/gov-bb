@@ -161,14 +161,17 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
 
     // ─── Their experience: details only for the areas answered "yes" ─────────
     step = expectStep(page, "experience", { exact: true });
-    await expect(
-      page.locator(`[id="${step}_has-violin-experience"]`),
-      "an area that was not ticked must not be asked about",
-    ).toHaveCount(0);
     await selectRadio(page, step, "has-dance-experience", "yes");
     await selectDropdown(page, step, "dance-level", "intermediate");
     await fillField(page, step, "dance-experience-years", "2");
     await fillField(page, step, "dance-training-place", "Church dance group");
+    await expect(
+      page.locator(`[id="${step}_has-violin-experience"]`),
+      "an area that was not ticked must not be asked about",
+    ).toHaveCount(0);
+    // Drumming: "yes" reveals the details, then changing to "no" hides them.
+    await selectRadio(page, step, "has-drumming-experience", "yes");
+    await expect(page.locator(`[id="${step}_drumming-level"]`)).toBeVisible();
     await selectRadio(page, step, "has-drumming-experience", "no");
     await expect(
       page.locator(`[id="${step}_drumming-level"]`),
