@@ -34,7 +34,7 @@ Training takes place in communities across Barbados, for example at community ce
 
 ## Who can apply
 
-You can register if you are aged 9 to 21. Some training areas may have their own age limits, for example stilt walking.
+You can register if you are aged 9 to 21.
 
 A parent or guardian can register their child, or a young person in their care.
 
