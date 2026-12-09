@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-09T20:57:15.000Z",
+  "updatedAt": "2026-12-09T21:10:20.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -286,17 +286,6 @@
           }
         },
         {
-          "ref": "components/national-id-number",
-          "overrides": {
-            "validations": {
-              "required": {
-                "value": true,
-                "error": "Barbados National Identification (ID) number is required"
-              }
-            }
-          }
-        },
-        {
           "ref": "components/country",
           "overrides": {
             "fieldId": "country-of-birth",
@@ -319,6 +308,58 @@
                 "error": "Nationality is required"
               }
             }
+          }
+        },
+        {
+          "ref": "components/national-id-number",
+          "overrides": {
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Barbados National Identification (ID) number is required"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "applicant-details",
+                "targetFieldId": "nationality",
+                "operator": "equal",
+                "value": "barbadian"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/passport-number",
+          "overrides": {
+            "fieldId": "applicant-passport-number",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Passport number is required"
+              },
+              "minLength": {
+                "value": 6,
+                "error": "Passport number must be at least 6 characters"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "applicant-details",
+                "targetFieldId": "nationality",
+                "operator": "exists",
+                "value": true
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "applicant-details",
+                "targetFieldId": "nationality",
+                "operator": "notEqual",
+                "value": "barbadian"
+              }
+            ]
           }
         }
       ]
@@ -347,8 +388,8 @@
                 "targetFieldId": "date-of-birth",
                 "transform": "yearsSince",
                 "operator": "lt",
-                "value": 18,
-                "hint": "You can leave this blank if you are under 18. We will contact your parent or guardian."
+                "value": 17,
+                "hint": "You can leave this blank if you are 16 or under. We will contact your parent or guardian."
               }
             ],
             "behaviours": [
@@ -365,7 +406,7 @@
                 "targetFieldId": "date-of-birth",
                 "transform": "yearsSince",
                 "operator": "lt",
-                "value": 18
+                "value": 17
               }
             ]
           }
@@ -401,8 +442,8 @@
                 "targetFieldId": "date-of-birth",
                 "transform": "yearsSince",
                 "operator": "lt",
-                "value": 18,
-                "hint": "You can leave this blank if you are under 18. We will contact your parent or guardian."
+                "value": 17,
+                "hint": "You can leave this blank if you are 16 or under. We will contact your parent or guardian."
               }
             ],
             "behaviours": [
@@ -419,7 +460,7 @@
                 "targetFieldId": "date-of-birth",
                 "transform": "yearsSince",
                 "operator": "lt",
-                "value": 18
+                "value": 17
               }
             ]
           }
@@ -619,7 +660,7 @@
           "targetFieldId": "date-of-birth",
           "transform": "yearsSince",
           "operator": "lt",
-          "value": 18
+          "value": 17
         }
       ]
     },
@@ -774,7 +815,7 @@
           "targetFieldId": "date-of-birth",
           "transform": "yearsSince",
           "operator": "lt",
-          "value": 18
+          "value": 17
         }
       ]
     },
@@ -3642,7 +3683,7 @@
           "overrides": {
             "fieldId": "photo-use",
             "variant": "text",
-            "content": "We may take photos during training sessions and showcases. We may use them to promote the programme, for example on social media, on our website and in printed materials."
+            "content": "We may take photos during training sessions and showcases. We may use them on social media and in promotional materials for the programme."
           }
         },
         {
@@ -3663,7 +3704,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Select whether you agree to photos being taken and used"
+                "error": "Select whether photos can be taken and used"
               }
             },
             "conditionalLabel": [
@@ -3673,6 +3714,14 @@
                 "operator": "equal",
                 "value": "someone-else",
                 "label": "I agree to photos of the person I am registering being taken and used in this way"
+              },
+              {
+                "targetStepId": "applicant-details",
+                "targetFieldId": "date-of-birth",
+                "transform": "yearsSince",
+                "operator": "lt",
+                "value": 17,
+                "label": "Does your parent or guardian agree to photos of you being taken and used in this way?"
               }
             ]
           }
@@ -3767,7 +3816,7 @@
                 "targetFieldId": "date-of-birth",
                 "transform": "yearsSince",
                 "operator": "lt",
-                "value": 18
+                "value": 17
               }
             ]
           }

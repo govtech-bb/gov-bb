@@ -1,7 +1,10 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { Test, TestingModule } from "@nestjs/testing";
-import { evaluateFormConditions } from "@govtech-bb/form-conditions";
+import {
+  evaluateFormConditions,
+  resolveFieldLabel,
+} from "@govtech-bb/form-conditions";
 import {
   classifyRecipientField,
   serviceContractRecipeSchema,
@@ -92,9 +95,16 @@ describe("cultural-training-registration-2026-2027 applicant email recipient", (
       GUARDIAN,
     ],
     [
+      "a 16-year-old registering themselves",
+      answers("myself", 16, parentEmail),
+      PARENT,
+    ],
+    // 17 is the first age without parental consent, so the parent steps are
+    // hidden and a stale parent email must not win.
+    [
       "a 17-year-old registering themselves",
       answers("myself", 17, parentEmail),
-      PARENT,
+      APPLICANT,
     ],
     ["a 20-year-old registering themselves", answers("myself", 20), APPLICANT],
     // Switched from "someone-else" to "myself": the stale guardian email is
@@ -105,13 +115,68 @@ describe("cultural-training-registration-2026-2027 applicant email recipient", (
       APPLICANT,
     ],
     [
-      "a 17-year-old who left a stale guardian email",
-      answers("myself", 17, { ...guardianEmail, ...parentEmail }),
+      "a 16-year-old who left a stale guardian email",
+      answers("myself", 16, { ...guardianEmail, ...parentEmail }),
       PARENT,
     ],
   ])("sends to the right person for %s", async (_, values, expected) => {
     const recipient = await applicantRecipient(values);
     expect(recipient).toBe(expected);
     expect(classifyRecipientField(recipient)).toBe("submitted");
+  });
+});
+
+describe("cultural-training-registration-2026-2027 ID or passport", () => {
+  // Barbadians give their national ID; anyone else gives a passport number.
+  it.each([
+    ["barbadian", ["national-id-number"]],
+    ["jamaican", ["applicant-passport-number"]],
+    ["", []],
+  ])("nationality %j keeps %j", async (nationality, kept) => {
+    const c = await contract();
+    const values = {
+      "applicant-details": {
+        nationality,
+        "national-id-number": "850101-0001",
+        "applicant-passport-number": "AB123456",
+      },
+    } as unknown as SubmissionValues;
+    const { visibleValues } = evaluateFormConditions(c, values);
+    const step = (visibleValues as Record<string, Record<string, unknown>>)[
+      "applicant-details"
+    ];
+    const ids = ["national-id-number", "applicant-passport-number"].filter(
+      (id) => step?.[id] !== undefined,
+    );
+    expect(ids).toEqual(kept);
+  });
+});
+
+describe("cultural-training-registration-2026-2027 photo permission label", () => {
+  // Labels are first-match: the someone-else wording must win over the age
+  // one, or a parent registering a child would be asked about their own parent.
+  it.each([
+    [
+      "a 16-year-old registering themselves",
+      answers("myself", 16),
+      "Does your parent or guardian agree to photos of you being taken and used in this way?",
+    ],
+    [
+      "a 17-year-old registering themselves",
+      answers("myself", 17),
+      "I agree to photos of me being taken and used in this way",
+    ],
+    [
+      "a parent registering a 12-year-old",
+      answers("someone-else", 12),
+      "I agree to photos of the person I am registering being taken and used in this way",
+    ],
+  ])("asks %s the right question", async (_, values, expected) => {
+    const c = await contract();
+    const field = c.steps
+      .find((s) => s.stepId === "photos")
+      ?.elements?.find((e) => e.fieldId === "photo-permission");
+    if (!field) throw new Error("photo-permission is missing");
+    expect(resolveFieldLabel(field, values)).toBe(expected);
   });
 });

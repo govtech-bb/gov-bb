@@ -17,13 +17,13 @@
  * Notes (from the recipe contract):
  *  - `who-are-you-registering` picks the route. "someone-else" shows the
  *    `guardian-details` and `guardian-contact-details` steps before the young
- *    person's details. "myself" with an age under 18 shows `parent-details`
- *    and `parent-contact-details` after them. "myself" aged 18 or over shows
+ *    person's details. "myself" with an age under 17 shows `parent-details`
+ *    and `parent-contact-details` after them. "myself" aged 17 or over shows
  *    neither.
  *  - `date-of-birth` has no age limit; the age it gives only picks the route
- *    (under 18 shows the parent steps).
+ *    (under 17 shows the parent steps).
  *  - On the "myself" route, `applicant-email` and `applicant-telephone` are
- *    required at 18 or over and optional under 18. The "someone-else" route
+ *    required at 17 or over and optional under 17. The "someone-else" route
  *    shows optional `young-person-email` and `young-person-telephone` instead.
  *  - `emergency-contact` comes straight after the contact details steps
  *    (after `parent-contact-details`, which may be hidden). It is skipped when
@@ -33,7 +33,7 @@
  *    metered provider.
  *  - The declaration step shows one parent or guardian agreement checkbox on
  *    the two parent routes (`guardian-confirmed` or `parent-confirmed`) and
- *    none for "myself" aged 18 or over.
+ *    none for "myself" aged 17 or over.
  *  - `experience` asks `has-<area>-experience` for each area ticked in
  *    `training-areas`. Level, years and place trained (`<area>-level`,
  *    `<area>-experience-years`, `<area>-training-place`) show only for the
@@ -44,7 +44,7 @@
  * a club, "Other" for how they found out, and a separate
  * emergency contact with their own address. The young person lives with the
  * parent, so their own address fields stay hidden.
- * Test 2, a 17-year-old registering themselves, takes the parent route and
+ * Test 2, a 16-year-old registering themselves, takes the parent route and
  * leaves their own email and telephone blank. The parent lives with them and
  * is their emergency contact, so that step is skipped. The experience,
  * medical and clubs questions are answered "no".
@@ -108,9 +108,10 @@ async function fillApplicantDetails(page: Page, age: number) {
   const dob = birthDateForAge(age);
   await fillDate(page, step, "date-of-birth", ...dob);
   await selectRadio(page, step, "sex", "female");
-  await fillField(page, step, "national-id-number", nationalIdFor(dob));
   await selectDropdown(page, step, "country-of-birth", "barbados");
+  // The ID field shows only once the nationality is Barbadian.
   await selectDropdown(page, step, "nationality", "barbadian");
+  await fillField(page, step, "national-id-number", nationalIdFor(dob));
   await advance(page, step);
 }
 
@@ -245,7 +246,7 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
     await submitAndConfirm(page, { heading: "Registration submitted" });
   });
 
-  test("a 17-year-old registers themselves, with their parent as emergency contact", async ({
+  test("a 16-year-old registers themselves, with their parent as emergency contact", async ({
     page,
   }) => {
     await openForm(page);
@@ -255,14 +256,14 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
     await advance(page, step);
 
     // ─── Your details ────────────────────────────────────────────────────────
-    await fillApplicantDetails(page, 17);
+    await fillApplicantDetails(page, 16);
 
-    // ─── Your contact details: email and telephone optional under 18 ─────────
+    // ─── Your contact details: email and telephone optional under 17 ─────────
     step = expectStep(page, "applicant-contact-details", { exact: true });
     await fillAddress(page, step, "applicant");
     await advance(page, step);
 
-    // ─── Your parent or guardian (shown because under 18) ────────────────────
+    // ─── Your parent or guardian (shown because under 17) ────────────────────
     step = expectStep(page, "parent-details", { exact: true });
     await fillName(page, step, "parent");
     await selectRadio(page, step, "parent-relationship", "guardian");
@@ -331,7 +332,7 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
 
     await fillApplicantDetails(page, 20);
 
-    // ─── Your contact details: email is required at 18 or over ───────────────
+    // ─── Your contact details: email is required at 17 or over ───────────────
     step = expectStep(page, "applicant-contact-details", { exact: true });
     await fillField(page, step, "applicant-email", "smoke-test@example.com");
     await fillField(page, step, "applicant-telephone", "246-230-1234");
@@ -389,7 +390,7 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
     step = expectStep(page, "declaration", { exact: true });
     await expect(
       page.locator(`[id="${step}_parent-confirmed"]`),
-      "no parent agreement at 18 or over",
+      "no parent agreement at 17 or over",
     ).toHaveCount(0);
     await tickCheckbox(page, step, "declaration-confirmed", "confirmed");
 
