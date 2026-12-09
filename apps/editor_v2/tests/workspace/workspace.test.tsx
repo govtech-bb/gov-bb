@@ -891,6 +891,23 @@ test.each([
   },
 );
 
+test("roles that can't be read hold back Delete page on a public site page, saying they are unchecked", async () => {
+  await mountWorkspace("/site-pages/terms-conditions", {
+    me: async () => Response.json({}, { status: 503 }),
+  });
+  await until(() =>
+    expect(document.body.textContent).toContain("We couldn’t check your permissions."),
+  );
+  await until(() => expect(activeTitle()?.value).toBe("Terms & Conditions"));
+
+  expect(control("Delete page").getAttribute("aria-disabled")).toBe("true");
+  const described = control("Delete page").getAttribute("aria-describedby");
+  expect(described && document.getElementById(described)?.textContent).toBe(
+    "We couldn’t check your permissions.",
+  );
+  expect(document.body.textContent).not.toContain("Only approvers can delete a public page.");
+});
+
 test("a refused delete keeps the site page open, with the reason in the dialog", async () => {
   const h = await mountWorkspace("/site-pages/terms-conditions");
   await until(() => expect(activeTitle()?.value).toBe("Terms & Conditions"));

@@ -240,20 +240,26 @@ export function ServiceWorkspace({
   const selected = rows.find((row) => row.document.id === documentId)?.document;
   const activePageId = sitePageId ?? selected?.id;
 
-  // What Delete page removes: the service's selected page, or the open site page, which the dialog names by its title
+  // What Delete page removes: the service's selected page, or the open site page. A site page is given the role
+  // "supporting" because DeleteRemotePageDialog reads `role`: "entry" would ask to delete a service, and "supporting"
+  // names the page by its title
   const deletable: PageDocument | undefined = sitePageId
     ? sitePage && { id: sitePage.id, title: sitePage.title, kind: "page", role: "supporting" }
     : selected;
 
   const sitePageReason = useId();
 
-  const sitePageBlocked = readOnly
-    ? "You need the editor role to delete pages."
-    : !publisher && sitePage?.visibility === "public"
+  // Why a page can't be deleted for its visibility: a public one needs an approver, in the sidebar and on a site page
+  const publicDeleteBlocked = (visibility: string | undefined) =>
+    !publisher && visibility === "public"
       ? unchecked
         ? UNCHECKED
         : "Only approvers can delete a public page."
       : undefined;
+
+  const sitePageBlocked = readOnly
+    ? "You need the editor role to delete pages."
+    : publicDeleteBlocked(sitePage?.visibility);
 
   // The page being deleted, kept while its dialog fades away after the page itself has gone
   const deleting = useLatched(dialog === "delete" ? deleteSnapshot : null);
@@ -487,13 +493,9 @@ export function ServiceWorkspace({
             deleteBlocked={
               selected && remote.data?.pages.some((page) => page.parent_id === selected.id)
                 ? "Delete or move the pages under this page first."
-                : !publisher &&
-                    remote.data?.pages.find((page) => page.id === selected?.id)?.visibility ===
-                      "public"
-                  ? unchecked
-                    ? UNCHECKED
-                    : "Only approvers can delete a public page."
-                  : undefined
+                : publicDeleteBlocked(
+                    remote.data?.pages.find((page) => page.id === selected?.id)?.visibility,
+                  )
             }
           />
         )}
