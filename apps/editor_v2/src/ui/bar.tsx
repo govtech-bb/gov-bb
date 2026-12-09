@@ -71,7 +71,7 @@ function BarTitle({ render, ...props }: useRender.ComponentProps<"span">) {
   });
 }
 
-/** Where things stand, such as whether the document is saved: quiet beside the title, which gives way to it. */
+/** Where things stand, such as whether the document is saved: quiet, and kept whole while the title gives way. */
 function BarStatus({ className, ...props }: ComponentProps<"div">) {
   const { tone } = useContext(BarContext);
 

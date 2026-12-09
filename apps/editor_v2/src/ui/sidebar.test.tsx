@@ -184,6 +184,45 @@ test("in the drawer, an action runs and the drawer closes so what it opens is in
   await vi.waitFor(() => expect(toggle().getAttribute("aria-expanded")).toBe("false"));
 });
 
+test("in the drawer, a group's own action, such as Add page, runs and the drawer closes", async () => {
+  wide = false;
+  const addPage = vi.fn();
+
+  function Pages() {
+    const sidebar = useSidebar();
+
+    return (
+      <>
+        <Sidebar.Toggle sidebar={sidebar}>Pages</Sidebar.Toggle>
+        <Sidebar.Root sidebar={sidebar} label="Service pages">
+          <Sidebar.Content>
+            <Sidebar.Group label="Pages">
+              <Sidebar.Item current render={<a href="#entry" />}>
+                Entry page
+              </Sidebar.Item>
+              <Sidebar.Action icon={<svg />} onClick={addPage}>
+                Add page
+              </Sidebar.Action>
+            </Sidebar.Group>
+          </Sidebar.Content>
+        </Sidebar.Root>
+      </>
+    );
+  }
+
+  await act(async () => root.render(<Pages />));
+  await act(async () => toggle().click());
+
+  const add = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+    (button) => button.textContent === "Add page",
+  )!;
+
+  await act(async () => add.click());
+
+  expect(addPage).toHaveBeenCalled();
+  await vi.waitFor(() => expect(toggle().getAttribute("aria-expanded")).toBe("false"));
+});
+
 test("narrowing the window doesn't spring the drawer open over the page", async () => {
   await render();
   await resize(false);

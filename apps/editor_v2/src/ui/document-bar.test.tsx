@@ -64,19 +64,24 @@ test("a preview can keep its document title without adding a second page heading
   expect(host.querySelector('[role="toolbar"]')?.textContent).toBe("Renew a passport");
 });
 
-test("where the work stands sits beside the title, and a failed save's message comes first under the bar", async () => {
+test("where the work stands sits beside publishing, and a failed save's message comes first under the bar", async () => {
   await render(
     <DocumentBar
       label="Page tools"
       title="Renew a passport"
       save={{ status: "failed", error: "We could not save this page.", onRetry: () => {} }}
+      publish={button("Save")}
       notices={<p>A newer version of this page has been saved.</p>}
     />,
   );
 
   const [bar, notices] = host.children;
 
-  expect(bar?.textContent).toBe("Renew a passportNot saved");
+  expect(bar?.textContent).toBe("Renew a passportNot savedSave");
+  // Read together with what sends the work on, not beside the title
+  const save = [...host.querySelectorAll("button")].find((item) => item.textContent === "Save");
+  expect(save?.previousElementSibling?.textContent).toBe("Not saved");
+  expect(host.querySelector("h1")?.nextElementSibling?.textContent).not.toBe("Not saved");
   expect([...notices!.children].map((notice) => notice.textContent)).toEqual([
     "We could not save this page.Try again",
     "A newer version of this page has been saved.",

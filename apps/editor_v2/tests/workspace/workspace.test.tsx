@@ -137,6 +137,7 @@ async function mountWorkspace(
   path = "/services/service/fees",
   {
     roles = ["editor", "approver"],
+    wide = true,
     publicIds = [],
     services = [detail],
     me,
@@ -149,6 +150,8 @@ async function mountWorkspace(
     ]),
   }: {
     roles?: readonly string[];
+    /** Whether the screen is wide enough for the menu beside the page; narrower, it's a drawer. */
+    wide?: boolean;
     publicIds?: readonly string[];
     services?: ServiceDetail[];
     /** How /editor/me answers, when not at once with `roles`. */
@@ -162,7 +165,7 @@ async function mountWorkspace(
   } = {},
 ) {
   vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: true,
+    matches: wide,
     media: query,
     addEventListener: () => {},
     removeEventListener: () => {},
@@ -648,26 +651,126 @@ async function listedServiceDelete(title: string) {
   return screen.getByRole("menuitem", { name: "Delete service…" });
 }
 
+const publicPermit: ServiceDetail = {
+  ...permit,
+  service: { ...permit.service, visibility: "public" },
+};
+
 test.each([
   { listed: detail, reason: "Delete its other pages first." },
+  { listed: publicPermit, reason: "Only approvers can delete a public service." },
+  { listed: permit, roles: [], reason: "You need the editor role to delete services." },
   {
-    listed: { ...permit, service: { ...permit.service, visibility: "public" as const } },
-    reason: "Only approvers can delete a public service.",
+    listed: publicPermit,
+    me: async () => Response.json({}, { status: 503 }),
+    reason: "We couldn’t check your permissions.",
   },
-])("a blocked list delete explains why: $reason", async ({ listed, reason }) => {
+])("a blocked list delete explains why: $reason", async ({ listed, roles, me, reason }) => {
   const { service } = listed;
-  const h = await mountWorkspace("/services", { roles: ["editor"], services: [listed] });
+
+  const h = await mountWorkspace("/services", {
+    roles: roles ?? ["editor"],
+    me,
+    services: [listed],
+  });
 
   const remove = vi.spyOn(h.router.options.context.api, "deletePage");
   const item = await listedServiceDelete(service.title);
+  await until(() => expect(reasonFor(item)).toBe(reason));
   expect(item.getAttribute("aria-disabled")).toBe("true");
-  expect(reasonFor(item)).toBe(reason);
   await act(async () => item.click());
   await act(async () => screen.getByText(reason).click());
   expect(h.router.state.location.href).toBe("/services");
   expect(question()).toBeNull();
   expect(remove).not.toHaveBeenCalled();
   expect(h.asked).not.toContain(`/pages/${service.id}`);
+});
+
+test.each([
+  { changed: { visibility: "public" as const }, now: "public" },
+  { changed: { parent_id: "service" }, now: "under another page" },
+])(
+  "a list delete is held back when its entry page is $now since the list was read",
+  async ({ changed }) => {
+    const h = await mountWorkspace("/services", { services: [permit] });
+    h.serverPages.set(permitPage.id, { ...permitPage, ...changed });
+
+    const item = await listedServiceDelete(permit.service.title);
+    await until(() =>
+      expect(reasonFor(item)).toBe("The service has changed. Refresh the list before deleting it."),
+    );
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+  },
+);
+
+test("a list delete waits while the service's page is still saving", async () => {
+  // Under no category: the fixture lists none, and a page under one it doesn't know won't save
+  const serverPages = new Map([[permitPage.id, { ...permitPage, category_id: null }]]);
+  const h = await mountWorkspace("/services/permit/permit", { services: [permit], serverPages });
+  await until(() => expect(activeTitle()?.value).toBe(permitPage.title));
+  await editTitle("Saving permit");
+  const saved = Promise.withResolvers<Response>();
+  const originalFetch = fetch;
+  vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) =>
+    init?.method === "PUT" ? saved.promise : originalFetch(url, init),
+  );
+  await click("Save");
+  await act(async () => h.router.navigate({ to: "/services", ignoreBlocker: true }));
+
+  const item = await listedServiceDelete(permit.service.title);
+  expect(reasonFor(item)).toBe("Wait for the page to finish saving.");
+  expect(item.getAttribute("aria-disabled")).toBe("true");
+  await act(async () => item.click());
+  expect(question()).toBeNull();
+  await act(async () => saved.resolve(Response.json({ ...permitPage, title: "Saving permit" })));
+});
+
+test("a row's menu opens the service, and its entry page's history", async () => {
+  await mountWorkspace("/services", { services: [permit] });
+
+  const trigger = await screen.findByRole("button", {
+    name: `Actions for ${permit.service.title}`,
+  });
+
+  await act(async () => trigger.click());
+
+  expect(screen.getByRole("menuitem", { name: "Open" }).getAttribute("href")).toBe(
+    "/services/permit/permit",
+  );
+  expect(screen.getByRole("menuitem", { name: "Entry page history" }).getAttribute("href")).toBe(
+    "/history/permit?service=permit",
+  );
+});
+
+test("a page the editor can't show can still be deleted from its bar", async () => {
+  const serverPages = new Map<string, ApiPage>([
+    ...pages,
+    ["fourth", { ...pages.get("fourth")!, body_markdown: "<!-- Keep this note -->" }],
+  ]);
+
+  const h = await mountWorkspace("/services/service/fourth", { serverPages });
+  await until(() => expect(document.body.textContent).toContain("This page can’t be edited here"));
+  const row = await deleteRow();
+  expect(row.getAttribute("aria-disabled")).not.toBe("true");
+  const remove = vi.spyOn(h.router.options.context.api, "deletePage");
+  await act(async () => row.click());
+  await click("Delete page", question());
+  await until(() => expect(remove).toHaveBeenCalled());
+  expect(remove.mock.calls[0]?.[0]).toBe("fourth");
+});
+
+test("on a phone, Sign out is in the menu drawer, under who's signed in", async () => {
+  const h = await mountWorkspace("/services", { wide: false });
+  // The bar's own goes on a phone, where the logo, Menu and your access fill it
+  expect(control("Sign out", document.querySelector("header")!).classList).toContain(
+    "max-sm:hidden",
+  );
+
+  await click("Menu");
+  const drawer = document.querySelector<HTMLElement>('nav[aria-label="Menu"]')!;
+  expect(drawer.textContent).toContain("author@govtech.bb");
+  await click("Sign out", drawer);
+  await until(() => expect(h.auth.signOut).toHaveBeenCalledOnce());
 });
 
 test("a list delete stays disabled when its entry version cannot be read", async () => {

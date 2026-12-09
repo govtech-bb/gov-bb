@@ -674,7 +674,7 @@ function RemotePageEditor({
   const readStatus = readError instanceof ApiFailure ? readError.status : undefined;
   const readRefused = readStatus === 401 || readStatus === 403 || readStatus === 404;
 
-  // Its alert beside the title says so in a word or two
+  // Its alert beside Save says so in a word or two
   const readLabel =
     readStatus === 401
       ? "Session ended"
