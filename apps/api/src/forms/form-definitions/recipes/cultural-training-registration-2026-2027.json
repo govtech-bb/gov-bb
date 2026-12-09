@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-09T19:54:38.000Z",
+  "updatedAt": "2026-12-09T19:59:18.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -41,6 +41,14 @@
       "stepId": "guardian-details",
       "title": "Your details",
       "elements": [
+        {
+          "ref": "components/content",
+          "overrides": {
+            "fieldId": "guardian-details-intro",
+            "variant": "text",
+            "content": "Tell us about yourself first. You will tell us about the person you are registering after this."
+          }
+        },
         {
           "ref": "components/first-name",
           "overrides": {
@@ -338,7 +346,7 @@
                 "transform": "yearsSince",
                 "operator": "lt",
                 "value": 18,
-                "hint": "You can leave this blank if you are under 18."
+                "hint": "You can leave this blank if you are under 18. We will contact your parent or guardian."
               }
             ],
             "behaviours": [
@@ -364,6 +372,7 @@
           "ref": "components/email",
           "overrides": {
             "fieldId": "young-person-email",
+            "label": "Their email address",
             "validations": {
               "required": {
                 "value": false
@@ -391,7 +400,7 @@
                 "transform": "yearsSince",
                 "operator": "lt",
                 "value": 18,
-                "hint": "You can leave this blank if you are under 18."
+                "hint": "You can leave this blank if you are under 18. We will contact your parent or guardian."
               }
             ],
             "behaviours": [
@@ -417,6 +426,7 @@
           "ref": "components/telephone",
           "overrides": {
             "fieldId": "young-person-telephone",
+            "label": "Their telephone number",
             "validations": {
               "required": {
                 "value": false
@@ -871,7 +881,7 @@
           "ref": "components/generic-radio",
           "overrides": {
             "fieldId": "emergency-same-address",
-            "label": "Is their address the same as yours?",
+            "label": "Does the emergency contact live at the same address as you?",
             "options": [
               {
                 "label": "Yes",
@@ -887,16 +897,7 @@
                 "value": true,
                 "error": "Select whether the emergency contact's address is the same as yours"
               }
-            },
-            "conditionalLabel": [
-              {
-                "targetStepId": "who-are-you-registering",
-                "targetFieldId": "who-are-you-registering",
-                "operator": "equal",
-                "value": "someone-else",
-                "label": "Does the emergency contact live at the same address as you?"
-              }
-            ]
+            }
           }
         },
         {
@@ -3709,9 +3710,9 @@
           "ref": "components/confirmation",
           "overrides": {
             "fieldId": "parent-confirmed",
-            "label": "Parent or guardian agreement",
+            "label": "Ask your parent or guardian to read this and tick the box",
             "ui": {
-              "hideLabel": true
+              "hideLabel": false
             },
             "options": [
               {
