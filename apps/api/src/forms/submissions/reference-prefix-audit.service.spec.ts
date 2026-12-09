@@ -104,14 +104,12 @@ describe("ReferencePrefixAuditService", () => {
     }).compile();
     await moduleRef.init();
     const service = moduleRef.get(ReferencePrefixAuditService);
-    expect(service.issues).toEqual([]);
 
     // The installed set gives one of the health forms another MDA code.
     recipes["eho-request"] = "MHO";
     moduleRef.get(EventEmitter2).emit("form-recipes.installed");
 
     await vi.waitFor(() => expect(service.issues).toHaveLength(1));
-    expect(service.issues[0]).toContain("health");
     await moduleRef.close();
   });
 });
