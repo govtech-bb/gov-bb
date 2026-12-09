@@ -63,6 +63,10 @@ There are 2 ways to register. You can:
 
    Return the completed form to the Division of Youth Affairs.
 
+## Cost
+
+There is no cost for this service.
+
 ## What happens after you register
 
 The Youth Development Programme will tell you when and where your training starts.
