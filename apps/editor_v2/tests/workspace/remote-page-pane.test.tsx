@@ -1431,7 +1431,11 @@ test("a save the API refuses (403) says why and offers no retry, keeping the wor
   const h = await mountPage(async (_url, init) =>
     init?.method === "PUT"
       ? Response.json(
-          { error: "forbidden", message: "Only approvers can change who can see a page." },
+          {
+            error: "forbidden",
+            message:
+              "You don't have permission to create, change and delete pages, restore an earlier version, and submit a change for review. Ask an admin for the editor role.",
+          },
           { status: 403 },
         )
       : Response.json(page),
@@ -1443,7 +1447,7 @@ test("a save the API refuses (403) says why and offers no retry, keeping the wor
   await act(async () => {
     await vi.waitFor(() =>
       expect(document.querySelector('[role="alert"]')?.textContent).toContain(
-        "Only approvers can change who can see a page.",
+        "You don't have permission to create, change and delete pages, restore an earlier version, and submit a change for review. Ask an admin for the editor role.",
       ),
     );
   });
