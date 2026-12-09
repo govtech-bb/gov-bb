@@ -25,8 +25,9 @@
  *  - On the "myself" route, `applicant-email` and `applicant-telephone` are
  *    required at 18 or over and optional under 18. The "someone-else" route
  *    shows optional `young-person-email` and `young-person-telephone` instead.
- *  - `emergency-contact` is skipped when the guardian or parent says they are
- *    the emergency contact.
+ *  - `emergency-contact` comes straight after the contact details steps
+ *    (after `parent-contact-details`, which may be hidden). It is skipped when
+ *    the guardian or parent says they are the emergency contact.
  *  - Address line 1 fields are address lookups. They are filled as plain text
  *    (no suggestion picked), with the geocoder mocked so nothing reaches the
  *    metered provider.
@@ -157,6 +158,15 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
     await selectRadio(page, step, "applicant-same-address-as-guardian", "yes");
     await advance(page, step);
 
+    // ─── Their emergency contact (the guardian said they are not it) ─────────
+    step = expectStep(page, "emergency-contact", { exact: true });
+    await fillName(page, step, "emergency");
+    await selectDropdown(page, step, "emergency-relationship", "grandparent");
+    await fillField(page, step, "emergency-telephone", "246-421-5678");
+    await selectRadio(page, step, "emergency-same-address", "no");
+    await fillAddress(page, step, "emergency");
+    await advance(page, step);
+
     // ─── Their school or work ────────────────────────────────────────────────
     step = expectStep(page, "school-or-work", { exact: true });
     await tickCheckbox(page, step, "current-status", "at-school-full-time");
@@ -219,15 +229,6 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
     );
     await advance(page, step);
 
-    // ─── Their emergency contact (the guardian said they are not it) ─────────
-    step = expectStep(page, "emergency-contact", { exact: true });
-    await fillName(page, step, "emergency");
-    await selectDropdown(page, step, "emergency-relationship", "grandparent");
-    await fillField(page, step, "emergency-telephone", "246-421-5678");
-    await selectRadio(page, step, "emergency-same-address", "no");
-    await fillAddress(page, step, "emergency");
-    await advance(page, step);
-
     // ─── Photos ──────────────────────────────────────────────────────────────
     step = expectStep(page, "photos", { exact: true });
     await selectRadio(page, step, "photo-permission", "yes");
@@ -274,7 +275,7 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
     await selectRadio(page, step, "parent-is-emergency-contact", "yes");
     await advance(page, step);
 
-    // ─── Your school or work ─────────────────────────────────────────────────
+    // ─── Emergency contact is skipped: straight to school or work ────────────
     step = expectStep(page, "school-or-work", { exact: true });
     await tickCheckbox(page, step, "current-status", "not-working");
     await advance(page, step);
@@ -300,7 +301,6 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
     await selectDropdown(page, step, "how-did-you-find-out", "radio");
     await advance(page, step);
 
-    // ─── Emergency contact is skipped: straight to photos ────────────────────
     step = expectStep(page, "photos", { exact: true });
     await selectRadio(page, step, "photo-permission", "no");
     await advance(page, step);
@@ -333,7 +333,16 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
     await fillAddress(page, step, "applicant");
     await advance(page, step);
 
-    // ─── No parent steps: straight to school or work ─────────────────────────
+    // ─── Your emergency contact: shown, as no parent step was answered ───────
+    step = expectStep(page, "emergency-contact", { exact: true });
+    await fillName(page, step, "emergency");
+    await selectDropdown(page, step, "emergency-relationship", "other");
+    await fillField(page, step, "emergency-relationship-other", "Godparent");
+    await fillField(page, step, "emergency-telephone", "246-421-5678");
+    await selectRadio(page, step, "emergency-same-address", "yes");
+    await advance(page, step);
+
+    // ─── School or work ──────────────────────────────────────────────────────
     step = expectStep(page, "school-or-work", { exact: true });
     await tickCheckbox(page, step, "current-status", "working-part-time");
     await tickCheckbox(page, step, "current-status", "other");
@@ -363,15 +372,6 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
       "how-did-you-find-out",
       "friend-or-family",
     );
-    await advance(page, step);
-
-    // ─── Your emergency contact: shown, as no parent step was answered ───────
-    step = expectStep(page, "emergency-contact", { exact: true });
-    await fillName(page, step, "emergency");
-    await selectDropdown(page, step, "emergency-relationship", "other");
-    await fillField(page, step, "emergency-relationship-other", "Godparent");
-    await fillField(page, step, "emergency-telephone", "246-421-5678");
-    await selectRadio(page, step, "emergency-same-address", "yes");
     await advance(page, step);
 
     step = expectStep(page, "photos", { exact: true });

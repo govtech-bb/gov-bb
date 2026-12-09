@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-09T19:48:41.000Z",
+  "updatedAt": "2026-12-09T19:54:38.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -762,6 +762,211 @@
           "transform": "yearsSince",
           "operator": "lt",
           "value": 18
+        }
+      ]
+    },
+    {
+      "stepId": "emergency-contact",
+      "title": "Your emergency contact",
+      "conditionalTitle": [
+        {
+          "targetStepId": "who-are-you-registering",
+          "targetFieldId": "who-are-you-registering",
+          "operator": "equal",
+          "value": "someone-else",
+          "title": "Their emergency contact"
+        }
+      ],
+      "elements": [
+        {
+          "ref": "components/first-name",
+          "overrides": {
+            "fieldId": "emergency-first-name"
+          }
+        },
+        {
+          "ref": "components/middle-name",
+          "overrides": {
+            "fieldId": "emergency-middle-names",
+            "label": "Middle name or names",
+            "hint": "Enter all middle names in order.",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/last-name",
+          "overrides": {
+            "fieldId": "emergency-last-name"
+          }
+        },
+        {
+          "ref": "components/relationship",
+          "overrides": {
+            "fieldId": "emergency-relationship",
+            "label": "What is this person's relationship to you?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "What is this person's relationship to the person you are registering?"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "emergency-relationship-other",
+            "label": "Tell us their relationship to you",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Tell us the emergency contact's relationship"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Tell us their relationship to the person you are registering"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "emergency-relationship",
+                "operator": "equal",
+                "value": "other"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/telephone",
+          "overrides": {
+            "fieldId": "emergency-telephone"
+          }
+        },
+        {
+          "ref": "components/telephone",
+          "overrides": {
+            "fieldId": "emergency-other-telephone",
+            "label": "Other telephone number",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "emergency-same-address",
+            "label": "Is their address the same as yours?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select whether the emergency contact's address is the same as yours"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Does the emergency contact live at the same address as you?"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/address-lookup",
+          "overrides": {
+            "fieldId": "emergency-address-line-1",
+            "label": "Address line 1",
+            "geocodeTargets": {
+              "line2FieldId": "emergency-address-line-2",
+              "parishFieldId": "emergency-parish"
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "emergency-same-address",
+                "operator": "equal",
+                "value": "no"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/address",
+          "overrides": {
+            "fieldId": "emergency-address-line-2",
+            "label": "Address line 2",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "emergency-same-address",
+                "operator": "equal",
+                "value": "no"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/parish",
+          "overrides": {
+            "fieldId": "emergency-parish",
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "emergency-same-address",
+                "operator": "equal",
+                "value": "no"
+              }
+            ]
+          }
+        }
+      ],
+      "behaviours": [
+        {
+          "type": "stepConditionalOn",
+          "targetStepId": "guardian-contact-details",
+          "targetFieldId": "guardian-is-emergency-contact",
+          "operator": "notEqual",
+          "value": "yes"
+        },
+        {
+          "type": "stepConditionalOn",
+          "targetStepId": "parent-contact-details",
+          "targetFieldId": "parent-is-emergency-contact",
+          "operator": "notEqual",
+          "value": "yes"
         }
       ]
     },
@@ -3397,211 +3602,6 @@
               }
             ]
           }
-        }
-      ]
-    },
-    {
-      "stepId": "emergency-contact",
-      "title": "Your emergency contact",
-      "conditionalTitle": [
-        {
-          "targetStepId": "who-are-you-registering",
-          "targetFieldId": "who-are-you-registering",
-          "operator": "equal",
-          "value": "someone-else",
-          "title": "Their emergency contact"
-        }
-      ],
-      "elements": [
-        {
-          "ref": "components/first-name",
-          "overrides": {
-            "fieldId": "emergency-first-name"
-          }
-        },
-        {
-          "ref": "components/middle-name",
-          "overrides": {
-            "fieldId": "emergency-middle-names",
-            "label": "Middle name or names",
-            "hint": "Enter all middle names in order.",
-            "validations": {
-              "required": {
-                "value": false
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/last-name",
-          "overrides": {
-            "fieldId": "emergency-last-name"
-          }
-        },
-        {
-          "ref": "components/relationship",
-          "overrides": {
-            "fieldId": "emergency-relationship",
-            "label": "What is this person's relationship to you?",
-            "conditionalLabel": [
-              {
-                "targetStepId": "who-are-you-registering",
-                "targetFieldId": "who-are-you-registering",
-                "operator": "equal",
-                "value": "someone-else",
-                "label": "What is this person's relationship to the person you are registering?"
-              }
-            ]
-          }
-        },
-        {
-          "ref": "components/generic-text",
-          "overrides": {
-            "fieldId": "emergency-relationship-other",
-            "label": "Tell us their relationship to you",
-            "validations": {
-              "required": {
-                "value": true,
-                "error": "Tell us the emergency contact's relationship"
-              }
-            },
-            "conditionalLabel": [
-              {
-                "targetStepId": "who-are-you-registering",
-                "targetFieldId": "who-are-you-registering",
-                "operator": "equal",
-                "value": "someone-else",
-                "label": "Tell us their relationship to the person you are registering"
-              }
-            ],
-            "behaviours": [
-              {
-                "type": "fieldConditionalOn",
-                "targetFieldId": "emergency-relationship",
-                "operator": "equal",
-                "value": "other"
-              }
-            ]
-          }
-        },
-        {
-          "ref": "components/telephone",
-          "overrides": {
-            "fieldId": "emergency-telephone"
-          }
-        },
-        {
-          "ref": "components/telephone",
-          "overrides": {
-            "fieldId": "emergency-other-telephone",
-            "label": "Other telephone number",
-            "validations": {
-              "required": {
-                "value": false
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/generic-radio",
-          "overrides": {
-            "fieldId": "emergency-same-address",
-            "label": "Is their address the same as yours?",
-            "options": [
-              {
-                "label": "Yes",
-                "value": "yes"
-              },
-              {
-                "label": "No",
-                "value": "no"
-              }
-            ],
-            "validations": {
-              "required": {
-                "value": true,
-                "error": "Select whether the emergency contact's address is the same as yours"
-              }
-            },
-            "conditionalLabel": [
-              {
-                "targetStepId": "who-are-you-registering",
-                "targetFieldId": "who-are-you-registering",
-                "operator": "equal",
-                "value": "someone-else",
-                "label": "Does the emergency contact live at the same address as you?"
-              }
-            ]
-          }
-        },
-        {
-          "ref": "components/address-lookup",
-          "overrides": {
-            "fieldId": "emergency-address-line-1",
-            "label": "Address line 1",
-            "geocodeTargets": {
-              "line2FieldId": "emergency-address-line-2",
-              "parishFieldId": "emergency-parish"
-            },
-            "behaviours": [
-              {
-                "type": "fieldConditionalOn",
-                "targetFieldId": "emergency-same-address",
-                "operator": "equal",
-                "value": "no"
-              }
-            ]
-          }
-        },
-        {
-          "ref": "components/address",
-          "overrides": {
-            "fieldId": "emergency-address-line-2",
-            "label": "Address line 2",
-            "validations": {
-              "required": {
-                "value": false
-              }
-            },
-            "behaviours": [
-              {
-                "type": "fieldConditionalOn",
-                "targetFieldId": "emergency-same-address",
-                "operator": "equal",
-                "value": "no"
-              }
-            ]
-          }
-        },
-        {
-          "ref": "components/parish",
-          "overrides": {
-            "fieldId": "emergency-parish",
-            "behaviours": [
-              {
-                "type": "fieldConditionalOn",
-                "targetFieldId": "emergency-same-address",
-                "operator": "equal",
-                "value": "no"
-              }
-            ]
-          }
-        }
-      ],
-      "behaviours": [
-        {
-          "type": "stepConditionalOn",
-          "targetStepId": "guardian-contact-details",
-          "targetFieldId": "guardian-is-emergency-contact",
-          "operator": "notEqual",
-          "value": "yes"
-        },
-        {
-          "type": "stepConditionalOn",
-          "targetStepId": "parent-contact-details",
-          "targetFieldId": "parent-is-emergency-contact",
-          "operator": "notEqual",
-          "value": "yes"
         }
       ]
     },
