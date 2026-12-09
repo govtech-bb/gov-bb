@@ -488,8 +488,11 @@ test("Escape closes a decision unmade and gives the focus back to the button tha
 test.each([
   [
     403,
-    { error: "forbidden", message: "You can't approve a change you made." },
-    "You can't approve a change you made.",
+    {
+      error: "forbidden",
+      message: "You can't approve or reject a change you made or submitted. Ask another approver.",
+    },
+    "You can't approve or reject a change you made or submitted. Ask another approver.",
   ],
   [409, { error: "version_conflict", message: "Changed." }, "This change"],
 ])(
@@ -586,7 +589,11 @@ test("a rejection refused (403) says why and reads the change and the roles agai
 
   server.answer(() =>
     Response.json(
-      { error: "forbidden", message: "You need the approver role to do this." },
+      {
+        error: "forbidden",
+        message:
+          "You don't have permission to publish or reject a change. Ask an admin for the approver role.",
+      },
       { status: 403 },
     ),
   );
@@ -608,7 +615,7 @@ test("a rejection refused (403) says why and reads the change and the roles agai
   await until(() => expect(dialog()).toBeNull());
   await until(() =>
     expect(host.querySelector('[role="alert"]')?.textContent).toContain(
-      "You need the approver role to do this.",
+      "You don't have permission to publish or reject a change. Ask an admin for the approver role.",
     ),
   );
   await until(() => expect(server.reads().length).toBeGreaterThan(reads));
