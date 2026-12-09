@@ -117,6 +117,33 @@ The prod gate lives in `FormDefinitionsService.source()`. End-user callers
 don't need to remember it — they call `getRecipe()` and the right source is
 chosen for them.
 
+### Switching staging to `api_v2` (#3217)
+
+Both APIs' settings live in alpha-infra. An apply only registers a new task
+definition, so after each one roll the service onto it:
+`aws ecs update-service --cluster simple-service-builder-staging --service ssb-api-staging --task-definition ssb-api-staging`
+for api v1, and the same with `api-v2-staging` for api_v2.
+Re-running the latest Deploy Staging run repeats the import, its check and
+the forms smoke tests without deploying anything new.
+
+1. Set the GitHub secret `MONITORING_API_TOKEN_STAGING` and the variable
+   `FORM_RECIPES_IMPORT_STAGING=true`, then re-run Deploy Staging. Its
+   "Import form recipes into api_v2" job fills the table. api v1 is still in
+   `files` mode, so its check has nothing to check yet.
+2. alpha-infra gives both APIs one generated `FORM_RECIPES_SECRET`, and api
+   v1 `FORM_RECIPES_URL` and `RECIPE_SOURCE=shadow`. Roll api_v2, then api
+   v1, and re-run Deploy Staging. The import job now fails if any stored
+   recipe differs from api v1's file.
+3. alpha-infra sets `RECIPE_SOURCE=api_v2`. Roll api v1, run "Check staging
+   api v1's form recipes" with `api_v2`, then re-run Deploy Staging for the
+   smoke tests.
+
+**Rollback.** alpha-infra sets `RECIPE_SOURCE=files`, and api v1 is rolled.
+api v1 then makes no request to api_v2 and serves the recipe files in its
+image. Run "Check staging api v1's form recipes" with `files`, then re-run
+Deploy Staging for the smoke tests. The import can stay on: in `files` mode it
+changes nothing api v1 serves.
+
 ### `NODE_ENV`
 
 Treated normally for everything else. The only recipe-specific behavior is
