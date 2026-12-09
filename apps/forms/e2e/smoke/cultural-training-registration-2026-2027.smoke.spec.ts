@@ -1,0 +1,277 @@
+/**
+ * cultural-training-registration-2026-2027.smoke.spec.ts
+ *
+ * Live, on-demand smoke test for the "Register for the National Community
+ * Cultural Training Programme" form (formId
+ * `cultural-training-registration-2026-2027`).
+ *
+ * Drives the real form, fills every visible/required field with valid data,
+ * SUBMITS FOR REAL, and asserts the confirmation screen. The form has two
+ * email processors (applicant or parent/guardian, and MDA), so run it with
+ * SMOKE_SUBMISSION_TOKEN set to drop them. The recipe is a draft, so a run
+ * also needs PREVIEW_TOKEN.
+ *
+ * Like the other smoke specs this lives under e2e/smoke and runs only via
+ * playwright.smoke.config.ts. Shared helpers live in ../helpers/smoke.
+ *
+ * Notes (from the recipe contract):
+ *  - `who-are-you-registering` picks the route. "someone-else" shows the
+ *    `guardian-details` and `guardian-contact-details` steps before the young
+ *    person's details. "myself" with an age under 17 shows `parent-details`
+ *    and `parent-contact-details` after them. "myself" aged 17 or over shows
+ *    neither (not walked here).
+ *  - `date-of-birth` has no age limit; the age it gives only picks the route
+ *    (under 17 shows the parent steps).
+ *  - `applicant-email` is optional under 17; `applicant-telephone` is optional
+ *    on the "someone-else" route.
+ *  - `emergency-contact` is skipped when the guardian or parent says they are
+ *    the emergency contact.
+ *  - Address line 1 fields are address lookups. They are filled as plain text
+ *    (no suggestion picked), with the geocoder mocked so nothing reaches the
+ *    metered provider.
+ *  - The declaration step shows one parent or guardian agreement checkbox on
+ *    both routes walked here: `guardian-confirmed` or `parent-confirmed`.
+ *
+ *  - `experience` shows only when `has-experience` is "yes". It asks level,
+ *    years and place trained once for each area ticked in `training-areas`
+ *    (`<area>-level`, `<area>-experience-years`, `<area>-training-place`).
+ *
+ * Test 1, a parent registering a 12-year-old, reveals every conditional field:
+ * school name, experience for 2 areas, medical condition "other", a club,
+ * and a separate emergency contact with their own address.
+ * Test 2, a 15-year-old registering themselves, takes the parent route. The
+ * parent is the emergency contact, so that step is skipped, and every yes/no
+ * gate is answered "no".
+ */
+import { faker } from "@faker-js/faker";
+import { expect, test, type Page } from "@playwright/test";
+import {
+  STEP_TIMEOUT,
+  advance,
+  expectStep,
+  fillDate,
+  fillField,
+  mockGeocoder,
+  openSmokeForm,
+  selectDropdown,
+  selectRadio,
+  submitAndConfirm,
+  tickCheckbox,
+} from "../helpers/smoke";
+
+const FORM_ID = "cultural-training-registration-2026-2027";
+
+/** A date of birth that gives `age` today, safely away from the birthday. */
+function birthDateForAge(age: number): [number, number, number] {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() - age);
+  d.setMonth(d.getMonth() - 2);
+  return [d.getDate(), d.getMonth() + 1, d.getFullYear()];
+}
+
+/** National ID in the YYMMDD-XXXX shape the field's mask and pattern expect. */
+function nationalIdFor([day, month, year]: [number, number, number]): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(year % 100)}${pad(month)}${pad(day)}-${faker.string.numeric(4)}`;
+}
+
+async function fillName(page: Page, step: string, prefix: string) {
+  await fillField(page, step, `${prefix}-first-name`, faker.person.firstName());
+  await fillField(page, step, `${prefix}-last-name`, faker.person.lastName());
+}
+
+async function fillAddress(page: Page, step: string, prefix: string) {
+  await fillField(page, step, `${prefix}-address-line-1`, "12 Smoke Test Road");
+  await selectDropdown(page, step, `${prefix}-parish`, "st-michael");
+}
+
+async function openForm(page: Page) {
+  await openSmokeForm(page, FORM_ID);
+  await page.waitForURL((url) => !!url.searchParams.get("step"), {
+    timeout: STEP_TIMEOUT,
+  });
+}
+
+async function fillApplicantDetails(page: Page, age: number) {
+  const step = expectStep(page, "applicant-details", { exact: true });
+  await fillName(page, step, "applicant");
+  const dob = birthDateForAge(age);
+  await fillDate(page, step, "date-of-birth", ...dob);
+  await selectRadio(page, step, "sex", "female");
+  await fillField(page, step, "national-id-number", nationalIdFor(dob));
+  await selectDropdown(page, step, "country-of-birth", "barbados");
+  await selectDropdown(page, step, "nationality", "barbadian");
+  await advance(page, step);
+}
+
+test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
+  test.beforeEach(async ({ page }) => {
+    await mockGeocoder(page);
+  });
+
+  test("a parent registers a 12-year-old, revealing every conditional field", async ({
+    page,
+  }) => {
+    await openForm(page);
+
+    // ─── Who are you registering? ────────────────────────────────────────────
+    let step = expectStep(page, "who-are-you-registering", { exact: true });
+    await selectRadio(page, step, "who-are-you-registering", "someone-else");
+    await advance(page, step);
+
+    // ─── Your details (the parent or guardian) ───────────────────────────────
+    step = expectStep(page, "guardian-details", { exact: true });
+    await fillName(page, step, "guardian");
+    await selectRadio(page, step, "guardian-relationship", "parent");
+    await advance(page, step);
+
+    // ─── Your contact details (the parent or guardian) ───────────────────────
+    step = expectStep(page, "guardian-contact-details", { exact: true });
+    await fillField(page, step, "guardian-email", "smoke-test@example.com");
+    await fillField(page, step, "guardian-telephone", "246-421-1234");
+    await fillAddress(page, step, "guardian");
+    await selectRadio(page, step, "guardian-is-emergency-contact", "no");
+    await advance(page, step);
+
+    // ─── Their details ───────────────────────────────────────────────────────
+    await fillApplicantDetails(page, 12);
+
+    // ─── Their contact details: email and telephone are optional here ────────
+    step = expectStep(page, "applicant-contact-details", { exact: true });
+    await selectRadio(page, step, "applicant-same-address-as-guardian", "yes");
+    await advance(page, step);
+
+    // ─── Their school or work ────────────────────────────────────────────────
+    step = expectStep(page, "school-or-work", { exact: true });
+    await tickCheckbox(page, step, "current-status", "at-school-full-time");
+    await fillField(page, step, "school-name", "Smoke Test Secondary School");
+    await advance(page, step);
+
+    // ─── The training they want ──────────────────────────────────────────────
+    step = expectStep(page, "training", { exact: true });
+    await tickCheckbox(page, step, "training-areas", "dance");
+    await tickCheckbox(page, step, "training-areas", "drumming");
+    await selectRadio(page, step, "has-experience", "yes");
+    await advance(page, step);
+
+    // ─── Their experience: level, years and place for each area ticked ───────
+    step = expectStep(page, "experience", { exact: true });
+    await selectDropdown(page, step, "dance-level", "intermediate");
+    await fillField(page, step, "dance-experience-years", "2");
+    await fillField(page, step, "dance-training-place", "Church dance group");
+    await selectDropdown(page, step, "drumming-level", "beginner");
+    await fillField(page, step, "drumming-experience-years", "0");
+    await fillField(page, step, "drumming-training-place", "School band");
+    await expect(
+      page.locator(`[id="${step}_violin-level"]`),
+      "an area that was not ticked must not be asked about",
+    ).toHaveCount(0);
+    await advance(page, step);
+
+    // ─── Their health ────────────────────────────────────────────────────────
+    step = expectStep(page, "health", { exact: true });
+    await selectRadio(page, step, "has-medical-conditions", "yes");
+    await tickCheckbox(page, step, "medical-conditions", "asthma");
+    await tickCheckbox(page, step, "medical-conditions", "other");
+    await fillField(page, step, "medical-condition-other", "Mild eczema");
+    await fillField(page, step, "medication", "Inhaler when needed");
+    await advance(page, step);
+
+    // ─── Clubs and groups ────────────────────────────────────────────────────
+    step = expectStep(page, "clubs-and-groups", { exact: true });
+    await selectRadio(page, step, "belongs-to-clubs", "yes");
+    await fillField(page, step, "club-name", "Smoke Test Youth Club");
+    await fillField(page, step, "how-did-you-find-out", "Youth commissioner");
+    await advance(page, step);
+
+    // ─── Their emergency contact (the guardian said they are not it) ─────────
+    step = expectStep(page, "emergency-contact", { exact: true });
+    await fillName(page, step, "emergency");
+    await selectDropdown(page, step, "emergency-relationship", "grandparent");
+    await fillField(page, step, "emergency-telephone", "246-421-5678");
+    await selectRadio(page, step, "emergency-same-address", "no");
+    await fillAddress(page, step, "emergency");
+    await advance(page, step);
+
+    // ─── Photos ──────────────────────────────────────────────────────────────
+    step = expectStep(page, "photos", { exact: true });
+    await selectRadio(page, step, "photo-permission", "yes");
+    await advance(page, step);
+
+    // ─── Check your answers → declaration ────────────────────────────────────
+    step = expectStep(page, "check-your-answers", { exact: true });
+    await advance(page, step);
+
+    step = expectStep(page, "declaration", { exact: true });
+    await tickCheckbox(page, step, "declaration-confirmed", "confirmed");
+    await tickCheckbox(page, step, "guardian-confirmed", "confirmed");
+
+    await submitAndConfirm(page, { heading: "Registration submitted" });
+  });
+
+  test("a 15-year-old registers themselves, with their parent as emergency contact", async ({
+    page,
+  }) => {
+    await openForm(page);
+
+    let step = expectStep(page, "who-are-you-registering", { exact: true });
+    await selectRadio(page, step, "who-are-you-registering", "myself");
+    await advance(page, step);
+
+    // ─── Your details ────────────────────────────────────────────────────────
+    await fillApplicantDetails(page, 15);
+
+    // ─── Your contact details: email optional under 17, telephone required ───
+    step = expectStep(page, "applicant-contact-details", { exact: true });
+    await fillField(page, step, "applicant-telephone", "246-230-1234");
+    await fillAddress(page, step, "applicant");
+    await advance(page, step);
+
+    // ─── Your parent or guardian (shown because under 17) ────────────────────
+    step = expectStep(page, "parent-details", { exact: true });
+    await fillName(page, step, "parent");
+    await selectRadio(page, step, "parent-relationship", "guardian");
+    await advance(page, step);
+
+    step = expectStep(page, "parent-contact-details", { exact: true });
+    await fillField(page, step, "parent-email", "smoke-test@example.com");
+    await fillField(page, step, "parent-telephone", "246-421-1234");
+    await selectRadio(page, step, "parent-same-address", "yes");
+    await selectRadio(page, step, "parent-is-emergency-contact", "yes");
+    await advance(page, step);
+
+    // ─── Your school or work ─────────────────────────────────────────────────
+    step = expectStep(page, "school-or-work", { exact: true });
+    await tickCheckbox(page, step, "current-status", "not-working");
+    await advance(page, step);
+
+    // ─── The training you want ───────────────────────────────────────────────
+    step = expectStep(page, "training", { exact: true });
+    await tickCheckbox(page, step, "training-areas", "stilt-walking");
+    await selectRadio(page, step, "has-experience", "no");
+    await advance(page, step);
+
+    step = expectStep(page, "health", { exact: true });
+    await selectRadio(page, step, "has-medical-conditions", "no");
+    await advance(page, step);
+
+    step = expectStep(page, "clubs-and-groups", { exact: true });
+    await selectRadio(page, step, "belongs-to-clubs", "no");
+    await fillField(page, step, "how-did-you-find-out", "Radio");
+    await advance(page, step);
+
+    // ─── Emergency contact is skipped: straight to photos ────────────────────
+    step = expectStep(page, "photos", { exact: true });
+    await selectRadio(page, step, "photo-permission", "no");
+    await advance(page, step);
+
+    step = expectStep(page, "check-your-answers", { exact: true });
+    await advance(page, step);
+
+    step = expectStep(page, "declaration", { exact: true });
+    await tickCheckbox(page, step, "declaration-confirmed", "confirmed");
+    await tickCheckbox(page, step, "parent-confirmed", "confirmed");
+
+    await submitAndConfirm(page, { heading: "Registration submitted" });
+  });
+});

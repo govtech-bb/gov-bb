@@ -1,0 +1,2913 @@
+{
+  "formId": "cultural-training-registration-2026-2027",
+  "title": "Register for the National Community Cultural Training Programme",
+  "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
+  "createdAt": "2026-12-09T00:00:00.000Z",
+  "updatedAt": "2026-12-09T00:00:00.000Z",
+  "steps": [
+    {
+      "stepId": "who-are-you-registering",
+      "title": "Who are you registering?",
+      "elements": [
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "who-are-you-registering",
+            "label": "Who are you registering?",
+            "options": [
+              {
+                "label": "Myself",
+                "value": "myself"
+              },
+              {
+                "label": "My child, or a young person I am the guardian of",
+                "value": "someone-else"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select who you are registering"
+              }
+            },
+            "ui": {
+              "hideLabel": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "stepId": "guardian-details",
+      "title": "Your details",
+      "elements": [
+        {
+          "ref": "components/first-name",
+          "overrides": {
+            "fieldId": "guardian-first-name"
+          }
+        },
+        {
+          "ref": "components/middle-name",
+          "overrides": {
+            "fieldId": "guardian-middle-names",
+            "label": "Middle name or names",
+            "hint": "Enter all middle names in order.",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/last-name",
+          "overrides": {
+            "fieldId": "guardian-last-name"
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "guardian-relationship",
+            "label": "What is your relationship to the person you are registering?",
+            "options": [
+              {
+                "label": "Parent",
+                "value": "parent"
+              },
+              {
+                "label": "Guardian",
+                "value": "guardian"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select your relationship to the person you are registering"
+              }
+            }
+          }
+        }
+      ],
+      "behaviours": [
+        {
+          "type": "stepConditionalOn",
+          "targetStepId": "who-are-you-registering",
+          "targetFieldId": "who-are-you-registering",
+          "operator": "equal",
+          "value": "someone-else"
+        }
+      ]
+    },
+    {
+      "stepId": "guardian-contact-details",
+      "title": "Your contact details",
+      "elements": [
+        {
+          "ref": "components/email",
+          "overrides": {
+            "fieldId": "guardian-email"
+          }
+        },
+        {
+          "ref": "components/telephone",
+          "overrides": {
+            "fieldId": "guardian-telephone"
+          }
+        },
+        {
+          "ref": "components/telephone",
+          "overrides": {
+            "fieldId": "guardian-other-telephone",
+            "label": "Other telephone number",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/address-lookup",
+          "overrides": {
+            "fieldId": "guardian-address-line-1",
+            "label": "Address line 1",
+            "geocodeTargets": {
+              "line2FieldId": "guardian-address-line-2",
+              "parishFieldId": "guardian-parish"
+            }
+          }
+        },
+        {
+          "ref": "components/address",
+          "overrides": {
+            "fieldId": "guardian-address-line-2",
+            "label": "Address line 2",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/parish",
+          "overrides": {
+            "fieldId": "guardian-parish"
+          }
+        },
+        {
+          "ref": "components/content",
+          "overrides": {
+            "fieldId": "guardian-contact-use",
+            "variant": "text",
+            "content": "The Youth Development Programme will use these details to contact you about this registration."
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "guardian-is-emergency-contact",
+            "label": "Are you also the emergency contact for the person you are registering?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select whether you are also the emergency contact"
+              }
+            }
+          }
+        }
+      ],
+      "behaviours": [
+        {
+          "type": "stepConditionalOn",
+          "targetStepId": "who-are-you-registering",
+          "targetFieldId": "who-are-you-registering",
+          "operator": "equal",
+          "value": "someone-else"
+        }
+      ]
+    },
+    {
+      "stepId": "applicant-details",
+      "title": "Your details",
+      "conditionalTitle": [
+        {
+          "targetStepId": "who-are-you-registering",
+          "targetFieldId": "who-are-you-registering",
+          "operator": "equal",
+          "value": "someone-else",
+          "title": "Their details"
+        }
+      ],
+      "elements": [
+        {
+          "ref": "components/content",
+          "overrides": {
+            "fieldId": "applicant-details-intro",
+            "variant": "text",
+            "content": "Tell us about the person you are registering.",
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/first-name",
+          "overrides": {
+            "fieldId": "applicant-first-name"
+          }
+        },
+        {
+          "ref": "components/middle-name",
+          "overrides": {
+            "fieldId": "applicant-middle-names",
+            "label": "Middle name or names",
+            "hint": "Enter all middle names in order.",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/last-name",
+          "overrides": {
+            "fieldId": "applicant-last-name"
+          }
+        },
+        {
+          "ref": "components/date-of-birth",
+          "overrides": {
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Date of birth is required"
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/sex",
+          "overrides": {
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Sex is required"
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/national-id-number",
+          "overrides": {
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Barbados National Identification (ID) number is required"
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/country",
+          "overrides": {
+            "fieldId": "country-of-birth",
+            "label": "Country of birth",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Country of birth is required"
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/nationality",
+          "overrides": {
+            "label": "Nationality",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Nationality is required"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "stepId": "applicant-contact-details",
+      "title": "Your contact details",
+      "conditionalTitle": [
+        {
+          "targetStepId": "who-are-you-registering",
+          "targetFieldId": "who-are-you-registering",
+          "operator": "equal",
+          "value": "someone-else",
+          "title": "Their contact details"
+        }
+      ],
+      "elements": [
+        {
+          "ref": "components/email",
+          "overrides": {
+            "fieldId": "applicant-email",
+            "behaviours": [
+              {
+                "type": "optionalIf",
+                "targetStepId": "applicant-details",
+                "targetFieldId": "date-of-birth",
+                "transform": "yearsSince",
+                "operator": "lt",
+                "value": 17
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/telephone",
+          "overrides": {
+            "fieldId": "applicant-telephone",
+            "behaviours": [
+              {
+                "type": "optionalIf",
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/telephone",
+          "overrides": {
+            "fieldId": "applicant-other-telephone",
+            "label": "Other telephone number",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "applicant-same-address-as-guardian",
+            "label": "Is their address the same as yours?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select whether their address is the same as yours"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/address-lookup",
+          "overrides": {
+            "fieldId": "applicant-address-line-1",
+            "label": "Address line 1",
+            "geocodeTargets": {
+              "line2FieldId": "applicant-address-line-2",
+              "parishFieldId": "applicant-parish"
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "applicant-same-address-as-guardian",
+                "operator": "notEqual",
+                "value": "yes"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/address",
+          "overrides": {
+            "fieldId": "applicant-address-line-2",
+            "label": "Address line 2",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "applicant-same-address-as-guardian",
+                "operator": "notEqual",
+                "value": "yes"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/parish",
+          "overrides": {
+            "fieldId": "applicant-parish",
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "applicant-same-address-as-guardian",
+                "operator": "notEqual",
+                "value": "yes"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "stepId": "parent-details",
+      "title": "Your parent or guardian",
+      "elements": [
+        {
+          "ref": "components/content",
+          "overrides": {
+            "fieldId": "parent-details-intro",
+            "variant": "text",
+            "content": "Ask your parent or guardian to help you with this page."
+          }
+        },
+        {
+          "ref": "components/first-name",
+          "overrides": {
+            "fieldId": "parent-first-name"
+          }
+        },
+        {
+          "ref": "components/middle-name",
+          "overrides": {
+            "fieldId": "parent-middle-names",
+            "label": "Middle name or names",
+            "hint": "Enter all middle names in order.",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/last-name",
+          "overrides": {
+            "fieldId": "parent-last-name"
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "parent-relationship",
+            "label": "What is their relationship to you?",
+            "options": [
+              {
+                "label": "Parent",
+                "value": "parent"
+              },
+              {
+                "label": "Guardian",
+                "value": "guardian"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select their relationship to you"
+              }
+            }
+          }
+        }
+      ],
+      "behaviours": [
+        {
+          "type": "stepConditionalOn",
+          "targetStepId": "who-are-you-registering",
+          "targetFieldId": "who-are-you-registering",
+          "operator": "equal",
+          "value": "myself"
+        },
+        {
+          "type": "stepConditionalOn",
+          "targetStepId": "applicant-details",
+          "targetFieldId": "date-of-birth",
+          "transform": "yearsSince",
+          "operator": "lt",
+          "value": 17
+        }
+      ]
+    },
+    {
+      "stepId": "parent-contact-details",
+      "title": "Your parent or guardian's contact details",
+      "elements": [
+        {
+          "ref": "components/email",
+          "overrides": {
+            "fieldId": "parent-email"
+          }
+        },
+        {
+          "ref": "components/telephone",
+          "overrides": {
+            "fieldId": "parent-telephone"
+          }
+        },
+        {
+          "ref": "components/telephone",
+          "overrides": {
+            "fieldId": "parent-other-telephone",
+            "label": "Other telephone number",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/content",
+          "overrides": {
+            "fieldId": "parent-contact-use",
+            "variant": "text",
+            "content": "The Youth Development Programme will use these details to contact your parent or guardian about your registration."
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "parent-same-address",
+            "label": "Is your parent or guardian's address the same as yours?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select whether your parent or guardian's address is the same as yours"
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/address-lookup",
+          "overrides": {
+            "fieldId": "parent-address-line-1",
+            "label": "Address line 1",
+            "geocodeTargets": {
+              "line2FieldId": "parent-address-line-2",
+              "parishFieldId": "parent-parish"
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "parent-same-address",
+                "operator": "equal",
+                "value": "no"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/address",
+          "overrides": {
+            "fieldId": "parent-address-line-2",
+            "label": "Address line 2",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "parent-same-address",
+                "operator": "equal",
+                "value": "no"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/parish",
+          "overrides": {
+            "fieldId": "parent-parish",
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "parent-same-address",
+                "operator": "equal",
+                "value": "no"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "parent-is-emergency-contact",
+            "label": "Is your parent or guardian your emergency contact?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select whether your parent or guardian is your emergency contact"
+              }
+            }
+          }
+        }
+      ],
+      "behaviours": [
+        {
+          "type": "stepConditionalOn",
+          "targetStepId": "who-are-you-registering",
+          "targetFieldId": "who-are-you-registering",
+          "operator": "equal",
+          "value": "myself"
+        },
+        {
+          "type": "stepConditionalOn",
+          "targetStepId": "applicant-details",
+          "targetFieldId": "date-of-birth",
+          "transform": "yearsSince",
+          "operator": "lt",
+          "value": 17
+        }
+      ]
+    },
+    {
+      "stepId": "school-or-work",
+      "title": "Your school or work",
+      "conditionalTitle": [
+        {
+          "targetStepId": "who-are-you-registering",
+          "targetFieldId": "who-are-you-registering",
+          "operator": "equal",
+          "value": "someone-else",
+          "title": "Their school or work"
+        }
+      ],
+      "elements": [
+        {
+          "ref": "components/generic-checkbox",
+          "overrides": {
+            "fieldId": "current-status",
+            "label": "What are you doing at the moment?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "What are they doing at the moment?"
+              }
+            ],
+            "hint": "Select all that apply.",
+            "options": [
+              {
+                "label": "Working full-time",
+                "value": "working-full-time"
+              },
+              {
+                "label": "Working part-time",
+                "value": "working-part-time"
+              },
+              {
+                "label": "Self-employed",
+                "value": "self-employed"
+              },
+              {
+                "label": "At school full-time",
+                "value": "at-school-full-time"
+              },
+              {
+                "label": "At school part-time",
+                "value": "at-school-part-time"
+              },
+              {
+                "label": "Not working",
+                "value": "not-working"
+              },
+              {
+                "label": "Other",
+                "value": "other"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select at least one option for what you are doing at the moment"
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "school-name",
+            "label": "Name of your school, college or university",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Name of school, college or university is required"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Name of their school, college or university"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "current-status",
+                "operator": "in",
+                "value": [
+                  "at-school-full-time",
+                  "at-school-part-time"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "current-status-other",
+            "label": "Tell us what you are doing",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Tell us what you are doing at the moment"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Tell us what they are doing"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "current-status",
+                "operator": "in",
+                "value": [
+                  "other"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "stepId": "training",
+      "title": "The training you want",
+      "conditionalTitle": [
+        {
+          "targetStepId": "who-are-you-registering",
+          "targetFieldId": "who-are-you-registering",
+          "operator": "equal",
+          "value": "someone-else",
+          "title": "The training they want"
+        }
+      ],
+      "elements": [
+        {
+          "ref": "components/generic-checkbox",
+          "overrides": {
+            "fieldId": "training-areas",
+            "label": "Which training areas are you interested in?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Which training areas are they interested in?"
+              }
+            ],
+            "hint": "Select all that apply.",
+            "options": [
+              {
+                "label": "Cheerleading",
+                "value": "cheerleading"
+              },
+              {
+                "label": "Crochet",
+                "value": "crochet"
+              },
+              {
+                "label": "Dance",
+                "value": "dance"
+              },
+              {
+                "label": "Drama",
+                "value": "drama"
+              },
+              {
+                "label": "Drumming",
+                "value": "drumming"
+              },
+              {
+                "label": "Landship",
+                "value": "landship"
+              },
+              {
+                "label": "Shaggy Bear",
+                "value": "shaggy-bear"
+              },
+              {
+                "label": "Stilt walking",
+                "value": "stilt-walking"
+              },
+              {
+                "label": "Tuk Band",
+                "value": "tuk-band"
+              },
+              {
+                "label": "Violin",
+                "value": "violin"
+              },
+              {
+                "label": "Voice training",
+                "value": "voice-training"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select at least one training area"
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "has-experience",
+            "label": "Do you have any training or experience in the areas you chose?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select whether there is any training or experience in the areas chosen"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Do they have any training or experience in the areas chosen?"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "stepId": "experience",
+      "title": "Your experience",
+      "conditionalTitle": [
+        {
+          "targetStepId": "who-are-you-registering",
+          "targetFieldId": "who-are-you-registering",
+          "operator": "equal",
+          "value": "someone-else",
+          "title": "Their experience"
+        }
+      ],
+      "elements": [
+        {
+          "ref": "components/generic-select",
+          "overrides": {
+            "fieldId": "cheerleading-level",
+            "label": "What is your level in cheerleading?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "What is their level in cheerleading?"
+              }
+            ],
+            "options": [
+              {
+                "label": "Beginner",
+                "value": "beginner"
+              },
+              {
+                "label": "Intermediate",
+                "value": "intermediate"
+              },
+              {
+                "label": "Advanced",
+                "value": "advanced"
+              },
+              {
+                "label": "Expert",
+                "value": "expert"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Cheerleading level is required"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "cheerleading"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-number",
+          "overrides": {
+            "fieldId": "cheerleading-experience-years",
+            "label": "How many years of cheerleading experience do you have?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "How many years of cheerleading experience do they have?"
+              }
+            ],
+            "ui": {
+              "width": "short"
+            },
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Years of cheerleading experience is required"
+              },
+              "min": {
+                "value": 0,
+                "error": "Years of cheerleading experience must be 0 or more"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "cheerleading"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "cheerleading-training-place",
+            "label": "Where did you train in cheerleading?",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Where you trained in cheerleading is required"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Where did they train in cheerleading?"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "cheerleading"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-select",
+          "overrides": {
+            "fieldId": "crochet-level",
+            "label": "What is your level in crochet?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "What is their level in crochet?"
+              }
+            ],
+            "options": [
+              {
+                "label": "Beginner",
+                "value": "beginner"
+              },
+              {
+                "label": "Intermediate",
+                "value": "intermediate"
+              },
+              {
+                "label": "Advanced",
+                "value": "advanced"
+              },
+              {
+                "label": "Expert",
+                "value": "expert"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Crochet level is required"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "crochet"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-number",
+          "overrides": {
+            "fieldId": "crochet-experience-years",
+            "label": "How many years of crochet experience do you have?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "How many years of crochet experience do they have?"
+              }
+            ],
+            "ui": {
+              "width": "short"
+            },
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Years of crochet experience is required"
+              },
+              "min": {
+                "value": 0,
+                "error": "Years of crochet experience must be 0 or more"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "crochet"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "crochet-training-place",
+            "label": "Where did you train in crochet?",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Where you trained in crochet is required"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Where did they train in crochet?"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "crochet"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-select",
+          "overrides": {
+            "fieldId": "dance-level",
+            "label": "What is your level in dance?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "What is their level in dance?"
+              }
+            ],
+            "options": [
+              {
+                "label": "Beginner",
+                "value": "beginner"
+              },
+              {
+                "label": "Intermediate",
+                "value": "intermediate"
+              },
+              {
+                "label": "Advanced",
+                "value": "advanced"
+              },
+              {
+                "label": "Expert",
+                "value": "expert"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Dance level is required"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "dance"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-number",
+          "overrides": {
+            "fieldId": "dance-experience-years",
+            "label": "How many years of dance experience do you have?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "How many years of dance experience do they have?"
+              }
+            ],
+            "ui": {
+              "width": "short"
+            },
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Years of dance experience is required"
+              },
+              "min": {
+                "value": 0,
+                "error": "Years of dance experience must be 0 or more"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "dance"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "dance-training-place",
+            "label": "Where did you train in dance?",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Where you trained in dance is required"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Where did they train in dance?"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "dance"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-select",
+          "overrides": {
+            "fieldId": "drama-level",
+            "label": "What is your level in drama?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "What is their level in drama?"
+              }
+            ],
+            "options": [
+              {
+                "label": "Beginner",
+                "value": "beginner"
+              },
+              {
+                "label": "Intermediate",
+                "value": "intermediate"
+              },
+              {
+                "label": "Advanced",
+                "value": "advanced"
+              },
+              {
+                "label": "Expert",
+                "value": "expert"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Drama level is required"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "drama"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-number",
+          "overrides": {
+            "fieldId": "drama-experience-years",
+            "label": "How many years of drama experience do you have?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "How many years of drama experience do they have?"
+              }
+            ],
+            "ui": {
+              "width": "short"
+            },
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Years of drama experience is required"
+              },
+              "min": {
+                "value": 0,
+                "error": "Years of drama experience must be 0 or more"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "drama"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "drama-training-place",
+            "label": "Where did you train in drama?",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Where you trained in drama is required"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Where did they train in drama?"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "drama"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-select",
+          "overrides": {
+            "fieldId": "drumming-level",
+            "label": "What is your level in drumming?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "What is their level in drumming?"
+              }
+            ],
+            "options": [
+              {
+                "label": "Beginner",
+                "value": "beginner"
+              },
+              {
+                "label": "Intermediate",
+                "value": "intermediate"
+              },
+              {
+                "label": "Advanced",
+                "value": "advanced"
+              },
+              {
+                "label": "Expert",
+                "value": "expert"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Drumming level is required"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "drumming"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-number",
+          "overrides": {
+            "fieldId": "drumming-experience-years",
+            "label": "How many years of drumming experience do you have?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "How many years of drumming experience do they have?"
+              }
+            ],
+            "ui": {
+              "width": "short"
+            },
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Years of drumming experience is required"
+              },
+              "min": {
+                "value": 0,
+                "error": "Years of drumming experience must be 0 or more"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "drumming"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "drumming-training-place",
+            "label": "Where did you train in drumming?",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Where you trained in drumming is required"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Where did they train in drumming?"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "drumming"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-select",
+          "overrides": {
+            "fieldId": "landship-level",
+            "label": "What is your level in landship?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "What is their level in landship?"
+              }
+            ],
+            "options": [
+              {
+                "label": "Beginner",
+                "value": "beginner"
+              },
+              {
+                "label": "Intermediate",
+                "value": "intermediate"
+              },
+              {
+                "label": "Advanced",
+                "value": "advanced"
+              },
+              {
+                "label": "Expert",
+                "value": "expert"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Landship level is required"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "landship"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-number",
+          "overrides": {
+            "fieldId": "landship-experience-years",
+            "label": "How many years of landship experience do you have?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "How many years of landship experience do they have?"
+              }
+            ],
+            "ui": {
+              "width": "short"
+            },
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Years of landship experience is required"
+              },
+              "min": {
+                "value": 0,
+                "error": "Years of landship experience must be 0 or more"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "landship"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "landship-training-place",
+            "label": "Where did you train in landship?",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Where you trained in landship is required"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Where did they train in landship?"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "landship"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-select",
+          "overrides": {
+            "fieldId": "shaggy-bear-level",
+            "label": "What is your level in shaggy bear?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "What is their level in shaggy bear?"
+              }
+            ],
+            "options": [
+              {
+                "label": "Beginner",
+                "value": "beginner"
+              },
+              {
+                "label": "Intermediate",
+                "value": "intermediate"
+              },
+              {
+                "label": "Advanced",
+                "value": "advanced"
+              },
+              {
+                "label": "Expert",
+                "value": "expert"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Shaggy Bear level is required"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "shaggy-bear"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-number",
+          "overrides": {
+            "fieldId": "shaggy-bear-experience-years",
+            "label": "How many years of shaggy bear experience do you have?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "How many years of shaggy bear experience do they have?"
+              }
+            ],
+            "ui": {
+              "width": "short"
+            },
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Years of shaggy bear experience is required"
+              },
+              "min": {
+                "value": 0,
+                "error": "Years of shaggy bear experience must be 0 or more"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "shaggy-bear"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "shaggy-bear-training-place",
+            "label": "Where did you train in shaggy bear?",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Where you trained in shaggy bear is required"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Where did they train in shaggy bear?"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "shaggy-bear"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-select",
+          "overrides": {
+            "fieldId": "stilt-walking-level",
+            "label": "What is your level in stilt walking?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "What is their level in stilt walking?"
+              }
+            ],
+            "options": [
+              {
+                "label": "Beginner",
+                "value": "beginner"
+              },
+              {
+                "label": "Intermediate",
+                "value": "intermediate"
+              },
+              {
+                "label": "Advanced",
+                "value": "advanced"
+              },
+              {
+                "label": "Expert",
+                "value": "expert"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Stilt walking level is required"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "stilt-walking"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-number",
+          "overrides": {
+            "fieldId": "stilt-walking-experience-years",
+            "label": "How many years of stilt walking experience do you have?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "How many years of stilt walking experience do they have?"
+              }
+            ],
+            "ui": {
+              "width": "short"
+            },
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Years of stilt walking experience is required"
+              },
+              "min": {
+                "value": 0,
+                "error": "Years of stilt walking experience must be 0 or more"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "stilt-walking"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "stilt-walking-training-place",
+            "label": "Where did you train in stilt walking?",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Where you trained in stilt walking is required"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Where did they train in stilt walking?"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "stilt-walking"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-select",
+          "overrides": {
+            "fieldId": "tuk-band-level",
+            "label": "What is your level in tuk band?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "What is their level in tuk band?"
+              }
+            ],
+            "options": [
+              {
+                "label": "Beginner",
+                "value": "beginner"
+              },
+              {
+                "label": "Intermediate",
+                "value": "intermediate"
+              },
+              {
+                "label": "Advanced",
+                "value": "advanced"
+              },
+              {
+                "label": "Expert",
+                "value": "expert"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Tuk Band level is required"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "tuk-band"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-number",
+          "overrides": {
+            "fieldId": "tuk-band-experience-years",
+            "label": "How many years of tuk band experience do you have?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "How many years of tuk band experience do they have?"
+              }
+            ],
+            "ui": {
+              "width": "short"
+            },
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Years of tuk band experience is required"
+              },
+              "min": {
+                "value": 0,
+                "error": "Years of tuk band experience must be 0 or more"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "tuk-band"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "tuk-band-training-place",
+            "label": "Where did you train in tuk band?",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Where you trained in tuk band is required"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Where did they train in tuk band?"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "tuk-band"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-select",
+          "overrides": {
+            "fieldId": "violin-level",
+            "label": "What is your level in violin?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "What is their level in violin?"
+              }
+            ],
+            "options": [
+              {
+                "label": "Beginner",
+                "value": "beginner"
+              },
+              {
+                "label": "Intermediate",
+                "value": "intermediate"
+              },
+              {
+                "label": "Advanced",
+                "value": "advanced"
+              },
+              {
+                "label": "Expert",
+                "value": "expert"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Violin level is required"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "violin"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-number",
+          "overrides": {
+            "fieldId": "violin-experience-years",
+            "label": "How many years of violin experience do you have?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "How many years of violin experience do they have?"
+              }
+            ],
+            "ui": {
+              "width": "short"
+            },
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Years of violin experience is required"
+              },
+              "min": {
+                "value": 0,
+                "error": "Years of violin experience must be 0 or more"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "violin"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "violin-training-place",
+            "label": "Where did you train in violin?",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Where you trained in violin is required"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Where did they train in violin?"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "violin"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-select",
+          "overrides": {
+            "fieldId": "voice-training-level",
+            "label": "What is your level in voice training?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "What is their level in voice training?"
+              }
+            ],
+            "options": [
+              {
+                "label": "Beginner",
+                "value": "beginner"
+              },
+              {
+                "label": "Intermediate",
+                "value": "intermediate"
+              },
+              {
+                "label": "Advanced",
+                "value": "advanced"
+              },
+              {
+                "label": "Expert",
+                "value": "expert"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Voice training level is required"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "voice-training"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-number",
+          "overrides": {
+            "fieldId": "voice-training-experience-years",
+            "label": "How many years of voice training experience do you have?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "How many years of voice training experience do they have?"
+              }
+            ],
+            "ui": {
+              "width": "short"
+            },
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Years of voice training experience is required"
+              },
+              "min": {
+                "value": 0,
+                "error": "Years of voice training experience must be 0 or more"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "voice-training"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "voice-training-training-place",
+            "label": "Where did you train in voice training?",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Where you trained in voice training is required"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Where did they train in voice training?"
+              }
+            ],
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "training",
+                "targetFieldId": "training-areas",
+                "operator": "in",
+                "value": [
+                  "voice-training"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "behaviours": [
+        {
+          "type": "stepConditionalOn",
+          "targetStepId": "training",
+          "targetFieldId": "has-experience",
+          "operator": "equal",
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "stepId": "health",
+      "title": "Your health",
+      "conditionalTitle": [
+        {
+          "targetStepId": "who-are-you-registering",
+          "targetFieldId": "who-are-you-registering",
+          "operator": "equal",
+          "value": "someone-else",
+          "title": "Their health"
+        }
+      ],
+      "elements": [
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "has-medical-conditions",
+            "label": "Do you have any medical conditions?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select whether there are any medical conditions"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Do they have any medical conditions?"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-checkbox",
+          "overrides": {
+            "fieldId": "medical-conditions",
+            "label": "Which conditions do you have?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Which conditions do they have?"
+              }
+            ],
+            "hint": "Select all that apply.",
+            "options": [
+              {
+                "label": "Asthma",
+                "value": "asthma"
+              },
+              {
+                "label": "Diabetes",
+                "value": "diabetes"
+              },
+              {
+                "label": "High blood pressure (hypertension)",
+                "value": "high-blood-pressure"
+              },
+              {
+                "label": "Epilepsy",
+                "value": "epilepsy"
+              },
+              {
+                "label": "Allergies",
+                "value": "allergies"
+              },
+              {
+                "label": "Other",
+                "value": "other"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select at least one condition"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "has-medical-conditions",
+                "operator": "equal",
+                "value": "yes"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "medical-condition-other",
+            "label": "Tell us about the condition",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Tell us about the condition"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "has-medical-conditions",
+                "operator": "equal",
+                "value": "yes"
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "medical-conditions",
+                "operator": "in",
+                "value": [
+                  "other"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/additional-details",
+          "overrides": {
+            "fieldId": "medication",
+            "label": "List any medication you take",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "List any medication they take"
+              }
+            ],
+            "ui": {
+              "width": "long"
+            },
+            "validations": {
+              "required": {
+                "value": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "stepId": "clubs-and-groups",
+      "title": "Clubs and groups",
+      "elements": [
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "belongs-to-clubs",
+            "label": "Do you belong to any clubs, groups or organisations?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select whether there is membership of any clubs, groups or organisations"
+              }
+            },
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "Do they belong to any clubs, groups or organisations?"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "club-name",
+            "label": "Name of club, group or organisation",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Name of club, group or organisation is required"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "belongs-to-clubs",
+                "operator": "equal",
+                "value": "yes"
+              },
+              {
+                "type": "fieldArray",
+                "min": 1,
+                "max": 4,
+                "addAnotherLabel": "Add another club, group or organisation"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "how-did-you-find-out",
+            "label": "How did you find out about the training programme?",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "How you found out about the training programme is required"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "stepId": "emergency-contact",
+      "title": "Your emergency contact",
+      "conditionalTitle": [
+        {
+          "targetStepId": "who-are-you-registering",
+          "targetFieldId": "who-are-you-registering",
+          "operator": "equal",
+          "value": "someone-else",
+          "title": "Their emergency contact"
+        }
+      ],
+      "elements": [
+        {
+          "ref": "components/first-name",
+          "overrides": {
+            "fieldId": "emergency-first-name"
+          }
+        },
+        {
+          "ref": "components/middle-name",
+          "overrides": {
+            "fieldId": "emergency-middle-names",
+            "label": "Middle name or names",
+            "hint": "Enter all middle names in order.",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/last-name",
+          "overrides": {
+            "fieldId": "emergency-last-name"
+          }
+        },
+        {
+          "ref": "components/relationship",
+          "overrides": {
+            "fieldId": "emergency-relationship",
+            "label": "What is this person's relationship to you?",
+            "conditionalLabel": [
+              {
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else",
+                "label": "What is this person's relationship to the person you are registering?"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Relationship is required"
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/telephone",
+          "overrides": {
+            "fieldId": "emergency-telephone"
+          }
+        },
+        {
+          "ref": "components/telephone",
+          "overrides": {
+            "fieldId": "emergency-other-telephone",
+            "label": "Other telephone number",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "emergency-same-address",
+            "label": "Is their address the same as yours?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select whether their address is the same as yours"
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/address-lookup",
+          "overrides": {
+            "fieldId": "emergency-address-line-1",
+            "label": "Address line 1",
+            "geocodeTargets": {
+              "line2FieldId": "emergency-address-line-2",
+              "parishFieldId": "emergency-parish"
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "emergency-same-address",
+                "operator": "equal",
+                "value": "no"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/address",
+          "overrides": {
+            "fieldId": "emergency-address-line-2",
+            "label": "Address line 2",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "emergency-same-address",
+                "operator": "equal",
+                "value": "no"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/parish",
+          "overrides": {
+            "fieldId": "emergency-parish",
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "emergency-same-address",
+                "operator": "equal",
+                "value": "no"
+              }
+            ]
+          }
+        }
+      ],
+      "behaviours": [
+        {
+          "type": "stepConditionalOn",
+          "targetStepId": "guardian-contact-details",
+          "targetFieldId": "guardian-is-emergency-contact",
+          "operator": "notEqual",
+          "value": "yes"
+        },
+        {
+          "type": "stepConditionalOn",
+          "targetStepId": "parent-contact-details",
+          "targetFieldId": "parent-is-emergency-contact",
+          "operator": "notEqual",
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "stepId": "photos",
+      "title": "Can we take photos of you during the programme?",
+      "conditionalTitle": [
+        {
+          "targetStepId": "who-are-you-registering",
+          "targetFieldId": "who-are-you-registering",
+          "operator": "equal",
+          "value": "someone-else",
+          "title": "Can we take photos of the person you are registering during the programme?"
+        }
+      ],
+      "elements": [
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "photo-permission",
+            "label": "Photo permission",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select whether we can take photos during the programme"
+              }
+            },
+            "ui": {
+              "hideLabel": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "stepId": "declaration",
+      "title": "Confirm and submit your application",
+      "elements": [
+        {
+          "ref": "components/confirmation",
+          "overrides": {
+            "fieldId": "declaration-confirmed",
+            "label": "Declaration",
+            "options": [
+              {
+                "label": "I confirm that the information I have provided is true and correct to the best of my knowledge.",
+                "value": "confirmed"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "You must confirm the declaration to continue."
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/confirmation",
+          "overrides": {
+            "fieldId": "guardian-confirmed",
+            "label": "Parent or guardian agreement",
+            "ui": {
+              "hideLabel": true
+            },
+            "options": [
+              {
+                "label": "I am the parent or guardian of the person being registered, and I agree to this registration.",
+                "value": "confirmed"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Confirm that you are the parent or guardian and agree to this registration"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "someone-else"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/confirmation",
+          "overrides": {
+            "fieldId": "parent-confirmed",
+            "label": "Parent or guardian agreement",
+            "ui": {
+              "hideLabel": true
+            },
+            "options": [
+              {
+                "label": "I am the parent or guardian of the person being registered, and I agree to this registration.",
+                "value": "confirmed"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Your parent or guardian must confirm that they agree to this registration"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "myself"
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "applicant-details",
+                "targetFieldId": "date-of-birth",
+                "transform": "yearsSince",
+                "operator": "lt",
+                "value": 17
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "stepId": "submission-confirmation",
+      "title": "Registration submitted",
+      "elements": [],
+      "markdownContent": "## What happens next\n\nWe have received your registration. You will receive a confirmation email at the address you provided."
+    }
+  ],
+  "processors": [
+    {
+      "type": "email",
+      "config": {
+        "recipientField": {
+          "or": [
+            {
+              "var": "values.guardian-contact-details.guardian-email"
+            },
+            {
+              "var": "values.parent-contact-details.parent-email"
+            },
+            {
+              "var": "values.applicant-contact-details.applicant-email"
+            }
+          ]
+        },
+        "subject": "National Community Cultural Training Programme: registration received",
+        "label": "Applicant Email"
+      }
+    },
+    {
+      "type": "email",
+      "config": {
+        "recipientField": "config.mdaEmail",
+        "subject": "A National Community Cultural Training Programme registration has been received",
+        "label": "MDA Email"
+      }
+    }
+  ],
+  "meta": {
+    "visibility": "draft"
+  }
+}
