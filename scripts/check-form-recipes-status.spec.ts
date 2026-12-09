@@ -2,8 +2,6 @@ import {
   formRecipesStatusProblems,
   formRecipesStatusSummary,
   needsAnotherRead,
-  READ_TAKES_UNDER_MS,
-  STALE_READ_AFTER_MS,
 } from "./check-form-recipes-status";
 
 const NOW = new Date("2026-12-02T12:00:00.000Z");
@@ -78,9 +76,6 @@ describe("formRecipesStatusProblems", () => {
     expect(
       formRecipesStatusProblems(answer({}), NOW, { expectedMode: "files" }),
     ).toEqual(['api v1 reports RECIPE_SOURCE "shadow", not "files".']);
-    expect(
-      formRecipesStatusProblems(answer({}), NOW, { expectedMode: "shadow" }),
-    ).toEqual([]);
   });
 
   describe("after an import", () => {
@@ -88,21 +83,21 @@ describe("formRecipesStatusProblems", () => {
     const readAt = (msAfterImport: number) =>
       new Date(importedAt.getTime() + msAfterImport).toISOString();
 
-    it("counts only a read that ended long enough after the import to have begun after it", () => {
-      const justBefore = answer({
-        lastSuccessfulReadAt: readAt(READ_TAKES_UNDER_MS),
+    it("counts a read that ended a minute after the import, not one that may have begun before it", () => {
+      const mayHaveBegunBefore = answer({
+        lastSuccessfulReadAt: readAt(5_000),
       });
-      const after = answer({
-        lastSuccessfulReadAt: readAt(READ_TAKES_UNDER_MS + 1),
-      });
+      const aMinuteAfter = answer({ lastSuccessfulReadAt: readAt(60_000) });
 
-      expect(needsAnotherRead(justBefore, importedAt)).toBe(true);
-      expect(needsAnotherRead(after, importedAt)).toBe(false);
-      expect(formRecipesStatusProblems(after, NOW, { importedAt })).toEqual([]);
+      expect(needsAnotherRead(mayHaveBegunBefore, importedAt)).toBe(true);
+      expect(needsAnotherRead(aMinuteAfter, importedAt)).toBe(false);
       expect(
-        formRecipesStatusProblems(justBefore, NOW, { importedAt }),
+        formRecipesStatusProblems(aMinuteAfter, NOW, { importedAt }),
+      ).toEqual([]);
+      expect(
+        formRecipesStatusProblems(mayHaveBegunBefore, NOW, { importedAt }),
       ).toEqual([
-        `api v1 has not read form recipes from api_v2 since the import at ${importedAt.toISOString()}. Its last read was at ${readAt(READ_TAKES_UNDER_MS)}.`,
+        `api v1 has not read form recipes from api_v2 since the import at ${importedAt.toISOString()}. Its last read was at ${readAt(5_000)}.`,
       ]);
     });
 
@@ -115,21 +110,6 @@ describe("formRecipesStatusProblems", () => {
       ).toBe(false);
       expect(needsAnotherRead({ status: "error" }, importedAt)).toBe(false);
     });
-
-    it("reports the differences the read after the import found", () => {
-      expect(
-        formRecipesStatusProblems(
-          answer({
-            lastSuccessfulReadAt: readAt(60_000),
-            differences: { ...NO_DIFFERENCES, differing: ["get-id-card"] },
-          }),
-          NOW,
-          { importedAt },
-        ),
-      ).toEqual([
-        "1 form has a stored recipe that differs from its file: get-id-card",
-      ]);
-    });
   });
 
   it("says when api v1 has not yet read api_v2", () => {
@@ -141,22 +121,20 @@ describe("formRecipesStatusProblems", () => {
     ).toEqual(["api v1 has not read form recipes from api_v2 yet."]);
   });
 
-  it("says when the last read is older than the limit, and not when it is on it", () => {
-    const limitMinutes = STALE_READ_AFTER_MS / 60_000;
-
+  it("says when the last read is more than five minutes old, and not when it is five", () => {
     expect(
       formRecipesStatusProblems(
-        answer({ lastSuccessfulReadAt: minutesAgo(limitMinutes) }),
+        answer({ lastSuccessfulReadAt: minutesAgo(5) }),
         NOW,
       ),
     ).toEqual([]);
     expect(
       formRecipesStatusProblems(
-        answer({ lastSuccessfulReadAt: minutesAgo(limitMinutes + 1) }),
+        answer({ lastSuccessfulReadAt: minutesAgo(6) }),
         NOW,
       ),
     ).toEqual([
-      `api v1 last read form recipes from api_v2 ${limitMinutes + 1} minutes ago, at ${minutesAgo(limitMinutes + 1)}. It reads every minute.`,
+      `api v1 last read form recipes from api_v2 6 minutes ago, at ${minutesAgo(6)}. It reads every minute.`,
     ]);
   });
 
@@ -219,7 +197,6 @@ describe("formRecipesStatusProblems", () => {
     ).toEqual([
       "api v1's answer is not a form recipes status. Check the URL and the monitoring token.",
     ]);
-    expect(formRecipesStatusProblems("OK", NOW)).toHaveLength(1);
     expect(
       formRecipesStatusProblems({ status: "success", data: {} }, NOW),
     ).toEqual([

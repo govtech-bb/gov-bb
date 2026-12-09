@@ -22,13 +22,13 @@
  */
 
 /** api v1 reads api_v2 every minute; a read older than this means it has stopped. */
-export const STALE_READ_AFTER_MS = 5 * 60_000;
+const STALE_READ_AFTER_MS = 5 * 60_000;
 
 /**
  * A read takes seconds (its request alone is limited to 5 s), so one that
  * ended this long after the import began after it, and saw the imported set.
  */
-export const READ_TAKES_UNDER_MS = 30_000;
+const READ_TAKES_UNDER_MS = 30_000;
 
 /** How long to wait for that read: api v1 starts one a minute after the last. */
 const WAIT_FOR_READ_MS = 4 * 60_000;
