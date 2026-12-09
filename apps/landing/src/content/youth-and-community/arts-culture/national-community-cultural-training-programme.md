@@ -59,7 +59,9 @@ There are 2 ways to register. You can:
 
 2. **Fill in a paper registration form**
 
-   Paper forms are available at community centres, libraries and other places in your community.
+   Get a paper form from the Division of Youth Affairs, or from community centres, libraries and other places in your community.
+
+   Return the completed form to the Division of Youth Affairs.
 
 ## What happens after you register
 
