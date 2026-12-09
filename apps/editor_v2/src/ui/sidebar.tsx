@@ -395,26 +395,10 @@ function SidebarAction({
   );
 }
 
-/** Buttons for what the column's things can do, under its groups. In a drawer, choosing one closes it. */
-function SidebarActions({ children }: { children: ReactNode }) {
-  const { closeDrawer } = useContext(Place);
-
-  return (
-    <div
-      className="mt-6 flex flex-wrap gap-2"
-      onClick={(event) => {
-        if (event.target instanceof Element && event.target.closest("button")) closeDrawer?.();
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
 /**
  * A navigation column. `useSidebar` holds whether it shows and Toggle goes in the page's bar; Root names it, or folds
- * it to a rail of icons, Header titles it, and Content holds Groups of Items, Separators, an Empty or Loading note and
- * Actions. Root's `footer` holds Groups at its bottom.
+ * it to a rail of icons, Header titles it, and Content holds Groups of Items, each perhaps ending in an Action,
+ * Separators, and an Empty or Loading note. Root's `footer` holds Groups at its bottom.
  */
 export const Sidebar = {
   Root: SidebarRoot,
@@ -427,5 +411,4 @@ export const Sidebar = {
   Action: SidebarAction,
   Empty: SidebarEmpty,
   Loading: SidebarLoading,
-  Actions: SidebarActions,
 };

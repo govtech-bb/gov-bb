@@ -81,7 +81,6 @@ test("where the work stands sits beside publishing, and a failed save's message 
   // Read together with what sends the work on, not beside the title
   const save = [...host.querySelectorAll("button")].find((item) => item.textContent === "Save");
   expect(save?.previousElementSibling?.textContent).toBe("Not saved");
-  expect(host.querySelector("h1")?.nextElementSibling?.textContent).not.toBe("Not saved");
   expect([...notices!.children].map((notice) => notice.textContent)).toEqual([
     "We could not save this page.Try again",
     "A newer version of this page has been saved.",

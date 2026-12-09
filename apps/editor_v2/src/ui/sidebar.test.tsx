@@ -56,17 +56,15 @@ function Service() {
               Entry page
             </Sidebar.Item>
             <Sidebar.Item render={<a href="#fees" />}>Fees</Sidebar.Item>
+            <Sidebar.Action icon={<svg />} onClick={added}>
+              Add page
+            </Sidebar.Action>
           </Sidebar.Group>
           <Sidebar.Separator />
           <Sidebar.Group>
             <Sidebar.Item render={<a href="#form" />}>Application form</Sidebar.Item>
           </Sidebar.Group>
           <Sidebar.Empty>Add an entry page to explain this service.</Sidebar.Empty>
-          <Sidebar.Actions>
-            <button type="button" onClick={added}>
-              Add document
-            </button>
-          </Sidebar.Actions>
         </Sidebar.Content>
       </Sidebar.Root>
     </>
@@ -169,48 +167,9 @@ test("on a narrow screen, Pages opens it as a drawer that closes once a row is c
   await vi.waitFor(() => expect(toggle().getAttribute("aria-expanded")).toBe("false"));
 });
 
-test("in the drawer, an action runs and the drawer closes so what it opens is in reach", async () => {
+test("in the drawer, a group's action runs and the drawer closes so what it opens is in reach", async () => {
   wide = false;
   await render();
-  await act(async () => toggle().click());
-
-  const add = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
-    (button) => button.textContent === "Add document",
-  )!;
-
-  await act(async () => add.click());
-
-  expect(added).toHaveBeenCalled();
-  await vi.waitFor(() => expect(toggle().getAttribute("aria-expanded")).toBe("false"));
-});
-
-test("in the drawer, a group's own action, such as Add page, runs and the drawer closes", async () => {
-  wide = false;
-  const addPage = vi.fn();
-
-  function Pages() {
-    const sidebar = useSidebar();
-
-    return (
-      <>
-        <Sidebar.Toggle sidebar={sidebar}>Pages</Sidebar.Toggle>
-        <Sidebar.Root sidebar={sidebar} label="Service pages">
-          <Sidebar.Content>
-            <Sidebar.Group label="Pages">
-              <Sidebar.Item current render={<a href="#entry" />}>
-                Entry page
-              </Sidebar.Item>
-              <Sidebar.Action icon={<svg />} onClick={addPage}>
-                Add page
-              </Sidebar.Action>
-            </Sidebar.Group>
-          </Sidebar.Content>
-        </Sidebar.Root>
-      </>
-    );
-  }
-
-  await act(async () => root.render(<Pages />));
   await act(async () => toggle().click());
 
   const add = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
@@ -219,7 +178,7 @@ test("in the drawer, a group's own action, such as Add page, runs and the drawer
 
   await act(async () => add.click());
 
-  expect(addPage).toHaveBeenCalled();
+  expect(added).toHaveBeenCalled();
   await vi.waitFor(() => expect(toggle().getAttribute("aria-expanded")).toBe("false"));
 });
 
