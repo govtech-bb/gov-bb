@@ -65,7 +65,6 @@ There are 2 ways to register. You can:
 
 ## What happens after you register
 
-- The Youth Development Programme will tell you when and where your training starts.
-- Training may be cancelled if not enough people register for it.
+The Youth Development Programme will tell you when and where your training starts.
 
 Registering does not guarantee a place on the programme.
