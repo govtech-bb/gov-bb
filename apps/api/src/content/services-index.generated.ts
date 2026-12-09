@@ -67,7 +67,6 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
     slug: "apply-for-conductor-licence",
     title: "Apply for a conductor's licence",
     category: "work-employment",
-    formId: "apply-for-conductor-licence",
     visibility: "public",
   },
   {
@@ -428,6 +427,12 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
     visibility: "public",
   },
   {
+    slug: "health-and-emergency-services/stormready/checklist",
+    title: "Household preparation checklist",
+    category: "health-and-emergency-services",
+    visibility: "public",
+  },
+  {
     slug: "health-and-emergency-services/water-outages",
     title: "Check for water outages in your area",
     category: "health-and-emergency-services",
@@ -480,21 +485,18 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
     slug: "post-office-redirection-business",
     title: "Redirect my business mail",
     category: "travel-id-citizenship",
-    formId: "post-office-redirection-business",
     visibility: "public",
   },
   {
     slug: "post-office-redirection-deceased",
     title: "Tell the Post Office someone has died",
     category: "travel-id-citizenship",
-    formId: "post-office-redirection-deceased",
     visibility: "public",
   },
   {
     slug: "post-office-redirection-individual",
     title: "Redirect my personal mail",
     category: "travel-id-citizenship",
-    formId: "post-office-redirection-individual",
     visibility: "public",
   },
   {
@@ -543,7 +545,6 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
     slug: "register-summer-camp",
     title: "Register for a summer camp",
     category: "work-employment",
-    formId: "national-summer-camp-2025-registration",
     visibility: "public",
   },
   {
@@ -625,11 +626,6 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
   {
     slug: "what-we-mean-by-alpha",
     title: "What we mean by alpha",
-    visibility: "public",
-  },
-  {
-    slug: "whats-changing",
-    title: "What's changing?",
     visibility: "public",
   },
   {
