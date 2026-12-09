@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnApplicationBootstrap } from "@nestjs/common";
+import { OnEvent } from "@nestjs/event-emitter";
 import { FormConfigService } from "@/forms/form-config/form-config.service";
 import { RecipeFileLoaderService } from "@/forms/form-definitions/recipe-file-loader.service";
 import { auditReferencePrefixes } from "./reference-prefix-audit";
@@ -6,7 +7,8 @@ import type { FormReferencePrefix } from "./reference-prefix-audit";
 
 /**
  * Boot-time audit of the MDA codes recipes declare for the submission
- * reference prefix (#2318).
+ * reference prefix (#2318). It runs again whenever api v1 installs a set of
+ * recipes from api_v2 (#3214), so it always checks the recipes being served.
  *
  * A wrong `mdaCode` mints permanently wrong citizen-facing references, so the
  * cross-checks run at deploy rather than surfacing later from a case list.
@@ -17,7 +19,10 @@ import type { FormReferencePrefix } from "./reference-prefix-audit";
 @Injectable()
 export class ReferencePrefixAuditService implements OnApplicationBootstrap {
   private readonly logger = new Logger(ReferencePrefixAuditService.name);
-  /** Populated at boot; surfaced for the monitoring endpoint and tests. */
+  /**
+   * Populated at boot and after each install; surfaced for the monitoring
+   * endpoint and tests.
+   */
   issues: string[] = [];
 
   constructor(
@@ -26,12 +31,21 @@ export class ReferencePrefixAuditService implements OnApplicationBootstrap {
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
+    await this.audit();
+  }
+
+  @OnEvent("form-recipes.installed", { async: true })
+  async auditInstalledRecipes(): Promise<void> {
+    await this.audit();
+  }
+
+  private async audit(): Promise<void> {
     let ministryKeys: Map<string, string>;
     try {
       ministryKeys = await this.formConfig.listMinistryKeysByForm();
     } catch (err) {
       this.logger.warn(
-        `[reference-prefix] audit skipped — could not read mda_contact at boot: ${
+        `[reference-prefix] audit skipped — could not read mda_contact: ${
           err instanceof Error ? err.message : String(err)
         }`,
       );
