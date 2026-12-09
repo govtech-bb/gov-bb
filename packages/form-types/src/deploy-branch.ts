@@ -5,9 +5,9 @@
  * Branch names must not contain "." — Amplify's preview-domain cert is a
  * single-label wildcard, so a dotted branch yields a multi-label preview
  * subdomain whose HTTPS fails, and CI's pr-preview "Guard branch name" step
- * hard-fails any dotted branch (#805). Both builders dash-sanitize the
- * user-influenced segments (version, formId); callers keep the real dotted
- * version in the committed file path, commit message, and PR title.
+ * hard-fails any dotted branch (#805). All three flows dash-sanitize the
+ * user-influenced segments (version, formId, serviceId); callers keep the real
+ * dotted version in the committed file path, commit message, and PR title.
  *
  * They must also keep the preview host resolvable: Amplify names it after the
  * branch with "/" → "-", and a DNS label is capped at 63 characters, so a

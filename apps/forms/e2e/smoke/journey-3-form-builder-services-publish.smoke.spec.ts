@@ -139,8 +139,9 @@ async function jsonAt(path: string, ref: string): Promise<Json> {
 }
 
 /**
- * Close every open PR on, and delete, every `service-builder/<serviceId>-*`
- * branch, and delete every `service-checkpoints/<serviceId>/*` tag. Runs before
+ * Close every open PR on, and delete, every branch under
+ * `serviceBranchPrefix(SERVICE_ID)` (the serviceId may be fitted, #3947), and
+ * delete every `service-checkpoints/<serviceId>/*` tag. Runs before
  * the publish too: a crashed run can leave a branch/PR/tag behind, and an open
  * PR would change how the next publish behaves.
  */
