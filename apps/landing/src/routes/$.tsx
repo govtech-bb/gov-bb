@@ -31,8 +31,8 @@ import { checkFormAccessible } from '../lib/preview-form-access'
 import { contentSource, getApiV2Page } from '../lib/api-v2-page'
 import type { ContentSource, SerializedContentPage } from '../lib/api-v2-page'
 import { REASONS } from '../lib/api-v2-log'
-import { contactRefs, getContactRecords } from '../lib/api-v2-collections'
-import type { ContactRecords } from '../lib/api-v2-collections'
+import { recordRefs, getPageRecords } from '../lib/api-v2-collections'
+import type { PageRecords } from '../lib/api-v2-collections'
 import {
   getApiV2CategoryListing,
   resolveCategoryAddress,
@@ -111,9 +111,9 @@ type LoaderData =
       /** api_v2 mode only: the whole trail, this page last and Home left out,
        * shared by the visible breadcrumbs and their JSON-LD. */
       breadcrumbs?: Crumb[]
-      /** The records the page's `::contact` blocks name (#3185), read now so
+      /** The records the page's contact blocks and facts name, read now so
        * a changed record shows with no page edit and no deploy. */
-      contactRecords: ContactRecords
+      pageRecords: PageRecords
       /** The page's description, or for a `/start` step with none its
        * service page's (#3995), for the meta description. */
       description?: string
@@ -296,16 +296,16 @@ export const Route = createFileRoute('/$')({
         formDisabledByStatus ||
         (formId ? (await getMaintenanceForms()).includes(formId) : false)
       // The server fn takes at most 50; more than that is an authoring slip, not a reason to fail the page
-      const refs = contactRefs(page.hast).slice(0, 50)
-      const contactRecords =
-        refs.length > 0 ? await getContactRecords({ data: refs }) : {}
+      const refs = recordRefs(page.hast).slice(0, 50)
+      const pageRecords =
+        refs.length > 0 ? await getPageRecords({ data: refs }) : {}
       return {
         kind: 'page',
         url: page.url,
         availableForms,
         underMaintenance,
         applicationClosed,
-        contactRecords,
+        pageRecords,
         description: await pageDescription(page, v2Page !== undefined),
         level: v2Page
           ? v2Page.frontmatter.visibility
@@ -528,7 +528,7 @@ function ContentRoute() {
         startSubPageVisible={data.startSubPageVisible}
         underMaintenance={data.underMaintenance}
         applicationClosed={data.applicationClosed}
-        contactRecords={data.contactRecords}
+        pageRecords={data.pageRecords}
       />
     )
   }
@@ -593,7 +593,7 @@ function PageView({
   startSubPageVisible,
   underMaintenance,
   applicationClosed,
-  contactRecords,
+  pageRecords,
 }: {
   page: ContentPage
   availableForms: string[]
@@ -604,7 +604,7 @@ function PageView({
   startSubPageVisible: boolean
   underMaintenance: boolean
   applicationClosed: boolean
-  contactRecords: ContactRecords
+  pageRecords: PageRecords
 }) {
   // A visitor whose level can't see this page's `/start` sub-page (because it's
   // gated above them) sees the online-application method stripped and the
@@ -643,7 +643,7 @@ function PageView({
         frontmatter={page.frontmatter}
         availableForms={new Set(availableForms)}
         hideStartLink={hideStartLink}
-        contactRecords={contactRecords}
+        pageRecords={pageRecords}
       />
     </Shell>
   )
