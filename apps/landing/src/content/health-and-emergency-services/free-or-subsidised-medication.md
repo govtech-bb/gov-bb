@@ -65,7 +65,9 @@ Special approval is only for government pharmacy use.
 
 Photocopies are not accepted.
 
-<a data-start-link href="/health-and-emergency-services/find-an-open-pharmacy/find">Find an open pharmacy</a>
+:::action{href="/health-and-emergency-services/find-an-open-pharmacy/find"}
+Find an open pharmacy
+:::
 
 ## What you may pay
 
