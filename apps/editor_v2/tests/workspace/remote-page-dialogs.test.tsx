@@ -224,14 +224,18 @@ test("deleting a page asks in an alert dialog, which can't be closed while the p
   await act(async () =>
     respond(
       Response.json(
-        { error: "forbidden", message: "Only approvers can change who can see a page." },
+        {
+          error: "forbidden",
+          message:
+            "You don't have permission to delete a public page. Ask an admin for the approver role.",
+        },
         { status: 403 },
       ),
     ),
   );
   await vi.waitFor(() =>
     expect(dialog.querySelector('[role="alert"]')?.textContent).toBe(
-      "Only approvers can change who can see a page.",
+      "You don't have permission to delete a public page. Ask an admin for the approver role.",
     ),
   );
   await act(async () => root.unmount());
@@ -286,7 +290,8 @@ test("adding a page the API refuses (403) shows the API's reason", async () => {
       Response.json(
         {
           error: "forbidden",
-          message: "You need the editor role to make changes. Ask an admin to grant it.",
+          message:
+            "You don't have permission to create, change and delete pages, restore an earlier version, and submit a change for review. Ask an admin for the editor role.",
         },
         { status: 403 },
       ),
@@ -332,7 +337,7 @@ test("adding a page the API refuses (403) shows the API's reason", async () => {
   await act(async () => add.click());
   await vi.waitFor(() =>
     expect(document.body.textContent).toContain(
-      "You need the editor role to make changes. Ask an admin to grant it.",
+      "You don't have permission to create, change and delete pages, restore an earlier version, and submit a change for review. Ask an admin for the editor role.",
     ),
   );
   expect(document.body.textContent).not.toContain("The page could not be created");
