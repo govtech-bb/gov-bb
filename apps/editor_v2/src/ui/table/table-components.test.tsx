@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { act, type MouseEvent } from "react";
+import { createPortal } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { NameCell } from "./cell-components";
@@ -38,6 +39,8 @@ const columns = column.columns([
       <>
         <span>{row.original.status}</span>
         <button type="button">Change {row.original.title}</button>
+        {/* As an open menu is: React's child of the row, but in a portal outside it */}
+        {createPortal(<p data-portaled="">Why {row.original.title} waits</p>, document.body)}
       </>
     ),
   }),
@@ -178,6 +181,8 @@ test("with a row link, a click anywhere on a row but its controls follows its fi
   opened.mockClear();
   await click(fees!.querySelector("button")!);
   await click(fees!.querySelector(".font-mono")!, { metaKey: true });
+  // Nor from what a row's menu shows in its portal, though React hands that click up through the row
+  await click(document.querySelector("[data-portaled]")!);
   expect(opened).not.toHaveBeenCalled();
   await click(fees!.querySelector("a")!);
   expect(opened).toHaveBeenCalledOnce();

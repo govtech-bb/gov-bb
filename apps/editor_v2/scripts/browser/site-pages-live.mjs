@@ -175,7 +175,8 @@ try {
     await button("Close preview").click();
     await title.waitFor();
 
-    await page.getByRole("link", { name: "Page history", exact: true }).click();
+    await button("More page actions").click();
+    await page.getByRole("menuitem", { name: "Page history", exact: true }).click();
     await page.getByRole("heading", { name: `History: ${original.title}`, exact: true }).waitFor();
     await page.getByRole("link", { name: "Back to the page", exact: true }).click();
     await title.waitFor();

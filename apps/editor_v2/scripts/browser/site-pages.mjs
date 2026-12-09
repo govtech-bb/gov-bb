@@ -144,7 +144,7 @@ try {
     await title.waitFor();
     assert.equal(await title.inputValue(), original.title);
     assert.equal(await button("Save").getAttribute("aria-disabled"), "true");
-    assert.equal(await button("Add document").count(), 0);
+    assert.equal(await button("Add page").count(), 0);
 
     if ((await button("Page settings").getAttribute("aria-expanded")) !== "true")
       await button("Page settings").click();
@@ -201,8 +201,11 @@ try {
   await page.getByRole("heading", { name: "Site pages", exact: true }).waitFor();
   await page.locator("main").getByRole("link", { name: deleted.title, exact: true }).click();
   await title.waitFor();
-  assert.equal(await button("Delete page").getAttribute("aria-disabled"), null);
-  await button("Delete page").click();
+  // Deleting is in the page's own menu, in its bar
+  await button("More page actions").click();
+  const remove = page.getByRole("menuitem", { name: "Delete page…", exact: true });
+  assert.notEqual(await remove.getAttribute("aria-disabled"), "true");
+  await remove.click();
   const confirm = page.getByRole("alertdialog");
   await confirm.getByText("Delete this page?", { exact: true }).waitFor();
   await confirm.getByRole("button", { name: "Delete page", exact: true }).click();
@@ -227,10 +230,7 @@ try {
   await page.locator("main").getByRole("link", { name: originals[0].title, exact: true }).click();
   await title.waitFor();
   assert.equal(await button("Save").isVisible(), true);
-  assert.equal(
-    await page.getByRole("link", { name: "Page history", exact: true }).isVisible(),
-    true,
-  );
+  assert.equal(await button("More page actions").isVisible(), true);
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     true,

@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
+import { screen } from "@testing-library/dom";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { createEditorApi, type ApiPage, type ServiceDetail } from "../../src/api/client";
@@ -84,6 +85,27 @@ const detail: ServiceDetail = {
   })),
 };
 
+const permitPage: ApiPage = {
+  ...pages.get("service")!,
+  id: "permit",
+  slug: "permit",
+  url: "/family/permit",
+  title: "Apply for a permit",
+  category_id: "family",
+  version: 7,
+};
+
+const permit: ServiceDetail = {
+  service: {
+    ...detail.service,
+    id: permitPage.id,
+    title: permitPage.title,
+    url: permitPage.url,
+    page_count: 1,
+  },
+  pages: [{ ...permitPage, role: "entry" }],
+};
+
 const clients: QueryClient[] = [];
 
 afterEach(() => {
@@ -115,17 +137,23 @@ async function mountWorkspace(
   path = "/services/service/fees",
   {
     roles = ["editor", "approver"],
+    wide = true,
     publicIds = [],
+    services = [detail],
     me,
     catalogue = async () => Response.json({ roles: CATALOGUE }),
     people = async () => Response.json({ employees: [], waiting: [] }),
     serverPages = new Map<string, ApiPage>([
       ...pages,
+      [permitPage.id, permitPage],
       ...sitePages.map((page) => [page.id, page] as const),
     ]),
   }: {
     roles?: readonly string[];
+    /** Whether the screen is wide enough for the menu beside the page; narrower, it's a drawer. */
+    wide?: boolean;
     publicIds?: readonly string[];
+    services?: ServiceDetail[];
     /** How /editor/me answers, when not at once with `roles`. */
     me?: () => Promise<Response>;
     /** How /editor/roles answers. */
@@ -137,7 +165,7 @@ async function mountWorkspace(
   } = {},
 ) {
   vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: true,
+    matches: wide,
     media: query,
     addEventListener: () => {},
     removeEventListener: () => {},
@@ -171,12 +199,17 @@ async function mountWorkspace(
           ),
         });
 
-      if (path === "/services") return Response.json([detail.service]);
+      if (path === "/services")
+        return Response.json(
+          services.map((item) => item.service).filter((service) => serverPages.has(service.id)),
+        );
 
-      if (path === "/services/service")
+      const opened = services.find(({ service }) => path === `/services/${service.id}`);
+
+      if (opened)
         return Response.json({
-          ...detail,
-          pages: detail.pages.map((page) =>
+          ...opened,
+          pages: opened.pages.map((page) =>
             publicIds.includes(page.id) ? { ...page, visibility: "public" } : page,
           ),
         });
@@ -212,6 +245,11 @@ async function mountWorkspace(
       const page = serverPages.get(path.replace("/pages/", ""));
 
       if (page && init?.method === "DELETE") {
+        if (new URL(url).searchParams.get("expected_version") !== String(page.version))
+          return Response.json(
+            { error: "version_conflict", message: "This page changed." },
+            { status: 409 },
+          );
         serverPages.delete(page.id);
 
         return new Response(null, { status: 204 });
@@ -267,6 +305,46 @@ async function mountWorkspace(
 const until = (ready: () => void) =>
   act(async () => {
     await vi.waitFor(ready);
+  });
+
+/** Opens the More menu in the open page's bar, unless it's open; the menu renders in a portal outside the root. */
+async function pageMenu() {
+  if (document.querySelector('[role="menu"][aria-label="Page actions"]')) return;
+
+  const more = document.querySelector<HTMLButtonElement>(
+    '[data-document-bar]:not([hidden]) [aria-label="More page actions"]',
+  );
+
+  if (!more) throw new Error("The page's bar has no More page actions yet");
+  await act(async () => more.click());
+}
+
+/** The open page's Delete, from the More menu in its bar. */
+async function deleteRow() {
+  await pageMenu();
+
+  const row = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
+    item.textContent?.startsWith("Delete"),
+  );
+
+  if (!row) throw new Error("The page's menu has no Delete");
+
+  return row;
+}
+
+/** Why a menu row can't be chosen: its note, by its description. */
+const reasonFor = (row: HTMLElement) => {
+  const id = row.getAttribute("aria-describedby");
+
+  return id ? (document.getElementById(id)?.textContent ?? null) : null;
+};
+
+/** Closes an open menu, as Esc does, handing the focus back to its button. */
+const closeMenu = () =>
+  act(async () => {
+    document
+      .querySelector('[role="menu"]')
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   });
 
 test.each([0, 503, 401, 403, 404])(
@@ -328,18 +406,14 @@ test.each([
   [["editor"], true],
   [["editor", "approver"], false],
 ])(
-  "Delete page on a public page, for someone with roles %j, is held back with the reason: %s",
+  "Delete on a public page, for someone with roles %j, is held back in the page's menu with the reason: %s",
   async (roles, blocked) => {
     await mountWorkspace("/services/service/fees", { roles, publicIds: ["fees"] });
 
-    const deleteButton = () =>
-      [...document.querySelectorAll("button")].find(
-        (button) => button.textContent === "Delete page",
-      )!;
-
-    await until(() => expect(deleteButton().disabled).toBe(blocked));
-    const reason = deleteButton().getAttribute("aria-describedby");
-    expect(reason && document.getElementById(reason)?.textContent).toBe(
+    await until(async () =>
+      expect((await deleteRow()).getAttribute("aria-disabled") === "true").toBe(blocked),
+    );
+    expect(reasonFor(await deleteRow())).toBe(
       blocked ? "Only approvers can delete a public page." : null,
     );
   },
@@ -387,14 +461,11 @@ test("a role the editor has never heard of gets what its permissions allow, with
       }),
   });
 
-  const deleteButton = () =>
-    [...document.querySelectorAll("button")].find(
-      (button) => button.textContent === "Delete page",
-    )!;
-
   // Deleting a public page is offered, as it is to an approver
-  await until(() => expect(deleteButton().disabled).toBe(false));
-  expect(deleteButton().getAttribute("aria-describedby")).toBeNull();
+  await until(async () =>
+    expect((await deleteRow()).getAttribute("aria-disabled")).not.toBe("true"),
+  );
+  expect(reasonFor(await deleteRow())).toBeNull();
 });
 
 test("the workspace opens with the roles read, so a read-only notice is there from the start", async () => {
@@ -449,10 +520,10 @@ test("roles that can't be read are said to be unchecked, with Try again, never t
     expect(document.body.textContent).toContain("We couldn’t check your permissions."),
   );
   expect(document.body.textContent).not.toContain("Only approvers can delete a public page.");
-  const reason = button("Delete page").getAttribute("aria-describedby");
-  expect(reason && document.getElementById(reason)?.textContent).toBe(
-    "We couldn’t check your permissions.",
+  await until(async () =>
+    expect(reasonFor(await deleteRow())).toBe("We couldn’t check your permissions."),
   );
+  await closeMenu();
 
   // Read at last: the notice goes, with its focused Try again, and the content takes the focus
   reachable = true;
@@ -462,8 +533,10 @@ test("roles that can't be read are said to be unchecked, with Try again, never t
   await until(() =>
     expect(document.body.textContent).not.toContain("We couldn’t check your permissions."),
   );
-  expect(button("Delete page").disabled).toBe(false);
   expect(document.activeElement).toBe(document.getElementById("workspace-content"));
+  await until(async () =>
+    expect((await deleteRow()).getAttribute("aria-disabled")).not.toBe("true"),
+  );
 });
 
 test("someone without the editor role is told why, and can't add, delete or create", async () => {
@@ -473,13 +546,15 @@ test("someone without the editor role is told why, and can't add, delete or crea
     [...document.querySelectorAll("button")].find((item) => item.textContent === name)!;
 
   await until(() => expect(document.body.textContent).toContain("you don’t have the editor role"));
-  await until(() => expect(button("Delete page").disabled).toBe(true));
-  expect(button("Add document").disabled).toBe(true);
-  const reason = button("Add document").getAttribute("aria-describedby");
+  await until(() => expect(button("Add page").disabled).toBe(true));
+  const reason = button("Add page").getAttribute("aria-describedby");
   expect(reason && document.getElementById(reason)?.textContent).toBe(
-    "You need the editor role to add or delete pages.",
+    "You need the editor role to add pages.",
   );
-  expect(button("Delete page").getAttribute("aria-describedby")).toBe(reason);
+  await until(async () =>
+    expect(reasonFor(await deleteRow())).toBe("You need the editor role to delete pages."),
+  );
+  await closeMenu();
 
   await act(async () => {
     await h.router.navigate({ to: "/services" });
@@ -493,8 +568,10 @@ test("an editor is offered adding and creating, with no read-only notice", async
   const button = (name: string) =>
     [...document.querySelectorAll("button")].find((item) => item.textContent === name)!;
 
-  await until(() => expect(button("Delete page").disabled).toBe(false));
-  expect(button("Add document").disabled).toBe(false);
+  await until(() => expect(button("Add page").disabled).toBe(false));
+  await until(async () =>
+    expect((await deleteRow()).getAttribute("aria-disabled")).not.toBe("true"),
+  );
   expect(document.body.textContent).not.toContain("you don’t have the editor role");
 });
 
@@ -566,6 +643,200 @@ async function editTitle(value: string) {
 
 const click = (label: string, scope: ParentNode = document) =>
   act(async () => control(label, scope).click());
+
+async function listedServiceDelete(title: string) {
+  const trigger = await screen.findByRole("button", { name: `Actions for ${title}` });
+  await act(async () => trigger.click());
+
+  return screen.getByRole("menuitem", { name: "Delete service…" });
+}
+
+const publicPermit: ServiceDetail = {
+  ...permit,
+  service: { ...permit.service, visibility: "public" },
+};
+
+test.each([
+  { listed: detail, reason: "Delete its other pages first." },
+  { listed: publicPermit, reason: "Only approvers can delete a public service." },
+  { listed: permit, roles: [], reason: "You need the editor role to delete services." },
+  {
+    listed: publicPermit,
+    me: async () => Response.json({}, { status: 503 }),
+    reason: "We couldn’t check your permissions.",
+  },
+])("a blocked list delete explains why: $reason", async ({ listed, roles, me, reason }) => {
+  const { service } = listed;
+
+  const h = await mountWorkspace("/services", {
+    roles: roles ?? ["editor"],
+    me,
+    services: [listed],
+  });
+
+  const remove = vi.spyOn(h.router.options.context.api, "deletePage");
+  const item = await listedServiceDelete(service.title);
+  await until(() => expect(reasonFor(item)).toBe(reason));
+  expect(item.getAttribute("aria-disabled")).toBe("true");
+  await act(async () => item.click());
+  await act(async () => screen.getByText(reason).click());
+  expect(h.router.state.location.href).toBe("/services");
+  expect(question()).toBeNull();
+  expect(remove).not.toHaveBeenCalled();
+  expect(h.asked).not.toContain(`/pages/${service.id}`);
+});
+
+test.each([
+  { changed: { visibility: "public" as const }, now: "public" },
+  { changed: { parent_id: "service" }, now: "under another page" },
+])(
+  "a list delete is held back when its entry page is $now since the list was read",
+  async ({ changed }) => {
+    const h = await mountWorkspace("/services", { services: [permit] });
+    h.serverPages.set(permitPage.id, { ...permitPage, ...changed });
+
+    const item = await listedServiceDelete(permit.service.title);
+    await until(() =>
+      expect(reasonFor(item)).toBe("The service has changed. Refresh the list before deleting it."),
+    );
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+  },
+);
+
+test("a list delete waits while the service's page is still saving", async () => {
+  // Under no category: the fixture lists none, and a page under one it doesn't know won't save
+  const serverPages = new Map([[permitPage.id, { ...permitPage, category_id: null }]]);
+  const h = await mountWorkspace("/services/permit/permit", { services: [permit], serverPages });
+  await until(() => expect(activeTitle()?.value).toBe(permitPage.title));
+  await editTitle("Saving permit");
+  const saved = Promise.withResolvers<Response>();
+  const originalFetch = fetch;
+  vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) =>
+    init?.method === "PUT" ? saved.promise : originalFetch(url, init),
+  );
+  await click("Save");
+  await act(async () => h.router.navigate({ to: "/services", ignoreBlocker: true }));
+
+  const item = await listedServiceDelete(permit.service.title);
+  expect(reasonFor(item)).toBe("Wait for the page to finish saving.");
+  expect(item.getAttribute("aria-disabled")).toBe("true");
+  await act(async () => item.click());
+  expect(question()).toBeNull();
+  await act(async () => saved.resolve(Response.json({ ...permitPage, title: "Saving permit" })));
+});
+
+test("a row's menu opens the service, and its entry page's history", async () => {
+  await mountWorkspace("/services", { services: [permit] });
+
+  const trigger = await screen.findByRole("button", {
+    name: `Actions for ${permit.service.title}`,
+  });
+
+  await act(async () => trigger.click());
+
+  expect(screen.getByRole("menuitem", { name: "Open" }).getAttribute("href")).toBe(
+    "/services/permit/permit",
+  );
+  expect(screen.getByRole("menuitem", { name: "Entry page history" }).getAttribute("href")).toBe(
+    "/history/permit?service=permit",
+  );
+});
+
+test("a page the editor can't show can still be deleted from its bar", async () => {
+  const serverPages = new Map<string, ApiPage>([
+    ...pages,
+    ["fourth", { ...pages.get("fourth")!, body_markdown: "<!-- Keep this note -->" }],
+  ]);
+
+  const h = await mountWorkspace("/services/service/fourth", { serverPages });
+  await until(() => expect(document.body.textContent).toContain("This page can’t be edited here"));
+  const row = await deleteRow();
+  expect(row.getAttribute("aria-disabled")).not.toBe("true");
+  const remove = vi.spyOn(h.router.options.context.api, "deletePage");
+  await act(async () => row.click());
+  await click("Delete page", question());
+  await until(() => expect(remove).toHaveBeenCalled());
+  expect(remove.mock.calls[0]?.[0]).toBe("fourth");
+});
+
+test("on a phone, your access and Sign out are in the menu drawer", async () => {
+  const h = await mountWorkspace("/services", { wide: false });
+  const header = document.querySelector("header")!;
+  const access = "author@govtech.bb, your access";
+  // The bar's own go on a phone, where the logo and Menu fill it
+  expect(control(access, header).classList).toContain("max-sm:hidden");
+  expect(control("Sign out", header).classList).toContain("max-sm:hidden");
+
+  await click("Menu");
+  const drawer = document.querySelector<HTMLElement>('nav[aria-label="Menu"]')!;
+  expect(control(access, drawer)).toBeTruthy();
+  await click("Sign out", drawer);
+  await until(() => expect(h.auth.signOut).toHaveBeenCalledOnce());
+});
+
+test("a list delete stays disabled when its entry version cannot be read", async () => {
+  const h = await mountWorkspace("/services", { services: [permit] });
+  const api = h.router.options.context.api;
+  const answer = Promise.withResolvers<ApiPage>();
+  vi.spyOn(api, "page").mockReturnValueOnce(answer.promise);
+  const remove = vi.spyOn(api, "deletePage");
+  const item = await listedServiceDelete(permit.service.title);
+  expect(reasonFor(item)).toBe("Loading the entry page…");
+  await act(async () => answer.reject(new Error("Offline")));
+  await until(() =>
+    expect(reasonFor(item)).toBe("We couldn’t load the entry page. Reopen the menu to try again."),
+  );
+  expect(item.getAttribute("aria-disabled")).toBe("true");
+  await act(async () => item.click());
+  expect(question()).toBeNull();
+  expect(remove).not.toHaveBeenCalled();
+  expect(h.router.state.location.href).toBe("/services");
+});
+
+test("choosing Delete service from a row stays on the list and deletes only its confirmed entry version", async () => {
+  const h = await mountWorkspace("/services", { services: [detail, permit] });
+  const remove = vi.spyOn(h.router.options.context.api, "deletePage");
+  const item = await listedServiceDelete(permit.service.title);
+  await until(() => expect(item.getAttribute("aria-disabled")).not.toBe("true"));
+  await act(async () => item.click());
+  expect(h.router.state.location.href).toBe("/services");
+  expect(screen.getByRole("alertdialog", { name: "Delete this service?" }).textContent).toContain(
+    permit.service.title,
+  );
+  expect(remove).not.toHaveBeenCalled();
+  await click("Delete service", question());
+  await until(() => expect(question()).toBeNull());
+  expect(remove.mock.calls).toEqual([[permitPage.id, permitPage.version]]);
+  await until(() =>
+    expect(
+      screen.queryByRole("button", { name: `Actions for ${permit.service.title}` }),
+    ).toBeNull(),
+  );
+  expect(h.serverPages.has(detail.service.id)).toBe(true);
+  expect(h.router.state.location.href).toBe("/services");
+});
+
+test("a list delete cannot advance a retained dirty editor's version, even when the row reads a newer entry", async () => {
+  const h = await mountWorkspace("/services/permit/permit", { services: [permit] });
+  await until(() => expect(activeTitle()?.value).toBe(permitPage.title));
+  await editTitle("Unsaved permit");
+  // Keep the dirty pane mounted behind the list rather than discarding it through the leave dialog.
+  await act(async () => h.router.navigate({ to: "/services", ignoreBlocker: true }));
+  const newer = { ...permitPage, title: "Renamed permit", version: permitPage.version + 1 };
+  h.serverPages.set(permitPage.id, newer);
+  await act(async () => h.client.refetchQueries({ queryKey: ["content", "page", permitPage.id] }));
+  const remove = vi.spyOn(h.router.options.context.api, "deletePage");
+  const item = await listedServiceDelete(permit.service.title);
+  await until(() => expect(item.getAttribute("aria-disabled")).not.toBe("true"));
+  await act(async () => item.click());
+  expect(question().textContent).toContain(permitPage.title);
+  await click("Delete service", question());
+  await until(() => expect(question()?.textContent).toContain("This page changed."));
+  expect(remove.mock.calls).toEqual([[permitPage.id, permitPage.version]]);
+  expect(h.serverPages.get(permitPage.id)).toBe(newer);
+  expect(localStorage.getItem("govbb-editor:unsaved-work:permit")).toContain("Unsaved permit");
+  expect(h.router.state.location.href).toBe("/services");
+});
 
 test("Cancel preserves route, edited title and focus; confirmed Leave cannot resurrect discarded edits or undo", async () => {
   const h = await mountWorkspace();
@@ -719,7 +990,7 @@ test("the menu names the editor's screens, folded to icons beside a service's ow
   // Inside a service: a rail of icons, each still named, and the bar's way back to the list
   expect(menuLink("Services")?.getAttribute("aria-current")).toBe("page");
   expect(menuLink("Categories")?.querySelector(".sr-only")?.textContent).toBe("Categories");
-  expect(document.querySelector('nav[aria-label="Service documents"]')).not.toBeNull();
+  expect(document.querySelector('nav[aria-label="Service pages"]')).not.toBeNull();
   expect(document.querySelector("header a")?.textContent).toBe("Services");
 
   await act(async () => h.router.navigate({ to: "/categories" }));
@@ -729,7 +1000,7 @@ test("the menu names the editor's screens, folded to icons beside a service's ow
   expect(menuLink("Categories")?.getAttribute("aria-current")).toBe("page");
   expect(menuLink("Categories")?.querySelector(".sr-only")).toBeNull();
   expect(menuLink("Services")?.hasAttribute("aria-current")).toBe(false);
-  expect(document.querySelector('nav[aria-label="Service documents"]')).toBeNull();
+  expect(document.querySelector('nav[aria-label="Service pages"]')).toBeNull();
   expect(document.querySelector("header a")?.textContent).toBe("Categories");
   await until(() => expect(document.body.textContent).toContain("No categories yet"));
 });
@@ -748,7 +1019,7 @@ test.each(sitePages)(
     await until(() => expect(activeTitle()?.value).toBe(page.title));
     expect(menuLink("Site pages")?.getAttribute("aria-current")).toBe("page");
     expect(document.querySelector("header")?.textContent).toContain(page.title);
-    expect(document.querySelector('nav[aria-label="Service documents"]')).toBeNull();
+    expect(document.querySelector('nav[aria-label="Service pages"]')).toBeNull();
     expect(control("Save").getAttribute("aria-disabled")).toBe("true");
 
     // Even with categories to offer, a site page is offered none
@@ -823,10 +1094,12 @@ test("leaving a site page asks about unsaved changes, and its history leads back
   const history = () =>
     document.querySelector<HTMLAnchorElement>('a[href="/history/terms-conditions"]');
 
+  await pageMenu();
   await act(async () => history()?.click());
   await until(() => expect(question()?.textContent).toContain("Leave without saving?"));
   await click("Cancel", question());
   expect(activeTitle().value).toBe("Keep this unsaved title");
+  await pageMenu();
   await act(async () => history()?.click());
   await until(() => expect(question()).not.toBeNull());
   await click("Leave without saving", question());
@@ -847,8 +1120,11 @@ test("an approver deletes a public site page, and Site pages no longer lists it"
   const h = await mountWorkspace("/site-pages/terms-conditions");
   await until(() => expect(activeTitle()?.value).toBe("Terms & Conditions"));
 
-  await until(() => expect(control("Delete page").getAttribute("aria-disabled")).toBeNull());
-  await click("Delete page");
+  await until(async () =>
+    expect((await deleteRow()).getAttribute("aria-disabled")).not.toBe("true"),
+  );
+  const row = await deleteRow();
+  await act(async () => row.click());
   await until(() => expect(question()?.textContent).toContain("Delete this page?"));
   expect(question().textContent).toContain("Terms & Conditions is removed from the content API");
   await click("Delete page", question());
@@ -879,14 +1155,12 @@ test.each([
     await mountWorkspace("/site-pages/terms-conditions", { roles });
     await until(() => expect(activeTitle()?.value).toBe("Terms & Conditions"));
 
-    const held = () => control("Delete page").getAttribute("aria-disabled");
-
-    await until(() => expect(held()).toBe(reason ? "true" : null));
-    const described = control("Delete page").getAttribute("aria-describedby");
-    expect(described && document.getElementById(described)?.textContent).toBe(reason);
+    await until(async () => expect(reasonFor(await deleteRow())).toBe(reason));
+    const row = await deleteRow();
+    expect(row.getAttribute("aria-disabled") === "true").toBe(!!reason);
 
     // Held back, it opens nothing
-    await click("Delete page");
+    await act(async () => row.click());
     expect(question() === null).toBe(!!reason);
   },
 );
@@ -900,11 +1174,10 @@ test("roles that can't be read hold back Delete page on a public site page, sayi
   );
   await until(() => expect(activeTitle()?.value).toBe("Terms & Conditions"));
 
-  expect(control("Delete page").getAttribute("aria-disabled")).toBe("true");
-  const described = control("Delete page").getAttribute("aria-describedby");
-  expect(described && document.getElementById(described)?.textContent).toBe(
-    "We couldn’t check your permissions.",
+  await until(async () =>
+    expect(reasonFor(await deleteRow())).toBe("We couldn’t check your permissions."),
   );
+  expect((await deleteRow()).getAttribute("aria-disabled")).toBe("true");
   expect(document.body.textContent).not.toContain("Only approvers can delete a public page.");
 });
 
@@ -916,7 +1189,8 @@ test("a refused delete keeps the site page open, with the reason in the dialog",
     init?.method === "DELETE" ? Response.json({}, { status: 400 }) : currentFetch(url, init),
   );
 
-  await click("Delete page");
+  const row = await deleteRow();
+  await act(async () => row.click());
   await until(() => expect(question()).not.toBeNull());
   await click("Delete page", question());
   await until(() =>

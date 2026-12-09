@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import type { EditorApi } from "../api/client";
 import { roleCatalogueQuery, rolesQuery, type RoleDescription } from "../api/queries";
+import { cn } from "../cn";
 import { Button } from "../ui/button";
 import { Popover } from "../ui/popover";
 
@@ -14,15 +15,21 @@ function series(phrases: readonly string[]): string {
 }
 
 /**
- * The signed-in person's roles and what each lets them do, opened from their email in the top bar. The words come from
- * the API, so a role the editor has never heard of shows as the API describes it.
+ * The signed-in person's roles and what each lets them do, opened from their email: in the top bar, and on a phone in
+ * the menu's drawer, where the bar has no room for it. The words come from the API, so a role the editor has never
+ * heard of shows as the API describes it.
  */
 export function YourAccess({
   api,
   email,
+  place = "bar",
+  className,
 }: {
   api: Pick<EditorApi, "me" | "roles">;
   email: string;
+  /** On the dark top bar, its icon alone until there's room for the email; or a row in the menu, with the email. */
+  place?: "bar" | "menu";
+  className?: string;
 }) {
   const title = useId();
   const [open, setOpen] = useState(false);
@@ -45,13 +52,25 @@ export function YourAccess({
       <Popover.Trigger
         render={
           <Button
-            variant="inverse"
+            variant={place === "bar" ? "inverse" : "ghost"}
             icon={<UserCircle />}
             title={email}
             // Names it by what it shows, the email, then by what it opens
             aria-label={`${email}, your access`}
+            // In the menu, lined up with its rows: their padding and gap, without a button's nudge to its icon
+            className={cn(
+              place === "menu" && "w-full justify-start gap-2 px-3 [&>i]:m-0",
+              className,
+            )}
           >
-            <span className="max-w-64 truncate font-normal max-lg:sr-only">{email}</span>
+            <span
+              className={cn(
+                "truncate font-normal",
+                place === "bar" ? "max-w-64 max-lg:sr-only" : "min-w-0",
+              )}
+            >
+              {email}
+            </span>
           </Button>
         }
       />

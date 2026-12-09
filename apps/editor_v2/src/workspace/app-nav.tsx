@@ -1,7 +1,7 @@
 import type { BaseUIEvent } from "@base-ui/react/types";
 import { Checks, Database, FileText, Files, Folders, Question, Users } from "@phosphor-icons/react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef, type MouseEvent } from "react";
+import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import type { DrawerPanel } from "../ui/drawer";
 import { Sidebar } from "../ui/sidebar";
 import type { ServicesSearch } from "./services-search";
@@ -13,6 +13,7 @@ export function AppNav({
   rail,
   servicesSearch,
   people = false,
+  account,
 }: {
   /** Whether it shows, beside the page or as a drawer: `useSidebar`. */
   sidebar: DrawerPanel;
@@ -21,6 +22,8 @@ export function AppNav({
   servicesSearch: ServicesSearch;
   /** Whether the person may see who has signed in, and so People is offered. */
   people?: boolean;
+  /** Who's signed in and Sign out: at the drawer's foot on a phone, where the app's bar has no room for them. */
+  account?: ReactNode;
 }) {
   const path = useRouterState({ select: (state) => state.location.pathname });
   const tour = useTour();
@@ -45,26 +48,31 @@ export function AppNav({
       label="Menu"
       rail={rail}
       footer={
-        <Sidebar.Group>
-          <Sidebar.Item
-            icon={<Question />}
-            render={
-              <button
-                ref={help}
-                type="button"
-                data-tour="help"
-                className="cursor-pointer text-start"
-                onClick={(event: BaseUIEvent<MouseEvent<HTMLButtonElement>>) => {
-                  // In the drawer, it stays open for the tour
-                  event.preventBaseUIHandler();
-                  tour.startTour();
-                }}
-              />
-            }
-          >
-            Help
-          </Sidebar.Item>
-        </Sidebar.Group>
+        <>
+          <Sidebar.Group>
+            <Sidebar.Item
+              icon={<Question />}
+              render={
+                <button
+                  ref={help}
+                  type="button"
+                  data-tour="help"
+                  className="cursor-pointer text-start"
+                  onClick={(event: BaseUIEvent<MouseEvent<HTMLButtonElement>>) => {
+                    // In the drawer, it stays open for the tour
+                    event.preventBaseUIHandler();
+                    tour.startTour();
+                  }}
+                />
+              }
+            >
+              Help
+            </Sidebar.Item>
+          </Sidebar.Group>
+          {!wide && account && (
+            <div className="mt-2 border-t border-line pt-3 pb-1 sm:hidden">{account}</div>
+          )}
+        </>
       }
     >
       <Sidebar.Content>

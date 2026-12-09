@@ -57,6 +57,28 @@ test("runs an item's action, with its shortcut at the end of the row, and closes
   expect(trigger().getAttribute("aria-expanded")).toBe("false");
 });
 
+test("a row that can't be chosen yet is held back, with why under it and read out with it", async () => {
+  const remove = vi.fn();
+
+  await render(
+    <Menu.Root defaultOpen>
+      <Menu.Trigger>Actions</Menu.Trigger>
+      <Menu.Content aria-label="Page actions">
+        <Menu.Item variant="danger" reason="Delete the pages under it first." onClick={remove}>
+          Delete page…
+        </Menu.Item>
+      </Menu.Content>
+    </Menu.Root>,
+  );
+
+  const item = row("Delete page…");
+  expect(item.getAttribute("aria-disabled")).toBe("true");
+  const note = document.getElementById(item.getAttribute("aria-describedby") ?? "");
+  expect(note?.textContent).toBe("Delete the pages under it first.");
+  await act(async () => item.click());
+  expect(remove).not.toHaveBeenCalled();
+});
+
 test("ticks a row and stays open for the next one", async () => {
   const onCheckedChange = vi.fn();
 
