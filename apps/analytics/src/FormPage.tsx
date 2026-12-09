@@ -174,8 +174,9 @@ function Stats({ detail }: { detail: FormDetailData }) {
             value: fmtInt(se.total),
             hint: (
               <Hint title="Form failures">
-                Submissions that failed at the API (network, payment or server)
-                — <code>form-submit-error</code> events. These are attempts, not
+                Submissions that failed at the API (validation, network,
+                payment, server or stale definition) —{' '}
+                <code>form-submit-error</code> events. These are attempts, not
                 completions; a visitor who fails can retry, so a failure isn’t
                 counted as abandonment.
                 {se.attempts > 0 && se.rate != null ? (

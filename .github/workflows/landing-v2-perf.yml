@@ -1,66 +1,160 @@
 name: Landing v2 perf
 
 # Time to first byte of landing served from api_v2 (#3147) and of unknown
-# URLs (#3149), in one k6 run against the v2-rewrite preview, with static
-# landing on staging as the baseline. Runs after each Amplify build of
-# v2-rewrite; a failed budget fails the run, which blocks the v2-rewrite ->
-# main merge (#3131). After that merge, #3311 retargets PREVIEW_URL at
-# landing.sandbox.alpha.gov.bb. Budgets and URLs: apps/landing/perf/.
+# URLs (#3149), in one k6 run against sandbox landing, deployed from main,
+# and Lighthouse scores of its template pages (#3151).
+# Runs after each green Deploy Sandbox run that deployed landing or api_v2,
+# and by hand. A failed budget turns this run red; it doesn't hold back a deploy.
+# Budgets and URLs: apps/landing/perf/ (Lighthouse pages:
+# apps/landing/e2e/parity/templates.ts).
+#
+# The gate job probes up to 5 public catalog pages (leaving out landing's
+# feature routes, `src/routes/**/-meta.ts`, which never send
+# x-content-source), then decides, the same way as landing-v2-parity.yml and
+# landing-v2-smoke.yml:
+#  - any page answers `api_v2`, `api_v2-stale` or `static-fallback` (landing
+#    reads api_v2; the last two mean api_v2 failed): run;
+#  - otherwise any page answers `static` (as before #3311): skip, green;
+#  - otherwise (no header, a 5xx, a timeout, landing unreachable, or no public
+#    pages): run, with a warning per case, so an outage goes red.
+# A failed catalog fetch fails the gate. On workflow_run it also skips, green,
+# when the Deploy Sandbox run failed or deployed neither landing nor api_v2,
+# or while a newer Deploy Sandbox run on main is queued or in progress (its
+# completion re-runs this check; if that run deploys neither landing nor
+# api_v2, the check waits for the next one that does).
+#
+# Fixed budgets only. Staging was the static baseline (STAGING_URL) until it
+# switched to api_v2 (#3227), so it isn't compared any more. No load ever goes
+# to prod (decided in #3854).
 
 on:
-  push:
-    branches: [v2-rewrite]
+  # Deploy Sandbox runs only on a push to main or by hand, and this workflow
+  # checks out main, never the triggering run's code, and reads no artifacts.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [Deploy Sandbox]
+    types: [completed]
   workflow_dispatch:
 
-permissions:
-  id-token: write # list, read and start Amplify jobs via OIDC
-  contents: read
+permissions: {}
 
-# One run at a time, so staging never takes two loads at once. A newer push
-# supersedes the older run.
-concurrency:
-  group: landing-v2-perf
-  cancel-in-progress: true
-
-# The api_v2 sandbox role trusts gov-bb v2-rewrite and main (the repo's
-# AWS_ROLE_ARN secret doesn't trust v2-rewrite). alpha-infra grants it the
-# Amplify job access the wait step needs on landing's v2-rewrite branch.
 env:
-  AWS_ROLE_ARN: arn:aws:iam::672203047922:role/api-v2-github-actions-sandbox
-  # The build waited on and the host measured must be the same one.
-  PREVIEW_URL: https://v2-rewrite.d3kbl8o0ovutw4.amplifyapp.com
+  PREVIEW_URL: https://sandbox.alpha.gov.bb
+  CATALOG_URL: https://api.sandbox.alpha.gov.bb/v2/catalog
 
 jobs:
-  ttfb:
-    name: Landing TTFB (api_v2 vs static)
-    # A dispatch from another branch would make the wait step start a
-    # v2-rewrite build of that branch's commit.
-    if: github.ref == 'refs/heads/v2-rewrite'
+  gate:
+    name: Check sandbox landing serves api_v2
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 5
+    permissions:
+      actions: read # read Deploy Sandbox runs and their jobs
+      contents: read
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - name: Checkout landing routes
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/landing/src/routes
+      - name: Decide whether to run
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          set -euo pipefail
+          skip() {
+            echo "::notice::$1"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          run_check() {
+            [ -z "${1:-}" ] || echo "::warning::$1"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          if [ "$EVENT" = workflow_run ]; then
+            [ "$CONCLUSION" = success ] ||
+              skip "Skipped: Deploy Sandbox run $RUN_ID concluded '$CONCLUSION', not success."
+            # A reusable workflow's jobs are named "Deploy api_v2 / <job>".
+            deployed="$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
+              --jq '.jobs[] | select(.conclusion == "success") | select(.name == "Amplify build (landing)" or (.name | startswith("Deploy api_v2"))) | .name')"
+            [ -n "$deployed" ] ||
+              skip "Skipped: Deploy Sandbox run $RUN_ID deployed neither landing nor api_v2."
+            newer="$(gh api "repos/$REPO/actions/workflows/deploy-sandbox.yml/runs?branch=main&per_page=20" \
+              --jq "[.workflow_runs[] | select(.id > $RUN_ID and .status != \"completed\")] | length")"
+            [ "$newer" = 0 ] ||
+              skip "Skipped: a newer Deploy Sandbox run is deploying; its completion re-runs this check."
+          fi
+          # Feature routes carry no x-content-source, so they prove nothing.
+          features="$(find apps/landing/src/routes -name '-meta.ts' |
+            sed -e 's#^apps/landing/src/routes##' -e 's#/-meta\.ts$##' | jq -R . | jq -s .)"
+          paths="$(curl -fsS --max-time 30 "$CATALOG_URL" |
+            jq -r --argjson features "$features" \
+              '[.pages[] | select(.visibility == "public") | .url | select(IN($features[]) | not)][:5][]')" || {
+            echo "::error::Could not list public pages from $CATALOG_URL."
+            exit 1
+          }
+          [ -n "$paths" ] ||
+            run_check "$CATALOG_URL lists no public pages besides feature routes; running the check."
+          headers="$(mktemp)"
+          api_v2=false
+          static=false
+          for path in $paths; do
+            rc=0
+            status="$(curl -sS -o /dev/null -D "$headers" -w '%{http_code}' --max-time 30 \
+              "$PREVIEW_URL$path?perf-gate=$GITHUB_RUN_ID-$RANDOM")" || rc=$?
+            if [ "$rc" = 28 ]; then
+              echo "::warning::$path: sandbox landing timed out."
+              continue
+            elif [ "$rc" != 0 ]; then
+              echo "::warning::$path: sandbox landing unreachable (curl exit $rc)."
+              continue
+            fi
+            source="$(tr -d '\r' < "$headers" | awk -F': ' 'tolower($1) == "x-content-source" { print $2 }')"
+            echo "$path: HTTP $status, x-content-source ${source:-(none)}"
+            if [[ "$source" =~ ^(api_v2|api_v2-stale|static-fallback)$ ]]; then
+              api_v2=true
+            elif [ "$source" = static ]; then
+              static=true
+            elif [ "$status" -ge 500 ]; then
+              echo "::warning::$path: sandbox landing answered HTTP $status."
+            else
+              echo "::warning::$path: sandbox landing answered HTTP $status with no x-content-source."
+            fi
+          done
+          [ "$api_v2" = true ] && run_check
+          [ "$static" = true ] &&
+            skip "Skipped: sandbox landing serves static content, not api_v2 yet (#3311)."
+          run_check "No sampled page answered static or api_v2; running the check."
+
+  ttfb:
+    name: Landing TTFB (api_v2)
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    # One perf job at a time on any ref, so no host takes two loads at once.
+    # Later jobs queue in order and never stop one that is measuring:
+    # `queue: max`, because the default (`single`) lets a new pending job
+    # cancel an older pending one, and the Lighthouse job shares this group.
+    # Job-level, so a run the gate skips never waits.
+    concurrency:
+      group: landing-v2-perf
+      cancel-in-progress: false
+      queue: max
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
 
-      - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@254c19bd240aabef8777f48595e9d2d7b972184b # v6.2.1
-        with:
-          role-to-assume: ${{ env.AWS_ROLE_ARN }}
-          aws-region: ca-central-1
-
-      - name: Wait for the Amplify build
-        id: wait
-        uses: ./.github/actions/wait-for-amplify-build
-        with:
-          app-id: d3kbl8o0ovutw4
-          branch: v2-rewrite
-          sha: ${{ github.sha }}
-          url: ${{ env.PREVIEW_URL }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Set up k6
-        if: steps.wait.outputs.superseded != 'true'
         uses: grafana/setup-k6-action@43b9fc21641a76002687994433dd586f56e791b1 # v1.2.2
         with:
           k6-version: 2.3.0
@@ -68,14 +162,11 @@ jobs:
       # ~10 minutes: 30 s warm-up, then 200 requests per URL at 10 a second
       # per host.
       - name: Run k6
-        if: steps.wait.outputs.superseded != 'true'
         env:
-          STAGING_URL: https://staging.alpha.gov.bb
           OUT_DIR: ${{ runner.temp }}
         run: k6 run --quiet apps/landing/perf/ttfb.mjs
 
       - name: Check budgets
-        if: steps.wait.outputs.superseded != 'true'
         env:
           OUT_DIR: ${{ runner.temp }}
         run: |
@@ -85,3 +176,74 @@ jobs:
               "$OUT_DIR/verdict.json"
             exit 1
           fi
+
+  lighthouse:
+    name: Landing Lighthouse (api_v2)
+    # Starts after this run's TTFB job, even a failed one.
+    needs: [gate, ttfb]
+    if: ${{ !cancelled() && needs.gate.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    # The TTFB job's group and queue, so Lighthouse never measures sandbox
+    # while another run's k6 loads it, and no run's pending job is cancelled.
+    concurrency:
+      group: landing-v2-perf
+      cancel-in-progress: false
+      queue: max
+    env:
+      LHCI: "@lhci/cli@0.16.1"
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: ".nvmrc"
+
+      # The visual parity check's template pages, 3 runs each in the runner's
+      # Google Chrome. A page sandbox answers 404 for (not public yet) is
+      # skipped. Fixed budgets only: staging reads api_v2 too
+      # (alpha-infra#865), so it is no static baseline.
+      - name: Run Lighthouse
+        run: |
+          set -euo pipefail
+          urls=()
+          for path in $(node -e "import('./apps/landing/e2e/parity/templates.ts').then(({ TEMPLATES }) => TEMPLATES.forEach((t) => console.log(t.path)))"); do
+            status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "$PREVIEW_URL$path")"
+            if [ "$status" = 404 ]; then
+              echo "::notice::Skipped $path: sandbox landing answers 404."
+            else
+              urls+=("--url=$PREVIEW_URL$path")
+            fi
+          done
+          pnpm dlx "$LHCI" collect --config=apps/landing/perf/lighthouserc.yml "${urls[@]}"
+          pnpm dlx "$LHCI" upload --target=filesystem --outputDir="$RUNNER_TEMP/lighthouse"
+
+      - name: Upload reports
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: landing-lighthouse
+          path: ${{ runner.temp }}/lighthouse
+          retention-days: 14
+
+      - name: Record scores
+        run: |
+          set -euo pipefail
+          {
+            echo "### Lighthouse, mobile, median of 3 runs"
+            echo
+            echo "| Page | Performance | Accessibility | Best practices | SEO | LCP | CLS | TBT |"
+            echo "| --- | --: | --: | --: | --: | --: | --: | --: |"
+            echo "| Budget | ≥ 90 | ≥ 95 | ≥ 90 | ≥ 90 | ≤ 2500 ms | ≤ 0.1 | ≤ 200 ms |"
+            jq -r '.[] | select(.isRepresentativeRun) | .jsonPath' "$RUNNER_TEMP/lighthouse/manifest.json" |
+              xargs jq -r '(.categories | map_values(.score * 100 | round)) as $s | .audits as $a |
+                "| \(.requestedUrl | sub("^https://[^/]+"; "")) | \($s.performance) | \($s.accessibility) | \($s["best-practices"]) | \($s.seo) | \($a["largest-contentful-paint"].numericValue | round) ms | \($a["cumulative-layout-shift"].numericValue * 1000 | round / 1000) | \($a["total-blocking-time"].numericValue | round) ms |"'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Runs even if the summary step fails, so the budget lines always show.
+      - name: Check budgets
+        if: ${{ !cancelled() }}
+        run: pnpm dlx "$LHCI" assert --config=apps/landing/perf/lighthouserc.yml

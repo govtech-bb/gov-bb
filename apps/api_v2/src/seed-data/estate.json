@@ -146,6 +146,13 @@
       "description": "Explore the national flag, coat of arms, anthem, pledge and flower.",
       "parent": "about-barbados",
       "position": 1
+    },
+    {
+      "slug": "youth",
+      "title": "Youth",
+      "description": "Programmes and opportunities for young people in Barbados",
+      "parent": null,
+      "position": 14
     }
   ],
   "pages": [
@@ -258,6 +265,8 @@
       "published_at": null,
       "body_markdown": "",
       "frontmatter": {
+        "stage": "alpha",
+        "service_type": "digital",
         "keywords": [
           "bank holiday",
           "public holiday",
@@ -497,6 +506,21 @@
       }
     },
     {
+      "url": "/business-trade/e2e-j4-case-check",
+      "category": "business-trade",
+      "parent": null,
+      "title": "E2E case-management check (test service)",
+      "description": "Internal end-to-end test service for the case-management journey. Not a real government service.",
+      "visibility": "preview",
+      "form_id": "e2e-j4-case-check",
+      "content_slug": "e2e-j4-case-check",
+      "published_at": "2026-11-24T00:00:00.000Z",
+      "body_markdown": "This is an internal test service used by an automated end-to-end check\n(#3011/#3861) that confirms a submission reaches case management (CaMS) and\nback. It is **not** a real government service and is kept non-public\n(`preview`), so it never appears in any citizen-facing listing.",
+      "frontmatter": {
+        "stage": "alpha"
+      }
+    },
+    {
       "url": "/business-trade/e2e-maintenance-check",
       "category": "business-trade",
       "parent": null,
@@ -520,8 +544,8 @@
       "visibility": "public",
       "form_id": null,
       "content_slug": "loud-music-permit",
-      "published_at": "2025-10-24T00:00:00.000Z",
-      "body_markdown": "If you are organising an event, you may also need to apply for one or more of the following: \n\n- a license to sell and serve alcohol. You must [apply for a liquor license](https://liquorlicence.gov.bb/) from the police.\n\n- a permit to play copyrighted music. You must [apply for a music license through COSCAP](https://coscap.org/tariffs).\n\n- a health certificate to sell and serve food\n\n- permission to use the road. For example, if you are organising a moving party or carnival procession.\n\n- police presence – if you expect to have more than 1,000 attendees\n\n- fire service presence –  if you expect to have more than 1,500 attendees\n\nIf there is an entry or ticket fee to your event, you may need to [register with the Barbados Revenue Authority](https://bra.gov.bb/).\n\n---\n\n## Who needs a license to play loud music?\n\nBusinesses, organisations and individuals need a permit if they want to play loud music. \n\nLoud music means music you can hear outside the boundary of a property, or at a time when people would reasonably expect quiet.\n\nThese groups need a permit regardless of:\n\n- whether they are selling tickets or their event is free\n\n- the start and end time of the event  \n\n- whether they are hosting a single or a series of events\n\n- the number of attendees\n\n- whether the event will be held in a rural or residential area\n\nVenues can [apply for an annual permit to play loud music](https://publicentertainment.bra.gov.bb/) with the Barbados Revenue Authority.\n\n---\n\n## Who is exempt from needing a permit\n\nThe following groups do not need a permit to play loud music:\n\n- educational institutions\n\n- religious groups\n\n---\n\n## How to apply for a license \n\nThe Commissioner of Police advises you should apply for a loud music license 4 weeks before your event. However, to be safe, it is a good idea to do it as soon as possible.\n\nThe application steps are largely the same regardless of whether you are applying as an individual, or on behalf of a business, organisation or venue. \n\nWrite a letter or email to the Police Commissioner’s office at Barbados Police Service headquarters in Bridgetown. You must state:\n\n- your full name\n\n- your telephone number\n\n- your email address\n\n- your home address\n\n- the name of the event \n\n- the event location \n\n- the event date\n\n- the event start and finish times\n\n- a brief explanation of the type of event you are planning\n\n- an estimate of the number of people you expect to attend\n\nIt may help your application if you include information on how you have considered the environment close to the event location. This might include the potential impact on neighbours, businesses, wildlife and infrastructure in terms of things like noise and traffic.\n\n---\n\n## After you’ve applied\n\nIt can take up to 4 weeks for your application to be processed. \n\nYou will receive a decision from the police department in the area that your event is planned to take place. It is unlikely your application will be refused but if it is, the police will explain why so you can make changes to your proposal.\n\nIf your application is approved, you will receive a paper and a digital certificate from the police department in the area where your event is planned to take place. Take your certificate to your event. It must be available for inspection if the police ask to see it.",
+      "published_at": "2026-12-07T00:00:00.000Z",
+      "body_markdown": "If you are organising an event, you may also need to apply for one or more of the following: \n\n- a licence to sell and serve alcohol. You must [apply for a liquor licence](https://liquorlicence.gov.bb/) from the police.\n\n- a permit to play copyrighted music. You must [apply for a music licence through COSCAP](https://coscap.org/tariffs).\n\n- a health certificate to sell and serve food\n\n- permission to use the road. For example, if you are organising a moving party or carnival procession.\n\n- police presence – if you expect to have more than 1,000 attendees\n\n- fire service presence –  if you expect to have more than 1,500 attendees\n\nIf there is an entry or ticket fee to your event, you may need to [register with the Barbados Revenue Authority](https://bra.gov.bb/).\n\n---\n\n## Who needs a permit to play loud music?\n\nBusinesses, organisations and individuals need a permit if they want to play loud music. \n\nLoud music means music you can hear outside the boundary of a property, or at a time when people would reasonably expect quiet.\n\nThese groups need a permit regardless of:\n\n- whether they are selling tickets or their event is free\n\n- the start and end time of the event  \n\n- whether they are hosting a single or a series of events\n\n- the number of attendees\n\n- whether the event will be held in a rural or residential area\n\nVenues can [apply for an annual permit to play loud music](https://publicentertainment.bra.gov.bb/) with the Barbados Revenue Authority.\n\n---\n\n## Who is exempt from needing a permit\n\nThe following groups do not need a permit to play loud music:\n\n- educational institutions\n\n- religious groups\n\n---\n\n## How to apply for a permit\n\nThe Commissioner of Police advises you should apply for a loud music permit 4 weeks before your event. However, to be safe, it is a good idea to do it as soon as possible.\n\nThe application steps are largely the same regardless of whether you are applying as an individual, or on behalf of a business, organisation or venue. \n\nWrite a letter or email to the Police Commissioner’s office at Barbados Police Service headquarters in Bridgetown. You must state:\n\n- your full name\n\n- your telephone number\n\n- your email address\n\n- your home address\n\n- the name of the event \n\n- the event location \n\n- the event date\n\n- the event start and finish times\n\n- a brief explanation of the type of event you are planning\n\n- an estimate of the number of people you expect to attend\n\nIt may help your application if you include information on how you have considered the environment close to the event location. This might include the potential impact on neighbours, businesses, wildlife and infrastructure in terms of things like noise and traffic.\n\n---\n\n## After you’ve applied\n\nIt can take up to 4 weeks for your application to be processed. \n\nYou will receive a decision from the police department in the area that your event is planned to take place. It is unlikely your application will be refused but if it is, the police will explain why so you can make changes to your proposal.\n\nIf your application is approved, you will receive a paper and a digital certificate from the police department in the area where your event is planned to take place. Take your certificate to your event. It must be available for inspection if the police ask to see it.",
       "frontmatter": {
         "stage": "alpha"
       }
@@ -924,7 +948,7 @@
       "form_id": "get-birth-certificate",
       "content_slug": "get-birth-certificate/start",
       "published_at": "2026-01-13T00:00:00.000Z",
-      "body_markdown": "You should complete your application in one go. At the moment, it is not possible to save your answers and come back to them later.\n\nYou cannot use the online service if you would like the certificate to be sent overseas. Instead, contact the Registration Department.\n\n## How long does it take?\n\nIt shouldn’t take longer than 20 minutes.\n\n## What you will need\n\nYou will need a debit or credit card, and you will need to have (or create) an EZPay+ account.\n\nEach certified copy costs $5 BBD. People aged 60 and over pay $1 BBD per certificate.\n\nThe form asks for:\n\n- the applicant’s name, address and Barbados National Identification (ID) number\n- the full name, date of birth, place of birth and place of baptism of the person named on the certificate\n- the full name(s) of the parent(s) of the person named on the certificate\n\n<a data-start-link>Start</a>",
+      "body_markdown": "You should complete your application in one go. At the moment, it is not possible to save your answers and come back to them later.\n\nYou cannot use the online service if you would like the certificate to be sent overseas. Instead, contact the Registration Department.\n\n## How long does it take?\n\nIt shouldn’t take longer than 20 minutes.\n\n## What you will need\n\nYou will need a debit or credit card, and you will need to have (or create) an EZPay+ account.\n\nEach certified copy costs $5 BBD. People aged 60 and over pay $1 BBD per certificate.\n\nThe form asks for:\n\n- the applicant’s name, address and Barbados National Identification (ID) number\n- the full name, date of birth, place of birth and place of baptism of the person named on the certificate\n- the full name(s) of the parent(s) of the person named on the certificate\n\n<a data-start-link>Start now</a>",
       "frontmatter": {
         "stage": "alpha"
       }
@@ -955,7 +979,7 @@
       "form_id": "get-death-certificate",
       "content_slug": "get-death-certificate/start",
       "published_at": "2026-01-30T00:00:00.000Z",
-      "body_markdown": "You should complete your application in one go. At the moment, it is not possible to save your answers and come back to them later.\n\nYou cannot use the online service if you would like the certificate to be sent overseas. Instead, contact the Registration Department.\n\nYou cannot apply online for a certificate of cause of death. You must go to the Registration Department and fill out a paper form.\n\n## How long does it take?\n\nIt shouldn’t take longer than 20 minutes.\n\n## What you will need\n\nYou will need a debit or credit card, and you will need to have (or create) an EZPay+ account.\n\nEach certified copy costs $5 BBD.\n\nThe form asks for:\n\n- the applicant’s name, address and Barbados National Identification (ID) number\n- the deceased’s full name, date of death, place of death and Barbados National Identification (ID) number\n- the cause of death\n\n<a data-start-link>Start</a>",
+      "body_markdown": "You should complete your application in one go. At the moment, it is not possible to save your answers and come back to them later.\n\nYou cannot use the online service if you would like the certificate to be sent overseas. Instead, contact the Registration Department.\n\nYou cannot apply online for a certificate of cause of death. You must go to the Registration Department and fill out a paper form.\n\n## How long does it take?\n\nIt shouldn’t take longer than 20 minutes.\n\n## What you will need\n\nYou will need a debit or credit card, and you will need to have (or create) an EZPay+ account.\n\nEach certified copy costs $5 BBD.\n\nThe form asks for:\n\n- the applicant’s name, address and Barbados National Identification (ID) number\n- the deceased’s full name, date of death, place of death and Barbados National Identification (ID) number\n- the cause of death\n\n<a data-start-link>Start now</a>",
       "frontmatter": {
         "stage": "alpha"
       }
@@ -986,7 +1010,7 @@
       "form_id": "get-marriage-certificate",
       "content_slug": "get-marriage-certificate/start",
       "published_at": "2026-01-13T00:00:00.000Z",
-      "body_markdown": "You should complete your application in one go. At the moment, it is not possible to save your answers and come back to them later.\n\nYou cannot use the online service if you would like the certificate to be sent overseas. Instead, contact the Registration Department.\n\n## How long does it take?\n\nIt shouldn’t take longer than 20 minutes.\n\n## What you will need\n\nYou will need a debit or credit card, and you will need to have (or create) an EZPay+ account.\n\nEach certified copy costs $10 BBD for Barbadian nationals. For non-nationals, each copy is $20 BBD.\n\nThe form asks for:\n\n- the applicant’s name, address and Barbados National Identification (ID) number\n- the full name, date of marriage, place of marriage and Barbados National Identification (ID) number of the husband and the wife\n\n<a data-start-link>Start</a>",
+      "body_markdown": "You should complete your application in one go. At the moment, it is not possible to save your answers and come back to them later.\n\nYou cannot use the online service if you would like the certificate to be sent overseas. Instead, contact the Registration Department.\n\n## How long does it take?\n\nIt shouldn’t take longer than 20 minutes.\n\n## What you will need\n\nYou will need a debit or credit card, and you will need to have (or create) an EZPay+ account.\n\nEach certified copy costs $10 BBD for Barbadian nationals. For non-nationals, each copy is $20 BBD.\n\nThe form asks for:\n\n- the applicant’s name, address and Barbados National Identification (ID) number\n- the full name, date of marriage, place of marriage and Barbados National Identification (ID) number of the husband and the wife\n\n<a data-start-link>Start now</a>",
       "frontmatter": {
         "stage": "alpha"
       }
@@ -996,7 +1020,7 @@
       "category": "family-birth-relationships",
       "parent": null,
       "title": "Register a birth",
-      "description": "Register a birth in Barbados online. All births must be legally registered within 28 days. A birth registration is required before a birth certificate can be issued.",
+      "description": "Register a birth in person at the registry office in the district where the child was born. All births must be registered within 28 days, and a birth must be registered before a birth certificate can be issued.",
       "visibility": "public",
       "form_id": null,
       "content_slug": "register-a-birth",
@@ -1033,6 +1057,8 @@
       "published_at": null,
       "body_markdown": "",
       "frontmatter": {
+        "stage": "alpha",
+        "service_type": "digital",
         "keywords": [
           "shelter",
           "emergency shelter",
@@ -1118,7 +1144,33 @@
       "published_at": "2026-06-04T00:00:00.000Z",
       "body_markdown": ":::notice\n**Hurricane season** runs from **1 June to 30 November 2026**. Prepare before the season starts — do not wait for a storm warning.\n:::\n\n## Household checklist\n\nUse this checklist to make sure your household is ready for a hurricane. It covers water, food, documents, first aid, communication, and the steps to take before a storm.\n\n::::actions\n:::action{href=\"/health-and-emergency-services/stormready/checklist\"}\nOpen household checklist\n:::\n\n:::action{href=\"/health-and-emergency-services/stormready/checklist?print=1\" variant=\"secondary\"}\nSave checklist as PDF\n:::\n::::\n\n<muted caption>The checklist lets you tick items off and saves your progress on this device. &ldquo;Save checklist as PDF&rdquo; opens the checklist and prompts your browser to save or print a copy.</muted>\n\n### Highlights from the checklist\n\n<highlights>\n<highlight title=\"Water\">Store at least 3 gallons of drinking water per person for 3 days. Fill baths, buckets and other containers before a storm.</highlight>\n<highlight title=\"Documents\">Keep your national ID, insurance documents and birth certificates in a waterproof bag. Have cash in small bills available.</highlight>\n<highlight title=\"Communication\">Charge all devices and power banks. Keep a battery-powered radio to receive DEM updates. Write down important phone numbers and emergency contacts.</highlight>\n<highlight title=\"Before a storm\">Board up windows if needed, bring in outdoor items, fill your vehicle with gas, and make sure family members know your emergency plan and shelter arrangements.</highlight>\n</highlights>\n\n## Key contacts during a storm\n\n<muted>Tap a number to call. Lines can be busy during a storm — keep trying.</muted>\n\n### DEM Emergency Line\n\n::contact{collection=\"contacts\" record=\"dem-emergency-line\" fields=\"phone\"}\n\n### Barbados Met Office\n\n::contact{collection=\"contacts\" record=\"barbados-met-office\" fields=\"phone\"}\n\n### Police\n\n::contact{collection=\"contacts\" record=\"police-emergency\" fields=\"phone\"}\n\n### BWA (water outages)\n\n::contact{collection=\"contacts\" record=\"bwa-water-outages\" fields=\"phone\"}",
       "frontmatter": {
-        "lede": "Get ready for hurricane season and stay up to date with Department of Emergency Management (DEM) alerts."
+        "lede": "Get ready for hurricane season and stay up to date with Department of Emergency Management (DEM) alerts.",
+        "stage": "alpha",
+        "service_type": "digital"
+      }
+    },
+    {
+      "url": "/health-and-emergency-services/stormready/checklist",
+      "category": "health-and-emergency-services",
+      "parent": "/health-and-emergency-services/stormready",
+      "title": "Household preparation checklist",
+      "description": "Tick off water, food, documents, first aid, communication and pre-storm tasks to make sure your household is ready for a hurricane. Save your progress or print a copy.",
+      "visibility": "public",
+      "form_id": null,
+      "content_slug": "health-and-emergency-services/stormready/checklist",
+      "published_at": null,
+      "body_markdown": "",
+      "frontmatter": {
+        "stage": "alpha",
+        "service_type": "digital",
+        "keywords": [
+          "hurricane",
+          "storm",
+          "StormReady",
+          "checklist",
+          "emergency supplies",
+          "preparedness"
+        ]
       }
     },
     {
@@ -1133,6 +1185,8 @@
       "published_at": null,
       "body_markdown": "",
       "frontmatter": {
+        "stage": "alpha",
+        "service_type": "digital",
         "keywords": [
           "water outage",
           "water",
@@ -1235,8 +1289,8 @@
       "visibility": "public",
       "form_id": null,
       "content_slug": "apply-financial-assistance",
-      "published_at": "2025-11-12T00:00:00.000Z",
-      "body_markdown": "If you live in Barbados and need financial help you can apply for financial assistance.\n\nIf you need help with things like food, clothing, burials, assistive devices (for example, dentures, hearing aids and spectacles), as well as payment of utility bills and house rent, you can apply for assistance in-kind.\n\nA welfare officer will assess your needs under the National Assistance framework and make a recommendation to determine if you should be granted assistance.\n\n## Who can use this service  \n\nYou can apply for assistance for a range of reasons, including if you:\n\n- are unemployed or underemployed\n\n- are elderly\n\n- have a disability but are not receiving National Insurance and Social Security Service (NISS) benefits\n\n- have children or dependents who you are struggling to support\n\n- have finished school and are unemployed but have enrolled in a tertiary institution\n\n- are homeless\n\n- are the victim of a disaster or an accident\n\n## How to apply for financial assitance\n\n### Apply online or in person\n\nYou can apply for financial assistance either by:\n\n1. Going to the welfare office in the parish where you live and completing a paper form (the National Assistance application form). At the moment, the form does not ask for your contact number but you must include one so an officer can reach you and arrange an interview.\n\nWelfare offices  \nWeymouth Corporate Center  \nRoebuck St. Bridgetown  \nSt. Michael\n\nRepublic Bank Building,  \nChapel St,  \nSpeightstown,  \nSt. Peter\n\nCountry Road  \nBridgetown  \nSt. Michael\n\n2. Completing the online form: [Application for National Assistance](https://forms.office.com/Pages/ResponsePage.aspx?id=web15Rec90GA3HzH5NzlKVed1WgQV8FEk5jHDILeRuRUNTIzQ0QyODA2OEpTOUkyVzNVVEFWS1RJMi4u)  \n   It will automatically be submitted to the department.\n\n### What to bring\n\nIf you use the online form to apply, an officer will contact you and let you know how to share your supporting information.\n\nIf you apply in person, you will need to bring:\n\n1. Your completed National Assistance application form.\n\n2. Your national identification card. If you are applying on behalf of a child, you must also show their national identification card.\n\n3. Bank or credit union details so financial support could be sent if you are eligible. (The electronic transfer of funds is not available yet but details are being taken in preparation).\n\n4. Certificates or documents that are relevant to the assistance you are applying for.\n   For example, proof of your income or unemployment, details of dependents, a medical form completed by your doctor, proof of your expenditure, for example, your utility bills.\n\nIf you are applying for health-related financial assistance, the welfare officer assigned to your case will issue you a medical form to take to your doctor to be completed.\n\n### After you have applied\n\nA welfare officer aims to complete their assessment within 6 weeks of receiving your application.\n\nIf you applied through the online form, they will let you know which supporting information they need, and where to send it.\n\nThe officer may ask you to take part in a phone or online interview, office interview or arrange a time for them to visit you at your home.\n\nFollowing their investigation, the officer will compile a report on your circumstances and make a recommendation to a senior welfare officer to approve or reject the application. If they approve it, your bank information and the details of your payment will be forwarded to Accounts.\n\n## No address and/or no bank account\n\nIf your application is approved and you do not live at a fixed address, you can make arrangements through the Post Office to receive your cheque. It is also possible to send cheques in care of a trusted friend or family member. The Department can also facilitate banking arrangements on your behalf.\n\n## Reassessment and evaluation\n\nAssistance is usually granted for 3 to 6 months. You can expect to have a review before the end of that period to determine whether an extension is needed. Welfare officers may ask to see your updated certificates and documents such as a more recent medical form or a letter from school which verifies the child is still in education.\n\n## Get help with your application\n\nIf you want to apply but you cannot visit your local welfare office, and you cannot complete the form online either, contact:\n\nWelfare Department  \nWeymouth Corporate Centre  \nRoebuck Street  \nBridgetown  \nSt. Michael\n\n+1 246-535-1000/16/23\n\nwelfare.department@barbados.gov.bb",
+      "published_at": "2026-12-07T00:00:00.000Z",
+      "body_markdown": "If you live in Barbados and need financial help you can apply for financial assistance.\n\nIf you need help with things like food, clothing, burials, assistive devices (for example, dentures, hearing aids and spectacles), as well as payment of utility bills and house rent, you can apply for assistance in-kind.\n\nA welfare officer will assess your needs under the National Assistance framework and make a recommendation to determine if you should be granted assistance.\n\n## Who can use this service  \n\nYou can apply for assistance for a range of reasons, including if you:\n\n- are unemployed or underemployed\n\n- are elderly\n\n- have a disability but are not receiving National Insurance and Social Security Service (NISSS) benefits\n\n- have children or dependents who you are struggling to support\n\n- have finished school and are unemployed but have enrolled in a tertiary institution\n\n- are homeless\n\n- are the victim of a disaster or an accident\n\n## How to apply for financial assistance\n\n### Apply online or in person\n\nYou can apply for financial assistance either by:\n\n1. Going to the welfare office in the parish where you live and completing a paper form (the National Assistance application form). At the moment, the form does not ask for your contact number but you must include one so an officer can reach you and arrange an interview.\n\n   Welfare offices:\n\n   - Weymouth Corporate Centre, Roebuck Street, Bridgetown, St. Michael\n   - Republic Bank Building, Chapel Street, Speightstown, St. Peter\n   - Country Road, Bridgetown, St. Michael\n\n2. Completing the online form: [Application for National Assistance](https://forms.office.com/Pages/ResponsePage.aspx?id=web15Rec90GA3HzH5NzlKVed1WgQV8FEk5jHDILeRuRUNTIzQ0QyODA2OEpTOUkyVzNVVEFWS1RJMi4u). It is sent to the Welfare Department automatically.\n\n### What to bring\n\nIf you use the online form to apply, an officer will contact you and let you know how to share your supporting information.\n\nIf you apply in person, you will need to bring:\n\n1. Your completed National Assistance application form.\n\n2. Your national identification card. If you are applying on behalf of a child, you must also show their national identification card.\n\n3. Bank or credit union details so financial support could be sent if you are eligible. (The electronic transfer of funds is not available yet but details are being taken in preparation).\n\n4. Certificates or documents that are relevant to the assistance you are applying for.\n   For example, proof of your income or unemployment, details of dependents, a medical form completed by your doctor, proof of your expenditure, for example, your utility bills.\n\nIf you are applying for health-related financial assistance, the welfare officer assigned to your case will issue you a medical form to take to your doctor to be completed.\n\n### After you have applied\n\nA welfare officer aims to complete their assessment within 6 weeks of receiving your application.\n\nIf you applied through the online form, they will let you know which supporting information they need, and where to send it.\n\nThe officer may ask you to take part in a phone or online interview, office interview or arrange a time for them to visit you at your home.\n\nFollowing their investigation, the officer will compile a report on your circumstances and make a recommendation to a senior welfare officer to approve or reject the application. If they approve it, your bank information and the details of your payment will be forwarded to Accounts.\n\n## No address and/or no bank account\n\nIf your application is approved and you do not live at a fixed address, you can make arrangements through the Post Office to receive your cheque. It is also possible to send cheques in care of a trusted friend or family member. The Department can also facilitate banking arrangements on your behalf.\n\n## Reassessment and evaluation\n\nAssistance is usually granted for 3 to 6 months. You can expect to have a review before the end of that period to determine whether an extension is needed. Welfare officers may ask to see your updated certificates and documents such as a more recent medical form or a letter from school which verifies the child is still in education.\n\n## Get help with your application\n\nIf you want to apply but you cannot visit your local welfare office, and you cannot complete the form online either, contact:\n\nWelfare Department  \nWeymouth Corporate Centre  \nRoebuck Street  \nBridgetown  \nSt. Michael\n\nTelephone: 246-535-1000, 246-535-1016 or 246-535-1023\n\nwelfare.department@barbados.gov.bb",
       "frontmatter": {
         "stage": "alpha"
       }
@@ -1300,7 +1354,7 @@
       "form_id": "get-a-primary-school-textbook-grant",
       "content_slug": "get-a-primary-school-textbook-grant/start",
       "published_at": "2026-01-13T00:00:00.000Z",
-      "body_markdown": "You should complete your application in one go. At the moment, it is not possible to save your answers and come back to them later.\n\n## How long does it take?\n\nIt should take no longer than 10 minutes to complete the registration form.\n\n## What you will need\n\nBefore you start, you will need to know:\n\n1. The student’s name, Barbados National Identification (ID) number and class.\n2. The name of the child’s school and principal.\n3. Bank account information so the funds can be paid.\n4. The details of a bank account that is used regularly and has been used within the last 3 months. If your bank account is frozen, the funds will not reach you.\n\n\n<a data-start-link>Start</a>",
+      "body_markdown": "You should complete your application in one go. At the moment, it is not possible to save your answers and come back to them later.\n\n## How long does it take?\n\nIt should take no longer than 10 minutes to complete the registration form.\n\n## What you will need\n\nBefore you start, you will need to know:\n\n1. The student’s name, Barbados National Identification (ID) number and class.\n2. The name of the child’s school and principal.\n3. Bank account information so the funds can be paid.\n4. The details of a bank account that is used regularly and has been used within the last 3 months. If your bank account is frozen, the funds will not reach you.\n\n\n<a data-start-link>Start now</a>",
       "frontmatter": {
         "stage": "alpha"
       }
@@ -1581,27 +1635,14 @@
       "title": "Redirect my business mail",
       "description": "Tell the Barbados Post Office to redirect your business mail to a new address when your business relocates.",
       "visibility": "public",
-      "form_id": "post-office-redirection-business",
+      "form_id": null,
       "content_slug": "post-office-redirection-business",
-      "published_at": "2026-01-30T00:00:00.000Z",
-      "body_markdown": "You should use this service to tell the Post Office that you would like to change the address that your business mail gets delivered to.\n\nYou can complete a redirection notice to redirect mail addressed to your business.\n\nA common use case is if your business is moving offices.\n\nA redirection notice will last for 6 months.\n\nThere are separate forms if you would like to:\n\n- [redirect your personal mail](/travel-id-citizenship/post-office-redirection-individual/)\n- [tell the Post Office that someone has died](/travel-id-citizenship/post-office-redirection-deceased/)\n\n## How to redirect business mail\n\n### Complete the form\n\nThere are 2 ways to redirect your business mail. You can:\n\n1. #### Tell the Post Office online\n\n   <a data-start-link href=\"/travel-id-citizenship/post-office-redirection-business/start\">Complete online form</a>\n\n2. #### Complete a paper redirection form\n\n   You can either:\n   1. [Download and print the form](https://www.gov.bb/media_files/PostOffice_RedirNotice.pdf) from the Barbados Postal Service website.\n   2. Collect a paper form from any Post Office.\n\n   You must complete the paper form by hand and return it to any Post Office. You can pay the $30 BBD by credit or debit card, or in cash, at the branch.\n\n### What you will need to share\n\nThe redirection form asks you to share:\n\n- the full name and Barbados National Identification (ID) number of the person applying on behalf of the business\n- the business registration number\n- the old address\n- the new address\n- start date of redirection\n- end date of the redirection\n\n## After you have submitted the form\n\nThe person who is applying on behalf of the business must visit any Post Office, in person, to:\n\n1. Sign the form.\n2. Verify your identity with your National ID card.\n3. Present the Certificate of Incorporation with the official stamp.\n\nIf you complete the online redirection form, the Post Office cashier will ask for the reference number on the confirmation email.\n\n## After the Post Office has processed your request\n\nThe Barbados Postal Service will begin to deliver your mail to your new address from the start date you gave on the form.\n\nYour redirection notice will last for a maximum of 6 months. After the notice has expired, all mail will be delivered to the address it has on it. Therefore, you should update the relevant people and businesses on your new address.\n\nThe Post Office is responsible for this service.",
+      "published_at": "2026-12-08T00:00:00.000Z",
+      "body_markdown": "You can tell the Post Office that you would like to change the address that your business mail gets delivered to.\n\nYou can complete a redirection notice to redirect mail addressed to your business.\n\nA common use case is if your business is moving offices.\n\nA redirection notice will last for 6 months.\n\nThere are separate forms if you would like to:\n\n- [redirect your personal mail](/travel-id-citizenship/post-office-redirection-individual/)\n- [tell the Post Office that someone has died](/travel-id-citizenship/post-office-redirection-deceased/)\n\n## How to redirect business mail\n\n### Complete the form\n\nTo redirect your business mail, complete a paper redirection form. You can either:\n\n1. [Download and print the form](https://www.gov.bb/media_files/PostOffice_RedirNotice.pdf) from the Barbados Postal Service website.\n2. Collect a paper form from any Post Office.\n\nYou must complete the paper form by hand and return it to any Post Office. You can pay the $30 BBD by credit or debit card, or in cash, at the branch.\n\n### What you will need to share\n\nThe redirection form asks you to share:\n\n- the full name and Barbados National Identification (ID) number of the person applying on behalf of the business\n- the business registration number\n- the old address\n- the new address\n- start date of redirection\n- end date of the redirection\n\n## After you have submitted the form\n\nThe person who is applying on behalf of the business must visit any Post Office, in person, to:\n\n1. Sign the form.\n2. Verify your identity with your National ID card.\n3. Present the Certificate of Incorporation with the official stamp.\n\n## After the Post Office has processed your request\n\nThe Barbados Postal Service will begin to deliver your mail to your new address from the start date you gave on the form.\n\nYour redirection notice will last for a maximum of 6 months. After the notice has expired, all mail will be delivered to the address it has on it. Therefore, you should update the relevant people and businesses on your new address.\n\nThe Post Office is responsible for this service.",
       "frontmatter": {
         "stage": "alpha",
-        "service_type": "digital"
+        "service_type": "information"
       }
-    },
-    {
-      "url": "/travel-id-citizenship/post-office-redirection-business/start",
-      "category": "travel-id-citizenship",
-      "parent": "/travel-id-citizenship/post-office-redirection-business",
-      "title": "Redirect my business mail",
-      "description": "",
-      "visibility": "public",
-      "form_id": "post-office-redirection-business",
-      "content_slug": "post-office-redirection-business/start",
-      "published_at": "2026-01-30T00:00:00.000Z",
-      "body_markdown": "You should complete the redirection mail in one go. At the moment, it is not possible to save your answers and come back to them later.\n\n## How long does it take?\n\nIt shouldn’t take longer than 10 minutes.\n\n## What you will need\n\nYou will need to share:\n\n- the name and Barbados National Identification (ID) number of the person applying\n- name(s) of every other person who also wants to redirect their mail\n- the old address\n- the new address\n- start date of redirection\n- end date of the redirection\n\n<a data-start-link>Start</a>",
-      "frontmatter": {}
     },
     {
       "url": "/travel-id-citizenship/post-office-redirection-deceased",
@@ -1610,27 +1651,14 @@
       "title": "Tell the Post Office someone has died",
       "description": "Tell the Barbados Post Office that someone has died and arrange for their mail to be redirected to a different address.",
       "visibility": "public",
-      "form_id": "post-office-redirection-deceased",
+      "form_id": null,
       "content_slug": "post-office-redirection-deceased",
-      "published_at": "2026-01-30T00:00:00.000Z",
-      "body_markdown": "You can use this service to tell the Post Office that someone has died and therefore you would like to redirect their mail to a different address.\n\nA redirection notice will last for 6 months.\n\nThere are separate forms if you would like to:\n\n- [redirect your personal mail](/travel-id-citizenship/post-office-redirection-individual/)\n- [redirect your business mail](/travel-id-citizenship/post-office-redirection-business/)\n\n## Who can use the service\n\nOnly the person who is named as executor of the will can redirect the mail. The executor must present Letters Testamentary to the Post Office before the redirection can be processed. You need to take the will to the Supreme Court to get Letters Testamentary.\n\nIf there is no will, the deceased’s next of kin (or other persons entitled by law) may apply to the High Court for a grant of Letters of Administration.\n\nYou can [read more about Letters Testamentary and Letters of Administration](https://www.barbadoslawcourts.gov.bb/court-administration/supreme-court-registry/probate-unit) on the Barbados Judicial System website.\n\n## How to redirect someone's mail after their death\n\n### Complete the form\n\nThere are 2 ways to redirect their mail. You can:\n\n1. #### Tell the Post Office online\n\n   <a data-start-link href=\"/travel-id-citizenship/post-office-redirection-deceased/start\">Complete the online form</a>\n\n2. #### Complete a paper form and return it to any Post Office\n\n   You can either:\n   1. [Download and print the form](https://www.gov.bb/media_files/PostOffice_RedirNotice.pdf) from the Barbados Postal Service website.\n   1. Collect a paper form from any Post Office.\n\nWhether you complete the form online or on paper, you will need to pay $13 BBD by credit or debit card, or in cash, at any Post Office when you go to verify your identity.\n\n### What you will need to share\n\nAlong with your contact details, the redirection form asks you to share:\n\n- your details, including your relationship to the person who has died\n- details of the person who has died, including their address\n- where mail should be redirected to\n- start date of redirection\n- end date of the redirection (a redirection notice lasts a maximum of 6 months)\n\n## After you have submitted the form\n\nYou must visit any Post Office, in person, to:\n\n1. Sign the form.\n2. Verify your identity with your National ID card.\n3. Present proof you have authority to act on behalf of the deceased person. This could be the Letters Testamentary or the Letters of Administration.\n\nIf you complete the online redirection form, the Post Office cashier will ask for the reference number on the confirmation email.\n\n## After the Post Office has processed your request\n\nThe Barbados Postal Service will begin to deliver the mail to the new address from the start date you gave on the form. The redirection notice will last for 6 months.\n\nThe Post Office is responsible for this service.",
+      "published_at": "2026-12-08T00:00:00.000Z",
+      "body_markdown": "You can tell the Post Office that someone has died and therefore you would like to redirect their mail to a different address.\n\nA redirection notice will last for 6 months.\n\nThere are separate forms if you would like to:\n\n- [redirect your personal mail](/travel-id-citizenship/post-office-redirection-individual/)\n- [redirect your business mail](/travel-id-citizenship/post-office-redirection-business/)\n\n## Who can redirect the mail\n\nOnly the person who is named as executor of the will can redirect the mail. The executor must present Letters Testamentary to the Post Office before the redirection can be processed. You need to take the will to the Supreme Court to get Letters Testamentary.\n\nIf there is no will, the deceased’s next of kin (or other persons entitled by law) may apply to the High Court for a grant of Letters of Administration.\n\nYou can [read more about Letters Testamentary and Letters of Administration](https://www.barbadoslawcourts.gov.bb/court-administration/supreme-court-registry/probate-unit) on the Barbados Judicial System website.\n\n## How to redirect someone's mail after their death\n\n### Complete the form\n\nTo redirect their mail, complete a paper redirection form and return it to any Post Office. You can either:\n\n1. [Download and print the form](https://www.gov.bb/media_files/PostOffice_RedirNotice.pdf) from the Barbados Postal Service website.\n2. Collect a paper form from any Post Office.\n\nYou will need to pay $13 BBD by credit or debit card, or in cash, at any Post Office when you go to verify your identity.\n\n### What you will need to share\n\nAlong with your contact details, the redirection form asks you to share:\n\n- your details, including your relationship to the person who has died\n- details of the person who has died, including their address\n- where mail should be redirected to\n- start date of redirection\n- end date of the redirection (a redirection notice lasts a maximum of 6 months)\n\n## After you have submitted the form\n\nYou must visit any Post Office, in person, to:\n\n1. Sign the form.\n2. Verify your identity with your National ID card.\n3. Present proof you have authority to act on behalf of the deceased person. This could be the Letters Testamentary or the Letters of Administration.\n\n## After the Post Office has processed your request\n\nThe Barbados Postal Service will begin to deliver the mail to the new address from the start date you gave on the form. The redirection notice will last for 6 months.\n\nThe Post Office is responsible for this service.",
       "frontmatter": {
         "stage": "alpha",
-        "service_type": "digital"
+        "service_type": "information"
       }
-    },
-    {
-      "url": "/travel-id-citizenship/post-office-redirection-deceased/start",
-      "category": "travel-id-citizenship",
-      "parent": "/travel-id-citizenship/post-office-redirection-deceased",
-      "title": "Tell the Post Office someone has died",
-      "description": "",
-      "visibility": "public",
-      "form_id": "post-office-redirection-deceased",
-      "content_slug": "post-office-redirection-deceased/start",
-      "published_at": "2026-01-30T00:00:00.000Z",
-      "body_markdown": "You should complete this form in one go. At the moment, it is not possible to save your answers and come back to them later.\n\n## How long does it take?\n\nIt shouldn’t take longer than 10 minutes.\n\n## What you will need\n\nYou will need a debit or credit card because you must pay online as part of the process. You will also need to have (or create) an EZPay+ account.\n\nYou will need to share:\n\n- proof you have lasting power of attorney\n- your details including your relationship to the person who has died\n- details of the person who has died including their address\n- where mail should be redirected to\n- start date of redirection\n- end date of the redirection\n\n<a data-start-link>Start</a>",
-      "frontmatter": {}
     },
     {
       "url": "/travel-id-citizenship/post-office-redirection-individual",
@@ -1639,27 +1667,14 @@
       "title": "Redirect my personal mail",
       "description": "Tell the Barbados Post Office to redirect your personal mail to a new address. You must complete one redirection notice per household.",
       "visibility": "public",
-      "form_id": "post-office-redirection-individual",
+      "form_id": null,
       "content_slug": "post-office-redirection-individual",
-      "published_at": "2026-01-29T00:00:00.000Z",
-      "body_markdown": "You should use this service to tell the Post Office that you would like to change the address that your mail gets delivered to. You must complete one redirection notice per household.\n\n## Who can use this service\n\nIf you are an adult (18 years old or over), you can complete a redirection form to redirect mail addressed to you. You should also use this service to redirect the post of your dependants.\n\nDependants are:\n\n* children under 18\n* vulnerable relatives (those with physical or mental infirmity or care needs)\n\nA common use case is if you and your family are moving house.\n\nA redirection notice will last for 6 months.\n\nThere are separate forms if you would like to:\n\n- [redirect your business mail](/travel-id-citizenship/post-office-redirection-business)\n- [tell the Post Office that someone has died](/travel-id-citizenship/post-office-redirection-deceased)\n\n## How to redirect personal mail\n\n### Complete the form\n\nThere are 2 ways to redirect your personal mail. You can:\n\n1. #### Tell the Post Office online\n\n   You can complete the redirection form online.\n\n   <a data-start-link href=\"/travel-id-citizenship/post-office-redirection-individual/start\">Complete online form</a>\n\n2. #### Complete a paper redirection form\n   You can either:\n   1. [Download and print the form](https://www.gov.bb/media_files/PostOffice_RedirNotice.pdf) from the Barbados Postal Service website.\n   2. Collect a paper form from any Post Office.\n\n   You must complete the paper form by hand and return it to any Post Office. \n\n### What you will need to share\n\nAlong with your personal details, the redirection form asks you to share:\n\n* the name and Barbados National Identification (ID) number of every person who wants to redirect their mail\n* the old address\n* the new address\n* start date of redirection\n* end date of the redirection\n\n### After you have submitted the form\n\nEveryone who is 18 years old and over who wants to redirect their personal mail must visit any Post Office, in person, to:\n\n1. Sign the form.\n2. Verify their identity with their National ID card.\n\nFor households who complete the online redirection form, the Post Office cashier will ask for the reference number on the confirmation email.\n\n## After the Post Office has processed your request\nThe Barbados Postal Service will begin to deliver your mail to your new address from the start date you gave on the form.\n\nYour redirection notice will last for a maximum of 6 months. After the notice has expired, all mail will be delivered to the address it has on it. Therefore, you should update the relevant people and businesses on your new address.\n\nThe Post Office is responsible for this service.",
+      "published_at": "2026-12-08T00:00:00.000Z",
+      "body_markdown": "You can tell the Post Office that you would like to change the address that your mail gets delivered to. You must complete one redirection notice per household.\n\n## Who can redirect their mail\n\nIf you are an adult (18 years old or over), you can complete a redirection form to redirect mail addressed to you. You should also use the same form to redirect the post of your dependants.\n\nDependants are:\n\n* children under 18\n* vulnerable relatives (those with physical or mental infirmity or care needs)\n\nA common use case is if you and your family are moving house.\n\nA redirection notice will last for 6 months.\n\nThere are separate forms if you would like to:\n\n- [redirect your business mail](/travel-id-citizenship/post-office-redirection-business)\n- [tell the Post Office that someone has died](/travel-id-citizenship/post-office-redirection-deceased)\n\n## How to redirect personal mail\n\n### Complete the form\n\nTo redirect your personal mail, complete a paper redirection form. You can either:\n\n1. [Download and print the form](https://www.gov.bb/media_files/PostOffice_RedirNotice.pdf) from the Barbados Postal Service website.\n2. Collect a paper form from any Post Office.\n\nYou must complete the paper form by hand and return it to any Post Office.\n\n### What you will need to share\n\nAlong with your personal details, the redirection form asks you to share:\n\n* the name and Barbados National Identification (ID) number of every person who wants to redirect their mail\n* the old address\n* the new address\n* start date of redirection\n* end date of the redirection\n\n### After you have submitted the form\n\nEveryone who is 18 years old and over who wants to redirect their personal mail must visit any Post Office, in person, to:\n\n1. Sign the form.\n2. Verify their identity with their National ID card.\n\n## After the Post Office has processed your request\nThe Barbados Postal Service will begin to deliver your mail to your new address from the start date you gave on the form.\n\nYour redirection notice will last for a maximum of 6 months. After the notice has expired, all mail will be delivered to the address it has on it. Therefore, you should update the relevant people and businesses on your new address.\n\nThe Post Office is responsible for this service.",
       "frontmatter": {
         "stage": "alpha",
-        "service_type": "digital"
+        "service_type": "information"
       }
-    },
-    {
-      "url": "/travel-id-citizenship/post-office-redirection-individual/start",
-      "category": "travel-id-citizenship",
-      "parent": "/travel-id-citizenship/post-office-redirection-individual",
-      "title": "Redirect my personal mail",
-      "description": "",
-      "visibility": "public",
-      "form_id": "post-office-redirection-individual",
-      "content_slug": "post-office-redirection-individual/start",
-      "published_at": "2026-01-29T00:00:00.000Z",
-      "body_markdown": "You should complete the redirection notice in one go. At the moment, it is not possible to save your answers and come back to them later\n\n## How long does it take?\n\nIt shouldn’t take longer than 10 minutes.\n\n## What you will need\n\n* the name and Barbados National Identification (ID) number of every person who wants to redirect their mail\n* the old address\n* the new address\n* start date of redirection\n* end date of the redirection\n\n<a data-start-link>Start now</a>",
-      "frontmatter": {}
     },
     {
       "url": "/what-we-mean-by-alpha",
@@ -1672,19 +1687,6 @@
       "content_slug": "what-we-mean-by-alpha",
       "published_at": "2025-11-12T00:00:00.000Z",
       "body_markdown": "This is an Alpha website. This means it's an early version and we're still working on it.\n\nYou might notice things that feel unfinished, change often, and sometimes even break. That’s part of the process. We’re using [alpha.gov.bb](https://alpha.gov.bb) to test ideas and get feedback so we can learn what works and what doesn’t before we build the full service.\n\nIf you have thoughts or spot something that could be better, [let us know](https://alpha.gov.bb/feedback). We’d love to hear from you.",
-      "frontmatter": {}
-    },
-    {
-      "url": "/whats-changing",
-      "category": null,
-      "parent": null,
-      "title": "What's changing?",
-      "description": null,
-      "visibility": "public",
-      "form_id": null,
-      "content_slug": "whats-changing",
-      "published_at": "2025-09-25T00:00:00.000Z",
-      "body_markdown": "How you find and use public services is changing.\n\nGovTech is applying user-centred service design to make it clearer, simpler and faster for people to find and use public services, and get things done.\n\nWe want everyone to:\n- know where to find information about public services and feel confident that it is accurate, so we’re bringing it together onto alpha.gov.bb and testing it as a replacement for gov.bb\n- know what to expect before they start using a service, so we’re telling them the steps involved and how long it might take to do something\n- be able to access and use public services, so we're designing inclusively and prioritising accessibility\n- be able to get things done faster and have more control, so we're streamlining processes to be less reliant on external factors\n- feel confident that their data and personal information is secure and only being used when strictly necessary and with their permission",
       "frontmatter": {}
     },
     {
@@ -1710,28 +1712,13 @@
       "title": "Apply for a conductor's licence",
       "description": "Apply for a conductor's licence to work on a Public Service Vehicle (PSV) in Barbados. You must be 18 years or older to apply.",
       "visibility": "public",
-      "form_id": "apply-for-conductor-licence",
+      "form_id": null,
       "content_slug": "apply-for-conductor-licence",
-      "published_at": "2026-03-06T00:00:00.000Z",
-      "body_markdown": "If you are 18 years old or older, you can use this service to apply for a licence to become a conductor on a Public Service Vehicle (PSV).\n\n## How to apply\n\n### Complete the form\n\nThere are 2 ways to apply for a conductor's licence. You can:\n\n1. Apply online\n\n   You can complete the application online\n\n   <a data-start-link href=\"/work-employment/apply-for-conductor-licence/start\">Apply online</a>\n\n2. Get a paper application form from the Ministry of Transport and Works.\n\n   You must complete it by hand and return it to the department.\n\n   \\\n   Ministry of Transport and Works\n   \\\n   2nd Floor\n   \\\n   The Goddard Building\n   \\\n   Haggatt Hall\n   \\\n   St. Michael\n   \\\n   Bridgetown\n\n### What you will need to share\n\nAlong with your personal details, the application form will ask for information about your licences, driving history, and any relevant convictions.\n\nYou will also need to provide a copy of your [Police Certificate of Character](https://forms.gov.bb/CertificateOfCharacter)\n\n### After you apply\n\nWe will review your application.\n\nYou must contact the department (246-536-0282) to schedule your in-person oral test.",
+      "published_at": "2026-12-08T00:00:00.000Z",
+      "body_markdown": "If you are 18 years old or older, you can apply for a licence to become a conductor on a Public Service Vehicle (PSV).\n\n## How to apply\n\n### Complete the form\n\nGet a paper application form from the Ministry of Transport and Works. You must complete it by hand and return it to the department.\n\n\\\nMinistry of Transport and Works\n\\\n2nd Floor\n\\\nThe Goddard Building\n\\\nHaggatt Hall\n\\\nSt. Michael\n\\\nBridgetown\n\n### What you will need to share\n\nAlong with your personal details, the application form will ask for information about your licences, driving history, and any relevant convictions.\n\nYou will also need to provide a copy of your [Police Certificate of Character](https://forms.gov.bb/CertificateOfCharacter)\n\n### After you apply\n\nWe will review your application.\n\nYou must contact the department (246-536-0282) to schedule your in-person oral test.",
       "frontmatter": {
         "stage": "alpha",
-        "service_type": "digital"
-      }
-    },
-    {
-      "url": "/work-employment/apply-for-conductor-licence/start",
-      "category": "work-employment",
-      "parent": "/work-employment/apply-for-conductor-licence",
-      "title": "Apply for a conductor's licence",
-      "description": null,
-      "visibility": "public",
-      "form_id": "apply-for-conductor-licence",
-      "content_slug": "apply-for-conductor-licence/start",
-      "published_at": "2026-03-06T00:00:00.000Z",
-      "body_markdown": "You should complete your application in one go. At the moment, it is not possible to save your answers and come back to them later.\n\n## How long does it take?\n\nIt shouldn’t take longer than 10 minutes.\n\n### What you will need\n\nYou will need to share:\n\n- the licence number and issue date for conductor’s licences you hold, or have held\n- the licence number and issue date for driver’s licences you hold, or have held\n- the details of any endorsements you have (or have had) such as penalty points on your conductor’s or driver’s licence\n- the reason why you are (or have been) disqualified from getting a conductor’s or driver’s licence\n- whether you have ever been convicted in a criminal court\n- a copy of your [Police Certificate of Character](https://forms.gov.bb/CertificateOfCharacter)\n\n### What happens after you apply\n\nWe will review your application.\n\nYou must contact the department (246-536-0282) to schedule your in-person oral test.\n\n<a data-start-link>Start now</a>",
-      "frontmatter": {
-        "stage": "alpha"
+        "service_type": "information"
       }
     },
     {
@@ -1864,13 +1851,13 @@
       "title": "Register for a summer camp",
       "description": "Register your child for a free government summer camp in Barbados, available for children aged 4 to 15. Camps cover sports, arts, culture, entrepreneurship, and special needs.",
       "visibility": "public",
-      "form_id": "national-summer-camp-2025-registration",
+      "form_id": null,
       "content_slug": "register-summer-camp",
-      "published_at": "2025-11-12T00:00:00.000Z",
-      "body_markdown": "Children between the ages of 4 and 15 years old are eligible to go to a summer camp. Around 45 summer camps are held across Barbados each year which are free to attend. Some cater for special interests such as cultural arts, sports and entrepreneurship. There is also a summer camp for children who have special needs.\n\nThe deadline to register for a place is approximately 2 weeks before the start of the camp.\n\n**Registration opens in May 2026.**\n\n---\n\n## How to register\n\nParents and guardians can register for a summer camp on behalf of a child/ward online.\n\nIf you do not have access to the internet or a smart device, colleagues at any community centre can help you register.\n\n<a data-start-link>Start now</a>\n\nYou will be asked to choose a first, second and third choice camp in case your first choice is full, or, in case of unforeseen circumstances at a location.\n\n---\n\n## After you register\n\nYou'll receive an email confirming which camp you have been given a place at 3 to 5 days before the camp begins. If your first choice is unavailable, you will be given a place at your second or third choice camp.\n\n---\n\n## Special needs and accessibility\n\nWhen you register for a summer camp, you will be asked about a child's health and whether they have any special needs or accessibility needs. This information is used to help place the child in a camp that can meet their specific needs.\n\n---\n\n## Volunteer at a summer camp\n\nIf you’re 16 years old or over and would like to volunteer as a camp assistant or camp director.\n\nYou can apply all year round but recruitment usually begins around April, and applicants can expect to hear if they were successful by mid-June. Volunteers need to be free to complete training in June.\n\n---\n\n## How to give feedback or make a complaint\n\nShortly after the camp, you'll receive a survey online or on paper from your camp. The Research Department uses your anonymous responses to gather information that will help improve future camps.",
+      "published_at": "2026-12-08T00:00:00.000Z",
+      "body_markdown": "Children between the ages of 4 and 15 years old are eligible to go to a summer camp. Around 45 summer camps are held across Barbados each year which are free to attend. Some cater for special interests such as cultural arts, sports and entrepreneurship. There is also a summer camp for children who have special needs.\n\nThe summer camps are an annual programme, and registration opens in May each year.\n\n**Registration for the 2027 camps opens in May 2027.**\n\n---\n\n## Volunteer at a summer camp\n\nIf you’re 16 years old or over and would like to volunteer as a camp assistant or camp director.\n\nYou can apply all year round but recruitment usually begins around April, and applicants can expect to hear if they were successful by mid-June. Volunteers need to be free to complete training in June.\n\n---\n\n## How to give feedback or make a complaint\n\nShortly after the camp, you'll receive a survey online or on paper from your camp. The Research Department uses your anonymous responses to gather information that will help improve future camps.",
       "frontmatter": {
         "stage": "alpha",
-        "service_type": "digital"
+        "service_type": "information"
       }
     },
     {
@@ -2156,6 +2143,22 @@
       "content_slug": "youth-and-community/youth-development-leadership/ydp",
       "published_at": "2026-05-20T00:00:00.000Z",
       "body_markdown": "An umbrella of workshops, projects and learning initiatives for young people aged 9 to 29 in communities across the island.\n\n## Overview\n\nProgramming channel of the Division of Youth Affairs to engage and empower youth across communities. Hosts initiatives like Bridge to the Future, Youth Achieving Results, Web Design for Entrepreneurs, Cyber Security Training, and Bright Sparks Educational Project.\n\n## Who can apply\n\n- Ages 9–29\n- Interest in community, education, skills\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n<a data-start-link>Start now</a>\n\n## More information\n\n[Go to the official site for Youth Development Programme](https://linktr.ee/myscebb)",
+      "frontmatter": {
+        "stage": "alpha",
+        "service_type": "digital"
+      }
+    },
+    {
+      "url": "/youth/apply-to-the-barbados-youthadvance-corps",
+      "category": "youth",
+      "parent": null,
+      "title": "Apply to the Barbados YouthADVANCE Corps (BYAC)",
+      "description": "Apply to join the Barbados YouthADVANCE Corps (BYAC), a 2-year programme of study, job training, sports, cultural activities and physical training for young people aged 16 to 20.",
+      "visibility": "preview",
+      "form_id": "apply-to-the-barbados-youthadvance-corps",
+      "content_slug": "youth/apply-to-the-barbados-youthadvance-corps",
+      "published_at": "2026-11-30T00:00:00.000Z",
+      "body_markdown": "The 2-year programme includes study, job training, sports, cultural activities and physical training.\n\nThe programme is designed for young people aged 16 to 20 who live in Barbados.\n\nIf you are not a Barbadian citizen, you must also have permission to study in Barbados.\n\n## What you can expect\n\nThe programme offers:\n\n- up to BDS $600 a month, depending on your attendance\n- school and job training at no cost to you\n- uniforms and meals\n\nFor 3 months, you will live and train at the Barbados Defence Force base at Paragon, Christ Church. You will exercise, follow a daily routine and learn to work as a team.\n\nYou must have an adult Barbados ID card to receive these payments.\n\n[Find out how to get an adult ID card](https://www.ebc.gov.bb/registration-information/).\n\nYou may study CSEC subjects or learn skills for work at places such as the Samuel Jackman Prescod Institute of Technology and Barbados Community College.\n\nYou can apply at any time, as new groups start throughout the year.\n\n## Before you start\n\nYou need a Barbados National Identification (ID) number to apply online. If you do not have an ID number, apply in person.\n\nYou can upload these documents with your application, or bring them to your interview:\n\n- 1 recent passport-sized photo\n- your birth certificate\n- your most recent school report\n- any qualifications or certificates you have\n- a Police Certificate of Character (you can still apply if you have a criminal record)\n- 2 referee testimonials\n\nA referee testimonial is a letter from someone who knows you and can speak about your character.\n\nIf you are not a Barbadian citizen, you will also need:\n\n- proof of residency in Barbados\n- proof that you have permission to study in Barbados\n\nThis form takes about 15 minutes to complete.\n\n## How to apply\n\nThere are 2 ways to apply:\n\n1. **Online using this service**\n\n   <a data-start-link>Start now</a>\n\n2. **In person**\n\n   You can get a paper application form from:\n\n   - Barbados YouthADVANCE Corps, No. 33 Warrens Industrial Park, Warrens, St. Michael\n   - Ministry of Youth, Sports and Community Empowerment, Sky Mall, Haggatt Hall, St. Michael\n\n   Return your completed form to either office.\n\n## What happens after you apply\n\n1. BYAC will review your application and contact you about an interview.\n2. You will attend an interview and bring your original documents.\n3. A selection panel will review your application.\n4. BYAC will tell you if you have been accepted.\n\nIf you are under 18, your parent or guardian must attend the interview with you.\n\nAt your interview, tell BYAC about any needs that may affect your time in the programme. This could include childcare or religious needs.\n\nIf you are accepted, BYAC will tell you when your group starts. Wait until you have this date before going to a doctor for a medical check.\n\nYour doctor must complete your medical form within the 2 months before your group starts.\n\n[Download the BYAC Health Assessment Form (PDF)](https://byac.gov.bb/wp-content/uploads/2022/10/Health-Assessment-Form-BYAC.pdf)\n\n## If you need help\n\nContact the Barbados YouthADVANCE Corps.\n\nTelephone: [(246) 535-0180](tel:+12465350180)\n\nEmail: [byac@barbados.gov.bb](mailto:byac@barbados.gov.bb)",
       "frontmatter": {
         "stage": "alpha",
         "service_type": "digital"

@@ -12,6 +12,7 @@
     "migration:run": "NODE_OPTIONS='--require tsconfig-paths/register' typeorm-ts-node-commonjs migration:run -d typeorm.config.ts",
     "migration:revert": "NODE_OPTIONS='--require tsconfig-paths/register' typeorm-ts-node-commonjs migration:revert -d typeorm.config.ts",
     "migration:show": "NODE_OPTIONS='--require tsconfig-paths/register' typeorm-ts-node-commonjs migration:show -d typeorm.config.ts",
+    "upload-cleanup": "node dist/src/jobs/upload-cleanup.js",
     "lint:fix": "oxlint --fix",
     "test:oxlint": "oxlint"
   },
@@ -76,6 +77,7 @@
     "@types/luxon": "^3.7.1",
     "@types/markdown-it": "^14.1.2",
     "@types/multer": "^1.4.12",
+    "@types/pg": "^8.20.0",
     "@types/supertest": "^7.2.0",
     "@types/uuid": "^10.0.0",
     "aws-sdk-client-mock": "^4.1.0",

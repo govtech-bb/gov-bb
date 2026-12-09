@@ -21,6 +21,9 @@ export default defineConfig({
         // @ts-expect-error - Lambda supports nodejs24.x; Nitro types lag.
         runtime: 'nodejs24.x',
       },
+      // Log an unhandled rejection and keep serving, instead of exiting the
+      // process and failing the next request (#3860).
+      plugins: ['./src/server/unhandled-rejection.ts'],
       // Bake PREVIEW_SECRET into the server runtime config at build time.
       //
       // The preview gate reads this secret per-request in a `createServerFn`
@@ -37,6 +40,9 @@ export default defineConfig({
       // virtual module is never part of the client graph. A runtime
       // `NITRO_PREVIEW_SECRET` env var still overrides it if ever set.
       // Trade-off: rotating a secret needs a redeploy.
+      //
+      // Every variable here is listed in docs/v2-environment-variables.md;
+      // update it in the same PR.
       runtimeConfig: {
         previewSecret: process.env.PREVIEW_SECRET ?? '',
         // Parent domain the shared `preview` cookie is scoped to, so landing,

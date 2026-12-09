@@ -1,10 +1,14 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   buildFunnelSteps,
   buildStepFunnel,
   buildVisitFunnelSteps,
   fetchFormDefinition,
+  fetchFormDetailData,
   fetchFormList,
+  fetchOverviewData,
+  fetchPagesData,
+  fetchSearchData,
   fetchToolsData,
   funnelHeadline,
   isConfigured,
@@ -17,6 +21,8 @@ import {
   type UmamiConfig,
 } from './umami-server'
 import type { ServiceIndexEntry } from '@govtech-bb/content'
+import { ALL_PAGE_URLS } from '@govtech-bb/umami-analytics'
+import { __clearCache } from './cache'
 
 describe('configured gates', () => {
   const full = {
@@ -293,6 +299,11 @@ describe('shapeSubmitError (#1916)', () => {
   it('returns a null rate when there were no attempts', () => {
     expect(shapeSubmitError(0, 0, []).rate).toBeNull()
   })
+
+  it('names validation, the code /stats names, instead of "other" (#3826)', () => {
+    const se = shapeSubmitError(0, 6, [{ value: 'validation', total: 6 }])
+    expect(se.byReason).toEqual([{ reason: 'validation', count: 6 }])
+  })
 })
 
 // A hung forms API must not stall the dashboard: each fetch is capped with
@@ -414,6 +425,137 @@ describe('fetchToolsData (tool events read from Umami)', () => {
       confirmed: 0,
       unsubscribed: 0,
     })
+  })
+})
+
+describe('Tools tab reads every landing URL (#3823)', () => {
+  beforeEach(() => {
+    __clearCache()
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('counts a tool page that sits below more than 500 busier URLs', async () => {
+    // URL rows like Umami's: busiest first, cut at the requested limit.
+    const busier = Array.from({ length: 600 }, (_, i) => ({
+      x: `/page-${i}`,
+      visitors: 1000 - i,
+    }))
+    const quiet = { x: '/business-trade/crop-over-permits/result', visitors: 7 }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: URL) => {
+        const body = input.pathname.endsWith('/metrics/expanded')
+          ? [...busier, quiet].slice(0, Number(input.searchParams.get('limit')))
+          : []
+        return { ok: true, status: 200, json: async () => body } as Response
+      }),
+    )
+
+    const data = await fetchToolsData(
+      {
+        apiKey: 'k',
+        landingWebsiteId: 'l',
+        formsWebsiteId: 'f',
+        formsApiUrl: 'http://forms.test',
+      },
+      'past-30-days',
+    )
+
+    const crop = data.tools.find((t) => t.path.includes('/crop-over-permits'))
+    expect(crop?.visitors).toBe(7)
+  })
+})
+
+describe('dashboard event reads ask for every event name (#3819)', () => {
+  const cfg: UmamiConfig = {
+    apiKey: 'k',
+    landingWebsiteId: 'l',
+    formsWebsiteId: 'f',
+    formsApiUrl: 'http://forms.test',
+  }
+  /** Event rows like Umami's: busiest first, cut at the requested limit. The
+   *  `quiet` row sits below 600 busier names. Every other read is empty. */
+  const stubEvents = (quiet: { x: string; y: number }) => {
+    const busier = Array.from({ length: 600 }, (_, i) => ({
+      x: `form-${i}:form-step-view`,
+      y: 1000 - i,
+    }))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: URL | string) => {
+        const u = new URL(String(input))
+        const body =
+          u.pathname.endsWith('/metrics') &&
+          u.searchParams.get('type') === 'event'
+            ? [...busier, quiet].slice(0, Number(u.searchParams.get('limit')))
+            : []
+        return { ok: true, status: 200, json: async () => body } as Response
+      }),
+    )
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('counts a quiet form on its detail page', async () => {
+    stubEvents({ x: 'quiet-form:form-start', y: 2 })
+    const data = await fetchFormDetailData(cfg, 'quiet-form', 'past-7-days')
+    expect(data.funnel[0]).toMatchObject({ label: 'Start', count: 2 })
+  })
+
+  it('counts searches on the overview', async () => {
+    stubEvents({ x: 'search-submit', y: 4 })
+    const data = await fetchOverviewData(cfg, 'past-7-days')
+    expect(data.stats.searches).toBe(4)
+  })
+})
+
+describe('Pages and Overview tabs ask for every landing URL (#3837)', () => {
+  const cfg: UmamiConfig = {
+    apiKey: 'k',
+    landingWebsiteId: 'l',
+    formsWebsiteId: 'f',
+    formsApiUrl: 'http://forms.test',
+  }
+  /** Stub every read as empty, and record the `limit` of each URL read. */
+  const stubUrlLimits = () => {
+    const limits: (string | null)[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: URL | string) => {
+        const u = new URL(String(input))
+        if (
+          u.pathname.endsWith('/metrics/expanded') &&
+          u.searchParams.get('type') === 'url'
+        ) {
+          limits.push(u.searchParams.get('limit'))
+        }
+        return { ok: true, status: 200, json: async () => [] } as Response
+      }),
+    )
+    return limits
+  }
+
+  beforeEach(() => {
+    __clearCache()
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('fetchPagesData requests ALL_PAGE_URLS rows', async () => {
+    const limits = stubUrlLimits()
+    await fetchPagesData(cfg, 'past-30-days')
+    expect(limits).toEqual([String(ALL_PAGE_URLS)])
+  })
+
+  it('fetchOverviewData requests ALL_PAGE_URLS rows', async () => {
+    const limits = stubUrlLimits()
+    await fetchOverviewData(cfg, 'past-30-days')
+    expect(limits).toEqual([String(ALL_PAGE_URLS)])
   })
 })
 
@@ -543,5 +685,54 @@ describe('shapePages (content pages joined to the public registry)', () => {
         new Map(),
       ),
     ).toEqual([])
+  })
+})
+
+describe('fetchSearchData (search queries read from Umami)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('leaves out a query seen fewer than 3 times but still counts it in the totals', async () => {
+    // One person's name, searched once, found nothing and got no click.
+    const answers: Record<string, unknown> = {
+      'search/query': [
+        { value: 'passport', total: 5 },
+        { value: 'nis', total: 3 },
+        { value: 'jane doe', total: 1 },
+      ],
+      'search/results': [
+        { value: 8, total: 8 },
+        { value: 0, total: 1 },
+      ],
+      'search-result-click/query': [
+        { value: 'passport', total: 2 },
+        { value: 'jane doe', total: 1 },
+      ],
+      'search-no-results/query': [{ value: 'jane doe', total: 1 }],
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: URL) => {
+        const q = input.searchParams
+        const body = answers[`${q.get('event')}/${q.get('propertyName')}`]
+        return { ok: true, status: 200, json: async () => body } as Response
+      }),
+    )
+
+    const data = await fetchSearchData(
+      {
+        apiKey: 'k',
+        landingWebsiteId: 'l',
+        formsWebsiteId: 'f',
+        formsApiUrl: 'http://forms.test',
+      },
+      'past-90-days',
+    )
+
+    expect(data.queries.map((q) => q.query)).toEqual(['passport', 'nis'])
+    expect(data.searches).toBe(9)
+    expect(data.clicks).toBe(3)
+    expect(data.zeroResultRate).toBeCloseTo(1 / 9)
   })
 })

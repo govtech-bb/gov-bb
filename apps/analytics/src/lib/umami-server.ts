@@ -7,6 +7,8 @@
 // stay unit-testable.
 import { defaultValidationMessage } from '@govtech-bb/form-validation'
 import {
+  ALL_EVENT_NAMES,
+  ALL_PAGE_URLS,
   FUNNEL_WINDOW_MIN,
   UmamiClient,
   aggregateFormEvents,
@@ -18,7 +20,9 @@ import {
   eventFormKey,
   eventName,
   humanizeStep,
+  isSubmitErrorCode,
   liveTools,
+  MIN_QUERY_COUNT,
   shapeJourneyList,
   shapeSearch,
   shapeTools,
@@ -321,15 +325,11 @@ export function buildStepFunnel(
   return stages
 }
 
-// The current app emits `errors: network | payment-init | server`; older data
-// put other strings (e.g. field validation messages) here, so anything off this
-// list is bucketed as "other" (#1916 asks for network/payment/server/other).
-const KNOWN_SUBMIT_ERROR_REASONS = new Set([
-  'network',
-  'payment-init',
-  'server',
-])
-
+// The forms app sends one of SUBMIT_ERROR_CODES as `errors` (validation,
+// network, server, payment-init, stale-definition — the same list /stats uses,
+// #3826). Older data put other strings (e.g. field validation messages) here,
+// and anyone can send Umami events, so anything off the list is bucketed as
+// "other" (#1916).
 export function shapeSubmitError(
   submitTotal: number,
   errorTotal: number,
@@ -339,7 +339,7 @@ export function shapeSubmitError(
   const tally = new Map<string, number>()
   for (const r of reasonRows) {
     const raw = String(r.value)
-    const reason = KNOWN_SUBMIT_ERROR_REASONS.has(raw) ? raw : 'other'
+    const reason = isSubmitErrorCode(raw) ? raw : 'other'
     tally.set(reason, (tally.get(reason) ?? 0) + r.total)
   }
   const byReason = [...tally.entries()]
@@ -710,9 +710,9 @@ export async function fetchOverviewData(
     const [statsRaw, urls, forms, landingEvents, journeyRows] =
       await Promise.all([
         client.stats(cfg.landingWebsiteId, r) as Promise<UmamiStats>,
-        client.metricsUrls(cfg.landingWebsiteId, r),
+        client.metricsUrls(cfg.landingWebsiteId, r, ALL_PAGE_URLS),
         fetchFormList(cfg),
-        client.metricsEvents(cfg.landingWebsiteId, r),
+        client.metricsEvents(cfg.landingWebsiteId, r, ALL_EVENT_NAMES),
         client.reportJourney(cfg.landingWebsiteId, { steps: 4, range: r }),
       ])
     // Distinct-visitor starts/completions per form (funnel report per form),
@@ -894,7 +894,8 @@ export async function fetchToolsData(
     const r = rangeForKey(range)
     const tools = liveTools()
     const [urlRows, eventRows] = await Promise.all([
-      client.metricsUrls(cfg.landingWebsiteId, r),
+      // ALL_PAGE_URLS, so a tool's quiet sub-pages count towards its visitors.
+      client.metricsUrls(cfg.landingWebsiteId, r, ALL_PAGE_URLS),
       fetchToolEventRows(client, cfg.landingWebsiteId, tools, r),
     ])
     // One referrers call per tool entry path (throttled by the client), like
@@ -1025,7 +1026,7 @@ export async function fetchPagesData(
     const client = new UmamiClient({ apiKey: cfg.apiKey })
     const r = rangeForKey(range)
     const [urlRows, registry] = await Promise.all([
-      client.metricsUrls(cfg.landingWebsiteId, r),
+      client.metricsUrls(cfg.landingWebsiteId, r, ALL_PAGE_URLS),
       fetchServicesIndex(cfg),
     ])
     // First pass yields the kept content-page paths; fetch each page's
@@ -1075,8 +1076,12 @@ export async function fetchSearchData(
         eventValues(client, wid, 'search-no-results', 'query', r),
       ],
     )
+    const stats = shapeSearch(queryRows, resultsRows, clickRows, noResultRows)
     return {
-      ...shapeSearch(queryRows, resultsRows, clickRows, noResultRows),
+      ...stats,
+      // Totals count every search; the list leaves out any query seen fewer
+      // than MIN_QUERY_COUNT times, which could be one person's name (ADR 0111).
+      queries: stats.queries.filter((q) => q.searches >= MIN_QUERY_COUNT),
       generatedAt: new Date().toISOString(),
       window: rangeLabel(range),
       range,
@@ -1115,7 +1120,7 @@ export async function fetchFormDetailData(
         window: FUNNEL_WINDOW_MIN,
         range: r,
       }),
-      client.metricsEvents(cfg.formsWebsiteId, r),
+      client.metricsEvents(cfg.formsWebsiteId, r, ALL_EVENT_NAMES),
       eventValues(
         client,
         cfg.formsWebsiteId,

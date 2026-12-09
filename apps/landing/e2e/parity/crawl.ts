@@ -13,9 +13,8 @@ import { appendFileSync, readFileSync } from 'node:fs'
 import { comparePages, snapshot, unallowedDiffs } from './compare.ts'
 import type { AllowEntry, PageSnapshot } from './compare.ts'
 
-const V2 =
-  process.env.V2_BASE_URL ?? 'https://v2-rewrite.d3kbl8o0ovutw4.amplifyapp.com'
-const STATIC = process.env.STATIC_BASE_URL ?? 'https://staging.alpha.gov.bb'
+const V2 = process.env.V2_BASE_URL ?? 'https://sandbox.alpha.gov.bb'
+const STATIC = process.env.STATIC_BASE_URL ?? 'https://alpha.gov.bb'
 const CONCURRENCY = 6
 const ATTEMPTS = 3
 
@@ -67,6 +66,7 @@ async function sitemapPaths(base: string): Promise<string[]> {
 interface Result {
   path: string
   source: string | null
+  baseSource?: string | null
   diffs: string[]
 }
 
@@ -81,7 +81,7 @@ async function comparePath(path: string): Promise<Result> {
     // without testing api_v2 at all.
     if (v2.source && FALLBACK_SOURCES.has(v2.source))
       diffs.unshift(`served from ${v2.source}: api_v2 failed`)
-    return { path, source: v2.source, diffs }
+    return { path, source: v2.source, baseSource: base.source, diffs }
   } catch (err) {
     return { path, source: null, diffs: [`fetch failed: ${String(err)}`] }
   }
@@ -119,6 +119,10 @@ async function main() {
     sources.set(key, (sources.get(key) ?? 0) + 1)
   }
   const servedByApiV2 = sources.get('api_v2') ?? 0
+  // Self-rendered pages answer static on every host, so look for the opposite.
+  const baseNotStatic = results.filter(
+    (r) => r.baseSource && r.baseSource !== 'static',
+  ).length
 
   const cell = (s: string) =>
     s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, ' ')
@@ -133,6 +137,11 @@ async function main() {
   ]
   if (servedByApiV2 === 0)
     lines.push('**No page was served by api_v2**, so nothing was tested.', '')
+  if (baseNotStatic > 0)
+    lines.push(
+      `**${baseNotStatic} pages on ${STATIC} were not served as static**, so it is no baseline.`,
+      '',
+    )
   if (differing.length > 0) {
     lines.push('| Path | Status | Differences |', '| --- | --- | --- |')
     for (const r of differing) {
@@ -158,7 +167,8 @@ async function main() {
   console.log(report)
   if (process.env.GITHUB_STEP_SUMMARY)
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, report + '\n')
-  if (failing.length > 0 || servedByApiV2 === 0) process.exit(1)
+  if (failing.length > 0 || servedByApiV2 === 0 || baseNotStatic > 0)
+    process.exit(1)
 }
 
 main().catch((err: unknown) => {
