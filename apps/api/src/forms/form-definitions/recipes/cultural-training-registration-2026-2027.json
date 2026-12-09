@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-09T20:06:53.000Z",
+  "updatedAt": "2026-12-09T20:09:28.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -113,9 +113,18 @@
       "title": "Your contact details",
       "elements": [
         {
+          "ref": "components/content",
+          "overrides": {
+            "fieldId": "guardian-contact-use",
+            "variant": "text",
+            "content": "The Youth Development Programme will use these details to contact you about this registration."
+          }
+        },
+        {
           "ref": "components/email",
           "overrides": {
-            "fieldId": "guardian-email"
+            "fieldId": "guardian-email",
+            "hint": "We will send the confirmation to this address."
           }
         },
         {
@@ -163,14 +172,6 @@
           "ref": "components/parish",
           "overrides": {
             "fieldId": "guardian-parish"
-          }
-        },
-        {
-          "ref": "components/content",
-          "overrides": {
-            "fieldId": "guardian-contact-use",
-            "variant": "text",
-            "content": "The Youth Development Programme will use these details to contact you about this registration."
           }
         },
         {
@@ -339,6 +340,7 @@
           "ref": "components/email",
           "overrides": {
             "fieldId": "applicant-email",
+            "hint": "We will send the confirmation to this address.",
             "conditionalHint": [
               {
                 "targetStepId": "applicant-details",
@@ -626,9 +628,18 @@
       "title": "Your parent or guardian's contact details",
       "elements": [
         {
+          "ref": "components/content",
+          "overrides": {
+            "fieldId": "parent-contact-use",
+            "variant": "text",
+            "content": "The Youth Development Programme will use these details to contact your parent or guardian about your registration."
+          }
+        },
+        {
           "ref": "components/email",
           "overrides": {
-            "fieldId": "parent-email"
+            "fieldId": "parent-email",
+            "hint": "We will send the confirmation to this address."
           }
         },
         {
@@ -647,14 +658,6 @@
                 "value": false
               }
             }
-          }
-        },
-        {
-          "ref": "components/content",
-          "overrides": {
-            "fieldId": "parent-contact-use",
-            "variant": "text",
-            "content": "The Youth Development Programme will use these details to contact your parent or guardian about your registration."
           }
         },
         {
@@ -3288,7 +3291,7 @@
           "ref": "components/generic-radio",
           "overrides": {
             "fieldId": "has-medical-conditions",
-            "label": "Do you have any medical conditions?",
+            "label": "Do you have any medical conditions or allergies?",
             "options": [
               {
                 "label": "Yes",
@@ -3302,7 +3305,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Select whether there are any medical conditions"
+                "error": "Select whether there are any medical conditions or allergies"
               }
             },
             "conditionalLabel": [
@@ -3311,7 +3314,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Do they have any medical conditions?"
+                "label": "Do they have any medical conditions or allergies?"
               }
             ]
           }
@@ -3320,14 +3323,14 @@
           "ref": "components/generic-checkbox",
           "overrides": {
             "fieldId": "medical-conditions",
-            "label": "Which conditions do you have?",
+            "label": "Which of these do you have?",
             "conditionalLabel": [
               {
                 "targetStepId": "who-are-you-registering",
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Which conditions do they have?"
+                "label": "Which of these do they have?"
               }
             ],
             "hint": "Select all that apply.",
@@ -3775,7 +3778,7 @@
             "applicant-contact-details.applicant-email"
           ]
         },
-        "subject": "National Community Cultural Training Programme: registration received",
+        "subject": "Registration received: National Community Cultural Training Programme",
         "label": "Applicant Email"
       }
     },
