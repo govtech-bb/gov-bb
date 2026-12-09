@@ -463,8 +463,8 @@ export function ServiceWorkspace({
             <Bar.Crumbs crumbs={crumbs} />
           </div>
           <Bar.Actions>
-            <YourAccess api={api} email={email} />
-            {/* The logo, Menu and your access fill a phone's bar: there it's in the menu */}
+            {/* The logo and Menu fill a phone's bar: there your access and Sign out are in the menu */}
+            <YourAccess api={api} email={email} className="max-sm:hidden" />
             <Button
               variant="inverse"
               pending={signingOut}
@@ -525,7 +525,7 @@ export function ServiceWorkspace({
           people={permissions?.includes("people:read") ?? false}
           account={
             <>
-              <p className="truncate text-12 text-muted">{email}</p>
+              <YourAccess api={api} email={email} place="menu" />
               <Button
                 variant="secondary"
                 className="mt-2"

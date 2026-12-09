@@ -759,16 +759,17 @@ test("a page the editor can't show can still be deleted from its bar", async () 
   expect(remove.mock.calls[0]?.[0]).toBe("fourth");
 });
 
-test("on a phone, Sign out is in the menu drawer, under who's signed in", async () => {
+test("on a phone, your access and Sign out are in the menu drawer", async () => {
   const h = await mountWorkspace("/services", { wide: false });
-  // The bar's own goes on a phone, where the logo, Menu and your access fill it
-  expect(control("Sign out", document.querySelector("header")!).classList).toContain(
-    "max-sm:hidden",
-  );
+  const header = document.querySelector("header")!;
+  const access = "author@govtech.bb, your access";
+  // The bar's own go on a phone, where the logo and Menu fill it
+  expect(control(access, header).classList).toContain("max-sm:hidden");
+  expect(control("Sign out", header).classList).toContain("max-sm:hidden");
 
   await click("Menu");
   const drawer = document.querySelector<HTMLElement>('nav[aria-label="Menu"]')!;
-  expect(drawer.textContent).toContain("author@govtech.bb");
+  expect(control(access, drawer)).toBeTruthy();
   await click("Sign out", drawer);
   await until(() => expect(h.auth.signOut).toHaveBeenCalledOnce());
 });

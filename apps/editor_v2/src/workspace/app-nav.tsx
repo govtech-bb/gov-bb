@@ -22,7 +22,7 @@ export function AppNav({
   servicesSearch: ServicesSearch;
   /** Whether the person may see who has signed in, and so People is offered. */
   people?: boolean;
-  /** Who's signed in and Sign out: at the drawer's foot on a phone, where the app's bar has no room for Sign out. */
+  /** Who's signed in and Sign out: at the drawer's foot on a phone, where the app's bar has no room for them. */
   account?: ReactNode;
 }) {
   const path = useRouterState({ select: (state) => state.location.pathname });
