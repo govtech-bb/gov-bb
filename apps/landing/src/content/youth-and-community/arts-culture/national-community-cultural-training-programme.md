@@ -38,14 +38,14 @@ You can register if you are aged 9 to 21.
 
 A parent or guardian can register their child, or a young person in their care.
 
-If you are under 18 and registering yourself, your parent or guardian must give their details and agree to your registration. Have them with you when you fill in the form.
+If you are 16 or under and registering yourself, your parent or guardian must give their details and agree to your registration. Have them with you when you fill in the form.
 
 ## Before you start
 
 You will need:
 
-- the Barbados National Identification (ID) number of the person taking part
-- contact details for a parent or guardian, if the person taking part is under 18
+- the Barbados National Identification (ID) number of the person taking part, or their passport number if they are not Barbadian
+- contact details for a parent or guardian, if the person taking part is 16 or under
 - contact details for an emergency contact
 - details of any medical conditions, allergies or medication
 
@@ -61,7 +61,7 @@ There are 2 ways to register. You can:
 
    Get a paper form from the Division of Youth Affairs, or from community centres, libraries and other places in your community.
 
-   Return the completed form to the Division of Youth Affairs.
+   Return the completed form to the Division of Youth Affairs, Sky Mall, Haggatt Hall, St. Michael.
 
 ## Cost
 
@@ -72,3 +72,13 @@ There is no cost for this service.
 The Youth Development Programme will tell you when and where your training starts.
 
 Registering does not guarantee a place on the programme.
+
+## Contact
+
+Division of Youth Affairs\
+Prime Minister's Office\
+Sky Mall\
+Haggatt Hall\
+St. Michael
+
+Telephone: [(246) 535-3835](tel:+12465353835)
