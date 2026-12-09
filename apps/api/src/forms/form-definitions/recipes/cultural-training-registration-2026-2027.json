@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-09T20:09:28.000Z",
+  "updatedAt": "2026-12-09T20:19:09.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -3758,7 +3758,7 @@
       "stepId": "submission-confirmation",
       "title": "Registration submitted",
       "elements": [],
-      "markdownContent": "## What happens next\n\nWe have received your registration and sent a confirmation email."
+      "markdownContent": "We have received your registration for the National Community Cultural Training Programme.\n\nWe have sent a confirmation email.\n\n## What happens next\n\nThe Youth Development Programme will tell you when and where your training starts."
     }
   ],
   "processors": [

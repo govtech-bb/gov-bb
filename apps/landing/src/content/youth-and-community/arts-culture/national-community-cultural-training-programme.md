@@ -12,9 +12,9 @@ form_id: cultural-training-registration-2026-2027
 
 Use this service to register for the National Community Cultural Training Programme 2026 to 2027.
 
-The Youth Development Programme, in the Division of Youth and Culture, Prime Minister's Office, runs the training.
+The training is run by the Youth Development Programme. This is part of the Division of Youth and Culture in the Prime Minister's Office.
 
-Each programme is 40 hours of beginner training, 4 hours a week for 10 weeks.
+Training lasts 10 weeks, for 4 hours a week. This is 40 hours of beginner training in total.
 
 You can learn:
 
@@ -30,9 +30,9 @@ You can learn:
 - violin
 - voice training
 
-Training takes place in communities across Barbados, for example at community centres, schools and churches. Locations may change before the programme starts.
+Training takes place in communities across Barbados, for example at community centres, schools and churches. Locations may change before the training starts.
 
-## Who can apply
+## Who can register
 
 You can register if you are aged 9 to 21.
 
@@ -61,9 +61,9 @@ There are 2 ways to register. You can:
 
    Paper forms are available at community centres, libraries and other places in your community.
 
-## What happens after you apply
+## What happens after you register
 
 - The Youth Development Programme will tell you when and where your training starts.
-- A programme may be cancelled if not enough people register for it.
+- Training may be cancelled if not enough people register for it.
 
 Registering does not guarantee a place on the programme.
