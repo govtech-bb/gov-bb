@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-09T20:24:05.000Z",
+  "updatedAt": "2026-12-09T20:29:20.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -124,7 +124,7 @@
           "ref": "components/email",
           "overrides": {
             "fieldId": "guardian-email",
-            "hint": "We will send the confirmation to this address."
+            "hint": "We will email you to confirm this registration."
           }
         },
         {
@@ -340,7 +340,7 @@
           "ref": "components/email",
           "overrides": {
             "fieldId": "applicant-email",
-            "hint": "We will send the confirmation to this address.",
+            "hint": "We will email you to confirm your registration.",
             "conditionalHint": [
               {
                 "targetStepId": "applicant-details",
@@ -639,7 +639,7 @@
           "ref": "components/email",
           "overrides": {
             "fieldId": "parent-email",
-            "hint": "We will send the confirmation to this address."
+            "hint": "We will email your parent or guardian to confirm your registration."
           }
         },
         {
