@@ -320,6 +320,11 @@ describe("GET /editor/forms", () => {
         formId: "book-a-test",
         text: '{"formId":"book-a-test","title":"Book a test","processors":[]}',
       },
+      // Last by form id, third by title.
+      {
+        formId: "z-register-a-boat",
+        text: '{"formId":"z-register-a-boat","title":"Register a boat"}',
+      },
     ]);
 
     const response = await list();
@@ -330,6 +335,7 @@ describe("GET /editor/forms", () => {
       forms: [
         { form_id: "apply-for-a-permit", title: "apply-for-a-permit" },
         { form_id: "book-a-test", title: "Book a test" },
+        { form_id: "z-register-a-boat", title: "Register a boat" },
         { form_id: "renew-a-licence", title: "Renew a licence" },
       ],
     });
