@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-09T18:13:24.000Z",
+  "updatedAt": "2026-12-09T18:21:00.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -331,6 +331,16 @@
           "ref": "components/email",
           "overrides": {
             "fieldId": "applicant-email",
+            "conditionalHint": [
+              {
+                "targetStepId": "applicant-details",
+                "targetFieldId": "date-of-birth",
+                "transform": "yearsSince",
+                "operator": "lt",
+                "value": 18,
+                "hint": "You can leave this blank if you are under 18."
+              }
+            ],
             "behaviours": [
               {
                 "type": "fieldConditionalOn",
@@ -374,6 +384,16 @@
           "ref": "components/telephone",
           "overrides": {
             "fieldId": "applicant-telephone",
+            "conditionalHint": [
+              {
+                "targetStepId": "applicant-details",
+                "targetFieldId": "date-of-birth",
+                "transform": "yearsSince",
+                "operator": "lt",
+                "value": 18,
+                "hint": "You can leave this blank if you are under 18."
+              }
+            ],
             "behaviours": [
               {
                 "type": "fieldConditionalOn",
@@ -2902,14 +2922,14 @@
           "ref": "components/generic-select",
           "overrides": {
             "fieldId": "voice-training-level",
-            "label": "What is your level in voice training?",
+            "label": "What is your voice training level?",
             "conditionalLabel": [
               {
                 "targetStepId": "who-are-you-registering",
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "What is their level in voice training?"
+                "label": "What is their voice training level?"
               }
             ],
             "options": [
@@ -2960,14 +2980,14 @@
           "ref": "components/generic-number",
           "overrides": {
             "fieldId": "voice-training-experience-years",
-            "label": "How many years of voice training experience do you have?",
+            "label": "How many years of voice training have you had?",
             "conditionalLabel": [
               {
                 "targetStepId": "who-are-you-registering",
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "How many years of voice training experience do they have?"
+                "label": "How many years of voice training have they had?"
               }
             ],
             "ui": {
@@ -3007,11 +3027,11 @@
           "ref": "components/generic-text",
           "overrides": {
             "fieldId": "voice-training-training-place",
-            "label": "Where did you train in voice training?",
+            "label": "Where did you have voice training?",
             "validations": {
               "required": {
                 "value": true,
-                "error": "Where you trained in voice training is required"
+                "error": "Where you had voice training is required"
               }
             },
             "conditionalLabel": [
@@ -3020,7 +3040,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "Where did they train in voice training?"
+                "label": "Where did they have voice training?"
               }
             ],
             "behaviours": [
@@ -3148,6 +3168,39 @@
           }
         },
         {
+          "ref": "components/additional-details",
+          "overrides": {
+            "fieldId": "allergies-details",
+            "label": "Tell us about the allergies",
+            "hint": "Include what causes them, how serious they are and any treatment, such as an EpiPen.",
+            "ui": {
+              "width": "long"
+            },
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Tell us about the allergies"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "has-medical-conditions",
+                "operator": "equal",
+                "value": "yes"
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "medical-conditions",
+                "operator": "in",
+                "value": [
+                  "allergies"
+                ]
+              }
+            ]
+          }
+        },
+        {
           "ref": "components/generic-text",
           "overrides": {
             "fieldId": "medical-condition-other",
@@ -3171,36 +3224,6 @@
                 "operator": "in",
                 "value": [
                   "other"
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "ref": "components/generic-text",
-          "overrides": {
-            "fieldId": "allergies-details",
-            "label": "Tell us about the allergies",
-            "validations": {
-              "required": {
-                "value": true,
-                "error": "Tell us about the allergies"
-              }
-            },
-            "hint": "Include what causes them, how serious they are and any treatment, such as an EpiPen.",
-            "behaviours": [
-              {
-                "type": "fieldConditionalOn",
-                "targetFieldId": "has-medical-conditions",
-                "operator": "equal",
-                "value": "yes"
-              },
-              {
-                "type": "fieldConditionalOn",
-                "targetFieldId": "medical-conditions",
-                "operator": "in",
-                "value": [
-                  "allergies"
                 ]
               }
             ]

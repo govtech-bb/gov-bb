@@ -173,7 +173,7 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
     step = expectStep(page, "experience", { exact: true });
     await selectRadio(page, step, "has-dance-experience", "yes");
     await selectDropdown(page, step, "dance-level", "intermediate");
-    await fillField(page, step, "dance-experience-years", "0");
+    await fillField(page, step, "dance-experience-years", "2");
     await fillField(page, step, "dance-training-place", "Church dance group");
     await expect(
       page.locator(`[id="${step}_has-violin-experience"]`),
@@ -201,7 +201,6 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
     );
     await tickCheckbox(page, step, "medical-conditions", "other");
     await fillField(page, step, "medical-condition-other", "Mild eczema");
-    await fillField(page, step, "medication", "Inhaler when needed");
     await advance(page, step);
 
     // ─── Clubs and groups ────────────────────────────────────────────────────
