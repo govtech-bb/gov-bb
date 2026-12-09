@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-09T19:59:18.000Z",
+  "updatedAt": "2026-12-09T20:02:28.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -3542,6 +3542,10 @@
               "hideLabel": true
             },
             "options": [
+              {
+                "label": "Youth commissioner",
+                "value": "youth-commissioner"
+              },
               {
                 "label": "School",
                 "value": "school"

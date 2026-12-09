@@ -298,7 +298,12 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
     await advance(page, step);
 
     step = expectStep(page, "how-did-you-find-out", { exact: true });
-    await selectDropdown(page, step, "how-did-you-find-out", "radio");
+    await selectDropdown(
+      page,
+      step,
+      "how-did-you-find-out",
+      "youth-commissioner",
+    );
     await advance(page, step);
 
     step = expectStep(page, "photos", { exact: true });
