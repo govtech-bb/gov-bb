@@ -18,9 +18,13 @@ import {
 import { PostgresCollections } from "./adapters/postgres-collections";
 import { UserId, type Employee } from "./modules/auth";
 import { NewCollection, type RecordPage } from "./modules/collection";
-import { PageId, type SitePageSummary } from "./modules/page";
+import {
+  ContentStoreUnavailable,
+  PageId,
+  type SitePageSummary,
+} from "./modules/page";
 import { PermissionDenied } from "./modules/permissions";
-import { ok } from "./modules/result";
+import { err, ok } from "./modules/result";
 import { CollectionEditing } from "./services/collection-editing";
 import { PUBLIC_READ } from "./routes/responses";
 import { seed } from "./seed";
@@ -555,6 +559,21 @@ describe("the pages that show a record", () => {
       await new CollectionEditing(store).pages("contacts", "drug-service"),
     );
     expect(pages.map((page) => page.title)).toEqual(["Alpha", "Zeta"]);
+  });
+
+  it("passes on a storage failure rather than an empty Used on", async () => {
+    const store = new PostgresCollections(test.db);
+    const failure = new ContentStoreUnavailable(
+      "pagesMentioning",
+      new Error("down"),
+    );
+    vi.spyOn(store, "pagesMentioning").mockResolvedValue(err(failure));
+
+    const found = await new CollectionEditing(store).pages(
+      "contacts",
+      "drug-service",
+    );
+    expect(found).toEqual({ ok: false, error: failure });
   });
 
   it("is for signed-in editors only", async () => {

@@ -1013,3 +1013,20 @@ test("a record no page shows says so", async () => {
   await ready;
   await until(() => expect(dialog()?.textContent).toContain("No page shows this record yet."));
 });
+
+test("a record whose pages can't be read says so, not that no page shows it", async () => {
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(input instanceof Request ? input.url : input).pathname;
+
+    return path.endsWith("/pages")
+      ? Response.json({ error: "storage_unavailable", message: "Try again." }, { status: 500 })
+      : server.fetch(input, init);
+  });
+  const { ready } = renderCollection({ record: "barbados-drug-service" });
+
+  await ready;
+  await until(() =>
+    expect(dialog()?.textContent).toContain("The pages that show it couldn't be loaded."),
+  );
+  expect(dialog()?.textContent).not.toContain("No page shows this record yet.");
+});

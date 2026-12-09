@@ -248,6 +248,18 @@ describe("a fact in the editor", () => {
     );
   });
 
+  test("warns, and shows its fallback, when the record has no such detail", async () => {
+    await mount(page(`Call ${FACT.replace('field="phone"', 'field="fax"')}.`), {
+      read: async () => CONTACTS,
+    });
+
+    expect(chip().textContent).toBe("the Drug Service");
+    expect(chip().className).toContain("bg-red-10");
+    expect(chip().title).toBe(
+      "Barbados Drug Service has no “fax”. The page shows “the Drug Service” instead.",
+    );
+  });
+
   test("Enter on the selected fact opens its picker", async () => {
     await mount(page(`Call ${FACT}.`), { read: async () => CONTACTS });
     await act(async () => {
