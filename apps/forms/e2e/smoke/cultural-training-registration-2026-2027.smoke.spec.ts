@@ -302,7 +302,7 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
       page,
       step,
       "how-did-you-find-out",
-      "youth-commissioner",
+      "community-outreach",
     );
     await advance(page, step);
 
