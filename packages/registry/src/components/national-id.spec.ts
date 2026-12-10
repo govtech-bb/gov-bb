@@ -9,6 +9,13 @@ describe("NationalIdNumber", () => {
     expect(NationalIdNumber.mask).toBe("999999-9999");
   });
 
+  it("shows the same example number in its default hint as in its error (#4170)", () => {
+    expect(NationalIdNumber.hint).toBe("For example, 850101-0001");
+    expect(NationalIdNumber.validations?.pattern?.error).toContain(
+      "850101-0001",
+    );
+  });
+
   it("parses cleanly under the Primitive discriminated union", () => {
     expect(primitiveSchema.safeParse(NationalIdNumber).success).toBe(true);
   });

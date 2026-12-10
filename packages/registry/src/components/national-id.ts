@@ -1,9 +1,14 @@
 import type { TextPrimitive } from "@govtech-bb/form-types";
-import { NATIONAL_ID_FORMAT, NATIONAL_ID_LABEL } from "../barbados-id-patterns";
+import {
+  NATIONAL_ID_EXAMPLE,
+  NATIONAL_ID_FORMAT,
+  NATIONAL_ID_LABEL,
+} from "../barbados-id-patterns";
 
 export const NationalIdNumber: TextPrimitive = {
   fieldId: "national-id-number",
   label: NATIONAL_ID_LABEL,
+  hint: `For example, ${NATIONAL_ID_EXAMPLE}`,
   htmlType: "text",
   ui: {
     width: "short",
