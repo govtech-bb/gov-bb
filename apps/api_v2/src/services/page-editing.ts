@@ -9,6 +9,7 @@ import {
   pendingRevisionOf,
   fieldsOf,
   inheritedFrom,
+  NotRevisionAuthor,
   placedUnder,
   revisionOf,
   RevisionNotFound,
@@ -196,7 +197,8 @@ export interface PageRecords {
  * the live page as it is (#3198). An editor submits the revision for review,
  * and an approver who neither changed nor submitted it rejects it or
  * publishes it to the live page (#3199). Saves to a revision waiting for
- * review update it, and it keeps waiting (#3203). Making a page public is a
+ * review update it, and it keeps waiting (#3203); whoever made or submitted
+ * it can discard it instead (#4160). Making a page public is a
  * direct approver action, by an approver who hasn't changed its content
  * since it was last public, nor creates it public (#3201).
  */
@@ -718,6 +720,55 @@ export class PageEditing {
         submittedBy,
       });
     return ok(page);
+  }
+
+  /**
+   * Take back a page's open revision, a draft or one waiting for review
+   * (#4160). It is closed as `discarded` with the editor and the time, as an
+   * approver's unpublish closes one, and the page's history records it. The
+   * live page is unchanged, and the page's version moves, so an approver
+   * holding the earlier one gets a conflict. Only its submitter or one of
+   * its contributors, who saved to it, may: it is their change. A rejected
+   * revision is not open, and retires when the live page moves on.
+   */
+  async discard(
+    id: PageId,
+    expectedVersion: EditVersion,
+    actor: Employee,
+  ): Promise<
+    Result<
+      EditorPage,
+      | PageNotFound
+      | RevisionNotFound
+      | PageConflict
+      | NotRevisionAuthor
+      | PermissionDenied
+      | ContentStoreUnavailable
+    >
+  > {
+    const grant = authorize(actor, "pages:edit");
+    if (!grant.ok) return grant;
+    return this.records.atomically(grant.value, async (records) => {
+      const checked = await versionedPage(records, id, expectedVersion);
+      if (!checked.ok) return checked;
+      const { revision } = checked.value;
+      if (revision === null || revision.status === "rejected")
+        return err(new RevisionNotFound("This page has no change to discard."));
+      if (
+        revision.submitted_by !== actor.id &&
+        !revision.contributors.includes(actor.id)
+      )
+        return err(new NotRevisionAuthor());
+      const discarded = await records.markRevision(revision.id, {
+        status: "discarded",
+        by: actor.id,
+        // Past the revision's version, which can run ahead of the clock.
+        at: new Date(
+          Math.max(this.clock().getTime(), Date.parse(revision.updated_at) + 1),
+        ),
+      });
+      return discarded.ok ? savedPage(records, id) : discarded;
+    });
   }
 
   /** Whether the employee changed or submitted the revision, and so may not decide on it. */
