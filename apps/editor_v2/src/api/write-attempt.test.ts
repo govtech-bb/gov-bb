@@ -66,6 +66,7 @@ function fakeApi() {
     revision: vi.fn<EditorApi["revision"]>(),
     publishRevision: vi.fn<EditorApi["publishRevision"]>(),
     rejectRevision: vi.fn<EditorApi["rejectRevision"]>(),
+    discardRevision: vi.fn<EditorApi["discardRevision"]>(),
     record: vi.fn<EditorApi["record"]>().mockResolvedValue(base),
     saveRecord: vi.fn<EditorApi["saveRecord"]>().mockResolvedValue(saved),
     createRecord: vi.fn<EditorApi["createRecord"]>().mockResolvedValue(saved.record),
@@ -1148,6 +1149,66 @@ test("a rejection retry cannot use a refreshed revision or a later comment", asy
   sent.comment = "Later comment";
   expect(await attempt.press(() => sent)).toMatchObject({ kind: "conflict" });
   expect(api.rejectRevision).toHaveBeenLastCalledWith(reviewed.page_id, "Check the fees.", 7);
+});
+
+const waitingPage: ApiPage = {
+  ...page,
+  ...reviewed.fields,
+  version: 7,
+  pending_revision: { status: "submitted", comment: null },
+};
+
+const discardedPage: ApiPage = { ...page, version: 8 };
+
+const discarding = {
+  base: { page: waitingPage, markdown: pageToMarkdown(waitingPage, []) },
+  categories: [],
+  revision: reviewed,
+};
+
+test("discarding sends the version the editor holds and keeps the live page it answers with", async () => {
+  const api = fakeApi();
+  api.discardRevision.mockResolvedValue(discardedPage);
+  expect(await writeAttempt(writes.discardRevision(api)).press(() => discarding)).toEqual({
+    kind: "landed",
+    answer: { page: discardedPage, markdown: pageToMarkdown(discardedPage, []) },
+  });
+  expect(api.discardRevision).toHaveBeenCalledExactlyOnceWith(page.id, 7);
+  expect(api.page).not.toHaveBeenCalled();
+});
+
+test("a stale discard is a version conflict, like any other page write", async () => {
+  const api = fakeApi();
+  api.discardRevision.mockRejectedValue(new ApiFailure(409, [], "Changed", "version_conflict"));
+  expect(await writeAttempt(writes.discardRevision(api)).press(() => discarding)).toEqual({
+    kind: "conflict",
+    message: "Changed",
+  });
+});
+
+test("a lost discard is confirmed by the page back at its live content with no change open", async () => {
+  const api = fakeApi();
+  api.discardRevision.mockRejectedValue(new ApiFailure(0));
+  api.page.mockResolvedValue(discardedPage);
+  expect(await writeAttempt(writes.discardRevision(api)).press(() => discarding)).toEqual({
+    kind: "landed",
+    answer: { page: discardedPage, markdown: pageToMarkdown(discardedPage, []) },
+  });
+  expect(api.discardRevision).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ["the version has not moved", { ...discardedPage, version: 7 }],
+  ["a change is still open", { ...discardedPage, pending_revision: waitingPage.pending_revision }],
+  // An approver published it meanwhile: the page holds the proposed content, not the live
+  ["the change was published instead", { ...waitingPage, version: 8, pending_revision: null }],
+])("a lost discard remains unsettled when %s", async (_name, found) => {
+  const api = fakeApi();
+  api.discardRevision.mockRejectedValue(new ApiFailure(0));
+  api.page.mockResolvedValue(found);
+  expect(await writeAttempt(writes.discardRevision(api)).press(() => discarding)).toEqual({
+    kind: "unknown",
+  });
 });
 
 test.each([

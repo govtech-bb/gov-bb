@@ -191,6 +191,27 @@ describe("editor API client", () => {
     });
   });
 
+  it("discards a page's open change at the version the editor holds, and reads the page it leaves", async () => {
+    const api = createEditorApi(origin);
+    status = 200;
+    response = JSON.stringify(savedPage);
+
+    expect(await api.discardRevision("page-1", 4)).toMatchObject({ id: "page-1" });
+    expect(requests.at(-1)).toMatchObject({
+      url: "/pages/page-1/revision/discard",
+      method: "POST",
+      headers: { "content-type": "application/json" },
+    });
+    expect(JSON.parse(requests.at(-1)?.body ?? "null")).toEqual({ expected_version: 4 });
+
+    status = 409;
+    response = JSON.stringify({ error: "version_conflict", message: "Changed." });
+    expect(await failureOf(api.discardRevision("page-1", 4))).toMatchObject({
+      status: 409,
+      code: "version_conflict",
+    });
+  });
+
   it.each([undefined, null, "not-a-stamp"])(
     "refuses a revision whose live timestamp cannot support publish recovery: %j",
     async (live_updated_at) => {

@@ -245,7 +245,7 @@ const text = () => document.body.textContent ?? "";
 function watchDecisionNotices() {
   let announced = false;
 
-  const notice = "Another approver published or rejected this change while you were reviewing it.";
+  const notice = "This change was published, rejected or discarded while you were reviewing it.";
 
   const watch = new MutationObserver((changes) => {
     announced ||=
@@ -549,6 +549,29 @@ test("a publish refused because the change was decided elsewhere says so where t
   await until(() => expect(document.activeElement?.textContent).toContain("Nothing is waiting"));
 });
 
+test("a publish refused as out of date because the editor discarded the change says it's no longer available", async () => {
+  const { server } = await render("review");
+  await shown();
+  // The discard moved the page's version, so the version the approver holds is stale, and the change has gone
+  server.answer(() => {
+    server.replace(null);
+
+    return Response.json({ error: "version_conflict", message: "Changed." }, { status: 409 });
+  });
+
+  await press("Approve and publish");
+  await until(() => expect(dialog()).not.toBeNull());
+  await act(async () => [...dialog()!.querySelectorAll("button")].at(-1)!.click());
+
+  await until(() => expect(text()).toContain("Nothing is waiting for review on this page"));
+  await until(() =>
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      "This change is no longer available.",
+    ),
+  );
+  expect(text()).not.toContain("Review the latest version below");
+});
+
 test("a change decided elsewhere while the approver writes a rejection says so, rather than losing the dialog unexplained", async () => {
   const { server } = await render("review");
   await shown();
@@ -560,7 +583,7 @@ test("a change decided elsewhere while the approver writes a rejection says so, 
 
   await until(() => expect(dialog()).toBeNull());
   expect(host.querySelector('[role="alert"]')?.textContent).toContain(
-    "Another approver published or rejected this change while you were reviewing it.",
+    "This change was published, rejected or discarded while you were reviewing it.",
   );
   expect(server.sent).toEqual([]);
 });
