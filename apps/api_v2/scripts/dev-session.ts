@@ -76,7 +76,8 @@ async function main(): Promise<void> {
       `${parsed.error.message}. ${parsed.error.reasons.join(" ")}`.trim(),
     );
   const config = parsed.value;
-  // Only for an API and editor on this machine, so a tunnelled database's .env isn't written to.
+  // Only for an API and editor on this machine: refuses a .env copied from a deployed environment.
+  // It can't tell a tunnelled database from a local one, since both are DB_HOST=localhost.
   for (const origin of [config.auth.apiOrigin, config.auth.editorOrigin])
     if (!["localhost", "127.0.0.1"].includes(new URL(origin).hostname))
       throw new Stop(
