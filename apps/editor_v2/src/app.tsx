@@ -5,7 +5,6 @@ import { TipProvider } from "./ui/tooltip";
 import { ServiceWorkspace } from "./workspace/workspace";
 import { FirstTourProvider } from "./workspace/first-tour";
 import type { EditorApi } from "./api/client";
-import { authBypassed } from "./auth/bypass";
 import { localReturnPath, type EditorAuth, type EmployeeSession } from "./auth/session";
 
 const icons = { weight: "bold" as const };
@@ -90,13 +89,7 @@ export function App({
     <IconContext.Provider value={icons}>
       <TipProvider delay={300}>
         <FirstTourProvider api={api}>
-          <ServiceWorkspace
-            api={api}
-            email={employee.email}
-            selfApproval={authBypassed}
-            onSignOut={signOut}
-            notice={notice}
-          />
+          <ServiceWorkspace api={api} email={employee.email} onSignOut={signOut} notice={notice} />
         </FirstTourProvider>
       </TipProvider>
     </IconContext.Provider>

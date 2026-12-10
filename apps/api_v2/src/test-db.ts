@@ -128,9 +128,9 @@ export async function createEmptyDb(): Promise<TestDb> {
 }
 
 /**
- * Content services that let an approver make public what they wrote, as
- * AUTH_BYPASS does: for setting up fixtures, and for tests about something
- * other than review (ADR 0134).
+ * Content services that let an approver make public what they wrote, which
+ * the running API never does: for setting up fixtures, and for tests about
+ * something other than review (ADR 0134).
  */
 export const SELF_APPROVAL = { allowSelfApproval: true } as const;
 
@@ -247,7 +247,7 @@ export async function createTestApp(
     >
   > & {
     sessions?: SessionReader;
-    /** Let an approver make public what they changed, as AUTH_BYPASS does. */
+    /** Let an approver make public what they changed, as SELF_APPROVAL does. */
     allowSelfApproval?: boolean;
     /** Who hears of review steps; nobody by default, as with notifications off. */
     notifier?: ReviewNotifier;

@@ -21,7 +21,7 @@ Run [api_v2](../api_v2/README.md) with its Google authentication configuration f
 
 `VITE_API_ORIGIN` is the public API URL: an origin, or an origin and a base path such as `https://api.staging.alpha.gov.bb/v2` (#3745). It defaults to `http://localhost:3020` during development. Production builds require an explicit HTTPS origin. Both production origins must be on the same site for the API's host-only, SameSite cookies; the API's configured editor origin must match this app's origin exactly. Browser requests include credentials. Keep Google OAuth credentials and the Better Auth secret exclusively in the API environment.
 
-For local development without Google sign-in, run `vite dev` with `VITE_AUTH_BYPASS=true` and start api_v2 with `AUTH_BYPASS=true`. The editor then treats you as signed in. Builds ignore the flag, and the API refuses its own flag outside a local setup.
+For local development without Google sign-in, run `pnpm dev-session` in `apps/api_v2` (see [its README](../api_v2/README.md#run-locally)). It prints a `document.cookie = …` line: paste it into the browser console of this tab and reload. The cookie belongs to `localhost`, so it reaches the API on its own port too. The session is a real one, checked as a Google sign-in's is, and holds the roles `--as` names. Nobody approves their own change, so to try review, sign in as an editor in one browser profile and as an approver in another.
 
 `VITE_LANDING_ORIGIN` is the optional public site origin. When set, each service's path in the Services list links to its page there.
 
