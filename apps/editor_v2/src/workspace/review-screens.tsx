@@ -389,7 +389,7 @@ export function ReviewScreen({
     // Decided elsewhere while open: say so, rather than drop the dialog and the comment in it unexplained
     if (deciding && !decide.outcome)
       setScreenError(
-        "Another approver published or rejected this change while you were reviewing it.",
+        "This change was published, rejected or discarded while you were reviewing it.",
       );
     setDeciding(undefined);
     // Its controls have gone, so the focus goes to what says why
@@ -447,7 +447,7 @@ export function ReviewScreen({
         <EmptyState
           kind="not-found"
           title="Nothing is waiting for review on this page"
-          description="It may have been published or rejected, or discarded when the page was taken out of public view."
+          description="It may have been published, rejected or discarded."
           actions={back}
         />
       </div>

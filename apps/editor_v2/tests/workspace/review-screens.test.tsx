@@ -245,7 +245,7 @@ const text = () => document.body.textContent ?? "";
 function watchDecisionNotices() {
   let announced = false;
 
-  const notice = "Another approver published or rejected this change while you were reviewing it.";
+  const notice = "This change was published, rejected or discarded while you were reviewing it.";
 
   const watch = new MutationObserver((changes) => {
     announced ||=
@@ -560,7 +560,7 @@ test("a change decided elsewhere while the approver writes a rejection says so, 
 
   await until(() => expect(dialog()).toBeNull());
   expect(host.querySelector('[role="alert"]')?.textContent).toContain(
-    "Another approver published or rejected this change while you were reviewing it.",
+    "This change was published, rejected or discarded while you were reviewing it.",
   );
   expect(server.sent).toEqual([]);
 });

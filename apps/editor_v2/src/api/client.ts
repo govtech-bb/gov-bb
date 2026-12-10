@@ -816,6 +816,12 @@ export function createEditorApi(apiOrigin: string, landingOrigin?: string) {
         }),
         isRevision,
       ),
+    /** Takes back the page's open change at the version the editor holds; the live page stays as it is. */
+    discardRevision: async (id: string, expectedVersion: number) =>
+      checkedReply(
+        await send("POST", `/pages/${id}/revision/discard`, { expected_version: expectedVersion }),
+        isPage,
+      ),
     deletePage: async (id: string, expectedVersion: number) => {
       await send("DELETE", `/pages/${id}?expected_version=${expectedVersion}`);
     },

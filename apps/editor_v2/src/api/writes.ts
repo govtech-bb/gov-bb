@@ -142,6 +142,13 @@ type RevisionRejection = { reviewed: ApiRevision; comment: string };
 
 type RevisionPublication = { revision?: ApiRevision; page?: ApiPage };
 
+/** The page on screen and the open change on it that the editor takes back. */
+type RevisionDiscard = {
+  base: ServerPageBaseline;
+  categories: readonly Category[];
+  revision: ApiRevision;
+};
+
 async function readRevision(api: EditorApi, id: string) {
   try {
     return await api.revision(id);
@@ -285,6 +292,26 @@ export const writes = {
       found.status === "rejected" &&
       found.comment === sent.comment &&
       reviewedFieldsMatch(found.fields, sent.reviewed),
+  }),
+  discardRevision: (api: EditorApi): Write<RevisionDiscard, ServerPageBaseline> => ({
+    send: async (sent) => {
+      const page = await api.discardRevision(sent.base.page.id, sent.base.page.version);
+
+      return { page, markdown: pageToMarkdown(page, sent.categories) };
+    },
+    readBack: async (sent) => {
+      const page = await readPage(api, sent.base.page.id);
+
+      return page && { page, markdown: pageToMarkdown(page, sent.categories) };
+    },
+    // Back at its live values: a change published meanwhile would leave the page at the proposed ones instead.
+    landed: (found, sent) =>
+      !!found &&
+      found.page.version !== sent.base.page.version &&
+      found.page.pending_revision === null &&
+      sent.revision.changes.every(
+        (change) => JSON.stringify(found.page[change.field]) === JSON.stringify(change.live),
+      ),
   }),
   createCategory: (api: EditorApi): Write<CategorySaveRequest, Category> => ({
     send: async (sent) => categoryAnswer(await api.createCategory(sent.fields)),

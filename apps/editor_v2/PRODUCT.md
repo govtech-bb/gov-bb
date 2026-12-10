@@ -38,6 +38,8 @@ Page details and body share undo history. They reach the API only through explic
 
 Approvers can choose Public or Preview link only in visibility settings; other authors see the current visibility read-only. Existing draft pages remain hidden through unrelated edits and saves, and remain listed and filterable as "Draft (hidden)". Until a visibility change is saved, an approver can select Draft again without undoing later edits. After a successful Public/Preview save, Draft is no longer offered as a choice; shared undo remains available.
 
+Whoever submitted a public page's change, or saved to it, can discard it from the page after confirming. The page goes back to its live content and the change leaves the review queue. Other editors aren't offered this.
+
 New services, start pages and supporting pages are created in Preview with an empty body. Valid preview-token holders can see them immediately, including a new Start link when its parent is visible. This is intentional; the API's existing ancestor-visibility rules still apply.
 
 Original Markdown is retained exactly until a visual edit. Edits preserve unknown metadata, intentionally absent fields, content structure and destinations. A page with unsupported HTML, specialist content or invalid YAML opens read-only, its saved content unchanged. Pages have no Markdown source editing.
