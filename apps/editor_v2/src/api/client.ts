@@ -626,6 +626,8 @@ export function createEditorApi(apiOrigin: string, landingOrigin?: string) {
     pagePaths: () =>
       read<Json<paths["/editor/page-paths"]["get"]["responses"][200]>>("/editor/page-paths"),
     service: (id: string) => read<ServiceDetail>(`/services/${id}`),
+    /** The categories the public site lists, from the site's own read: no preview token, so the public's view. */
+    siteCategories: () => read<Json<paths["/categories"]["get"]["responses"][200]>>("/categories"),
     /** The one shared category list: each top-level category, then its subcategories, in their order. */
     categories: async (): Promise<
       CategoryResult<

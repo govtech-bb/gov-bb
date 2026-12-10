@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import {
   HeadContent,
   Outlet,
@@ -10,10 +10,10 @@ import { SkipLink } from '@govtech-bb/react'
 import { SiteFooter } from '../components/SiteFooter'
 import { BreadcrumbRegion } from '../components/BreadcrumbRegion'
 import Header from '../components/Header'
-import { CATEGORY_BY_SLUG, isCategoryVisible } from '../content/registry'
 import { ErrorPage } from '../components/ErrorPage'
 import { trackEvent, UMAMI_SCRIPT_ATTRIBUTES } from '../lib/analytics'
 import { categoryTreeQuery } from '../lib/api-v2-categories'
+import { aboutBarbadosListed } from '../lib/listed-categories'
 import { COOKIE_MAX_AGE_SECONDS, resolveViewLevel } from '../lib/preview'
 import {
   deriveVisibilityOverlay,
@@ -271,19 +271,16 @@ function NotFoundPage() {
 
 function RootLayout() {
   const { level, serviceStatuses, categoryTree } = Route.useRouteContext()
-  // api_v2 mode (ADR 0132): listed only when the viewer's tree lists it. An
-  // unreadable tree hides it too, never falling back to the static category.
-  const showAboutBarbados =
-    categoryTree.kind === 'disabled'
-      ? isCategoryVisible(
-          CATEGORY_BY_SLUG['about-barbados'],
-          level,
-          deriveVisibilityOverlay(serviceStatuses),
-        )
-      : categoryTree.kind === 'found' &&
-        categoryTree.categories.some(
-          (category) => category.url === '/about-barbados',
-        )
+  // Worked out when a navigation brings new context, not on every render.
+  const showAboutBarbados = useMemo(
+    () =>
+      aboutBarbadosListed(
+        categoryTree,
+        level,
+        deriveVisibilityOverlay(serviceStatuses),
+      ),
+    [categoryTree, level, serviceStatuses],
+  )
 
   return (
     <>

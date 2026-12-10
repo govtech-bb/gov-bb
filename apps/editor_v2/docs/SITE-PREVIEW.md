@@ -24,7 +24,7 @@ Save/Publish, conflicts, pending-save snapshots and departure protection remain 
 
 `prose-page-content.ts` validates display metadata and rejects executable or embedded HTML before rendering legacy Markdown. The shared compiler validates content URLs. Preview intercepts navigation and submission; local fragment links may only target elements inside the preview.
 
-Publication dates come from the server snapshot and are absent when unknown. The editor has no live form-availability query, so unknown form destinations remain hidden. Editing shows the original working content. Preview navigation, feedback and application actions do not perform real actions.
+Publication dates come from the server snapshot and are absent when unknown. The header links to About Barbados when api_v2's public `GET /categories`, the list landing reads, includes it; until that answer arrives, or when it can't be read, the link is left out. It is the public's view: the editor holds no preview token. The editor has no live form-availability query, so unknown form destinations remain hidden. Editing shows the original working content. Preview navigation, feedback and application actions do not perform real actions.
 
 ## Checks
 

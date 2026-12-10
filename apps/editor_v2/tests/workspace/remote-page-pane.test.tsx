@@ -58,6 +58,8 @@ async function mountPage(
   request: (url: string, init?: RequestInit) => Promise<Response>,
   // null: /editor/me can't be read
   roles: readonly string[] | null = ["editor", "approver"],
+  // The public categories the site preview's header goes by
+  siteCategories: () => Promise<Response> = async () => Response.json({ categories: [] }),
 ) {
   vi.stubGlobal(
     "fetch",
@@ -77,6 +79,8 @@ async function mountPage(
 
       if (url.endsWith("/editor/categories"))
         return Promise.resolve(Response.json({ categories: [] }));
+
+      if (url === "http://localhost:3020/categories") return siteCategories();
 
       if (url.endsWith("/services")) return Promise.resolve(Response.json([]));
 
@@ -638,6 +642,55 @@ test.each([
 
     expect(answer.isConnected).toBe(false);
     expect(document.activeElement).toBe(pageControl("[data-document-bar] h1"));
+  },
+);
+
+test.each([
+  { listed: ["/money", "/about-barbados"], shown: true },
+  { listed: ["/money"], shown: false },
+  { listed: null, shown: false },
+])(
+  "the site preview's header links to About Barbados exactly when the public site lists it ($listed)",
+  async ({ listed, shown }) => {
+    vi.stubGlobal("scrollTo", () => {});
+    Object.defineProperty(window, "CSSScopeRule", { value: class {}, configurable: true });
+
+    // The public categories landing reads; null is a read that fails
+    const h = await mountPage(
+      async () => Response.json(page),
+      undefined,
+      async () =>
+        listed
+          ? Response.json({
+              categories: listed.map((path) => ({
+                slug: path.slice(1),
+                url: path,
+                title: path,
+                description: null,
+                subcategories: [],
+              })),
+            })
+          : Response.json({ error: "internal_error" }, { status: 500 }),
+    );
+
+    await act(async () => {
+      await vi.waitFor(() =>
+        expect(h.client.getQueryState(["content", "site-categories"])?.status).toBe(
+          listed ? "success" : "error",
+        ),
+      );
+    });
+    await act(async () => pageControl<HTMLButtonElement>("[data-site-preview-trigger]").click());
+
+    const links = [
+      ...document.querySelectorAll(
+        '[data-cms-site-preview] nav[aria-label="Primary navigation"] a',
+      ),
+    ].map((link) => `${link.textContent} ${link.getAttribute("href")}`);
+
+    expect(links).toContain("Services /services");
+    expect(links.includes("About Barbados /about-barbados")).toBe(shown);
+    Reflect.deleteProperty(window, "CSSScopeRule");
   },
 );
 
