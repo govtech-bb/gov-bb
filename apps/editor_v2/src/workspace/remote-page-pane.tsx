@@ -60,6 +60,8 @@ import {
   useUnsavedWork,
 } from "./unsaved-work";
 import { UnsavedWorkOffer } from "./unsaved-work-offer";
+import { ApiProblemText } from "./api-problems";
+import { pageAttemptMessages } from "./remote-page-dialogs";
 
 type SessionListener = (id: string, session: PageSession | undefined) => void;
 
@@ -215,7 +217,7 @@ function RemotePageEditor({
 
   const revision = useQuery({
     ...revisionQuery(api, server.id),
-    enabled: changeOpen && !readOnly,
+    enabled: changeOpen && !!me && !!permissions?.includes("pages:edit"),
   }).data;
 
   // Only whoever submitted the change or saved to it may take it back; the API refuses anyone else
@@ -396,27 +398,16 @@ function RemotePageEditor({
         );
       rebase(outcome.answer);
       client.setQueryData(pageQuery(api, server.id).queryKey, outcome.answer.page);
+      setConfirmingDiscard(false);
       toast("Change discarded", {
         description: typed
           ? "The page is back to its live content, but your open copy still has what you typed. Check it before you save."
           : "The page is back to its live content.",
       });
-      restorePageFocus();
-    } else {
-      if (outcome.kind !== "unknown")
-        void client.invalidateQueries({ queryKey: pageQuery(api, server.id).queryKey });
-      toast(
-        outcome.kind === "unknown"
-          ? "We couldn’t confirm the last request."
-          : "This change couldn’t be discarded",
-        {
-          tone: "error",
-          description:
-            outcome.kind === "unknown"
-              ? "Check the saved version without discarding your open copy."
-              : outcome.message || "Check you are still signed in, then try again.",
-        },
-      );
+    } else if (outcome.kind !== "unknown") {
+      // The dialog says why; the page and who may discard its change are read again
+      void client.invalidateQueries({ queryKey: pageQuery(api, server.id).queryKey });
+      void client.invalidateQueries({ queryKey: revisionQuery(api, server.id).queryKey });
     }
 
     saving.current = false;
@@ -433,15 +424,30 @@ function RemotePageEditor({
     void discard.press(() => ({ base: session.getBaseline(), categories, revision }));
   };
 
+  const discardMessages = pageAttemptMessages(
+    discard.outcome,
+    "The change could not be discarded. Try again.",
+  );
+
   const discardAction = () =>
     discardable && (
       <Button
         variant="secondary"
         pending={discardPending}
         disabled={
-          unsaved || stale || blocked || savePending || submitPending || checking || unsettled
+          unsaved ||
+          stale ||
+          blocked ||
+          savePending ||
+          submitPending ||
+          checking ||
+          reloading ||
+          unsettled
         }
-        onClick={() => setConfirmingDiscard(true)}
+        onClick={() => {
+          discard.forget();
+          setConfirmingDiscard(true);
+        }}
       >
         Discard change…
       </Button>
@@ -453,7 +459,13 @@ function RemotePageEditor({
         variant="secondary"
         pending={submitPending}
         disabled={
-          unsaved || stale || blocked || savePending || checking || save.state === "unsettled"
+          unsaved ||
+          stale ||
+          blocked ||
+          savePending ||
+          discardPending ||
+          checking ||
+          save.state === "unsettled"
         }
         onClick={submitPage}
       >
@@ -496,7 +508,8 @@ function RemotePageEditor({
   const discardedVersion =
     discard.outcome?.kind === "landed" ? discard.outcome.answer.page.version : undefined;
 
-  const unsettled = save.state === "unsettled" || submit.state === "unsettled";
+  const unsettled =
+    save.state === "unsettled" || submit.state === "unsettled" || discard.state === "unsettled";
 
   // A page's version only rises, so a read older than the baseline is a lagging read, not someone else's change.
   const stale =
@@ -806,7 +819,10 @@ function RemotePageEditor({
   );
 
   // Read out by its alert as it arrives, so the notice itself isn't
-  const newer = (stale || outcome?.kind === "unknown" || submit.outcome?.kind === "unknown") && (
+  const newer = (stale ||
+    outcome?.kind === "unknown" ||
+    submit.outcome?.kind === "unknown" ||
+    discard.outcome?.kind === "unknown") && (
     <Banner
       tone="warning"
       layout="strip"
@@ -823,10 +839,18 @@ function RemotePageEditor({
               Retry same submission
             </Button>
           )}
+          {discard.outcome?.kind === "unknown" && (
+            <Button
+              disabled={savePending || submitPending || discardPending || reloading}
+              onClick={discardChange}
+            >
+              Retry same discard
+            </Button>
+          )}
           <Button
             variant="danger"
             pending={reloading}
-            disabled={savePending || submitPending}
+            disabled={savePending || submitPending || discardPending}
             onClick={() => void loadSaved()}
           >
             Discard my changes and reload
@@ -976,7 +1000,7 @@ function RemotePageEditor({
             // Keep focus when a completed save leaves nothing to save, or a newer version blocks editing.
             <Button
               variant="accent"
-              pending={savePending || checking || submitPending || reloading}
+              pending={savePending || checking || submitPending || discardPending || reloading}
               aria-disabled={
                 !unsaved || stale || blocked || readOnly || outcome?.kind === "missing" || undefined
               }
@@ -1059,11 +1083,17 @@ function RemotePageEditor({
             ? " and it will be removed from the review queue"
             : ""
         }. The page will go back to its live content.`}
-        confirmLabel="Discard change"
-        onConfirm={() => {
-          setConfirmingDiscard(false);
-          discardChange();
+        confirmLabel={discard.state === "unsettled" ? "Check again" : "Discard change"}
+        pending={discardPending}
+        error={discardMessages.length > 0 && <ApiProblemText messages={discardMessages} />}
+        // Once the change has gone, or a newer version turned its button off, the focus goes to the page
+        finalFocus={() => {
+          if (discardable && !stale && discard.outcome?.kind !== "landed") return true;
+          restorePageFocus();
+
+          return false;
         }}
+        onConfirm={discardChange}
       />
       <ConfirmDialog
         open={!!confirming}

@@ -1979,11 +1979,21 @@ const openChange = (
 const DISCARD = "Discard change…";
 
 /** Opens a page with a change open on it, worked on by `people`; `discard` answers the discard request. */
+const discardedPage: ApiPage = { ...live, version: 3 };
+
+/**
+ * Opens a page with a change open on it, worked on by `people`. `discard` answers the discard request; `land` makes
+ * the page read back as discarded.
+ */
 async function mountChange(
   status: "draft" | "submitted",
   people: Parameters<typeof openChange>[1],
-  discard: (init?: RequestInit) => Promise<Response> = async () =>
-    Response.json({ ...live, version: 3 }),
+  discard: (land: () => void) => Promise<Response> = async (land) => {
+    land();
+
+    return Response.json(discardedPage);
+  },
+  roles?: readonly string[],
 ) {
   const discards: RequestInit[] = [];
   let current: ApiPage = { ...proposed, pending_revision: { status, comment: null } };
@@ -1991,17 +2001,16 @@ async function mountChange(
   const h = await mountPage(async (url, init) => {
     if (url.endsWith("/revision/discard")) {
       discards.push(init!);
-      const answer = await discard(init);
 
-      if (answer.ok) current = await answer.clone().json();
-
-      return answer;
+      return discard(() => {
+        current = discardedPage;
+      });
     }
 
     if (url.endsWith("/revision")) return Response.json(openChange(status, people));
 
     return Response.json(current);
-  });
+  }, roles);
 
   return { ...h, discards };
 }
@@ -2082,7 +2091,8 @@ test.each([
 );
 
 test("a change discarded after confirming leaves the page at its live content, out of review", async () => {
-  const h = await mountChange("submitted", { submitted_by: "me" });
+  // Most often an editor who isn't an approver
+  const h = await mountChange("submitted", { submitted_by: "me" }, undefined, ["editor"]);
 
   await vi.waitFor(() => expect(button(DISCARD)?.disabled).toBe(false));
   await act(async () => button(DISCARD)!.click());
@@ -2102,6 +2112,67 @@ test("a change discarded after confirming leaves the page at its live content, o
   expect(pageHasUnsavedChanges(h.session())).toBe(false);
   expect(document.body.textContent).not.toContain(WAITING);
   expect(button(DISCARD)).toBeUndefined();
+  await act(async () => {
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(pageControl("[data-document-bar] h1")),
+    );
+  });
+});
+
+test("a discard whose answer was lost is confirmed by reading the page back", async () => {
+  const h = await mountChange("submitted", { submitted_by: "me" }, async (land) => {
+    land();
+    throw new TypeError("Lost response");
+  });
+
+  await vi.waitFor(() => expect(button(DISCARD)?.disabled).toBe(false));
+  await act(async () => button(DISCARD)!.click());
+  await act(async () => button("Discard change")!.click());
+  await act(async () => {
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Change discarded"));
+  });
+
+  expect(h.discards).toHaveLength(1);
+  expect(h.session().getBaseline().page.version).toBe(discardedPage.version);
+  expect(h.session().store.getSnapshot().committed).not.toContain(proposed.body_markdown);
+  expect(document.querySelector("[data-document-alert]")).toBeNull();
+});
+
+test("a discard that can't be confirmed holds the page until the same request is retried", async () => {
+  let lost = true;
+
+  const h = await mountChange("submitted", { submitted_by: "me" }, async (land) => {
+    if (lost) throw new TypeError("Lost response");
+    land();
+
+    return Response.json(discardedPage);
+  });
+
+  await vi.waitFor(() => expect(button(DISCARD)?.disabled).toBe(false));
+  await act(async () => button(DISCARD)!.click());
+  await act(async () => button("Discard change")!.click());
+  await act(async () => {
+    await vi.waitFor(() => expect(button("Check again")).toBeDefined());
+  });
+  expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
+    "We couldn’t tell whether that went through.",
+  );
+  await act(async () => button("Cancel")!.click());
+  // Nothing else is written over a change that may have gone
+  expect(button("Save")?.getAttribute("aria-disabled")).toBe("true");
+
+  lost = false;
+  await openPageAlert();
+  await act(async () => button("Retry same discard")!.click());
+  await act(async () => {
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Change discarded"));
+  });
+
+  expect(h.discards.map((init) => JSON.parse(String(init.body)))).toEqual([
+    { expected_version: proposed.version },
+    { expected_version: proposed.version },
+  ]);
+  expect(h.session().getBaseline().page.version).toBe(discardedPage.version);
 });
 
 test("cancelling a discard changes nothing", async () => {
@@ -2130,7 +2201,16 @@ test("a discard over a version saved since says so as any other page write does,
   await act(async () => button("Discard change")!.click());
   await act(async () => {
     await vi.waitFor(() =>
-      expect(document.body.textContent).toContain("This change couldn’t be discarded"),
+      expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
+        "Changed elsewhere.",
+      ),
+    );
+  });
+  await act(async () => button("Cancel")!.click());
+  // Its button is off now, so the focus goes to the page
+  await act(async () => {
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(pageControl("[data-document-bar] h1")),
     );
   });
 

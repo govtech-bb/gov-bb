@@ -20,7 +20,10 @@ import { documentLabel, type PageDocument } from "./model";
 const CHANGED = "This item changed. Cancel and review the latest version before trying again.";
 
 /** Page dialogs retain their refusal wording; unknown writes use the existing recovery explanation. */
-function pageAttemptMessages(outcome: Outcome<unknown> | undefined, otherwise: string): string[] {
+export function pageAttemptMessages(
+  outcome: Outcome<unknown> | undefined,
+  otherwise: string,
+): string[] {
   switch (outcome?.kind) {
     case undefined:
     case "landed":

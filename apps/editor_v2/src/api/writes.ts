@@ -309,6 +309,7 @@ export const writes = {
       !!found &&
       found.page.version !== sent.base.page.version &&
       found.page.pending_revision === null &&
+      found.page.visibility === "public" &&
       sent.revision.changes.every(
         (change) => JSON.stringify(found.page[change.field]) === JSON.stringify(change.live),
       ),

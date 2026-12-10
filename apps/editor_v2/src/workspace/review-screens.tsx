@@ -391,6 +391,12 @@ export function ReviewScreen({
       setScreenError(
         "This change was published, rejected or discarded while you were reviewing it.",
       );
+    // A decision refused as out of date, such as on a change its editor discarded, has nothing newer to review
+    else if (
+      !unanswered.current &&
+      (publish.outcome?.kind === "conflict" || reject.outcome?.kind === "conflict")
+    )
+      setScreenError(refusal({ kind: "missing" }, "publish").message);
     setDeciding(undefined);
     // Its controls have gone, so the focus goes to what says why
     gone.current?.focus();
