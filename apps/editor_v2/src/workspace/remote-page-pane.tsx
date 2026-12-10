@@ -20,6 +20,7 @@ import { pageToMarkdown, pickerCategories } from "../api/page-markdown";
 import {
   collectionRecordsQuery,
   PRELOAD_FRESH,
+  aboutBarbadosListedQuery,
   categoriesQuery,
   employeeIdQuery,
   permissionsQuery,
@@ -238,6 +239,8 @@ function RemotePageEditor({
   }).data;
 
   const metadata = useMemo(() => draftPageMetadata(draft), [draft]);
+  // Until it's read, or when it can't be, the link stays out, as landing leaves out a category it can't read
+  const showAboutBarbados = useQuery(aboutBarbadosListedQuery(api)).data ?? false;
 
   const previewContext = useMemo(() => {
     const path = metadata.url ?? server.url;
@@ -261,8 +264,16 @@ function RemotePageEditor({
       if (label) breadcrumbs.push({ label, href });
     }
 
-    return { breadcrumbs, publishedAt: server.published_at };
-  }, [metadata.url, server.url, server.published_at, categories, service, servicePages]);
+    return { breadcrumbs, publishedAt: server.published_at, showAboutBarbados };
+  }, [
+    metadata.url,
+    server.url,
+    server.published_at,
+    categories,
+    service,
+    servicePages,
+    showAboutBarbados,
+  ]);
 
   // Contact blocks show their records' current details, and open a record on the collection's screen (#3184)
   const collections = useMemo<PageCollections>(

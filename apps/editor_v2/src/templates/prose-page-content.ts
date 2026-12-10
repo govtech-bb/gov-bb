@@ -11,6 +11,8 @@ export type ProsePageDocument = {
   breadcrumbs: Array<{ label: string; href: string }>;
   formStatus?: "available" | "unavailable" | "maintenance" | "closed";
   startSubPageVisible?: boolean;
+  /** The live site lists About Barbados, so the header links to it. */
+  showAboutBarbados?: boolean;
 };
 
 type ProseNode = CompiledContentMarkdown["hast"]["children"][number];
@@ -102,6 +104,7 @@ export function prepareProsePage(document: ProsePageDocument) {
     hast,
     breadcrumbs: document.breadcrumbs,
     formStatus: document.formStatus,
+    showAboutBarbados: document.showAboutBarbados ?? false,
   };
 }
 

@@ -106,6 +106,7 @@ export function ProsePage({
           navAriaLabel="Primary navigation"
           nav={
             <>
+              {page.showAboutBarbados && <Link href="/about-barbados">About Barbados</Link>}
               <Link href="/services">Services</Link>
               <Link href="#">Track my application</Link>
               <LinkButton href="#">Ask Assistant</LinkButton>
