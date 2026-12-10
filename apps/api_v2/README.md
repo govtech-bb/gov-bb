@@ -854,6 +854,20 @@ Staging's deploy runs it once the repository variable `FORM_RECIPES_IMPORT_STAGI
 
 - **The way back** is on api v1, not here: set its `RECIPE_SOURCE` to `files` and roll the service. api v1 then makes no request to api_v2 and serves its files. The table can stay as it is, and the import can stay on: in `files` mode the check has nothing to check. `docs/form-recipes.md` has the steps.
 
+## Carrying form maintenance over from service_status (#4039)
+
+Each form's `under_maintenance` flag (#4035) takes over from `service_status`'s `form_disabled` rows. `import-form-maintenance` copies an environment's rows into the flags, once per environment: after `import-forms` has run there, and before #3470 retires `service_status`. Otherwise those forms reopen.
+
+```sh
+node dist/src/import-form-maintenance.js --forms-api <origin> [--dry-run]
+```
+
+`--forms-api` is the environment's api v1 origin, as for `import-estate` ("Running it in an environment"). Run it the same way, in a shell in the running task, with `--dry-run` first. Locally: `pnpm import-form-maintenance --forms-api <origin> --dry-run`.
+
+- It flags every stored form whose row is `form_disabled`. It never clears a flag, and it ignores `enabled` and `disabled` rows, so a second run changes nothing.
+- It prints `service_status: N rows from <url>`, `database: <name> host: <addr>`, then one JSON line: `{"mode":"dry-run"|"import","flagged":[…],"alreadyFlagged":[…],"noStoredForm":[…]}`. `noStoredForm` names `form_disabled` rows with no stored form; check each is a retired form, not one `import-forms` missed.
+- A dry run writes nothing. The `record_change` trigger records each flag it sets as a `form` event by `system`. Like `import-forms`, it doesn't migrate.
+
 ## History protection
 
 `change_events_no_mutate` rejects ordinary updates and all deletes. The
