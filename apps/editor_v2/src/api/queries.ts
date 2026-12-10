@@ -31,6 +31,10 @@ export const servicesQuery = (api: EditorApi) =>
 export const sitePagesQuery = (api: EditorApi) =>
   queryOptions({ queryKey: ["content", "site-pages"], queryFn: () => api.sitePages() });
 
+/** The forms api_v2 holds, by title. */
+export const formsQuery = (api: EditorApi) =>
+  queryOptions({ queryKey: ["content", "forms"], queryFn: () => api.forms() });
+
 export const serviceQuery = (api: EditorApi, id: string) =>
   queryOptions({ queryKey: ["content", "service", id], queryFn: () => api.service(id) });
 

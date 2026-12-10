@@ -27,7 +27,7 @@ import { PostgresRoles } from "./adapters/postgres-roles";
 import { PostgresTour } from "./adapters/postgres-tour";
 import { buildApp, type AppOptions } from "./app";
 import { ping, type Database } from "./db";
-import { storedFormRecipes } from "./form-recipes";
+import { storedFormRecipes, storedForms } from "./form-recipes";
 import { UserId, type Employee } from "./modules/auth";
 import {
   authorize,
@@ -151,6 +151,7 @@ export function createTestServices(
     categories: new CategoryEditing(pages),
     collections: new CollectionEditing(new PostgresCollections(db)),
     formRecipes: () => storedFormRecipes(db),
+    forms: () => storedForms(db),
   };
 }
 

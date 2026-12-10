@@ -14,6 +14,7 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as WorkspaceIndexRouteImport } from './routes/_workspace.index'
 import { Route as WorkspaceCategoriesRouteImport } from './routes/_workspace.categories'
 import { Route as WorkspaceCollectionsRouteImport } from './routes/_workspace.collections'
+import { Route as WorkspaceFormsRouteImport } from './routes/_workspace.forms'
 import { Route as WorkspacePeopleRouteImport } from './routes/_workspace.people'
 import { Route as WorkspaceReviewsRouteImport } from './routes/_workspace.reviews'
 import { Route as WorkspaceServicesRouteImport } from './routes/_workspace.services'
@@ -48,6 +49,11 @@ const WorkspaceCategoriesRoute = WorkspaceCategoriesRouteImport.update({
 const WorkspaceCollectionsRoute = WorkspaceCollectionsRouteImport.update({
   id: '/collections',
   path: '/collections',
+  getParentRoute: () => WorkspaceRoute,
+} as any)
+const WorkspaceFormsRoute = WorkspaceFormsRouteImport.update({
+  id: '/forms',
+  path: '/forms',
   getParentRoute: () => WorkspaceRoute,
 } as any)
 const WorkspacePeopleRoute = WorkspacePeopleRouteImport.update({
@@ -115,6 +121,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/categories': typeof WorkspaceCategoriesRoute
   '/collections': typeof WorkspaceCollectionsRouteWithChildren
+  '/forms': typeof WorkspaceFormsRoute
   '/people': typeof WorkspacePeopleRoute
   '/reviews': typeof WorkspaceReviewsRouteWithChildren
   '/services': typeof WorkspaceServicesRouteWithChildren
@@ -131,6 +138,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/categories': typeof WorkspaceCategoriesRoute
   '/collections': typeof WorkspaceCollectionsRouteWithChildren
+  '/forms': typeof WorkspaceFormsRoute
   '/people': typeof WorkspacePeopleRoute
   '/reviews': typeof WorkspaceReviewsRouteWithChildren
   '/services': typeof WorkspaceServicesRouteWithChildren
@@ -150,6 +158,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/_workspace/categories': typeof WorkspaceCategoriesRoute
   '/_workspace/collections': typeof WorkspaceCollectionsRouteWithChildren
+  '/_workspace/forms': typeof WorkspaceFormsRoute
   '/_workspace/people': typeof WorkspacePeopleRoute
   '/_workspace/reviews': typeof WorkspaceReviewsRouteWithChildren
   '/_workspace/services': typeof WorkspaceServicesRouteWithChildren
@@ -170,6 +179,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/categories'
     | '/collections'
+    | '/forms'
     | '/people'
     | '/reviews'
     | '/services'
@@ -186,6 +196,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/categories'
     | '/collections'
+    | '/forms'
     | '/people'
     | '/reviews'
     | '/services'
@@ -204,6 +215,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/_workspace/categories'
     | '/_workspace/collections'
+    | '/_workspace/forms'
     | '/_workspace/people'
     | '/_workspace/reviews'
     | '/_workspace/services'
@@ -258,6 +270,13 @@ declare module '@tanstack/react-router' {
       path: '/collections'
       fullPath: '/collections'
       preLoaderRoute: typeof WorkspaceCollectionsRouteImport
+      parentRoute: typeof WorkspaceRoute
+    }
+    '/_workspace/forms': {
+      id: '/_workspace/forms'
+      path: '/forms'
+      fullPath: '/forms'
+      preLoaderRoute: typeof WorkspaceFormsRouteImport
       parentRoute: typeof WorkspaceRoute
     }
     '/_workspace/people': {
@@ -417,6 +436,7 @@ const WorkspaceSitePagesRouteWithChildren =
 interface WorkspaceRouteChildren {
   WorkspaceCategoriesRoute: typeof WorkspaceCategoriesRoute
   WorkspaceCollectionsRoute: typeof WorkspaceCollectionsRouteWithChildren
+  WorkspaceFormsRoute: typeof WorkspaceFormsRoute
   WorkspacePeopleRoute: typeof WorkspacePeopleRoute
   WorkspaceReviewsRoute: typeof WorkspaceReviewsRouteWithChildren
   WorkspaceServicesRoute: typeof WorkspaceServicesRouteWithChildren
@@ -428,6 +448,7 @@ interface WorkspaceRouteChildren {
 const WorkspaceRouteChildren: WorkspaceRouteChildren = {
   WorkspaceCategoriesRoute: WorkspaceCategoriesRoute,
   WorkspaceCollectionsRoute: WorkspaceCollectionsRouteWithChildren,
+  WorkspaceFormsRoute: WorkspaceFormsRoute,
   WorkspacePeopleRoute: WorkspacePeopleRoute,
   WorkspaceReviewsRoute: WorkspaceReviewsRouteWithChildren,
   WorkspaceServicesRoute: WorkspaceServicesRouteWithChildren,

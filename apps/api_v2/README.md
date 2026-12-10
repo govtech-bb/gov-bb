@@ -356,6 +356,7 @@ erDiagram
 | GET      | `/revisions?status=submitted`          | Employee; the review queue: revisions waiting for an approver          |
 | GET      | `/services`                            | Employee service index, grouped by `parent_id`                         |
 | GET      | `/editor/site-pages`                   | Employee; uncategorised root pages in every visibility                 |
+| GET      | `/editor/forms`                        | Employee; every stored form's id and title, by title                   |
 | GET      | `/services/:id`                        | Employee; one service's pages with their roles, entry first            |
 | GET      | `/editor/categories`                   | Employee; every shared category, counts, address protection and stamps |
 | POST     | `/editor/categories`                   | Approver; append a category or subcategory                             |
@@ -838,6 +839,8 @@ What it does, in one transaction:
 It prints `database: <name> host: <addr>`, then one JSON line: `{"mode":"dry-run"|"import","files":N,"added":["<form id>",…],"updated":[…],"removed":[…]}`. `--dry-run` reads each stored recipe's hash and prints what an import would change; it writes nothing. Neither mode migrates, unlike the other imports: the API migrates when it starts, so run this once the API of the same build is up.
 
 `GET /form-recipes` returns the table to a caller that sends `FORM_RECIPES_SECRET` as `x-form-recipes-token` (#3213): every recipe with its hash, in form id order, with an ETag of the body. The preview token does not open it, and without the secret set it refuses everyone. No environment runs the import yet, and api v1 does not read the route: it still serves its files.
+
+`GET /editor/forms` lists the same table for signed-in employees (#3215): `{ forms: [{ form_id, title }] }`, ordered by title, with a recipe that has no title listed by its form id. It returns nothing else from the recipe. The editor shows it under Forms.
 
 ### Running it in staging
 

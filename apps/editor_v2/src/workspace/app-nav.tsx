@@ -1,5 +1,14 @@
 import type { BaseUIEvent } from "@base-ui/react/types";
-import { Checks, Database, FileText, Files, Folders, Question, Users } from "@phosphor-icons/react";
+import {
+  Checks,
+  ClipboardText,
+  Database,
+  FileText,
+  Files,
+  Folders,
+  Question,
+  Users,
+} from "@phosphor-icons/react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, type MouseEvent } from "react";
 import type { DrawerPanel } from "../ui/drawer";
@@ -82,6 +91,13 @@ export function AppNav({
             render={<Link to="/site-pages" data-tour="site-pages" />}
           >
             Site pages
+          </Sidebar.Item>
+          <Sidebar.Item
+            icon={<ClipboardText />}
+            current={path === "/forms"}
+            render={<Link to="/forms" />}
+          >
+            Forms
           </Sidebar.Item>
           <Sidebar.Item
             icon={<Checks />}
