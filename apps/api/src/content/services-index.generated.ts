@@ -636,6 +636,13 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
     visibility: "preview",
   },
   {
+    slug: "youth-and-community/arts-culture/national-community-cultural-training-programme",
+    title: "Register for the National Community Cultural Training Programme",
+    category: "youth-and-community",
+    formId: "cultural-training-registration-2026-2027",
+    visibility: "preview",
+  },
+  {
     slug: "youth-and-community/arts-culture/yar",
     title: "Youth Achieving Results (YAR)",
     category: "youth-and-community",
