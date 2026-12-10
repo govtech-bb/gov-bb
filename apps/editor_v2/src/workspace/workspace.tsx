@@ -55,8 +55,6 @@ import { PeopleScreen } from "./people-screen";
 
 type Account = {
   email: string;
-  /** Whether the API lets someone decide on their own change: only for one local developer under the auth bypass. */
-  selfApproval?: boolean;
   onSignOut: () => Promise<string | undefined>;
   notice?: string;
 };
@@ -79,13 +77,7 @@ const READ_ONLY =
 const UNCHECKED = "We couldn’t check your permissions.";
 
 /** Authenticated API services and page editors; no browser-local workspace is loaded. */
-export function ServiceWorkspace({
-  api,
-  email,
-  selfApproval,
-  onSignOut,
-  notice,
-}: Account & { api: EditorApi }) {
+export function ServiceWorkspace({ api, email, onSignOut, notice }: Account & { api: EditorApi }) {
   const params = useParams({ strict: false });
   const href = useRouterState({ select: (state) => state.location.href });
   const routerNavigate = useNavigate();
@@ -616,12 +608,7 @@ export function ServiceWorkspace({
                 }
               >
                 {reviewing ? (
-                  <ReviewScreen
-                    key={reviewing}
-                    api={api}
-                    pageId={reviewing}
-                    selfApproval={selfApproval}
-                  />
+                  <ReviewScreen key={reviewing} api={api} pageId={reviewing} />
                 ) : (
                   <ReviewQueueScreen api={api} />
                 )}

@@ -66,8 +66,8 @@ let services: ReturnType<typeof createTestServices>;
 
 beforeEach(async () => {
   ({ db, close } = await createTestDb());
-  // Fixtures are set up as AUTH_BYPASS would, so only the app under test
-  // holds an approver to the self-approval rule.
+  // Fixtures are set up with self-approval allowed, so only the app under
+  // test holds an approver to the self-approval rule.
   services = createTestServices(db, SELF_APPROVAL);
   await db.execute(
     sql`insert into auth_user (id, name, email, "emailVerified")
@@ -882,22 +882,26 @@ describe("self-approval (ADR 0134)", () => {
     },
   );
 
-  it("is allowed under AUTH_BYPASS, for one local developer", async () => {
+  it("is allowed by a service built for fixtures", async () => {
     const page = await seedPage();
-    const bypassed = new PageEditing(new PostgresPages(db), () => new Date(), {
-      allowSelfApproval: true,
-    });
+    const selfApproving = new PageEditing(
+      new PostgresPages(db),
+      () => new Date(),
+      {
+        allowSelfApproval: true,
+      },
+    );
     const fields = withDefaults(
       aPage({ category_id: page.category_id, title: "Mine" }),
     );
     const saved = expectOk(
-      await bypassed.save(page.id, fields, page.version, TEST_EMPLOYEE),
+      await selfApproving.save(page.id, fields, page.version, TEST_EMPLOYEE),
     );
     const submitted = expectOk(
-      await bypassed.submit(page.id, saved.version, TEST_EMPLOYEE),
+      await selfApproving.submit(page.id, saved.version, TEST_EMPLOYEE),
     );
 
-    const published = await bypassed.publish(
+    const published = await selfApproving.publish(
       page.id,
       submitted.version,
       TEST_EMPLOYEE,
@@ -1999,15 +2003,19 @@ describe("making a page public (#3201)", () => {
     ).toBe(200);
   });
 
-  it("is allowed under AUTH_BYPASS, for one local developer", async () => {
-    const bypassed = new PageEditing(new PostgresPages(db), () => new Date(), {
-      allowSelfApproval: true,
-    });
+  it("is allowed by a service built for fixtures", async () => {
+    const selfApproving = new PageEditing(
+      new PostgresPages(db),
+      () => new Date(),
+      {
+        allowSelfApproval: true,
+      },
+    );
     const page = expectOk(
-      await bypassed.create(withDefaults(aPage()), TEST_EMPLOYEE),
+      await selfApproving.create(withDefaults(aPage()), TEST_EMPLOYEE),
     );
     const hidden = expectOk(
-      await bypassed.save(
+      await selfApproving.save(
         page.id,
         withDefaults(aPage({ visibility: "draft", title: "Mine" })),
         page.version,
@@ -2016,7 +2024,7 @@ describe("making a page public (#3201)", () => {
     );
     expect(hidden.visibility).toBe("draft");
 
-    const shown = await bypassed.save(
+    const shown = await selfApproving.save(
       page.id,
       withDefaults(aPage({ title: "Mine again" })),
       hidden.version,

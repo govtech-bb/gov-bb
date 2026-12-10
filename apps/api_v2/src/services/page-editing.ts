@@ -204,9 +204,9 @@ export interface PageRecords {
  */
 export class PageEditing {
   /**
-   * The root supplies content storage and the clock, allows self-approval
-   * only for local development under AUTH_BYPASS (ADR 0134), and supplies
-   * who hears of a review step once it commits (#3267); nobody, by default.
+   * The root supplies content storage and the clock, and who hears of a
+   * review step once it commits (#3267); nobody, by default. It never allows
+   * self-approval (ADR 0134); only tests do, to set up their fixtures.
    */
   constructor(
     private readonly records: PageRecords,

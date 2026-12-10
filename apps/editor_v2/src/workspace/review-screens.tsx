@@ -257,16 +257,7 @@ const MAX_COMMENT = 2000;
  * One page's change against its live page. An approver publishes or rejects it at the version shown; anyone else
  * reads it only.
  */
-export function ReviewScreen({
-  api,
-  pageId,
-  selfApproval = false,
-}: {
-  api: EditorApi;
-  pageId: string;
-  /** Whether the API lets someone decide on their own change, as it does for one local developer under the auth bypass. */
-  selfApproval?: boolean;
-}) {
+export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const revision = useQuery(revisionQuery(api, pageId));
@@ -474,9 +465,8 @@ export function ReviewScreen({
   const change = deciding?.snapshot ?? revision.data;
   const status = STATUS[change.status];
 
-  // The API refuses anyone who worked on the change, unless it allows self-approval
-  const own =
-    !selfApproval && !!me && (change.submitted_by === me || change.contributors.includes(me));
+  // The API refuses anyone who worked on the change
+  const own = !!me && (change.submitted_by === me || change.contributors.includes(me));
 
   const decidable = approver && !own && change.status === "submitted";
 

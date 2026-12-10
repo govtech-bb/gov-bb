@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "api_v2",
-    "description": "Requests for apps/api_v2. Full reference: {{baseUrl}}/docs (spec at {{baseUrl}}/docs/openapi.json).\n\nPublic and Navigation requests work with no setup. Preview requests send the `previewToken` variable as `x-preview-token`; it must equal the API's PREVIEW_SECRET (`local-preview-secret` in the README's local run). Editor requests need an employee session. Locally, run the API with `AUTH_BYPASS=true` and they work with no sign-in. Otherwise sign in to the editor with a Google Workspace account on an allowed domain, then copy the `better-auth.session_token` cookie value into the `sessionToken` collection variable. Writes also send `Origin: {{editorOrigin}}`, which must match the API's EDITOR_ORIGIN.\n\nRun the Editor folder top to bottom: Create stores `pageId`, `pageUrl` and `pageVersion`; Create a sub-page stores `subPageId` and `subPageVersion`; the deletes clean both up.",
+    "description": "Requests for apps/api_v2. Full reference: {{baseUrl}}/docs (spec at {{baseUrl}}/docs/openapi.json).\n\nPublic and Navigation requests work with no setup. Preview requests send the `previewToken` variable as `x-preview-token`; it must equal the API's PREVIEW_SECRET (`local-preview-secret` in the README's local run). Editor requests need an employee session. Locally, run `pnpm dev-session` in apps/api_v2 and copy the value after `better-auth.session_token=` on its Cookie line into the `sessionToken` collection variable. Otherwise sign in to the editor with a Google Workspace account on an allowed domain, then copy the `better-auth.session_token` cookie value there. Writes also send `Origin: {{editorOrigin}}`, which must match the API's EDITOR_ORIGIN.\n\nRun the Editor folder top to bottom: Create stores `pageId`, `pageUrl` and `pageVersion`; Create a sub-page stores `subPageId` and `subPageVersion`; the deletes clean both up.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -162,7 +162,7 @@
           ]
         },
         {
-          "name": "Version without a session (401; 200 under AUTH_BYPASS)",
+          "name": "Version without a session (401)",
           "request": {
             "method": "GET",
             "url": "{{baseUrl}}/version"
@@ -172,9 +172,9 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('401 unauthenticated, unless AUTH_BYPASS is on', () => {",
-                  "  pm.expect(pm.response.code).to.be.oneOf([401, 200]);",
-                  "  if (pm.response.code === 401) pm.expect(pm.response.json().error).to.eql('unauthenticated');",
+                  "pm.test('401 unauthenticated', () => {",
+                  "  pm.expect(pm.response.code).to.eql(401);",
+                  "  pm.expect(pm.response.json().error).to.eql('unauthenticated');",
                   "});"
                 ]
               }
