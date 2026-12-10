@@ -15,7 +15,9 @@ export const FeatureMetaSchema = z.object({
   title: z.string().min(1),
   description: z.string().min(1),
   // Category slug this service is listed under (must exist in categories.ts).
-  category: z.string().min(1),
+  // Leave it out for a page no category lists, such as the bank holiday
+  // calendar, which the homepage features instead (#4010).
+  category: z.string().min(1).optional(),
   // Optional sub-category slug. Must belong to the category.
   subcategory: z.string().optional(),
   // Extra search terms, mirroring a markdown page's frontmatter keywords.

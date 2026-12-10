@@ -255,7 +255,7 @@
     },
     {
       "url": "/bank-holiday-calendar",
-      "category": "work-employment",
+      "category": null,
       "parent": null,
       "title": "Check bank holiday dates",
       "description": "Check statutory bank holiday dates for Barbados for any year, set out under the Public Holidays Act, Cap. 352, including substitution days where a holiday falls on a weekend.",
@@ -276,6 +276,22 @@
           "substitution day",
           "Public Holidays Act"
         ]
+      }
+    },
+    {
+      "url": "/business-trade/apply-for-conductor-licence",
+      "category": "business-trade",
+      "parent": null,
+      "title": "Apply for a conductor's licence",
+      "description": "Apply for a conductor's licence to work on a Public Service Vehicle (PSV) in Barbados. You must be 18 years or older to apply.",
+      "visibility": "public",
+      "form_id": null,
+      "content_slug": "apply-for-conductor-licence",
+      "published_at": "2026-12-08T00:00:00.000Z",
+      "body_markdown": "If you are 18 years old or older, you can apply for a licence to become a conductor on a Public Service Vehicle (PSV).\n\n## How to apply\n\n### Complete the form\n\nGet a paper application form from the Ministry of Transport and Works. You must complete it by hand and return it to the department.\n\n\\\nMinistry of Transport and Works\n\\\n2nd Floor\n\\\nThe Goddard Building\n\\\nHaggatt Hall\n\\\nSt. Michael\n\\\nBridgetown\n\n### What you will need to share\n\nAlong with your personal details, the application form will ask for information about your licences, driving history, and any relevant convictions.\n\nYou will also need to provide a copy of your [Police Certificate of Character](https://forms.gov.bb/CertificateOfCharacter)\n\n### After you apply\n\nWe will review your application.\n\nYou must contact the department (246-536-0282) to schedule your in-person oral test.",
+      "frontmatter": {
+        "stage": "alpha",
+        "service_type": "information"
       }
     },
     {
@@ -1703,22 +1719,6 @@
       "frontmatter": {
         "stage": "alpha",
         "service_type": "digital"
-      }
-    },
-    {
-      "url": "/work-employment/apply-for-conductor-licence",
-      "category": "work-employment",
-      "parent": null,
-      "title": "Apply for a conductor's licence",
-      "description": "Apply for a conductor's licence to work on a Public Service Vehicle (PSV) in Barbados. You must be 18 years or older to apply.",
-      "visibility": "public",
-      "form_id": null,
-      "content_slug": "apply-for-conductor-licence",
-      "published_at": "2026-12-08T00:00:00.000Z",
-      "body_markdown": "If you are 18 years old or older, you can apply for a licence to become a conductor on a Public Service Vehicle (PSV).\n\n## How to apply\n\n### Complete the form\n\nGet a paper application form from the Ministry of Transport and Works. You must complete it by hand and return it to the department.\n\n\\\nMinistry of Transport and Works\n\\\n2nd Floor\n\\\nThe Goddard Building\n\\\nHaggatt Hall\n\\\nSt. Michael\n\\\nBridgetown\n\n### What you will need to share\n\nAlong with your personal details, the application form will ask for information about your licences, driving history, and any relevant convictions.\n\nYou will also need to provide a copy of your [Police Certificate of Character](https://forms.gov.bb/CertificateOfCharacter)\n\n### After you apply\n\nWe will review your application.\n\nYou must contact the department (246-536-0282) to schedule your in-person oral test.",
-      "frontmatter": {
-        "stage": "alpha",
-        "service_type": "information"
       }
     },
     {

@@ -66,7 +66,7 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
   {
     slug: "apply-for-conductor-licence",
     title: "Apply for a conductor's licence",
-    category: "work-employment",
+    category: "business-trade",
     visibility: "public",
   },
   {
@@ -261,7 +261,6 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
   {
     slug: "bank-holiday-calendar",
     title: "Check bank holiday dates",
-    category: "work-employment",
     visibility: "public",
   },
   {

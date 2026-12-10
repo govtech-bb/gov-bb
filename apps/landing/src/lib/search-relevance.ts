@@ -169,7 +169,7 @@ export const SEARCH_RELEVANCE_CASES: ReadonlyArray<SearchRelevanceCase> = [
     kind: 'positive',
     name: 'apostrophe handling',
     query: "conductor's license",
-    expectedHref: '/work-employment/apply-for-conductor-licence',
+    expectedHref: '/business-trade/apply-for-conductor-licence',
     expectedWithin: 1,
   },
   {
