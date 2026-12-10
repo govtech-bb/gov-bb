@@ -655,42 +655,45 @@ test.each([
     vi.stubGlobal("scrollTo", () => {});
     Object.defineProperty(window, "CSSScopeRule", { value: class {}, configurable: true });
 
-    // The public categories landing reads; null is a read that fails
-    const h = await mountPage(
-      async () => Response.json(page),
-      undefined,
-      async () =>
-        listed
-          ? Response.json({
-              categories: listed.map((path) => ({
-                slug: path.slice(1),
-                url: path,
-                title: path,
-                description: null,
-                subcategories: [],
-              })),
-            })
-          : Response.json({ error: "internal_error" }, { status: 500 }),
-    );
-
-    await act(async () => {
-      await vi.waitFor(() =>
-        expect(h.client.getQueryState(["content", "site-categories"])?.status).toBe(
-          listed ? "success" : "error",
-        ),
+    try {
+      // The public categories landing reads; null is a read that fails
+      const h = await mountPage(
+        async () => Response.json(page),
+        undefined,
+        async () =>
+          listed
+            ? Response.json({
+                categories: listed.map((path) => ({
+                  slug: path.slice(1),
+                  url: path,
+                  title: path,
+                  description: null,
+                  subcategories: [],
+                })),
+              })
+            : Response.json({ error: "internal_error" }, { status: 500 }),
       );
-    });
-    await act(async () => pageControl<HTMLButtonElement>("[data-site-preview-trigger]").click());
 
-    const links = [
-      ...document.querySelectorAll(
-        '[data-cms-site-preview] nav[aria-label="Primary navigation"] a',
-      ),
-    ].map((link) => `${link.textContent} ${link.getAttribute("href")}`);
+      await act(async () => {
+        await vi.waitFor(() =>
+          expect(h.client.getQueryState(["content", "site-categories"])?.status).toBe(
+            listed ? "success" : "error",
+          ),
+        );
+      });
+      await act(async () => pageControl<HTMLButtonElement>("[data-site-preview-trigger]").click());
 
-    expect(links).toContain("Services /services");
-    expect(links.includes("About Barbados /about-barbados")).toBe(shown);
-    Reflect.deleteProperty(window, "CSSScopeRule");
+      const links = [
+        ...document.querySelectorAll(
+          '[data-cms-site-preview] nav[aria-label="Primary navigation"] a',
+        ),
+      ].map((link) => `${link.textContent} ${link.getAttribute("href")}`);
+
+      expect(links).toContain("Services /services");
+      expect(links.includes("About Barbados /about-barbados")).toBe(shown);
+    } finally {
+      Reflect.deleteProperty(window, "CSSScopeRule");
+    }
   },
 );
 

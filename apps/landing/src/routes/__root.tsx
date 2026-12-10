@@ -271,7 +271,7 @@ function NotFoundPage() {
 
 function RootLayout() {
   const { level, serviceStatuses, categoryTree } = Route.useRouteContext()
-  // Worked out when a navigation brings new context, not on every render.
+  // Worked out again only when the root context changes, not on every render.
   const showAboutBarbados = useMemo(
     () =>
       aboutBarbadosListed(
