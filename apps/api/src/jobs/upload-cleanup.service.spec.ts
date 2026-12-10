@@ -9,7 +9,7 @@ import {
 } from "vitest";
 import { Test, type TestingModule } from "@nestjs/testing";
 import { ConfigService } from "@nestjs/config";
-import { DataSource, MoreThanOrEqual } from "typeorm";
+import { DataSource } from "typeorm";
 import {
   DeleteObjectsCommand,
   ListObjectsV2Command,
@@ -47,8 +47,10 @@ const valuesWith = (key: string) => ({
 
 describe("UploadCleanupService", () => {
   let cfg: Record<string, unknown>;
-  let submissionRepo: { find: ReturnType<typeof vi.fn> };
-  let draftRepo: { find: ReturnType<typeof vi.fn> };
+  // The reference check is one raw SQL query per batch — a GIN-indexed `?|`
+  // lookup over the keys inside each `values` blob (#4104). Tests drive what it
+  // returns; the SQL itself is covered by the follow-up integration test.
+  let dbQuery: ReturnType<typeof vi.fn>;
 
   beforeAll(() => {
     // Static creds keep the S3 client off the real credential chain (as in
@@ -70,16 +72,22 @@ describe("UploadCleanupService", () => {
       "upload.endpoint": "http://localhost:4566",
       "upload.forcePathStyle": true,
     };
-    submissionRepo = { find: vi.fn().mockResolvedValue([]) };
-    draftRepo = { find: vi.fn().mockResolvedValue([]) };
+    dbQuery = vi.fn().mockResolvedValue([]);
   });
 
   // The service reads config + the dry-run env var in its constructor, so a
   // test that changes either rebuilds the service with this.
   async function makeService(): Promise<UploadCleanupService> {
     const dataSource = {
-      getRepository: (entity: unknown) =>
-        entity === FormSubmissionEntity ? submissionRepo : draftRepo,
+      getRepository: (entity: unknown) => ({
+        metadata: {
+          tableName:
+            entity === FormSubmissionEntity
+              ? "form_submissions"
+              : "form_drafts",
+        },
+      }),
+      query: dbQuery,
     };
     const mod: TestingModule = await Test.createTestingModule({
       providers: [
@@ -126,8 +134,11 @@ describe("UploadCleanupService", () => {
     const key = uploadKey("in-a-submission.pdf");
     listReturns([{ Key: key, LastModified: OLD }]);
     // The query filters by age only, not status — a pending_payment/error row
-    // still references its files, so every status counts as a reference.
-    submissionRepo.find.mockResolvedValue([{ values: valuesWith(key) }]);
+    // still references its files, so every status counts as a reference. The
+    // submission-vs-draft distinction lives in the SQL (UNION of both tables) and
+    // is exercised by the follow-up integration test; here one referencing row is
+    // enough to prove the key is spared.
+    dbQuery.mockResolvedValue([{ values: valuesWith(key) }]);
 
     const service = await makeService();
     const counts = await service.run();
@@ -140,7 +151,7 @@ describe("UploadCleanupService", () => {
   it("keeps an upload a draft references", async () => {
     const key = uploadKey("in-a-draft.pdf");
     listReturns([{ Key: key, LastModified: OLD }]);
-    draftRepo.find.mockResolvedValue([{ values: valuesWith(key) }]);
+    dbQuery.mockResolvedValue([{ values: valuesWith(key) }]);
 
     const service = await makeService();
     const counts = await service.run();
@@ -165,7 +176,7 @@ describe("UploadCleanupService", () => {
     });
     expect(s3Mock.commandCalls(DeleteObjectsCommand)).toHaveLength(0);
     // No DB lookup when nothing is a candidate.
-    expect(submissionRepo.find).not.toHaveBeenCalled();
+    expect(dbQuery).not.toHaveBeenCalled();
   });
 
   it("skips (never deletes) a key that is not a submission upload key", async () => {
@@ -236,8 +247,8 @@ describe("UploadCleanupService", () => {
   });
 
   it("queries submissions from the OLDEST stale upload (the safety bound)", async () => {
-    // This filter is the only thing stopping a file on a real submission from
-    // being deleted. Two stale uploads a day apart: the reference query must
+    // The created_at bound is the only thing stopping a file on a real submission
+    // from being deleted. Two stale uploads a day apart: the reference query must
     // look back to the OLDER one, since a submission referencing either file was
     // created at/after its upload. A LessThan, an updatedAt filter, or the newer
     // date here would silently drop references and delete real attachments.
@@ -257,11 +268,11 @@ describe("UploadCleanupService", () => {
     const service = await makeService();
     await service.run();
 
-    expect(submissionRepo.find).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { createdAt: MoreThanOrEqual(older) } }),
+    // query(sql, [oldestStale, batchKeys]): the bound uses the OLDER date.
+    expect(dbQuery).toHaveBeenCalledWith(
+      expect.stringContaining("created_at >= $1"),
+      [older, expect.arrayContaining([uploadKey("older.pdf")])],
     );
-    // Drafts are loaded in full — no age bound (the table self-limits at 7 days).
-    expect(draftRepo.find).toHaveBeenCalledWith({ select: { values: true } });
   });
 
   it("batches DeleteObjects at 1000 keys per call", async () => {
@@ -285,6 +296,10 @@ describe("UploadCleanupService", () => {
     expect(calls[0].args[0].input.Delete?.Objects).toHaveLength(1000);
     expect(calls[1].args[0].input.Delete?.Objects).toHaveLength(1);
     expect(counts.deleted).toBe(1001);
+    // The reference query is batched the same way (1000 + 1), not one giant `?|`.
+    expect(dbQuery).toHaveBeenCalledTimes(2);
+    expect(dbQuery.mock.calls[0][1][1]).toHaveLength(1000);
+    expect(dbQuery.mock.calls[1][1][1]).toHaveLength(1);
   });
 });
 

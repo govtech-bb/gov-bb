@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { DataSource, MoreThanOrEqual } from "typeorm";
+import { DataSource } from "typeorm";
 import {
   DeleteObjectsCommand,
   ListObjectsV2Command,
@@ -142,13 +142,20 @@ export class UploadCleanupService {
     const ours = stale.filter((key) => SUBMISSION_KEY_PATTERN.test(key));
     const skipped = stale.length - ours.length;
 
-    // 3. Spare every key a live submission or draft still references.
-    const referenced =
-      ours.length === 0
-        ? new Set<string>()
-        : await this.referencedKeys(oldestStale!);
-    const kept = ours.filter((key) => referenced.has(key)).length;
-    const toDelete = ours.filter((key) => !referenced.has(key));
+    // 3. Spare every key a live submission or draft still references. Query per
+    //    batch of up to 1000 keys so the reference lookup stays bounded by the
+    //    batch — index-backed via the GIN index on the keys inside each `values`
+    //    blob (#4104) — rather than scanning every row since launch.
+    let kept = 0;
+    const toDelete: string[] = [];
+    for (let i = 0; i < ours.length; i += S3_DELETE_BATCH) {
+      const batch = ours.slice(i, i + S3_DELETE_BATCH);
+      const referenced = await this.referencedKeys(batch, oldestStale!);
+      for (const key of batch) {
+        if (referenced.has(key)) kept++;
+        else toDelete.push(key);
+      }
+    }
 
     // 4. Delete the rest (or, on a dry run, report what would go).
     if (this.dryRun) {
@@ -183,31 +190,39 @@ export class UploadCleanupService {
   }
 
   /**
-   * The upload keys referenced by any submission created on/after the oldest
-   * stale upload, or by any draft. A file is always uploaded before the row
-   * that points to it, so an older submission cannot reference one of these
-   * keys — that is what makes the created_at filter safe: it never misses a
-   * reference. The drafts table stays small on its own (7-day expiry).
+   * The upload keys, among `batch`, that a submission (created on/after the
+   * oldest stale upload) or a draft still references. A file is always uploaded
+   * before the row that points to it, so an older submission cannot reference
+   * one of these keys — that is what makes the created_at bound safe: it never
+   * misses a reference.
    *
-   * NOTE: the created_at filter does NOT keep this to "the last few days". Files
-   * on submitted forms are retained indefinitely (out of scope in #3740), so the
-   * oldest stale upload can be ~launch date and this loads most submissions'
-   * values. Correct and safe, but unbounded as the table grows — #4104 replaces
-   * it with a per-batch jsonb lookup backed by a GIN index.
+   * Bounded + index-backed (#4104): the GIN index on
+   * `jsonb_path_query_array(values, 'strict $.**.key')` turns the `?|` overlap
+   * into a per-batch lookup, so the cost scales with the batch, not the whole
+   * table — which matters because submitted-form files are retained forever, so
+   * the oldest stale upload can be ~launch date. The expression here MUST match
+   * the index's exactly or the index is not used. Table names come from the
+   * entity metadata so a rename can't silently desync this raw query.
    */
-  private async referencedKeys(oldestStale: Date): Promise<Set<string>> {
-    const submissions = await this.dataSource
-      .getRepository(FormSubmissionEntity)
-      .find({
-        select: { values: true },
-        where: { createdAt: MoreThanOrEqual(oldestStale) },
-      });
-    const drafts = await this.dataSource
-      .getRepository(FormDraftEntity)
-      .find({ select: { values: true } });
-    return collectReferencedUploadKeys(
-      [...submissions, ...drafts].map((row) => row.values),
-    );
+  private async referencedKeys(
+    batch: string[],
+    oldestStale: Date,
+  ): Promise<Set<string>> {
+    const submissions =
+      this.dataSource.getRepository(FormSubmissionEntity).metadata.tableName;
+    const drafts =
+      this.dataSource.getRepository(FormDraftEntity).metadata.tableName;
+    const rows: Array<{ values: Record<string, unknown> }> =
+      await this.dataSource.query(
+        `SELECT "values" FROM "${submissions}"
+           WHERE created_at >= $1
+             AND jsonb_path_query_array("values", 'strict $.**.key') ?| $2::text[]
+         UNION ALL
+         SELECT "values" FROM "${drafts}"
+           WHERE jsonb_path_query_array("values", 'strict $.**.key') ?| $2::text[]`,
+        [oldestStale, batch],
+      );
+    return collectReferencedUploadKeys(rows.map((row) => row.values));
   }
 
   // One structured line, counts only — never the keys (they name a citizen's
