@@ -1615,11 +1615,11 @@ describe("an editor discarding a page's change (#4160)", () => {
     ).toBe(200);
     const before = await unchanged(page.id);
 
-    const missing = await review(TEST_EDITOR, page.id, "discard", {
-      version: null,
-    });
-    expect(missing.statusCode).toBe(400);
     for (const employee of [TEST_EDITOR, TEST_EMPLOYEE]) {
+      const missing = await review(employee, page.id, "discard", {
+        version: null,
+      });
+      expect(missing.statusCode, employee.id).toBe(400);
       const stale = await review(employee, page.id, "discard", {
         version: read,
       });

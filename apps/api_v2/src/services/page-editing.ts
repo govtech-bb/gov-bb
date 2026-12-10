@@ -725,7 +725,8 @@ export class PageEditing {
   /**
    * Take back a page's open revision, a draft or one waiting for review
    * (#4160). It is closed as `discarded` with the editor and the time, as an
-   * approver's unpublish closes one, and the page's history records it. The
+   * approver's unpublish closes a submitted one, and the page's history
+   * records it; unlike unpublish, a draft is marked too, not dropped. The
    * live page is unchanged, and the page's version moves, so an approver
    * holding the earlier one gets a conflict. Only its submitter or one of
    * its contributors, who saved to it, may: it is their change. A rejected
