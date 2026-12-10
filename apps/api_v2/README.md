@@ -856,17 +856,18 @@ Staging's deploy runs it once the repository variable `FORM_RECIPES_IMPORT_STAGI
 
 ## Carrying form maintenance over from service_status (#4039)
 
-Each form's `under_maintenance` flag (#4035) takes over from `service_status`'s `form_disabled` rows. `import-form-maintenance` copies an environment's rows into the flags, once per environment: after `import-forms` has run there, and before #3470 retires `service_status`. Otherwise those forms reopen.
+Each form's `under_maintenance` flag (#4035) takes over from `service_status`'s `form_disabled` rows. `import-form-maintenance` copies an environment's rows into the flags. Run it in each environment after `import-forms` has run there, and again immediately before #3470 retires `service_status`. Otherwise those forms reopen.
 
 ```sh
 node dist/src/import-form-maintenance.js --forms-api <origin> [--dry-run]
 ```
 
-`--forms-api` is the environment's api v1 origin, as for `import-estate` ("Running it in an environment"). Run it the same way, in a shell in the running task, with `--dry-run` first. Locally: `pnpm import-form-maintenance --forms-api <origin> --dry-run`.
+`--forms-api` is the environment's api v1 origin, from the table in "Each environment's service_status" (under "Importing the estate"). Open a shell in the running task as for the other imports ("Importing collections", "Running it in an environment", steps 1 and 2). Run `--dry-run` first. Locally: `pnpm import-form-maintenance --forms-api <origin> --dry-run`.
 
-- It flags every stored form whose row is `form_disabled`. It never clears a flag, and it ignores `enabled` and `disabled` rows, so a second run changes nothing.
+- It flags every stored form whose row is `form_disabled`. It never clears a flag, and it ignores `enabled` and `disabled` rows, so a second run on the same rows changes nothing.
 - It prints `service_status: N rows from <url>`, `database: <name> host: <addr>`, then one JSON line: `{"mode":"dry-run"|"import","flagged":[…],"alreadyFlagged":[…],"noStoredForm":[…]}`. `noStoredForm` names `form_disabled` rows with no stored form; check each is a retired form, not one `import-forms` missed.
 - A dry run writes nothing. The `record_change` trigger records each flag it sets as a `form` event by `system`. Like `import-forms`, it doesn't migrate.
+- The flags don't follow feature flagging after a run. A form set `form_disabled` there is flagged only at the next run. A form re-enabled there keeps its flag, and once api v1 reads the flag (#4037) the flag keeps it down. So at the run before #3470, also clear by hand the flag of each form re-enabled since the first run (until #4036 lets an approver bring a form back).
 
 ## History protection
 

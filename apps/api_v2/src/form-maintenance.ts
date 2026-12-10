@@ -5,6 +5,7 @@
  */
 import { inArray, sql } from "drizzle-orm";
 import type { Database } from "./db";
+import { byFormId } from "./form-recipes";
 import type { ServiceStatus } from "./modules/service-status";
 import { forms } from "./schema";
 
@@ -17,8 +18,6 @@ export interface FormMaintenanceImport {
   /** `form_disabled` rows that name no stored form. */
   noStoredForm: string[];
 }
-
-const byFormId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * Flag every stored form whose row is `form_disabled`. It never clears a
