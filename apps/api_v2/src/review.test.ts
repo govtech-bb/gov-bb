@@ -4,6 +4,7 @@
  * comment or publishes it to the live page.
  */
 
+import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance, InjectOptions } from "fastify";
@@ -36,6 +37,7 @@ import {
   createTestServices,
   SELF_APPROVAL,
   expectOk,
+  registerEmployees,
   TEST_EDITOR,
   TEST_EMPLOYEE,
   TEST_HTTP_CONFIG,
@@ -48,7 +50,14 @@ const APPROVER: Employee = {
   name: "Test approver",
   roles: ["approver"],
 };
-const FIXTURES = [TEST_EMPLOYEE, TEST_EDITOR, APPROVER];
+/** A second editor, who neither approves nor administers. */
+const OTHER_EDITOR: Employee = {
+  id: UserId.parse("other-editor-test"),
+  email: "other-editor@govtech.bb",
+  name: "Other test editor",
+  roles: ["editor"],
+};
+const FIXTURES = [TEST_EMPLOYEE, TEST_EDITOR, APPROVER, OTHER_EDITOR];
 
 let app: FastifyInstance;
 let db: Database;
@@ -67,6 +76,7 @@ beforeEach(async () => {
   await db.execute(
     sql`insert into user_roles (user_id, role) values (${APPROVER.id}, 'approver')`,
   );
+  await registerEmployees(db, [OTHER_EDITOR]);
   app = await createTestApp(db, {
     sessions: {
       findSession: async (cookie) =>
@@ -153,7 +163,7 @@ const currentVersion = async (pageId: string) =>
 const review = async (
   employee: Employee,
   pageId: string,
-  step: "submit" | "reject" | "publish",
+  step: "submit" | "reject" | "publish" | "discard",
   options: { version?: number | null; comment?: string } = {},
 ) => {
   const version =
@@ -1434,6 +1444,278 @@ describe("unpublishing a page whose revision is waiting for review (#3203)", () 
     expect(response.statusCode).toBe(403);
     expect(await stored(page.id)).toEqual(PageDocument.parse(page));
     expect((await revisions())[0]?.status).toBe("submitted");
+  });
+});
+
+describe("an editor discarding a page's change (#4160)", () => {
+  /** A public page with a change OTHER_EDITOR made and TEST_EDITOR submitted for review. */
+  const waiting = async () => {
+    const page = await seedPage();
+    const saved = await save(OTHER_EDITOR, page, {
+      title: "Severance pay",
+      body_markdown: "Rewritten\n\n## Costs\n\nTwenty dollars",
+    });
+    expect(saved.statusCode).toBe(200);
+    const sent = await review(TEST_EDITOR, page.id, "submit", {
+      version: saved.json().version,
+    });
+    expect(sent.statusCode).toBe(200);
+    return { page, version: sent.json().version as number };
+  };
+
+  const queue = async () =>
+    (await as(APPROVER, { url: "/revisions?status=submitted" })).json()
+      .revisions;
+
+  /** What a refused discard must leave as it was. */
+  const unchanged = async (pageId: PageId) => ({
+    page: await stored(pageId),
+    version: await currentVersion(pageId),
+    revisions: await revisions(),
+    events: await events(),
+  });
+
+  it("lets its submitter discard it: the live page stays, the queue drops it, and the history records who discarded it", async () => {
+    const { page, version } = await waiting();
+    expect(await queue()).toHaveLength(1);
+    const live = await publicResponses();
+
+    const response = await review(TEST_EDITOR, page.id, "discard", {
+      version,
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      title: page.title,
+      body_markdown: page.body_markdown,
+      visibility: "public",
+      pending_revision: null,
+    });
+    expect(response.json().version).toBeGreaterThan(version);
+    expect(await stored(page.id)).toEqual(PageDocument.parse(page));
+    expect(await publicResponses()).toEqual(live);
+    const [revision, ...others] = await revisions();
+    expect(others).toEqual([]);
+    expect(revision).toMatchObject({
+      status: "discarded",
+      contributors: [OTHER_EDITOR.id],
+      submittedBy: TEST_EDITOR.id,
+      decidedBy: TEST_EDITOR.id,
+    });
+    expect(revision?.decidedAt).not.toBeNull();
+    expect(
+      (await as(TEST_EDITOR, { url: `/pages/${page.id}/revision` })).statusCode,
+    ).toBe(404);
+    expect(await queue()).toEqual([]);
+    expect(await events()).toEqual([
+      { action: "created", actor: TEST_EMPLOYEE.id },
+      { action: "submitted", actor: TEST_EDITOR.id },
+      { action: "discarded", actor: TEST_EDITOR.id },
+    ]);
+    const history = await as(TEST_EDITOR, { url: `/pages/${page.id}/history` });
+    expect(history.json().entries[0]).toMatchObject({
+      action: "discarded",
+      actor: TEST_EDITOR.id,
+      actor_name: TEST_EDITOR.name,
+    });
+  });
+
+  it("lets a contributor who did not submit it discard it", async () => {
+    const { page, version } = await waiting();
+
+    const response = await review(OTHER_EDITOR, page.id, "discard", {
+      version,
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(await revisions()).toMatchObject([
+      {
+        status: "discarded",
+        submittedBy: TEST_EDITOR.id,
+        decidedBy: OTHER_EDITOR.id,
+      },
+    ]);
+    expect(await queue()).toEqual([]);
+  });
+
+  it("discards a draft not yet submitted, for one of its contributors", async () => {
+    const { page, version } = await drafted();
+
+    const response = await review(TEST_EDITOR, page.id, "discard", {
+      version,
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      title: page.title,
+      pending_revision: null,
+    });
+    expect(await stored(page.id)).toEqual(PageDocument.parse(page));
+    expect(await revisions()).toMatchObject([
+      { status: "discarded", submittedBy: null, decidedBy: TEST_EDITOR.id },
+    ]);
+    expect((await events()).at(-1)).toEqual({
+      action: "discarded",
+      actor: TEST_EDITOR.id,
+    });
+  });
+
+  it("is refused to an editor who neither changed nor submitted it, and nothing changes", async () => {
+    const { page } = await waiting();
+    const before = await unchanged(page.id);
+
+    // TEST_EMPLOYEE holds the editor role, and approves too.
+    const response = await review(TEST_EMPLOYEE, page.id, "discard");
+
+    expect(response.statusCode).toBe(403);
+    expect(response.json()).toEqual({
+      error: "forbidden",
+      message: "You can only discard a change you made or submitted.",
+    });
+    expect(await unchanged(page.id)).toEqual(before);
+    expect(await queue()).toHaveLength(1);
+  });
+
+  it("refuses a draft to an editor who didn't change it", async () => {
+    const { page } = await drafted();
+    const before = await unchanged(page.id);
+
+    const response = await review(OTHER_EDITOR, page.id, "discard");
+
+    expect(response.statusCode).toBe(403);
+    expect(await unchanged(page.id)).toEqual(before);
+  });
+
+  it("needs the editor role, so an approver who holds no other role is refused", async () => {
+    const { page } = await waiting();
+    const before = await unchanged(page.id);
+
+    const response = await review(APPROVER, page.id, "discard");
+
+    expect(response.statusCode).toBe(403);
+    expect(response.json()).toEqual({
+      error: "forbidden",
+      message:
+        "You don't have permission to create, change and delete pages, restore an earlier version, and submit a change for review. Ask an admin for the editor role.",
+    });
+    expect(await unchanged(page.id)).toEqual(before);
+  });
+
+  it("is refused with a 400 without the version read, and a 409 when it is stale, before who may discard it is checked", async () => {
+    const { page, version: read } = await waiting();
+    // The contributor saves again, so the version read is stale.
+    expect(
+      (
+        await save(
+          OTHER_EDITOR,
+          { ...page, version: read },
+          { title: "Changed since" },
+        )
+      ).statusCode,
+    ).toBe(200);
+    const before = await unchanged(page.id);
+
+    for (const employee of [TEST_EDITOR, TEST_EMPLOYEE]) {
+      const missing = await review(employee, page.id, "discard", {
+        version: null,
+      });
+      expect(missing.statusCode, employee.id).toBe(400);
+      const stale = await review(employee, page.id, "discard", {
+        version: read,
+      });
+      expect(stale.statusCode, employee.id).toBe(409);
+      expect(stale.json().error, employee.id).toBe("version_conflict");
+    }
+    expect(await unchanged(page.id)).toEqual(before);
+  });
+
+  it("404s when the page has no open change, a rejected one included, before who may discard it is checked", async () => {
+    const { page: rejectedPage } = await submitted();
+    expect((await review(APPROVER, rejectedPage.id, "reject")).statusCode).toBe(
+      200,
+    );
+    const plain = await seedPage({ url: "/money-financial-support/other" });
+
+    for (const [pageId, employee] of [
+      [rejectedPage.id, TEST_EDITOR],
+      [plain.id, TEST_EDITOR],
+      // Nobody is on a change that isn't there, so not a 403.
+      [plain.id, OTHER_EDITOR],
+    ] as const) {
+      const response = await review(employee, pageId, "discard");
+      expect(response.statusCode, `${pageId} ${employee.id}`).toBe(404);
+      expect(response.json().error).toBe("not_found");
+    }
+    const missing = await review(TEST_EDITOR, randomUUID(), "discard", {
+      version: 1,
+    });
+    expect(missing.statusCode).toBe(404);
+    expect((await revisions()).map(({ status }) => status)).toEqual([
+      "rejected",
+    ]);
+  });
+
+  it("leaves an approver nothing to publish or reject: 409 on the version they read, 404 once they reload", async () => {
+    const { page, version } = await waiting();
+    expect(
+      (await review(TEST_EDITOR, page.id, "discard", { version })).statusCode,
+    ).toBe(200);
+
+    for (const step of ["publish", "reject"] as const) {
+      const stale = await review(APPROVER, page.id, step, { version });
+      expect(stale.statusCode, step).toBe(409);
+      expect(stale.json().error, step).toBe("version_conflict");
+      const reloaded = await review(APPROVER, page.id, step);
+      expect(reloaded.statusCode, step).toBe(404);
+    }
+    expect(await stored(page.id)).toEqual(PageDocument.parse(page));
+    expect((await revisions()).map(({ status }) => status)).toEqual([
+      "discarded",
+    ]);
+  });
+
+  it("lets the next save start a new draft from the live page", async () => {
+    const { page, version } = await waiting();
+    const discarded = (
+      await review(TEST_EDITOR, page.id, "discard", { version })
+    ).json();
+
+    const saved = await save(TEST_EDITOR, discarded, { title: "Another try" });
+
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json()).toMatchObject({
+      title: "Another try",
+      pending_revision: { status: "draft" },
+    });
+    expect(await revisions()).toMatchObject([
+      { status: "discarded" },
+      { status: "draft", contributors: [TEST_EDITOR.id] },
+    ]);
+  });
+
+  it("shows the live page, not an earlier rejection, after discarding a draft started from it", async () => {
+    const { page } = await submitted();
+    const rejected = (await review(APPROVER, page.id, "reject")).json();
+    const redrafted = await save(
+      TEST_EDITOR,
+      { ...page, version: rejected.version },
+      { title: "Second try" },
+    );
+    expect(redrafted.statusCode).toBe(200);
+
+    const response = await review(TEST_EDITOR, page.id, "discard", {
+      version: redrafted.json().version,
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      title: page.title,
+      pending_revision: null,
+    });
+    expect((await revisions()).map(({ status }) => status)).toEqual([
+      "rejected",
+      "discarded",
+    ]);
   });
 });
 

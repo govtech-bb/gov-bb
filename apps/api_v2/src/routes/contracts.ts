@@ -559,6 +559,35 @@ export const SCHEMAS = {
     },
   },
 
+  discardRevision: {
+    summary: "Discard a page's draft or submitted revision",
+    description:
+      "Needs the editor role, and the editor must be the revision's " +
+      "submitter or one of its `contributors` (403 otherwise). Closes the " +
+      "page's open revision, a draft or one waiting for review, as " +
+      "`discarded`, recording the editor in `decided_by` and the time; the " +
+      "page's history gains a `discarded` entry by them, and the review " +
+      "queue stops listing it. The live page is unchanged. " +
+      "The page `expected_version` is required: missing is a 400, stale a " +
+      "409 `version_conflict`. 404 when the page has no draft or submitted " +
+      "revision; a rejected one can't be discarded. Discarding moves the " +
+      "page version, so an approver holding the earlier one gets a 409 on " +
+      "publish or reject, and a 404 once they reload. " +
+      "Returns the page as the editor now works on it: the live page.",
+    tags: ["pages"],
+    params: idParams,
+    body: VersionCommandBody,
+    security: editorSecurity,
+    response: {
+      200: EditorPage,
+      400: error,
+      404: error,
+      409: conflict,
+      500: error,
+      ...authErrors,
+    },
+  },
+
   deletePage: {
     summary: "Delete a page",
     description:

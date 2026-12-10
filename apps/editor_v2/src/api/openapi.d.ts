@@ -1838,7 +1838,7 @@ export interface paths {
                             submitted_by: string | null;
                             /** Format: date-time */
                             submitted_at: string | null;
-                            /** @description The user id of the approver who rejected or published it. */
+                            /** @description The user id of the approver who rejected or published it, or of whoever discarded it. */
                             decided_by: string | null;
                             /** Format: date-time */
                             decided_at: string | null;
@@ -5493,7 +5493,7 @@ export interface paths {
                             submitted_by: string | null;
                             /** Format: date-time */
                             submitted_at: string | null;
-                            /** @description The user id of the approver who rejected or published it. */
+                            /** @description The user id of the approver who rejected or published it, or of whoever discarded it. */
                             decided_by: string | null;
                             /** Format: date-time */
                             decided_at: string | null;
@@ -5713,7 +5713,7 @@ export interface paths {
                             submitted_by: string | null;
                             /** Format: date-time */
                             submitted_at: string | null;
-                            /** @description The user id of the approver who rejected or published it. */
+                            /** @description The user id of the approver who rejected or published it, or of whoever discarded it. */
                             decided_by: string | null;
                             /** Format: date-time */
                             decided_at: string | null;
@@ -6034,6 +6034,208 @@ export interface paths {
                                 field: string;
                                 message: string;
                             }[];
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pages/{id}/revision/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Discard a page's draft or submitted revision
+         * @description Needs the editor role, and the editor must be the revision's submitter or one of its `contributors` (403 otherwise). Closes the page's open revision, a draft or one waiting for review, as `discarded`, recording the editor in `decided_by` and the time; the page's history gains a `discarded` entry by them, and the review queue stops listing it. The live page is unchanged. The page `expected_version` is required: missing is a 400, stale a 409 `version_conflict`. 404 when the page has no draft or submitted revision; a rejected one can't be discarded. Discarding moves the page version, so an approver holding the earlier one gets a 409 on publish or reject, and a 404 once they reload. Returns the page as the editor now works on it: the live page.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        expected_version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description The site's routing key. */
+                            url: string;
+                            /** Format: uuid */
+                            category_id: string | null;
+                            /**
+                             * Format: uuid
+                             * @description The page this one sits beneath, in the same category; null for a page at the root of its category, which is what the category lists.
+                             */
+                            parent_id: string | null;
+                            title: string;
+                            description: string | null;
+                            /** @enum {string} */
+                            visibility: "public" | "preview" | "draft";
+                            form_id: string | null;
+                            body_markdown: string;
+                            frontmatter: {
+                                lede?: string;
+                                stage?: string;
+                                service_type?: string;
+                                keywords?: string[];
+                                source_url?: string;
+                            };
+                            /** Format: uuid */
+                            id: string;
+                            /** @description The url's last segment. */
+                            slug: string;
+                            /**
+                             * Format: date-time
+                             * @description Landing's `publish_date` for an imported page, else when the page first went public; null until it has one.
+                             */
+                            published_at: string | null;
+                            /** Format: date-time */
+                            created_at: string;
+                            /**
+                             * Format: date-time
+                             * @description Content timestamp at millisecond precision; use version for write preconditions.
+                             */
+                            updated_at: string;
+                            version: number;
+                            /** @description The actor of the entity's highest version_no change_event, including page review steps. Null when there is no event. Pending-revision saves are not recorded, so this is not necessarily the author of the working copy or its updated_at. */
+                            last_edited_by: {
+                                /** @description The event's actor id, or `system`. */
+                                id: string;
+                                /** @description Their name, or null when unavailable; `System` for system events. */
+                                name: string | null;
+                            } | null;
+                            /** @description Set when the page is public and has a change waiting for an approver, or a rejected one that has not been replaced. The fields and `updated_at` are then the revision's, and citizens still see the live page. */
+                            pending_revision: {
+                                /** @enum {string} */
+                                status: "draft" | "submitted" | "rejected";
+                                /** @description Why an approver rejected it; null unless rejected. */
+                                comment: string | null;
+                            } | null;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "version_conflict";
+                            message: string;
+                            /** Format: uuid */
+                            documentId: string;
                         } & {
                             [key: string]: unknown;
                         };
