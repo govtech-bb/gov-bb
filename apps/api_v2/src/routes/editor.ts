@@ -10,6 +10,7 @@ import {
 } from "../modules/permissions";
 import type {
   ContentStoreUnavailable,
+  NotRevisionAuthor,
   PageConflict,
   PageNotFound,
   PageRejected,
@@ -39,6 +40,7 @@ function pageRefused(
     | RevisionStateConflict
     | PermissionDenied
     | SelfApproval
+    | NotRevisionAuthor
     | PageRejected
     | ContentStoreUnavailable,
 ) {
@@ -60,6 +62,7 @@ function pageRefused(
         .send({ error: error.reason, message: error.message });
     case "PermissionDenied":
     case "SelfApproval":
+    case "NotRevisionAuthor":
       return reply
         .status(403)
         .send({ error: "forbidden", message: error.message });
@@ -409,6 +412,22 @@ export const editorRoutes: FastifyPluginAsyncZod<{
       return published.ok
         ? published.value
         : pageRefused(request, reply, published.error);
+    },
+  });
+  editor.route({
+    method: "POST",
+    url: "/pages/:id/revision/discard",
+    schema: SCHEMAS.discardRevision,
+    handler: async (request, reply) => {
+      const expected = request.body.expected_version;
+      const discarded = await editing.discard(
+        request.params.id,
+        expected,
+        actor(request),
+      );
+      return discarded.ok
+        ? discarded.value
+        : pageRefused(request, reply, discarded.error);
     },
   });
   editor.route({
