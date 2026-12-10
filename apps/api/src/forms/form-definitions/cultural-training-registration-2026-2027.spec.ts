@@ -164,12 +164,12 @@ describe("cultural-training-registration-2026-2027 photo permission label", () =
     [
       "a 17-year-old registering themselves",
       answers("myself", 17),
-      "I agree to photos of me being taken and used in this way",
+      "Do you agree to photos of you being taken and used in this way?",
     ],
     [
       "a parent registering a 12-year-old",
       answers("someone-else", 12),
-      "I agree to photos of the person I am registering being taken and used in this way",
+      "Do you agree to photos of the person you are registering being taken and used in this way?",
     ],
   ])("asks %s the right question", async (_, values, expected) => {
     const c = await contract();

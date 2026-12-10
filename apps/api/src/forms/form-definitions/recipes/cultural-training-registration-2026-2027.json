@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-09T21:10:20.000Z",
+  "updatedAt": "2026-12-10T04:13:24.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -3690,7 +3690,7 @@
           "ref": "components/generic-radio",
           "overrides": {
             "fieldId": "photo-permission",
-            "label": "I agree to photos of me being taken and used in this way",
+            "label": "Do you agree to photos of you being taken and used in this way?",
             "options": [
               {
                 "label": "Yes",
@@ -3713,7 +3713,7 @@
                 "targetFieldId": "who-are-you-registering",
                 "operator": "equal",
                 "value": "someone-else",
-                "label": "I agree to photos of the person I am registering being taken and used in this way"
+                "label": "Do you agree to photos of the person you are registering being taken and used in this way?"
               },
               {
                 "targetStepId": "applicant-details",
