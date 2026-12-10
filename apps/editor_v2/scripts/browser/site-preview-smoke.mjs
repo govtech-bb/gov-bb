@@ -31,6 +31,7 @@ const errors = [];
 const fixturePaths = new Set([
   "/api/auth/get-session",
   "/editor/me",
+  "/categories",
   "/editor/categories",
   "/services",
   `/services/${service.id}`,
