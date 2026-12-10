@@ -609,7 +609,7 @@ describe("RecipeFileLoaderService", () => {
       expect(missing.fileHashes()).toEqual([]);
     });
 
-    it("serves an installed set in place of the files, and still describes the files", async () => {
+    it("serves an installed set and its maintenance flags in place of the files, and still describes the files", async () => {
       const root = await newRoot({
         "passport-renewal": "valid-recipe.json",
         "drivers-licence": "valid-recipe.json",
@@ -627,12 +627,17 @@ describe("RecipeFileLoaderService", () => {
         ],
       ]);
 
-      loader.replaceAll(installed);
+      const flagged = new Set(["passport-renewal"]);
+      expect([...loader.underMaintenance()]).toEqual([]);
+
+      loader.replaceAll(installed, flagged);
       installed.clear();
+      flagged.clear();
 
       expect(loader.findAll().map((form) => [form.formId, form.title])).toEqual(
         [["passport-renewal", "Installed"]],
       );
+      expect([...loader.underMaintenance()]).toEqual(["passport-renewal"]);
       expect(loader.findByFormId({ formId: "drivers-licence" })).toBeNull();
       expect(loader.fileHashes()).toEqual(fileHashes);
     });
@@ -658,7 +663,7 @@ describe("RecipeFileLoaderService", () => {
       ).handleWatchEvent("passport-renewal.json");
 
       loader.stopWatching();
-      loader.replaceAll(new Map());
+      loader.replaceAll(new Map(), new Set());
       await writeFlatRecipe(root, "drivers-licence");
       await new Promise((resolve) => setTimeout(resolve, 400));
 

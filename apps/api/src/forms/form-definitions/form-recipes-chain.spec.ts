@@ -119,7 +119,14 @@ function standIns(files: readonly RecipeFile[]) {
   } as never as FormDefinitionRepository;
   const registry = () => new RegistryService({ find: async () => [] } as never);
 
-  return { serviceStatus, formConfig, formDefinitions, registry };
+  return {
+    serviceStatus,
+    formConfig,
+    formDefinitions,
+    registry,
+    // Public only because its row says `enabled`.
+    enabledForm: previewForm.formId,
+  };
 }
 
 const configFor = (mode: RecipeSourceMode) => {
@@ -331,6 +338,42 @@ describe.skipIf(!CHAIN_URL)(
           // Put the file's text back, so the spec can run again against the
           // same server.
           await store(changed.text);
+          await database.end();
+        }
+      },
+      120_000,
+    );
+
+    // #4037: api_v2's maintenance flag (#4035) wins over the form's row.
+    it.skipIf(!CHAIN_DATABASE_URL)(
+      "takes down a form flagged in api_v2's database, though its row says enabled",
+      async () => {
+        const { enabledForm } = standIns(files);
+        const database = new Client({ connectionString: CHAIN_DATABASE_URL });
+        await database.connect();
+        const flag = (underMaintenance: boolean) =>
+          database.query(
+            "update forms set under_maintenance = $1 where form_id = $2",
+            [underMaintenance, enabledForm],
+          );
+        try {
+          expect((await flag(true)).rowCount).toBe(1);
+
+          const flagged = await recipeSide("api_v2", files);
+          started.push(flagged);
+          const publicIds = async ({ forms }: RecipeSide) =>
+            (await forms.findAll(false)).map((form) => form.formId);
+
+          expect(await publicIds(fromFiles)).toContain(enabledForm);
+          expect(await publicIds(flagged)).not.toContain(enabledForm);
+          expect(await flagged.forms.findMaintenanceFormIds()).toContain(
+            enabledForm,
+          );
+          await expect(
+            flagged.forms.findByFormId({ formId: enabledForm }),
+          ).rejects.toThrow(/not found/i);
+        } finally {
+          await flag(false);
           await database.end();
         }
       },
