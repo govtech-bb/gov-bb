@@ -317,13 +317,12 @@ describe("formatToday", () => {
   });
 
   describe("uses the local date, not UTC", () => {
-    const originalTz = process.env.TZ;
     afterEach(() => {
-      process.env.TZ = originalTz;
+      vi.unstubAllEnvs();
     });
 
     it("just after midnight, when UTC is still on the day before", () => {
-      process.env.TZ = "Asia/Tokyo";
+      vi.stubEnv("TZ", "Asia/Tokyo");
       // 00:05 on December 11th in Tokyo is 15:05 on December 10th in UTC.
       expect(formatToday(new Date(Date.UTC(2026, 11, 10, 15, 5)))).toBe(
         "December 11th, 2026",
@@ -331,7 +330,7 @@ describe("formatToday", () => {
     });
 
     it("late in the evening in Barbados, when UTC is on the next day", () => {
-      process.env.TZ = "America/Barbados";
+      vi.stubEnv("TZ", "America/Barbados");
       // 23:30 on December 11th in Barbados is 03:30 on December 12th in UTC.
       expect(formatToday(new Date(Date.UTC(2026, 11, 12, 3, 30)))).toBe(
         "December 11th, 2026",
