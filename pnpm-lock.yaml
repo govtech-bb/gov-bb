@@ -83,6 +83,9 @@ importers:
       '@govtech-bb/content':
         specifier: workspace:*
         version: link:packages/content
+      '@govtech-bb/form-builder':
+        specifier: workspace:*
+        version: link:packages/form-builder
       '@govtech-bb/form-conditions':
         specifier: workspace:*
         version: link:packages/form-conditions
