@@ -263,7 +263,8 @@ describe("cultural-training-registration-2026-2027 parent or guardian agreement"
     const c = await contract();
     const { activeFieldsByInstance } = evaluateFormConditions(c, values);
     const active = activeFieldsByInstance.get("declaration")?.[0];
-    expect(AGREEMENT_FIELDS.filter((id) => active?.has(id))).toEqual(shown);
+    if (!active) throw new Error("declaration step is missing");
+    expect(AGREEMENT_FIELDS.filter((id) => active.has(id))).toEqual(shown);
   });
 });
 
