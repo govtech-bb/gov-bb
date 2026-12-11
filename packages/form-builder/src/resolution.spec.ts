@@ -1309,6 +1309,21 @@ describe("collectMissingDeclarantNameFields", () => {
     ]);
   });
 
+  it("skips a source step with a ref the catalog can't resolve", () => {
+    // validate-recipes has no DB custom components, so the name fields may
+    // come from one it can't see.
+    const recipe = recipeWithDeclarant([
+      {
+        stepId: "guardian-details",
+        first: "custom-first",
+        last: "custom-last",
+      },
+    ]);
+    recipe.steps[0].elements.push({ ref: "components/gov/name" });
+
+    expect(collectMissingDeclarantNameFields(recipe, catalog)).toEqual([]);
+  });
+
   it("flags a source step that does not exist", () => {
     const recipe = recipeWithDeclarant([
       { stepId: "parent-details", first: "first-name", last: "last-name" },

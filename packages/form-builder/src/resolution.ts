@@ -128,19 +128,25 @@ export interface MissingDeclarantNameField {
  * longer falls back to matching the name by field id, so a renamed or removed
  * field would leave the declaration showing no name, with nothing erroring.
  *
- * Shared by the `pnpm validate-recipes` guard and the Deploy gate. Unresolved
- * refs are skipped; `collectUnknownRefs` owns those.
+ * Shared by the `pnpm validate-recipes` guard and the Deploy gate. A source
+ * step with an unresolved ref is skipped, since its fields can't be known:
+ * the script's catalog has no DB custom components, and in the Deploy gate
+ * `collectUnknownRefs` rejects unresolved refs first.
  */
 export function collectMissingDeclarantNameFields(
   recipe: ServiceContractRecipe,
   catalog: RegistryCatalog,
 ): MissingDeclarantNameField[] {
   const fieldIdsByStep = new Map<string, Set<string>>();
+  const unresolvedSteps = new Set<string>();
   for (const recipeStep of recipe.steps) {
     const fieldIds = new Set<string>();
     for (const element of recipeStep.elements) {
       const item = getRegistryItem(element.ref, catalog);
-      if (!item) continue;
+      if (!item) {
+        unresolvedSteps.add(recipeStep.stepId);
+        continue;
+      }
       for (const field of resolveElementFields(element, item)) {
         fieldIds.add(field.fieldId);
       }
@@ -164,6 +170,7 @@ export function collectMissingDeclarantNameFields(
         });
         return;
       }
+      if (unresolvedSteps.has(stepId)) return;
       for (const [part, fieldId] of Object.entries(parts)) {
         if (fieldId === undefined || fieldIds.has(fieldId)) continue;
         found.push({
