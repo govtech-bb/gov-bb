@@ -160,6 +160,10 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
       page.locator(`[id="${step}_young-person-address-line-1"]`),
       "the address must stay hidden until the same-address question is answered",
     ).toHaveCount(0);
+    await selectRadio(page, step, "applicant-same-address-as-guardian", "yes");
+    await expect(
+      page.locator(`[id="${step}_young-person-address-line-1"]`),
+    ).toHaveCount(0);
     await selectRadio(page, step, "applicant-same-address-as-guardian", "no");
     await fillAddress(page, step, "young-person");
     await advance(page, step);
