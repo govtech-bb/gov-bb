@@ -451,7 +451,7 @@ describe("a proposal that leaves out existing steps (#3876)", () => {
     );
   });
 
-  it("keeps the declaration's declarantName, which the assistant can't author", () => {
+  it("keeps the declaration's declarantName and declarantLabel, which the assistant can't author", () => {
     const declarantName = [
       {
         stepId: "one",
@@ -469,6 +469,7 @@ describe("a proposal that leaves out existing steps (#3876)", () => {
           fields: [],
           behaviours: [],
           declarantName,
+          declarantLabel: "Your name:",
         },
       ],
     } as unknown as RecipeDraft;
@@ -492,6 +493,7 @@ describe("a proposal that leaves out existing steps (#3876)", () => {
     );
     expect(declaration?.title).toBe("Confirm and submit");
     expect(declaration?.declarantName).toEqual(declarantName);
+    expect(declaration?.declarantLabel).toBe("Your name:");
   });
 });
 

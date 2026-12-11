@@ -45,6 +45,9 @@ export const formStepSchema = z.object({
   // young person themselves). The first source whose step is visible and has
   // a first or last name wins. Omitted ⇒ the name is matched by field id.
   declarantName: z.array(declarantNameSourceSchema).min(1).optional(),
+  // The label before that name on the declaration step, for a form where the
+  // declarant isn't always the applicant. Omitted ⇒ "Applicant's name:".
+  declarantLabel: z.string().trim().min(1).optional(),
   // Retired (#2442): confirmation copy lives in `markdownContent`, which the
   // serving path renders; `nextSteps` was silently dropped. Reject the dead key
   // at the schema — not just the file-scan invariant — so DB state, AI drafts

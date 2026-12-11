@@ -146,6 +146,16 @@ describe("formStepSchema", () => {
     ).toBe(false);
   });
 
+  it("accepts a declarantLabel and rejects a blank one", () => {
+    expect(
+      formStepSchema.parse({ ...validStep, declarantLabel: "Your name:" })
+        .declarantLabel,
+    ).toBe("Your name:");
+    expect(
+      formStepSchema.safeParse({ ...validStep, declarantLabel: "  " }).success,
+    ).toBe(false);
+  });
+
   it("accepts and preserves a conditionalMarkdown array", () => {
     const conditionalMarkdown = [
       {

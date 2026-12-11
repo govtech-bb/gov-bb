@@ -7,6 +7,7 @@ interface ApplicantNameDisplayProps {
   form: AnyFormApi;
   steps: ClientFormStep[];
   declarantName?: DeclarantNameSource[];
+  declarantLabel?: string;
 }
 
 /**
@@ -103,6 +104,7 @@ export default function ApplicantNameDisplay({
   form,
   steps,
   declarantName,
+  declarantLabel = "Applicant's name:",
 }: ApplicantNameDisplayProps) {
   const formValues = useStore(
     form.store,
@@ -130,7 +132,7 @@ export default function ApplicantNameDisplay({
   return (
     <div className="form-page__applicant">
       <p>
-        <strong>Applicant&apos;s name: </strong> {fullName}
+        <strong>{declarantLabel} </strong> {fullName}
       </p>
       <p>
         <strong>Date: </strong> {formatToday()}

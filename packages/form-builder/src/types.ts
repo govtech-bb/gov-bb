@@ -37,6 +37,7 @@ export interface RecipeStepDraft {
   // Whose name the declaration step shows. No editor yet, so it is carried
   // through untouched, or a republish would show the wrong person's name.
   declarantName?: FormStep["declarantName"];
+  declarantLabel?: FormStep["declarantLabel"];
 }
 
 // Editor-only id mirrors RecipeFieldDraft.id: minted on deserialize, stripped on

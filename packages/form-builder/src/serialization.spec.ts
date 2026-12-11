@@ -652,7 +652,7 @@ describe("serializeRecipeDraft + deserializeRecipe round-trip", () => {
     expect(result.steps[0].conditionalMarkdown).toEqual(conditionalMarkdown);
   });
 
-  it("declarantName on a declaration step survives round-trip", () => {
+  it("declarantName and declarantLabel on a declaration step survive round-trip", () => {
     const declarantName = [
       {
         stepId: "guardian-details",
@@ -674,15 +674,18 @@ describe("serializeRecipeDraft + deserializeRecipe round-trip", () => {
           fields: [],
           behaviours: [],
           declarantName,
+          declarantLabel: "Your name:",
         },
       ],
     });
 
     const recipe = serializeRecipeDraft(draft);
     expect(recipe.steps[0].declarantName).toEqual(declarantName);
+    expect(recipe.steps[0].declarantLabel).toBe("Your name:");
 
     const result = deserializeRecipe(recipe);
     expect(result.steps[0].declarantName).toEqual(declarantName);
+    expect(result.steps[0].declarantLabel).toBe("Your name:");
   });
 
   it("absent conditionalMarkdown on a step is not forwarded (#2068)", () => {

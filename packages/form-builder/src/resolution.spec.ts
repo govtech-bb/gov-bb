@@ -843,7 +843,7 @@ describe("hydrateForm", () => {
     expect(contract.steps[0].conditionalTitle).toBeUndefined();
   });
 
-  it("carries a step's declarantName through to the hydrated step", () => {
+  it("carries a step's declarantName and declarantLabel through to the hydrated step", () => {
     const declarantName = [
       {
         stepId: "guardian-details",
@@ -857,6 +857,7 @@ describe("hydrateForm", () => {
           stepId: "declaration",
           title: "Confirm and submit",
           declarantName,
+          declarantLabel: "Your name:",
           elements: [],
         },
       ],
@@ -864,6 +865,7 @@ describe("hydrateForm", () => {
 
     const contract = hydrateForm(recipe, catalog);
     expect(contract.steps[0].declarantName).toEqual(declarantName);
+    expect(contract.steps[0].declarantLabel).toBe("Your name:");
   });
 
   it("carries a step's markdownContent through to the hydrated step", () => {

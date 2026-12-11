@@ -145,6 +145,13 @@ describe("cultural-training-registration-2026-2027 declarant name", () => {
       expect(fieldIds).toEqual(expect.arrayContaining(Object.values(parts)));
     }
   });
+
+  // "Your name:" fits every declarant: the guardian, or the young person.
+  it("labels the name for whoever is declaring", async () => {
+    const c = await contract();
+    const declaration = c.steps.find((s) => s.stepId === "declaration");
+    expect(declaration?.declarantLabel).toBe("Your name:");
+  });
 });
 
 describe("cultural-training-registration-2026-2027 ID or passport", () => {

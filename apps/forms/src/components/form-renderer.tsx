@@ -871,6 +871,7 @@ function ActiveStep({
               form={form}
               steps={formMeta.steps}
               declarantName={currentStep.declarantName}
+              declarantLabel={currentStep.declarantLabel}
             />
           )}
 
