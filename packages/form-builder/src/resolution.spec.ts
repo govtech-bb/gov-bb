@@ -1299,12 +1299,12 @@ describe("collectMissingDeclarantNameFields", () => {
       {
         path: "steps[declaration].declarantName[0]",
         message:
-          '"middle" field "guardian-middle-names" is not on step "guardian-details"',
+          'declarantName[0] on step "declaration": "middle" field "guardian-middle-names" is not on step "guardian-details"',
       },
       {
         path: "steps[declaration].declarantName[0]",
         message:
-          '"last" field "guardian-surname" is not on step "guardian-details"',
+          'declarantName[0] on step "declaration": "last" field "guardian-surname" is not on step "guardian-details"',
       },
     ]);
   });
@@ -1317,7 +1317,8 @@ describe("collectMissingDeclarantNameFields", () => {
     expect(collectMissingDeclarantNameFields(recipe, catalog)).toEqual([
       {
         path: "steps[declaration].declarantName[0]",
-        message: 'step "parent-details" does not exist',
+        message:
+          'declarantName[0] on step "declaration": step "parent-details" does not exist',
       },
     ]);
   });

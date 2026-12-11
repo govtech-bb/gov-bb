@@ -128,7 +128,7 @@ async function main(): Promise<void> {
     );
     errors.push(
       ...collectMissingDeclarantNameFields(recipe, getCatalog()).map(
-        ({ path, message }) => `${relative}: ${path}: ${message}`,
+        ({ message }) => `${relative}: ${message}`,
       ),
     );
     allRefs.push(...refsOf(recipe, file));

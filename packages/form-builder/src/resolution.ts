@@ -128,9 +128,8 @@ export interface MissingDeclarantNameField {
  * longer falls back to matching the name by field id, so a renamed or removed
  * field would leave the declaration showing no name, with nothing erroring.
  *
- * Shared by the `pnpm validate-recipes` guard and the Deploy gate, like
- * `collectGenericRequiredMessages`. Unresolved refs are skipped;
- * `collectUnknownRefs` owns those.
+ * Shared by the `pnpm validate-recipes` guard and the Deploy gate. Unresolved
+ * refs are skipped; `collectUnknownRefs` owns those.
  */
 export function collectMissingDeclarantNameFields(
   recipe: ServiceContractRecipe,
@@ -153,16 +152,21 @@ export function collectMissingDeclarantNameFields(
   for (const recipeStep of recipe.steps) {
     recipeStep.declarantName?.forEach(({ stepId, ...parts }, index) => {
       const path = `steps[${recipeStep.stepId}].declarantName[${index}]`;
+      // editor_v2's publish shows only the message, so it names the entry too.
+      const entry = `declarantName[${index}] on step "${recipeStep.stepId}"`;
       const fieldIds = fieldIdsByStep.get(stepId);
       if (!fieldIds) {
-        found.push({ path, message: `step "${stepId}" does not exist` });
+        found.push({
+          path,
+          message: `${entry}: step "${stepId}" does not exist`,
+        });
         return;
       }
       for (const [part, fieldId] of Object.entries(parts)) {
         if (fieldId === undefined || fieldIds.has(fieldId)) continue;
         found.push({
           path,
-          message: `"${part}" field "${fieldId}" is not on step "${stepId}"`,
+          message: `${entry}: "${part}" field "${fieldId}" is not on step "${stepId}"`,
         });
       }
     });

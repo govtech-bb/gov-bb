@@ -325,7 +325,7 @@ describe("POST /builder/registry/validate — declarantName fields exist", () =>
         {
           path: "steps[declaration].declarantName[0]",
           message:
-            '"last" field "guardian-surname" is not on step "guardian-details"',
+            'declarantName[0] on step "declaration": "last" field "guardian-surname" is not on step "guardian-details"',
         },
       ],
     });
