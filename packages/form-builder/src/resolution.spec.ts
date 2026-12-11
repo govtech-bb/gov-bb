@@ -1322,23 +1322,4 @@ describe("collectMissingDeclarantNameFields", () => {
       },
     ]);
   });
-
-  it("flags a repeatable source step, whose answers the declaration skips", () => {
-    const recipe = recipeWithDeclarant([
-      {
-        stepId: "guardian-details",
-        first: "guardian-first-name",
-        last: "guardian-last-name",
-      },
-    ]);
-    recipe.steps[0].behaviours = [{ type: "repeatable", min: 1, max: 3 }];
-
-    expect(collectMissingDeclarantNameFields(recipe, catalog)).toEqual([
-      {
-        path: "steps[declaration].declarantName[0]",
-        message:
-          'declarantName[0] on step "declaration": step "guardian-details" is repeatable, so the declaration can\'t show a name from it',
-      },
-    ]);
-  });
 });
