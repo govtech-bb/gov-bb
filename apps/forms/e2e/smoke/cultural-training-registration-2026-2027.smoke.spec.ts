@@ -22,8 +22,9 @@
  *    neither.
  *  - `date-of-birth` has no age limit; the age it gives only picks the route
  *    (under 17 shows the parent steps).
- *  - On the "myself" route, `applicant-email` and `applicant-telephone` are
- *    required at 17 or over and optional under 17. The "someone-else" route
+ *  - On the "myself" route, `applicant-email` and `applicant-telephone` show
+ *    (required) at 17 or over, and optional `young-applicant-email` and
+ *    `young-applicant-telephone` show under 17. The "someone-else" route
  *    shows optional `young-person-email` and `young-person-telephone` instead.
  *  - `emergency-contact` comes straight after the contact details steps
  *    (after `parent-contact-details`, which may be hidden). It is skipped when

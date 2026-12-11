@@ -180,3 +180,49 @@ describe("cultural-training-registration-2026-2027 photo permission label", () =
     expect(resolveFieldLabel(field, values)).toBe(expected);
   });
 });
+
+describe("cultural-training-registration-2026-2027 email and telephone", () => {
+  // "(optional)" comes from a field's static required rule, so whoever may
+  // leave email and telephone blank must get fields that are always optional.
+  const CONTACT_FIELDS = [
+    "applicant-email",
+    "applicant-telephone",
+    "young-applicant-email",
+    "young-applicant-telephone",
+    "young-person-email",
+    "young-person-telephone",
+  ];
+
+  it.each([
+    [
+      "a 16-year-old registering themselves",
+      answers("myself", 16),
+      { "young-applicant-email": false, "young-applicant-telephone": false },
+    ],
+    [
+      "a 17-year-old registering themselves",
+      answers("myself", 17),
+      { "applicant-email": true, "applicant-telephone": true },
+    ],
+    [
+      "a parent registering a 12-year-old",
+      answers("someone-else", 12),
+      { "young-person-email": false, "young-person-telephone": false },
+    ],
+  ])("shows %s the right fields", async (_, values, expected) => {
+    const c = await contract();
+    const { activeFieldsByInstance } = evaluateFormConditions(c, values);
+    const active = activeFieldsByInstance.get("applicant-contact-details")?.[0];
+    const elements = c.steps.find(
+      (s) => s.stepId === "applicant-contact-details",
+    )?.elements;
+    const shown = Object.fromEntries(
+      CONTACT_FIELDS.filter((id) => active?.has(id)).map((id) => {
+        const rule = elements?.find((e) => e.fieldId === id)?.validations
+          ?.required;
+        return [id, rule !== undefined && rule.value !== false];
+      }),
+    );
+    expect(shown).toEqual(expected);
+  });
+});

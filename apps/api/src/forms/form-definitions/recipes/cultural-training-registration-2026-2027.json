@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-10T04:13:24.000Z",
+  "updatedAt": "2026-12-11T17:18:43.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -382,16 +382,6 @@
           "overrides": {
             "fieldId": "applicant-email",
             "hint": "We will email you to confirm your registration.",
-            "conditionalHint": [
-              {
-                "targetStepId": "applicant-details",
-                "targetFieldId": "date-of-birth",
-                "transform": "yearsSince",
-                "operator": "lt",
-                "value": 17,
-                "hint": "You can leave this blank if you are 16 or under. We will contact your parent or guardian."
-              }
-            ],
             "behaviours": [
               {
                 "type": "fieldConditionalOn",
@@ -401,7 +391,36 @@
                 "value": "myself"
               },
               {
-                "type": "optionalIf",
+                "type": "fieldConditionalOn",
+                "targetStepId": "applicant-details",
+                "targetFieldId": "date-of-birth",
+                "transform": "yearsSince",
+                "operator": "gte",
+                "value": 17
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/email",
+          "overrides": {
+            "fieldId": "young-applicant-email",
+            "hint": "We will contact your parent or guardian.",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "myself"
+              },
+              {
+                "type": "fieldConditionalOn",
                 "targetStepId": "applicant-details",
                 "targetFieldId": "date-of-birth",
                 "transform": "yearsSince",
@@ -436,16 +455,6 @@
           "ref": "components/telephone",
           "overrides": {
             "fieldId": "applicant-telephone",
-            "conditionalHint": [
-              {
-                "targetStepId": "applicant-details",
-                "targetFieldId": "date-of-birth",
-                "transform": "yearsSince",
-                "operator": "lt",
-                "value": 17,
-                "hint": "You can leave this blank if you are 16 or under. We will contact your parent or guardian."
-              }
-            ],
             "behaviours": [
               {
                 "type": "fieldConditionalOn",
@@ -455,7 +464,36 @@
                 "value": "myself"
               },
               {
-                "type": "optionalIf",
+                "type": "fieldConditionalOn",
+                "targetStepId": "applicant-details",
+                "targetFieldId": "date-of-birth",
+                "transform": "yearsSince",
+                "operator": "gte",
+                "value": 17
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/telephone",
+          "overrides": {
+            "fieldId": "young-applicant-telephone",
+            "hint": "We will contact your parent or guardian.",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "myself"
+              },
+              {
+                "type": "fieldConditionalOn",
                 "targetStepId": "applicant-details",
                 "targetFieldId": "date-of-birth",
                 "transform": "yearsSince",
