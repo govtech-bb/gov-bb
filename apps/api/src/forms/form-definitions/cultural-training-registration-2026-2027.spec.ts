@@ -411,3 +411,54 @@ describe("cultural-training-registration-2026-2027 current status", () => {
     expect(await currentStatusErrors(selected)).toEqual([]);
   });
 });
+
+describe("cultural-training-registration-2026-2027 age limit", () => {
+  const TOO_YOUNG =
+    "Only people aged 9 or older can register for this programme. Check the date of birth is correct.";
+  const TOO_OLD =
+    "Only people aged 21 or younger can register for this programme. Check the date of birth is correct.";
+
+  // Midday in Barbados, so "today" is 11 Dec 2026 whatever the runner's zone.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-11T16:00:00Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function dateOfBirthErrors(dateOfBirth: string) {
+    const c = await contract();
+    const field = c.steps
+      .find((s) => s.stepId === "applicant-details")
+      ?.elements?.find((e) => e.fieldId === "date-of-birth");
+    if (!field) throw new Error("date-of-birth is missing");
+    return validateField(field as unknown as Primitive, dateOfBirth, {});
+  }
+
+  it.each([
+    ["someone who turns 9 tomorrow", "2017-12-12", [TOO_YOUNG]],
+    ["someone who turns 9 today", "2017-12-11", []],
+    ["someone who turns 22 tomorrow", "2004-12-12", []],
+    ["someone who turns 22 today", "2004-12-11", [TOO_OLD]],
+  ])("checks the age of %s", async (_, dateOfBirth, expected) => {
+    expect(await dateOfBirthErrors(dateOfBirth)).toEqual(expected);
+  });
+
+  it.each(["myself", "someone-else"] as const)(
+    "applies to the young person's date of birth when registering %s",
+    async (who) => {
+      const c = await contract();
+      const { activeFieldsByInstance } = evaluateFormConditions(
+        c,
+        answers(who, 12),
+      );
+      expect(
+        activeFieldsByInstance
+          .get("applicant-details")?.[0]
+          ?.has("date-of-birth"),
+      ).toBe(true);
+    },
+  );
+});
