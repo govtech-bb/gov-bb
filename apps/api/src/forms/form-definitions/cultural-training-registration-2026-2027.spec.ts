@@ -152,6 +152,37 @@ describe("cultural-training-registration-2026-2027 ID or passport", () => {
   });
 });
 
+describe("cultural-training-registration-2026-2027 young person's address", () => {
+  // Someone registering themselves always gives their address. A parent gives
+  // the young person's only after saying it differs from their own, so the
+  // fields must not show while the question is still unanswered.
+  it.each([
+    ["myself", undefined, ["applicant-address-line-1"]],
+    ["someone-else", undefined, []],
+    ["someone-else", "yes", []],
+    ["someone-else", "no", ["young-person-address-line-1"]],
+  ])("%s answering %j keeps %j", async (who, sameAddress, kept) => {
+    const c = await contract();
+    const values = {
+      "who-are-you-registering": { "who-are-you-registering": who },
+      "applicant-contact-details": {
+        "applicant-same-address-as-guardian": sameAddress,
+        "applicant-address-line-1": "1 Own Road",
+        "young-person-address-line-1": "2 Other Road",
+      },
+    } as unknown as SubmissionValues;
+    const { visibleValues } = evaluateFormConditions(c, values);
+    const step = (visibleValues as Record<string, Record<string, unknown>>)[
+      "applicant-contact-details"
+    ];
+    const ids = [
+      "applicant-address-line-1",
+      "young-person-address-line-1",
+    ].filter((id) => step?.[id] !== undefined);
+    expect(ids).toEqual(kept);
+  });
+});
+
 describe("cultural-training-registration-2026-2027 photo permission label", () => {
   // Labels are first-match: the someone-else wording must win over the age
   // one, or a parent registering a child would be asked about their own parent.
