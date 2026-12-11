@@ -64,6 +64,7 @@ export const validationTypeSchema = z.enum([
   "radio",
   "minSelection",
   "maxSelection",
+  "exclusiveGroups",
   "email",
   "phone",
   "fileTypes",
@@ -110,6 +111,14 @@ const ruleValueSchemas = {
   maxSize: z.number(),
   fileTypes: z.array(z.string()),
   pattern: z.string(),
+  // An option in two groups would clash with itself and fail on its own.
+  exclusiveGroups: z
+    .array(z.array(z.string()).min(1))
+    .min(2)
+    .refine(
+      (groups) => new Set(groups.flat()).size === groups.flat().length,
+      "an option can be in only one group",
+    ),
 } satisfies Partial<Record<ValidationType, z.ZodType>>;
 
 /**
