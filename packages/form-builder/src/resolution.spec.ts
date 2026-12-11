@@ -1299,12 +1299,12 @@ describe("collectMissingDeclarantNameFields", () => {
       {
         path: "steps[declaration].declarantName[0]",
         message:
-          'declarantName[0] on step "declaration": "middle" field "guardian-middle-names" is not on step "guardian-details"',
+          'declarantName[0] on step "declaration": "middle" field "guardian-middle-names" is not on step "guardian-details". Put it back, or ask a developer to update declarantName.',
       },
       {
         path: "steps[declaration].declarantName[0]",
         message:
-          'declarantName[0] on step "declaration": "last" field "guardian-surname" is not on step "guardian-details"',
+          'declarantName[0] on step "declaration": "last" field "guardian-surname" is not on step "guardian-details". Put it back, or ask a developer to update declarantName.',
       },
     ]);
   });
@@ -1318,7 +1318,7 @@ describe("collectMissingDeclarantNameFields", () => {
       {
         path: "steps[declaration].declarantName[0]",
         message:
-          'declarantName[0] on step "declaration": step "parent-details" does not exist',
+          'declarantName[0] on step "declaration": step "parent-details" does not exist. Put it back, or ask a developer to update declarantName.',
       },
     ]);
   });

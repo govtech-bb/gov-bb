@@ -154,11 +154,13 @@ export function collectMissingDeclarantNameFields(
       const path = `steps[${recipeStep.stepId}].declarantName[${index}]`;
       // editor_v2's publish shows only the message, so it names the entry too.
       const entry = `declarantName[${index}] on step "${recipeStep.stepId}"`;
+      // Neither builder can edit declarantName, so say what an author can do.
+      const fix = "Put it back, or ask a developer to update declarantName.";
       const fieldIds = fieldIdsByStep.get(stepId);
       if (!fieldIds) {
         found.push({
           path,
-          message: `${entry}: step "${stepId}" does not exist`,
+          message: `${entry}: step "${stepId}" does not exist. ${fix}`,
         });
         return;
       }
@@ -166,7 +168,7 @@ export function collectMissingDeclarantNameFields(
         if (fieldId === undefined || fieldIds.has(fieldId)) continue;
         found.push({
           path,
-          message: `${entry}: "${part}" field "${fieldId}" is not on step "${stepId}"`,
+          message: `${entry}: "${part}" field "${fieldId}" is not on step "${stepId}". ${fix}`,
         });
       }
     });
