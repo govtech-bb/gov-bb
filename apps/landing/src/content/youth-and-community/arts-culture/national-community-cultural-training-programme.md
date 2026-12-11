@@ -10,11 +10,15 @@ service_type: digital
 form_id: cultural-training-registration-2026-2027
 ---
 
-Use this service to register for the National Community Cultural Training Programme 2026 to 2027, run by the Youth Development Programme as a part of the Division of Youth Affairs.
+Use this service to register for the National Community Cultural Training Programme 2026 to 2027.
+
+The Youth Development Programme, part of the Division of Youth Affairs, runs the training.
 
 ## What you learn
 
-Training lasts 10 weeks, for 4 hours a week and takes place in communities across Barbados, for example at community centres, schools and churches.
+Training lasts 10 weeks, for 4 hours a week. This is 40 hours of beginner training in total.
+
+Training takes place in communities across Barbados, for example at community centres, schools and churches.
 
 Not every subject is offered at every location, so you may need to travel to learn the one you want. Locations may change before the training starts.
 
