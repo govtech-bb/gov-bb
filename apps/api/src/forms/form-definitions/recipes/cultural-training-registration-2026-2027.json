@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-11T20:29:14.000Z",
+  "updatedAt": "2026-12-11T21:16:00.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -1192,6 +1192,19 @@
               "required": {
                 "value": true,
                 "error": "Select at least one current work or study option"
+              },
+              "exclusiveGroups": {
+                "value": [
+                  [
+                    "not-working"
+                  ],
+                  [
+                    "working-full-time",
+                    "working-part-time",
+                    "self-employed"
+                  ]
+                ],
+                "error": "Select 'Not working', or select 'Working full-time', 'Working part-time' or 'Self-employed', not both"
               }
             }
           }
@@ -3932,14 +3945,14 @@
             },
             "options": [
               {
-                "label": "I am the parent or guardian of the person being registered, and I agree to this registration.",
+                "label": "I confirm that I have the consent of my parent or guardian to complete this registration.",
                 "value": "confirmed"
               }
             ],
             "validations": {
               "required": {
                 "value": true,
-                "error": "Your parent or guardian must confirm that they agree to this registration"
+                "error": "Confirm that you have the consent of your parent or guardian to complete this registration."
               }
             },
             "behaviours": [

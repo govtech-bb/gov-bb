@@ -8,10 +8,12 @@ import {
 import {
   classifyRecipientField,
   serviceContractRecipeSchema,
+  type Primitive,
   type ServiceContract,
   type SubmissionValues,
 } from "@govtech-bb/form-types";
 import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { validateField } from "@govtech-bb/form-validation";
 import { ExpressionsModule } from "@/expressions/expressions.module";
 import { ExpressionsService } from "@/expressions/expressions.service";
 
@@ -239,6 +241,51 @@ describe("cultural-training-registration-2026-2027 photo permission label", () =
   });
 });
 
+describe("cultural-training-registration-2026-2027 parent or guardian agreement", () => {
+  const AGREEMENT_FIELDS = ["guardian-confirmed", "parent-confirmed"];
+
+  it.each([
+    [
+      "a 16-year-old registering themselves",
+      answers("myself", 16),
+      ["parent-confirmed"],
+    ],
+    ["a 17-year-old registering themselves", answers("myself", 17), []],
+    [
+      "a parent registering a 16-year-old",
+      answers("someone-else", 16),
+      ["guardian-confirmed"],
+    ],
+    [
+      "a parent registering a 17-year-old",
+      answers("someone-else", 17),
+      ["guardian-confirmed"],
+    ],
+  ])("shows %s the right box", async (_, values, shown) => {
+    const c = await contract();
+    const { activeFieldsByInstance } = evaluateFormConditions(c, values);
+    const active = activeFieldsByInstance.get("declaration")?.[0];
+    if (!active) throw new Error("declaration step is missing");
+    expect(AGREEMENT_FIELDS.filter((id) => active.has(id))).toEqual(shown);
+  });
+
+  // The young person ticks this box themselves. The wording was agreed with
+  // DOYA (#4189), so a builder or AI edit that changes it should fail CI.
+  it("asks a 16-year-old to confirm they have consent, in the agreed wording", async () => {
+    const c = await contract();
+    const field = c.steps
+      .find((s) => s.stepId === "declaration")
+      ?.elements?.find((e) => e.fieldId === "parent-confirmed");
+    if (!field) throw new Error("parent-confirmed is missing");
+    expect(field.options?.map((o) => o.label)).toEqual([
+      "I confirm that I have the consent of my parent or guardian to complete this registration.",
+    ]);
+    expect(field.validations?.required?.error).toBe(
+      "Confirm that you have the consent of your parent or guardian to complete this registration.",
+    );
+  });
+});
+
 describe("cultural-training-registration-2026-2027 email and telephone", () => {
   // "(optional)" comes from a field's static required rule, so whoever may
   // leave email and telephone blank must get fields that are always optional.
@@ -323,5 +370,37 @@ describe("cultural-training-registration-2026-2027 which school", () => {
       ?.elements.find((e) => e.fieldId === "how-did-you-find-out-school");
     expect(field, "how-did-you-find-out-school is missing").toBeDefined();
     expect(field!.validations?.required?.value).toBe(false);
+  });
+});
+
+describe("cultural-training-registration-2026-2027 current status", () => {
+  const NOT_BOTH =
+    "Select 'Not working', or select 'Working full-time', 'Working part-time' or 'Self-employed', not both";
+
+  async function currentStatusErrors(selected: string[]) {
+    const c = await contract();
+    const field = c.steps
+      .find((s) => s.stepId === "school-or-work")
+      ?.elements?.find((e) => e.fieldId === "current-status");
+    if (!field) throw new Error("current-status is missing");
+    return validateField(field as unknown as Primitive, selected, {});
+  }
+
+  it.each(["working-full-time", "working-part-time", "self-employed"])(
+    "rejects not-working with %s",
+    async (working) => {
+      expect(await currentStatusErrors(["not-working", working])).toEqual([
+        NOT_BOTH,
+      ]);
+    },
+  );
+
+  it.each([
+    [["not-working", "at-school-full-time"]],
+    [["not-working", "at-school-part-time"]],
+    [["not-working", "other"]],
+    [["working-part-time", "at-school-part-time", "self-employed"]],
+  ])("accepts %j", async (selected) => {
+    expect(await currentStatusErrors(selected)).toEqual([]);
   });
 });
