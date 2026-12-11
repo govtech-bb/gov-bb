@@ -156,13 +156,24 @@ describe("cultural-training-registration-2026-2027 young person's address", () =
   // Someone registering themselves always gives their address. A parent gives
   // the young person's only after saying it differs from their own, so the
   // fields must not show while the question is still unanswered. A "no" left
-  // over from the parent route must not show both sets.
+  // over from the parent route must not show both sets. Each field carries its
+  // own copy of the condition, so every one is checked.
+  const APPLICANT_ADDRESS = [
+    "applicant-address-line-1",
+    "applicant-address-line-2",
+    "applicant-parish",
+  ];
+  const YOUNG_PERSON_ADDRESS = [
+    "young-person-address-line-1",
+    "young-person-address-line-2",
+    "young-person-parish",
+  ];
   it.each([
-    ["myself", undefined, ["applicant-address-line-1"]],
-    ["myself", "no", ["applicant-address-line-1"]],
+    ["myself", undefined, APPLICANT_ADDRESS],
+    ["myself", "no", APPLICANT_ADDRESS],
     ["someone-else", undefined, []],
     ["someone-else", "yes", []],
-    ["someone-else", "no", ["young-person-address-line-1"]],
+    ["someone-else", "no", YOUNG_PERSON_ADDRESS],
   ])("%s answering %j shows %j", async (who, sameAddress, shown) => {
     const c = await contract();
     const values = {
@@ -173,10 +184,9 @@ describe("cultural-training-registration-2026-2027 young person's address", () =
     } as unknown as SubmissionValues;
     const { activeFieldsByInstance } = evaluateFormConditions(c, values);
     const active = activeFieldsByInstance.get("applicant-contact-details")?.[0];
-    const ids = [
-      "applicant-address-line-1",
-      "young-person-address-line-1",
-    ].filter((id) => active?.has(id));
+    const ids = [...APPLICANT_ADDRESS, ...YOUNG_PERSON_ADDRESS].filter((id) =>
+      active?.has(id),
+    );
     expect(ids).toEqual(shown);
   });
 });
