@@ -138,7 +138,12 @@ function contentApi(
     if (path === "/editor/categories") return Response.json({ categories: [] });
 
     if (path === "/revisions?status=submitted")
-      return Response.json({ revisions: current?.status === "submitted" ? [entry] : [] });
+      return Response.json({
+        revisions:
+          current?.status === "submitted"
+            ? [{ ...entry, submitted_by: current.submitted_by ?? entry.submitted_by }]
+            : [],
+      });
 
     if (path === `/pages/${PAGE}/revision`) return revisionRead();
 
@@ -194,6 +199,7 @@ async function render(
     routeTree: rootRoute.addChildren([
       createRoute({ getParentRoute: () => rootRoute, path: "/reviews" }),
       createRoute({ getParentRoute: () => rootRoute, path: "/reviews/$pageId" }),
+      createRoute({ getParentRoute: () => rootRoute, path: "/site-pages/$pageId" }),
     ]),
     history: createMemoryHistory({
       initialEntries: [screen === "queue" ? "/reviews" : `/reviews/${PAGE}`],
@@ -945,3 +951,297 @@ test.each([400, 409])(
     }
   },
 );
+
+const DISCARD = "Discard change…";
+
+/** The change as its own submitter sees it: "me" submitted it. */
+const mine: ApiRevision = { ...revision, submitted_by: "me", contributors: ["me"] };
+
+/** The page while its change waits: the version a discard must send. */
+const waitingPage: ApiPage = {
+  ...publishedPage,
+  version: 4,
+  pending_revision: { status: "submitted", comment: null },
+};
+
+/** The page once its change has gone: back at its live values. */
+const livePage: ApiPage = {
+  ...publishedPage,
+  title: "Calculate severance pay",
+  body_markdown: "Intro\n\n## Fees",
+  version: 5,
+};
+
+/** The queue's row, or the review screen's, action that discards the change. */
+const discardButton = () =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find((item) =>
+    item.textContent?.startsWith(DISCARD),
+  );
+
+/**
+ * Opens `screen` with `change` waiting on a page at `waitingPage`. A discard lands by default; `land` makes the page
+ * read back as discarded, for answers a test sets itself.
+ */
+async function renderChange(
+  screen: "queue" | "review",
+  change: ApiRevision = mine,
+  roles = ["editor"],
+) {
+  const rendered = await render(screen, roles);
+  const { server } = rendered;
+  let page = waitingPage;
+
+  const land = () => {
+    server.replace(null);
+    page = livePage;
+  };
+
+  server.replace(change);
+  server.pageRead(() => Response.json(page));
+  server.answer(() => {
+    land();
+
+    return Response.json(livePage);
+  });
+  await act(async () => client.invalidateQueries());
+  // Who may discard is known once the change and the signed-in employee have both been read
+  await until(() => expect(client.getQueryData(["me"])).toBeDefined());
+  await until(() =>
+    expect(text()).toContain(screen === "queue" ? "Submitted by Ada Editor" : "What changes"),
+  );
+
+  return { ...rendered, land };
+}
+
+const discards = (sent: Sent[]) => sent.filter((item) => item.path.endsWith("/revision/discard"));
+
+test.each([
+  { name: "its submitter", change: mine, roles: ["editor"], offered: true },
+  { name: "another editor", change: revision, roles: ["editor"], offered: false },
+  {
+    name: "its submitter without the editor role",
+    change: mine,
+    roles: ["reader"],
+    offered: false,
+  },
+])(
+  "the queue offers to discard a change to $name: $offered",
+  async ({ change, roles, offered }) => {
+    await renderChange("queue", change, roles);
+
+    expect(!!discardButton()).toBe(offered);
+  },
+);
+
+test("the submitter discards a change from the queue after confirming, at the page's version, and its row goes", async () => {
+  const { server } = await renderChange("queue");
+
+  await act(async () => discardButton()!.click());
+  await until(() => expect(dialog()?.textContent).toContain("Discard this change?"));
+  expect(dialog()?.textContent).toContain("removed from the review queue");
+  await press("Discard change");
+
+  await until(() => expect(text()).toContain("Change discarded"));
+  await until(() => expect(text()).toContain("Nothing is waiting for review"));
+  expect(discards(server.sent)).toEqual([
+    {
+      method: "POST",
+      path: `/pages/${PAGE}/revision/discard`,
+      body: { expected_version: waitingPage.version },
+    },
+  ]);
+  // Its row has gone, so the focus goes to the screen
+  await until(() => expect(document.activeElement?.id).toBe("workspace-content"));
+});
+
+test("cancelling a discard from the queue changes nothing", async () => {
+  const { server } = await renderChange("queue");
+
+  await act(async () => discardButton()!.click());
+  await until(() => expect(dialog()).not.toBeNull());
+  await press("Cancel");
+  await until(() => expect(dialog()).toBeNull());
+
+  expect(server.sent).toEqual([]);
+  expect(host.querySelector(`a[href="/reviews/${PAGE}"]`)?.textContent).toBe("Severance pay");
+});
+
+test.each([
+  {
+    name: "a version saved since",
+    status: 409,
+    body: { error: "version_conflict", message: "Changed elsewhere." },
+    says: "Changed elsewhere.",
+  },
+  {
+    name: "a refusal",
+    status: 403,
+    body: { error: "forbidden", message: "Only whoever worked on this change can discard it." },
+    says: "Only whoever worked on this change can discard it.",
+  },
+])("a discard from the queue refused for $name says why in the dialog", async (refused) => {
+  const { server } = await renderChange("queue");
+  server.answer(() => Response.json(refused.body, { status: refused.status }));
+
+  await act(async () => discardButton()!.click());
+  await press("Discard change");
+
+  await until(() => expect(dialog()?.textContent).toContain(refused.says));
+  expect(host.querySelector(`a[href="/reviews/${PAGE}"]`)?.textContent).toBe("Severance pay");
+});
+
+test("a discard from the queue whose answer was lost is confirmed by reading the page back", async () => {
+  const { server, land } = await renderChange("queue");
+  server.answer(() => {
+    land();
+    throw new TypeError("Lost response");
+  });
+
+  await act(async () => discardButton()!.click());
+  await press("Discard change");
+
+  await until(() => expect(text()).toContain("Nothing is waiting for review"));
+  expect(text()).toContain("Change discarded");
+  expect(discards(server.sent)).toHaveLength(1);
+});
+
+test("a discard from the queue that can't be confirmed sends the same request when checked again", async () => {
+  const { server, land } = await renderChange("queue");
+  let lost = true;
+
+  server.answer(() => {
+    if (lost) throw new TypeError("Lost response");
+    land();
+
+    return Response.json(livePage);
+  });
+
+  await act(async () => discardButton()!.click());
+  await press("Discard change");
+  await until(() => expect(button("Check again")).toBeDefined());
+  expect(dialog()?.textContent).toContain("We couldn’t tell whether that went through.");
+
+  lost = false;
+  await press("Check again");
+
+  await until(() => expect(text()).toContain("Nothing is waiting for review"));
+  expect(discards(server.sent).map((item) => item.body)).toEqual([
+    { expected_version: waitingPage.version },
+    { expected_version: waitingPage.version },
+  ]);
+});
+
+test.each([
+  { name: "its submitter", change: mine, roles: ["editor"], offered: true },
+  {
+    name: "its submitter, who also approves",
+    change: mine,
+    roles: ["editor", "approver"],
+    offered: true,
+  },
+  {
+    name: "someone who saved to it",
+    change: { ...revision, contributors: ["editor-1", "me"] },
+    roles: ["editor"],
+    offered: true,
+  },
+  {
+    name: "whoever is writing a draft of it",
+    change: { ...revision, status: "draft" as const, submitted_by: null, contributors: ["me"] },
+    roles: ["editor"],
+    offered: true,
+  },
+  { name: "another editor", change: revision, roles: ["editor"], offered: false },
+  {
+    name: "an approver who didn't work on it",
+    change: revision,
+    roles: ["editor", "approver"],
+    offered: false,
+  },
+  {
+    name: "its submitter without the editor role",
+    change: mine,
+    roles: ["reader"],
+    offered: false,
+  },
+  {
+    name: "its submitter, once it's rejected",
+    change: { ...mine, status: "rejected" as const },
+    roles: ["editor"],
+    offered: false,
+  },
+])(
+  "the review screen offers to discard a change to $name: $offered",
+  async ({ change, roles, offered }) => {
+    await renderChange("review", change, roles);
+
+    expect(!!discardButton()).toBe(offered);
+  },
+);
+
+test("the submitter discards a change from the review screen, which then says so and leads back", async () => {
+  const { server } = await renderChange("review");
+
+  await act(async () => discardButton()!.click());
+  await until(() => expect(dialog()?.textContent).toContain("Discard this change?"));
+  await press("Discard change");
+
+  await until(() => expect(text()).toContain("The page is back to its live content."));
+  expect(discards(server.sent)).toEqual([
+    {
+      method: "POST",
+      path: `/pages/${PAGE}/revision/discard`,
+      body: { expected_version: waitingPage.version },
+    },
+  ]);
+  expect(text()).not.toContain("Nothing is waiting for review on this page");
+  expect(host.querySelector('a[href="/reviews"]')?.textContent).toBe("Back to the review queue");
+  // A site page: no category and no parent
+  expect(host.querySelector(`a[href="/site-pages/${PAGE}"]`)?.textContent).toBe("Open the page");
+  expect(
+    client
+      .getQueryData<ReviewQueueEntry[]>(["content", "review-queue"])
+      ?.map((item) => item.page_id),
+  ).toEqual([]);
+  await until(() => expect(document.activeElement?.textContent).toContain("Change discarded"));
+});
+
+test("cancelling a discard from the review screen changes nothing", async () => {
+  const { server } = await renderChange("review");
+
+  await act(async () => discardButton()!.click());
+  await until(() => expect(dialog()).not.toBeNull());
+  await press("Cancel");
+  await until(() => expect(dialog()).toBeNull());
+
+  expect(server.sent).toEqual([]);
+  expect(text()).toContain("Waiting for review");
+  expect(discardButton()).toBeDefined();
+});
+
+test("a discard from the review screen over a version saved since says so in the dialog", async () => {
+  const { server } = await renderChange("review");
+  server.answer(() =>
+    Response.json({ error: "version_conflict", message: "Changed elsewhere." }, { status: 409 }),
+  );
+
+  await act(async () => discardButton()!.click());
+  await press("Discard change");
+
+  await until(() => expect(dialog()?.textContent).toContain("Changed elsewhere."));
+  expect(text()).toContain("Waiting for review");
+});
+
+test("a discard from the review screen whose answer was lost is confirmed by reading the page back", async () => {
+  const { server, land } = await renderChange("review");
+  server.answer(() => {
+    land();
+    throw new TypeError("Lost response");
+  });
+
+  await act(async () => discardButton()!.click());
+  await press("Discard change");
+
+  await until(() => expect(text()).toContain("The page is back to its live content."));
+  expect(discards(server.sent)).toHaveLength(1);
+});
