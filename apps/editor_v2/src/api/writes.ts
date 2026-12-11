@@ -143,7 +143,7 @@ type RevisionRejection = { reviewed: ApiRevision; comment: string };
 type RevisionPublication = { revision?: ApiRevision; page?: ApiPage };
 
 /** The page on screen and the open change on it that the editor takes back. */
-type RevisionDiscard = {
+export type RevisionDiscard = {
   base: ServerPageBaseline;
   categories: readonly Category[];
   revision: ApiRevision;

@@ -61,8 +61,8 @@ import {
   useUnsavedWork,
 } from "./unsaved-work";
 import { UnsavedWorkOffer } from "./unsaved-work-offer";
-import { ApiProblemText } from "./api-problems";
-import { pageAttemptMessages } from "./remote-page-dialogs";
+import { DiscardChangeDialog } from "./discard-change";
+import { serviceOf } from "./service-pages";
 
 type SessionListener = (id: string, session: PageSession | undefined) => void;
 
@@ -229,9 +229,7 @@ function RemotePageEditor({
     !!revision &&
     (revision.submitted_by === me || revision.contributors.includes(me));
 
-  const service = services?.find(
-    (item) => server.id === item.id || server.url.startsWith(`${item.url}/`),
-  );
+  const service = serviceOf(services, server);
 
   const servicePages = useQuery({
     ...serviceQuery(api, service?.id ?? ""),
@@ -434,11 +432,6 @@ function RemotePageEditor({
     discardSnapshot.current = store.getSnapshot();
     void discard.press(() => ({ base: session.getBaseline(), categories, revision }));
   };
-
-  const discardMessages = pageAttemptMessages(
-    discard.outcome,
-    "The change could not be discarded. Try again.",
-  );
 
   const discardAction = () =>
     discardable && (
@@ -1085,18 +1078,13 @@ function RemotePageEditor({
           answerKeptWork();
         }}
       />
-      <ConfirmDialog
+      <DiscardChangeDialog
         open={confirmingDiscard}
         onOpenChange={setConfirmingDiscard}
-        title="Discard this change?"
-        description={`Its edits will be deleted${
-          server.pending_revision?.status === "submitted"
-            ? " and it will be removed from the review queue"
-            : ""
-        }. The page will go back to its live content.`}
-        confirmLabel={discard.state === "unsettled" ? "Check again" : "Discard change"}
+        submitted={server.pending_revision?.status === "submitted"}
+        outcome={discard.outcome}
+        unsettled={discard.state === "unsettled"}
         pending={discardPending}
-        error={discardMessages.length > 0 && <ApiProblemText messages={discardMessages} />}
         // Once the change has gone, or a newer version turned its button off, the focus goes to the page
         finalFocus={() => {
           if (discardable && !stale && discard.outcome?.kind !== "landed") return true;
