@@ -110,7 +110,13 @@ vi.mock("./submission-confirmation", () => ({
 
 vi.mock("./applicant-name-display", () => ({
   __esModule: true,
-  default: () => <div data-testid="applicant-name-display" />,
+  default: (props: { steps: unknown[]; declarantName?: unknown }) => (
+    <div
+      data-testid="applicant-name-display"
+      data-steps={props.steps.length}
+      data-declarant-name={JSON.stringify(props.declarantName)}
+    />
+  ),
 }));
 
 vi.mock("../lib/analytics", () => ({ trackEvent: vi.fn() }));
@@ -642,6 +648,34 @@ describe("FormRenderer", () => {
       />,
     );
     expect(screen.getByTestId("applicant-name-display")).toBeInTheDocument();
+  });
+
+  it("passes the form's steps and the declaration's declarantName to ApplicantNameDisplay", () => {
+    const declarantName = [
+      {
+        stepId: "guardian-details",
+        first: "guardian-first-name",
+        last: "guardian-last-name",
+      },
+    ];
+    const guardianStep = makeStep("guardian-details");
+    const step = { ...makeStep("declaration"), declarantName };
+    render(
+      <FormRenderer
+        form={mockForm}
+        formMeta={makeMeta({ steps: [guardianStep, step] }) as any}
+        stepId="declaration"
+        visibleSteps={[step]}
+        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
+        submissionState={mockSubmissionState as any}
+      />,
+    );
+    const display = screen.getByTestId("applicant-name-display");
+    expect(display).toHaveAttribute("data-steps", "2");
+    expect(display).toHaveAttribute(
+      "data-declarant-name",
+      JSON.stringify(declarantName),
+    );
   });
 
   it("renders SubmissionConfirmation on submission-confirmation step", () => {

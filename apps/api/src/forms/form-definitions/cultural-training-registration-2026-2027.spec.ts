@@ -126,6 +126,25 @@ describe("cultural-training-registration-2026-2027 applicant email recipient", (
   });
 });
 
+describe("cultural-training-registration-2026-2027 declarant name", () => {
+  // The declaration shows the first source on a visible step, so every name
+  // field it names must exist or the guardian route falls back to the child.
+  it("names only fields that exist on their step", async () => {
+    const c = await contract();
+    const declaration = c.steps.find((s) => s.stepId === "declaration");
+    expect(declaration?.declarantName?.map((s) => s.stepId)).toEqual([
+      "guardian-details",
+      "applicant-details",
+    ]);
+    for (const { stepId, ...parts } of declaration?.declarantName ?? []) {
+      const fieldIds = c.steps
+        .find((s) => s.stepId === stepId)
+        ?.elements.map((e) => e.fieldId);
+      expect(fieldIds).toEqual(expect.arrayContaining(Object.values(parts)));
+    }
+  });
+});
+
 describe("cultural-training-registration-2026-2027 ID or passport", () => {
   // Barbadians give their national ID; anyone else gives a passport number.
   it.each([
