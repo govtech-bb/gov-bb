@@ -62,6 +62,7 @@ import {
 } from "./unsaved-work";
 import { UnsavedWorkOffer } from "./unsaved-work-offer";
 import { DiscardChangeDialog } from "./discard-change";
+import { serviceOf } from "./service-pages";
 
 type SessionListener = (id: string, session: PageSession | undefined) => void;
 
@@ -228,9 +229,7 @@ function RemotePageEditor({
     !!revision &&
     (revision.submitted_by === me || revision.contributors.includes(me));
 
-  const service = services?.find(
-    (item) => server.id === item.id || server.url.startsWith(`${item.url}/`),
-  );
+  const service = serviceOf(services, server);
 
   const servicePages = useQuery({
     ...serviceQuery(api, service?.id ?? ""),

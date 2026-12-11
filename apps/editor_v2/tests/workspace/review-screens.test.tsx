@@ -15,6 +15,7 @@ import {
   type ApiPage,
   type ApiRevision,
   type ReviewQueueEntry,
+  type ServiceSummary,
 } from "../../src/api/client";
 import { Toaster } from "../../src/ui/toast";
 import { ReviewQueueScreen, ReviewScreen } from "../../src/workspace/review-screens";
@@ -110,6 +111,8 @@ function contentApi(
   let pageRead: () => Response | Promise<Response> = () =>
     Response.json({ error: "not_found" }, { status: 404 });
 
+  let services: ServiceSummary[] = [];
+
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const path = new URL(url).pathname + new URL(url).search;
     const method = init?.method ?? "GET";
@@ -149,6 +152,8 @@ function contentApi(
 
     if (path === `/pages/${PAGE}`) return pageRead();
 
+    if (path === "/services") return Response.json(services);
+
     return Response.json({ error: "not_found" }, { status: 404 });
   });
 
@@ -158,6 +163,7 @@ function contentApi(
     answer: (next: () => Response | Promise<Response>) => void (decision = next),
     revisionRead: (next: () => Response | Promise<Response>) => void (revisionRead = next),
     pageRead: (next: () => Response | Promise<Response>) => void (pageRead = next),
+    services: (next: ServiceSummary[]) => void (services = next),
     replace: (next: ApiRevision | null) => void (current = next),
     reads: () =>
       fetch.mock.calls.filter(([url]) => String(url).endsWith(`/pages/${PAGE}/revision`)),
@@ -200,6 +206,7 @@ async function render(
       createRoute({ getParentRoute: () => rootRoute, path: "/reviews" }),
       createRoute({ getParentRoute: () => rootRoute, path: "/reviews/$pageId" }),
       createRoute({ getParentRoute: () => rootRoute, path: "/site-pages/$pageId" }),
+      createRoute({ getParentRoute: () => rootRoute, path: "/services/$serviceId/$documentId" }),
     ]),
     history: createMemoryHistory({
       initialEntries: [screen === "queue" ? "/reviews" : `/reviews/${PAGE}`],
@@ -1206,6 +1213,50 @@ test("the submitter discards a change from the review screen, which then says so
       ?.map((item) => item.page_id),
   ).toEqual([]);
   await until(() => expect(document.activeElement?.textContent).toContain("Change discarded"));
+});
+
+test("a page in a service leads back to it in its service after a discard", async () => {
+  const SERVICE = "66666666-6666-4666-8666-666666666666";
+
+  const service = (id: string, url: string): ServiceSummary => ({
+    id,
+    url,
+    title: url,
+    category: { slug: "money", title: "Money" },
+    visibility: "public",
+    form_id: null,
+    has_start_page: false,
+    page_count: 2,
+    updated_at: VERSION,
+  });
+
+  const inService: ApiPage = {
+    ...livePage,
+    category_id: "77777777-7777-4777-8777-777777777777",
+    parent_id: SERVICE,
+  };
+
+  const { server } = await renderChange("review");
+  // Listed first, and its url starts the page's but isn't a parent of it
+  server.services([
+    service("88888888-8888-4888-8888-888888888888", "/money/severance"),
+    service(SERVICE, "/money"),
+  ]);
+  server.answer(() => {
+    server.replace(null);
+
+    return Response.json(inService);
+  });
+
+  await act(async () => discardButton()!.click());
+  await press("Discard change");
+
+  await until(() =>
+    expect(host.querySelector(`a[href="/services/${SERVICE}/${PAGE}"]`)?.textContent).toBe(
+      "Open the page",
+    ),
+  );
+  expect(host.querySelector(`a[href="/site-pages/${PAGE}"]`)).toBeNull();
 });
 
 test("cancelling a discard from the review screen changes nothing", async () => {

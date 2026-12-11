@@ -33,6 +33,7 @@ import { listLoadView } from "./list-load-view";
 import { LoadFailure } from "./load-failure";
 import { brokenLinks, linkConfirmation, linksInMarkdown } from "./broken-links";
 import { useDiscardChange } from "./discard-change";
+import { serviceOf } from "./service-pages";
 
 const when = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
@@ -472,9 +473,7 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
   );
 
   if (discarded?.id === pageId) {
-    const service = services?.find(
-      (item) => item.id === pageId || discarded.url.startsWith(`${item.url}/`),
-    );
+    const service = serviceOf(services, discarded);
 
     const page = service ? (
       <Link
