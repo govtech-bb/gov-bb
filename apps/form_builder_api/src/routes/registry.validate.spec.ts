@@ -273,6 +273,76 @@ describe("POST /builder/registry/validate — catchment routing needs a mapped w
   });
 });
 
+// #4195: the Deploy-gate half of `pnpm validate-recipes`' declarantName
+// guard, so a field renamed in the builder or editor_v2 is caught too.
+describe("POST /builder/registry/validate — declarantName fields exist", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getFullCatalogMock.mockResolvedValue(getCatalog());
+  });
+
+  function declarantRecipe(last: string) {
+    return {
+      ...makeRecipe([]),
+      steps: [
+        {
+          stepId: "guardian-details",
+          title: "Guardian details",
+          elements: [
+            {
+              ref: "components/first-name",
+              overrides: { fieldId: "guardian-first-name" },
+            },
+            {
+              ref: "components/last-name",
+              overrides: { fieldId: "guardian-last-name" },
+            },
+          ],
+        },
+        {
+          stepId: "declaration",
+          title: "Declaration",
+          declarantName: [
+            { stepId: "guardian-details", first: "guardian-first-name", last },
+          ],
+          elements: [],
+        },
+      ],
+    };
+  }
+
+  it("rejects a declarantName field that is not on its step", async () => {
+    const res = mockRes();
+
+    await validateHandler(
+      { body: { recipe: declarantRecipe("guardian-surname") } } as Request,
+      res,
+    );
+
+    expect(res.body).toEqual({
+      ok: false,
+      issues: [
+        {
+          path: "steps[declaration].declarantName[0]",
+          message:
+            '"last" field "guardian-surname" is not on step "guardian-details"',
+        },
+      ],
+    });
+  });
+
+  it("accepts a declarantName whose fields all exist", async () => {
+    const res = mockRes();
+
+    await validateHandler(
+      { body: { recipe: declarantRecipe("guardian-last-name") } } as Request,
+      res,
+    );
+
+    expect(res.body).toMatchObject({ ok: true });
+  });
+});
+
 // #2713: the Deploy-gate half of `pnpm validate-recipes`' override-key guard.
 // The legacy Deploy sends the draft's overrides verbatim and commits them as
 // sent, so an unknown key the schema parse would strip must be caught here, on

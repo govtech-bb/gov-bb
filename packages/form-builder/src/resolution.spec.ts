@@ -2,6 +2,7 @@ import {
   hydrateForm,
   collectUnknownRefs,
   collectGenericRequiredMessages,
+  collectMissingDeclarantNameFields,
 } from "./resolution";
 import { UnknownRefError } from "./errors";
 import { getCatalog, getRegistryItem } from "./catalog";
@@ -1217,5 +1218,107 @@ describe("collectGenericRequiredMessages", () => {
     });
 
     expect(collectGenericRequiredMessages(recipe, catalog)).toEqual([]);
+  });
+});
+
+// ─── collectMissingDeclarantNameFields ───────────────────────────────────────
+
+describe("collectMissingDeclarantNameFields", () => {
+  let catalog: RegistryCatalog;
+
+  beforeEach(() => {
+    catalog = getCatalog();
+  });
+
+  function recipeWithDeclarant(
+    declarantName: NonNullable<
+      ServiceContractRecipe["steps"][number]["declarantName"]
+    >,
+  ): ServiceContractRecipe {
+    return makeRecipe({
+      steps: [
+        {
+          stepId: "guardian-details",
+          title: "Guardian details",
+          elements: [
+            {
+              ref: "components/first-name",
+              overrides: { fieldId: "guardian-first-name" },
+            },
+            {
+              ref: "components/last-name",
+              overrides: { fieldId: "guardian-last-name" },
+            },
+          ],
+        },
+        {
+          // A block's children, at their default ids.
+          stepId: "applicant-details",
+          title: "Applicant details",
+          elements: [{ ref: "blocks/personal-information" }],
+        },
+        {
+          stepId: "declaration",
+          title: "Declaration",
+          declarantName,
+          elements: [],
+        },
+      ],
+    });
+  }
+
+  it("returns [] when every source field exists, through overrides and blocks", () => {
+    const recipe = recipeWithDeclarant([
+      {
+        stepId: "guardian-details",
+        first: "guardian-first-name",
+        last: "guardian-last-name",
+      },
+      {
+        stepId: "applicant-details",
+        first: "first-name",
+        middle: "middle-name",
+        last: "last-name",
+      },
+    ]);
+
+    expect(collectMissingDeclarantNameFields(recipe, catalog)).toEqual([]);
+  });
+
+  it("names the step, the entry and the missing field id", () => {
+    const recipe = recipeWithDeclarant([
+      {
+        stepId: "guardian-details",
+        first: "guardian-first-name",
+        middle: "guardian-middle-names",
+        last: "guardian-surname",
+      },
+    ]);
+
+    expect(collectMissingDeclarantNameFields(recipe, catalog)).toEqual([
+      {
+        path: "steps[declaration].declarantName[0]",
+        message:
+          '"middle" field "guardian-middle-names" is not on step "guardian-details"',
+      },
+      {
+        path: "steps[declaration].declarantName[0]",
+        message:
+          '"last" field "guardian-surname" is not on step "guardian-details"',
+      },
+    ]);
+  });
+
+  it("flags a source step that does not exist", () => {
+    const recipe = recipeWithDeclarant([
+      { stepId: "parent-details", first: "first-name", last: "last-name" },
+    ]);
+
+    expect(collectMissingDeclarantNameFields(recipe, catalog)).toEqual([
+      {
+        path: "steps[declaration].declarantName[0]",
+        message: 'step "parent-details" does not exist',
+      },
+    ]);
   });
 });

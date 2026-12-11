@@ -7,6 +7,10 @@ import {
   serializeRecipe,
   serviceContractRecipeSchema,
 } from "@govtech-bb/form-types";
+import {
+  collectMissingDeclarantNameFields,
+  getCatalog,
+} from "@govtech-bb/form-builder";
 import { BUILTIN_REGISTRY } from "@govtech-bb/registry";
 import {
   checkRegistryRefsResolve,
@@ -121,6 +125,11 @@ async function main(): Promise<void> {
     errors.push(...checkFileFieldsDeclareTypes(recipe, relative));
     errors.push(
       ...checkRequiredErrorsAreSpecific(recipe, relative, BUILTIN_REGISTRY),
+    );
+    errors.push(
+      ...collectMissingDeclarantNameFields(recipe, getCatalog()).map(
+        ({ path, message }) => `${relative}: ${path}: ${message}`,
+      ),
     );
     allRefs.push(...refsOf(recipe, file));
   }
