@@ -12,7 +12,7 @@ form_id: cultural-training-registration-2026-2027
 
 Use this service to register for the National Community Cultural Training Programme 2026 to 2027.
 
-The Youth Development Programme, part of the Division of Youth Affairs, runs the training.
+This training is run by the Youth Development Programme, part of the Division of Youth Affairs.
 
 ## Who can register
 
