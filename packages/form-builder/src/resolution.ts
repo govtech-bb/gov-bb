@@ -127,6 +127,8 @@ export interface MissingDeclarantNameField {
  * once refs are resolved against `catalog`. A step with `declarantName` no
  * longer falls back to matching the name by field id, so a renamed or removed
  * field would leave the declaration showing no name, with nothing erroring.
+ * A repeatable source step is flagged too: its answers are a list of
+ * instances, which the declaration skips.
  *
  * Shared by the `pnpm validate-recipes` guard and the Deploy gate. Unresolved
  * refs are skipped; `collectUnknownRefs` owns those.
@@ -136,6 +138,7 @@ export function collectMissingDeclarantNameFields(
   catalog: RegistryCatalog,
 ): MissingDeclarantNameField[] {
   const fieldIdsByStep = new Map<string, Set<string>>();
+  const repeatableSteps = new Set<string>();
   for (const recipeStep of recipe.steps) {
     const fieldIds = new Set<string>();
     for (const element of recipeStep.elements) {
@@ -146,6 +149,9 @@ export function collectMissingDeclarantNameFields(
       }
     }
     fieldIdsByStep.set(recipeStep.stepId, fieldIds);
+    if (recipeStep.behaviours?.some((b) => b.type === "repeatable")) {
+      repeatableSteps.add(recipeStep.stepId);
+    }
   }
 
   const found: MissingDeclarantNameField[] = [];
@@ -159,6 +165,13 @@ export function collectMissingDeclarantNameFields(
         found.push({
           path,
           message: `${entry}: step "${stepId}" does not exist`,
+        });
+        return;
+      }
+      if (repeatableSteps.has(stepId)) {
+        found.push({
+          path,
+          message: `${entry}: step "${stepId}" is repeatable, so the declaration can't show a name from it`,
         });
         return;
       }
