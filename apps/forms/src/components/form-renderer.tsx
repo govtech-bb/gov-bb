@@ -867,7 +867,11 @@ function ActiveStep({
           )}
 
           {currentStep.stepId === "declaration" && (
-            <ApplicantNameDisplay form={form} />
+            <ApplicantNameDisplay
+              form={form}
+              steps={formMeta.steps}
+              declarantName={currentStep.declarantName}
+            />
           )}
 
           {fieldGroups.map((group) => {
