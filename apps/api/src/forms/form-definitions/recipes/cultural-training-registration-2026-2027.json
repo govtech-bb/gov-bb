@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-11T17:13:02.000Z",
+  "updatedAt": "2026-12-11T18:00:42.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -3744,6 +3744,20 @@
     {
       "stepId": "declaration",
       "title": "Confirm and submit your application",
+      "declarantName": [
+        {
+          "stepId": "guardian-details",
+          "first": "guardian-first-name",
+          "middle": "guardian-middle-names",
+          "last": "guardian-last-name"
+        },
+        {
+          "stepId": "applicant-details",
+          "first": "applicant-first-name",
+          "middle": "applicant-middle-names",
+          "last": "applicant-last-name"
+        }
+      ],
       "elements": [
         {
           "ref": "components/confirmation",

@@ -11,10 +11,13 @@ import type { Mock } from "vitest";
  * - Resolves the camelCase naming (firstName, otherNames, lastName)
  * - Resolves the `your-*` naming (your-first-name, …)
  * - Displays the current date formatted DD/MM/YYYY
+ * - With a recipe's declarantName, shows the first visible source's name
  */
 
 import { render, screen } from "@testing-library/react";
 import { useStore } from "@tanstack/react-form";
+import type { DeclarantNameSource } from "@govtech-bb/form-types";
+import type { ClientFormStep, ClientPrimitive } from "@forms/types";
 import ApplicantNameDisplay from "./applicant-name-display";
 
 vi.mock("@tanstack/react-form", () => ({
@@ -35,7 +38,9 @@ describe("ApplicantNameDisplay", () => {
 
   it("returns null when both firstName and lastName are undefined", () => {
     mockUseStore.mockReturnValue({});
-    const { container } = render(<ApplicantNameDisplay form={mockForm} />);
+    const { container } = render(
+      <ApplicantNameDisplay form={mockForm} steps={[]} />,
+    );
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -44,7 +49,9 @@ describe("ApplicantNameDisplay", () => {
       "applicant-details_applicant-first-name": "",
       "applicant-details_applicant-last-name": "",
     });
-    const { container } = render(<ApplicantNameDisplay form={mockForm} />);
+    const { container } = render(
+      <ApplicantNameDisplay form={mockForm} steps={[]} />,
+    );
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -52,7 +59,9 @@ describe("ApplicantNameDisplay", () => {
     mockUseStore.mockReturnValue({
       "applicant-details_applicant-first-name": "Alice",
     });
-    const { container } = render(<ApplicantNameDisplay form={mockForm} />);
+    const { container } = render(
+      <ApplicantNameDisplay form={mockForm} steps={[]} />,
+    );
     expect(container.querySelector(".form-page__applicant")).toBeTruthy();
   });
 
@@ -61,7 +70,7 @@ describe("ApplicantNameDisplay", () => {
       "applicant-details_applicant-first-name": "Alice",
       "applicant-details_applicant-last-name": "Smith",
     });
-    render(<ApplicantNameDisplay form={mockForm} />);
+    render(<ApplicantNameDisplay form={mockForm} steps={[]} />);
     expect(screen.getByText(/Alice Smith/)).toBeInTheDocument();
   });
 
@@ -72,7 +81,7 @@ describe("ApplicantNameDisplay", () => {
       "personal-data_otherNames": "Marie",
       "personal-data_lastName": "Doe",
     });
-    render(<ApplicantNameDisplay form={mockForm} />);
+    render(<ApplicantNameDisplay form={mockForm} steps={[]} />);
     expect(screen.getByText(/Jane Marie Doe/)).toBeInTheDocument();
   });
 
@@ -84,7 +93,7 @@ describe("ApplicantNameDisplay", () => {
       "about-you_your-middle-name": "Adaeze",
       "about-you_your-last-name": "Belgrave",
     });
-    render(<ApplicantNameDisplay form={mockForm} />);
+    render(<ApplicantNameDisplay form={mockForm} steps={[]} />);
     expect(screen.getByText(/Grace Adaeze Belgrave/)).toBeInTheDocument();
   });
 
@@ -93,7 +102,9 @@ describe("ApplicantNameDisplay", () => {
       "personal-data_firstName": "Jane",
       "personal-data_lastName": "Doe",
     });
-    const { container } = render(<ApplicantNameDisplay form={mockForm} />);
+    const { container } = render(
+      <ApplicantNameDisplay form={mockForm} steps={[]} />,
+    );
     const applicantP = container.querySelector(
       ".form-page__applicant p:first-of-type",
     );
@@ -104,7 +115,9 @@ describe("ApplicantNameDisplay", () => {
     mockUseStore.mockReturnValue({
       "applicant-details_applicant-first-name": "Alice",
     });
-    const { container } = render(<ApplicantNameDisplay form={mockForm} />);
+    const { container } = render(
+      <ApplicantNameDisplay form={mockForm} steps={[]} />,
+    );
     // Inspect the actual rendered text directly rather than a /Alice/ regex
     // that would also match "Alice Smith". The Applicant paragraph must end
     // with the first name and contain no second word that could leak from
@@ -124,7 +137,9 @@ describe("ApplicantNameDisplay", () => {
       mockUseStore.mockReturnValue({
         "applicant-details_applicant-first-name": "Alice",
       });
-      const { container } = render(<ApplicantNameDisplay form={mockForm} />);
+      const { container } = render(
+        <ApplicantNameDisplay form={mockForm} steps={[]} />,
+      );
       const dateP = container.querySelector(
         ".form-page__applicant p:last-of-type",
       );
@@ -143,5 +158,137 @@ describe("ApplicantNameDisplay", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("with a recipe's declarantName (cultural training routes)", () => {
+    const field = (stepId: string, fieldId: string): ClientPrimitive => ({
+      id: `${stepId}_${fieldId}`,
+      fieldId,
+      stepId,
+      name: fieldId,
+      label: fieldId,
+      htmlType: "text",
+      disabled: false,
+      hidden: false,
+      behaviours: [],
+    });
+    const nameFields = (stepId: string, prefix: string) =>
+      ["first-name", "middle-names", "last-name"].map((part) =>
+        field(stepId, `${prefix}-${part}`),
+      );
+    const onRoute = (value: string) => [
+      {
+        type: "stepConditionalOn" as const,
+        targetStepId: "who-are-you-registering",
+        targetFieldId: "who-are-you-registering",
+        operator: "equal" as const,
+        value,
+      },
+    ];
+    const steps: ClientFormStep[] = [
+      {
+        stepId: "who-are-you-registering",
+        title: "Who are you registering?",
+        fields: [field("who-are-you-registering", "who-are-you-registering")],
+      },
+      {
+        stepId: "guardian-details",
+        title: "Your details",
+        behaviours: onRoute("someone-else"),
+        fields: nameFields("guardian-details", "guardian"),
+      },
+      {
+        stepId: "applicant-details",
+        title: "Your details",
+        fields: nameFields("applicant-details", "applicant"),
+      },
+      {
+        stepId: "parent-details",
+        title: "Your parent or guardian",
+        behaviours: onRoute("myself"),
+        fields: nameFields("parent-details", "parent"),
+      },
+    ];
+    const declarantName: DeclarantNameSource[] = [
+      {
+        stepId: "guardian-details",
+        first: "guardian-first-name",
+        middle: "guardian-middle-names",
+        last: "guardian-last-name",
+      },
+      {
+        stepId: "applicant-details",
+        first: "applicant-first-name",
+        middle: "applicant-middle-names",
+        last: "applicant-last-name",
+      },
+    ];
+    const guardian = {
+      "guardian-details_guardian-first-name": "Maria",
+      "guardian-details_guardian-middle-names": "Ann",
+      "guardian-details_guardian-last-name": "Clarke",
+    };
+    const youngPerson = {
+      "applicant-details_applicant-first-name": "Jaden",
+      "applicant-details_applicant-middle-names": "Kofi",
+      "applicant-details_applicant-last-name": "Clarke",
+    };
+    const parent = {
+      "parent-details_parent-first-name": "Denise",
+      "parent-details_parent-middle-names": "Joy",
+      "parent-details_parent-last-name": "Clarke",
+    };
+    const nameShown = (values: Record<string, string>) => {
+      mockUseStore.mockReturnValue(values);
+      const { container } = render(
+        <ApplicantNameDisplay
+          form={mockForm}
+          steps={steps}
+          declarantName={declarantName}
+        />,
+      );
+      return container
+        .querySelector(".form-page__applicant p:first-of-type")
+        ?.textContent?.replace(/^Applicant's name:\s+/, "")
+        .trim();
+    };
+
+    it("shows the guardian's name when they register someone else", () => {
+      expect(
+        nameShown({
+          "who-are-you-registering_who-are-you-registering": "someone-else",
+          ...guardian,
+          ...youngPerson,
+        }),
+      ).toBe("Maria Ann Clarke");
+    });
+
+    it("shows a self-registrant's own full name, not their parent's middle names", () => {
+      expect(
+        nameShown({
+          "who-are-you-registering_who-are-you-registering": "myself",
+          ...youngPerson,
+          ...parent,
+        }),
+      ).toBe("Jaden Kofi Clarke");
+    });
+
+    it("ignores guardian answers left behind after switching to registering themselves", () => {
+      expect(
+        nameShown({
+          "who-are-you-registering_who-are-you-registering": "myself",
+          ...guardian,
+          ...youngPerson,
+        }),
+      ).toBe("Jaden Kofi Clarke");
+    });
+
+    it("renders nothing when no source has a name yet", () => {
+      expect(
+        nameShown({
+          "who-are-you-registering_who-are-you-registering": "someone-else",
+        }),
+      ).toBeUndefined();
+    });
   });
 });
