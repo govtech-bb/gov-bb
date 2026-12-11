@@ -8,10 +8,12 @@ import {
 import {
   classifyRecipientField,
   serviceContractRecipeSchema,
+  type Primitive,
   type ServiceContract,
   type SubmissionValues,
 } from "@govtech-bb/form-types";
 import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { validateField } from "@govtech-bb/form-validation";
 import { ExpressionsModule } from "@/expressions/expressions.module";
 import { ExpressionsService } from "@/expressions/expressions.service";
 
@@ -311,5 +313,37 @@ describe("cultural-training-registration-2026-2027 email and telephone", () => {
       }),
     );
     expect(shown).toEqual(expected);
+  });
+});
+
+describe("cultural-training-registration-2026-2027 current status", () => {
+  const NOT_BOTH =
+    "Select 'Not working', or select 'Working full-time', 'Working part-time' or 'Self-employed', not both";
+
+  async function currentStatusErrors(selected: string[]) {
+    const c = await contract();
+    const field = c.steps
+      .find((s) => s.stepId === "school-or-work")
+      ?.elements?.find((e) => e.fieldId === "current-status");
+    if (!field) throw new Error("current-status is missing");
+    return validateField(field as unknown as Primitive, selected, {});
+  }
+
+  it.each(["working-full-time", "working-part-time", "self-employed"])(
+    "rejects not-working with %s",
+    async (working) => {
+      expect(await currentStatusErrors(["not-working", working])).toEqual([
+        NOT_BOTH,
+      ]);
+    },
+  );
+
+  it.each([
+    [["not-working", "at-school-full-time"]],
+    [["not-working", "at-school-part-time"]],
+    [["not-working", "other"]],
+    [["working-part-time", "at-school-part-time", "self-employed"]],
+  ])("accepts %j", async (selected) => {
+    expect(await currentStatusErrors(selected)).toEqual([]);
   });
 });
