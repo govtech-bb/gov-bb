@@ -34,6 +34,9 @@ export interface RecipeStepDraft {
   // is carried through untouched — without that a republish would strip the
   // segments and leave every `{token}` in the body unfilled.
   conditionalMarkdown?: FormStep["conditionalMarkdown"];
+  // Whose name the declaration step shows. No editor yet, so it is carried
+  // through untouched, or a republish would show the wrong person's name.
+  declarantName?: FormStep["declarantName"];
 }
 
 // Editor-only id mirrors RecipeFieldDraft.id: minted on deserialize, stripped on
