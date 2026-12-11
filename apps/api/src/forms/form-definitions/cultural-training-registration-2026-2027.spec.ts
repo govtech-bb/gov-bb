@@ -268,6 +268,22 @@ describe("cultural-training-registration-2026-2027 parent or guardian agreement"
     if (!active) throw new Error("declaration step is missing");
     expect(AGREEMENT_FIELDS.filter((id) => active.has(id))).toEqual(shown);
   });
+
+  // The young person ticks this box themselves. The wording was agreed with
+  // DOYA (#4189), so a builder or AI edit that changes it should fail CI.
+  it("asks a 16-year-old to confirm they have consent, in the agreed wording", async () => {
+    const c = await contract();
+    const field = c.steps
+      .find((s) => s.stepId === "declaration")
+      ?.elements?.find((e) => e.fieldId === "parent-confirmed");
+    if (!field) throw new Error("parent-confirmed is missing");
+    expect(field.options?.map((o) => o.label)).toEqual([
+      "I confirm that I have the consent of my parent or guardian to complete this registration.",
+    ]);
+    expect(field.validations?.required?.error).toBe(
+      "Confirm that you have the consent of your parent or guardian to complete this registration.",
+    );
+  });
 });
 
 describe("cultural-training-registration-2026-2027 email and telephone", () => {
