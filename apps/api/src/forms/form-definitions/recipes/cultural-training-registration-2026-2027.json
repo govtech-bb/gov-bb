@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-11T21:50:34.000Z",
+  "updatedAt": "2026-12-11T22:07:24.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -270,6 +270,16 @@
               "required": {
                 "value": true,
                 "error": "Date of birth is required"
+              },
+              "min": {
+                "value": 9,
+                "transform": "yearsSince",
+                "error": "Only people aged 9 or older can register for this programme. Check the date of birth is correct."
+              },
+              "max": {
+                "value": 21,
+                "transform": "yearsSince",
+                "error": "Only people aged 21 or younger can register for this programme. Check the date of birth is correct."
               }
             }
           }
