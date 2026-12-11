@@ -450,6 +450,49 @@ describe("a proposal that leaves out existing steps (#3876)", () => {
       "Changed",
     );
   });
+
+  it("keeps the declaration's declarantName, which the assistant can't author", () => {
+    const declarantName = [
+      {
+        stepId: "one",
+        first: "first-name",
+        last: "last-name",
+      },
+    ];
+    const withDeclarant = {
+      ...draft,
+      steps: [
+        ...draft.steps,
+        {
+          stepId: "declaration",
+          title: "Declaration",
+          fields: [],
+          behaviours: [],
+          declarantName,
+        },
+      ],
+    } as unknown as RecipeDraft;
+    const result = prepareFormDraft(
+      withDeclarant,
+      {
+        formId: "fixed",
+        title: "Form",
+        steps: [
+          step("one"),
+          step("two", "Changed"),
+          step("three"),
+          step("declaration", "Confirm and submit"),
+        ],
+      },
+      getCatalog(),
+      true,
+    );
+    const declaration = result.steps.find(
+      (item) => item.stepId === "declaration",
+    );
+    expect(declaration?.title).toBe("Confirm and submit");
+    expect(declaration?.declarantName).toEqual(declarantName);
+  });
 });
 
 it("restores only inert transcript data and separates users and documents", () => {
