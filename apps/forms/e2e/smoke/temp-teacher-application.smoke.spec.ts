@@ -161,10 +161,12 @@ test.describe("Temporary Teacher Application — Live Smoke", () => {
     // ─── Declaration ─────────────────────────────────────────────────────────
     expectStep(page, "declaration", { exact: true });
     // #456: the applicant's name (from the earlier name fields) and today's
-    // date (DD/MM/YYYY) auto-render read-only on the declaration step.
+    // date ("December 11th, 2026") auto-render read-only on the declaration step.
     const applicant = page.locator(".form-page__applicant");
     await expect(applicant).toContainText(`${firstName} ${lastName}`);
-    await expect(applicant).toContainText(/\b\d{2}\/\d{2}\/\d{4}\b/);
+    await expect(applicant).toContainText(
+      /\b[A-Z][a-z]+ \d{1,2}(st|nd|rd|th), \d{4}\b/,
+    );
     await page
       .locator(`fieldset[id="declaration_declaration-confirmed"]`)
       .getByRole("checkbox")
