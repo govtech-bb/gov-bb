@@ -176,6 +176,9 @@ export function hydrateForm(
       ...(recipeStep.declarantName !== undefined
         ? { declarantName: recipeStep.declarantName }
         : {}),
+      ...(recipeStep.declarantLabel !== undefined
+        ? { declarantLabel: recipeStep.declarantLabel }
+        : {}),
     };
   });
 

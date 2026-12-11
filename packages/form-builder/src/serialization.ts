@@ -140,6 +140,9 @@ export function serializeRecipeDraft(
         ...(stepDraft.declarantName !== undefined
           ? { declarantName: stepDraft.declarantName }
           : {}),
+        ...(stepDraft.declarantLabel !== undefined
+          ? { declarantLabel: stepDraft.declarantLabel }
+          : {}),
       };
 
       return step;
@@ -259,6 +262,9 @@ export function deserializeRecipe(
           : {}),
         ...(recipeStep.declarantName !== undefined
           ? { declarantName: recipeStep.declarantName }
+          : {}),
+        ...(recipeStep.declarantLabel !== undefined
+          ? { declarantLabel: recipeStep.declarantLabel }
           : {}),
       };
     },

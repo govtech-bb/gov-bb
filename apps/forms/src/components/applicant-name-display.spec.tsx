@@ -12,6 +12,7 @@ import type { Mock } from "vitest";
  * - Resolves the `your-*` naming (your-first-name, …)
  * - Displays the current date formatted DD/MM/YYYY
  * - With a recipe's declarantName, shows the first visible source's name
+ * - Labels the name with the step's declarantLabel, else "Applicant's name:"
  */
 
 import { render, screen } from "@testing-library/react";
@@ -238,18 +239,24 @@ describe("ApplicantNameDisplay", () => {
       "parent-details_parent-middle-names": "Joy",
       "parent-details_parent-last-name": "Clarke",
     };
-    const nameShown = (values: Record<string, string>) => {
+    const nameShown = (
+      values: Record<string, string>,
+      labelProps: { declarantLabel?: string } = {
+        declarantLabel: "Your name:",
+      },
+    ) => {
       mockUseStore.mockReturnValue(values);
       const { container } = render(
         <ApplicantNameDisplay
           form={mockForm}
           steps={steps}
           declarantName={declarantName}
+          {...labelProps}
         />,
       );
       return container
         .querySelector(".form-page__applicant p:first-of-type")
-        ?.textContent?.replace(/^Applicant's name:\s+/, "")
+        ?.textContent?.replace(/\s+/g, " ")
         .trim();
     };
 
@@ -260,7 +267,7 @@ describe("ApplicantNameDisplay", () => {
           ...guardian,
           ...youngPerson,
         }),
-      ).toBe("Maria Ann Clarke");
+      ).toBe("Your name: Maria Ann Clarke");
     });
 
     it("shows a self-registrant's own full name, not their parent's middle names", () => {
@@ -270,7 +277,7 @@ describe("ApplicantNameDisplay", () => {
           ...youngPerson,
           ...parent,
         }),
-      ).toBe("Jaden Kofi Clarke");
+      ).toBe("Your name: Jaden Kofi Clarke");
     });
 
     it("ignores guardian answers left behind after switching to registering themselves", () => {
@@ -280,7 +287,19 @@ describe("ApplicantNameDisplay", () => {
           ...guardian,
           ...youngPerson,
         }),
-      ).toBe("Jaden Kofi Clarke");
+      ).toBe("Your name: Jaden Kofi Clarke");
+    });
+
+    it('keeps "Applicant\'s name:" when the step sets no label', () => {
+      expect(
+        nameShown(
+          {
+            "who-are-you-registering_who-are-you-registering": "myself",
+            ...youngPerson,
+          },
+          {},
+        ),
+      ).toBe("Applicant's name: Jaden Kofi Clarke");
     });
 
     it("renders nothing when no source has a name yet", () => {

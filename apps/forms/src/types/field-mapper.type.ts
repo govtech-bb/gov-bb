@@ -76,6 +76,7 @@ export interface ClientFormStep {
   /** Suppress the "Submission ID" on the confirmation page (anonymous forms). */
   hideReferenceNumber?: boolean;
   declarantName?: DeclarantNameSource[];
+  declarantLabel?: string;
 }
 
 export interface ClientServiceContract {
