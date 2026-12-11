@@ -3790,6 +3790,26 @@
               }
             ]
           }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "how-did-you-find-out-school",
+            "label": "Which school did you hear about it from?",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "how-did-you-find-out",
+                "operator": "equal",
+                "value": "school"
+              }
+            ]
+          }
         }
       ]
     },
