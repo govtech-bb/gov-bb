@@ -42,8 +42,8 @@
  * Test 1, a parent registering a 12-year-old, reveals the school name,
  * experience for 1 of its 2 areas, medical conditions "allergies" and "other",
  * a club, "Other" for how they found out, and a separate
- * emergency contact with their own address. The young person lives with the
- * parent, so their own address fields stay hidden.
+ * emergency contact with their own address. The young person doesn't live with
+ * the parent, so their own address fields show once that question is answered.
  * Test 2, a 16-year-old registering themselves, takes the parent route and
  * leaves their own email and telephone blank. The parent lives with them and
  * is their emergency contact, so that step is skipped. The experience,
@@ -156,7 +156,16 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
       page.locator(`[id="${step}_applicant-email"]`),
       "the self-registering email field must not show on this route",
     ).toHaveCount(0);
+    await expect(
+      page.locator(`[id="${step}_young-person-address-line-1"]`),
+      "the address must stay hidden until the same-address question is answered",
+    ).toHaveCount(0);
     await selectRadio(page, step, "applicant-same-address-as-guardian", "yes");
+    await expect(
+      page.locator(`[id="${step}_young-person-address-line-1"]`),
+    ).toHaveCount(0);
+    await selectRadio(page, step, "applicant-same-address-as-guardian", "no");
+    await fillAddress(page, step, "young-person");
     await advance(page, step);
 
     // ─── Their emergency contact (the guardian said they are not it) ─────────
