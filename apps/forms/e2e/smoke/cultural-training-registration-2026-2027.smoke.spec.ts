@@ -261,6 +261,15 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
 
     // ─── Your contact details: email and telephone optional under 17 ─────────
     step = expectStep(page, "applicant-contact-details", { exact: true });
+    for (const id of ["young-applicant-email", "young-applicant-telephone"]) {
+      await expect(page.locator(`label[for="${step}_${id}"]`)).toContainText(
+        "(optional)",
+      );
+    }
+    await expect(
+      page.locator(`[id="${step}_applicant-email"]`),
+      "the 17-or-over email field must not show under 17",
+    ).toHaveCount(0);
     await fillAddress(page, step, "applicant");
     await advance(page, step);
 
@@ -335,6 +344,11 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
 
     // ─── Your contact details: email is required at 17 or over ───────────────
     step = expectStep(page, "applicant-contact-details", { exact: true });
+    for (const id of ["applicant-email", "applicant-telephone"]) {
+      await expect(
+        page.locator(`label[for="${step}_${id}"]`),
+      ).not.toContainText("(optional)");
+    }
     await fillField(page, step, "applicant-email", "smoke-test@example.com");
     await fillField(page, step, "applicant-telephone", "246-230-1234");
     await fillAddress(page, step, "applicant");
