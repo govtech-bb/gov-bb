@@ -1187,11 +1187,13 @@ test("the submitter discards a change from the review screen, which then says so
   await press("Discard change");
 
   await until(() => expect(text()).toContain("The page is back to its live content."));
+  // The version of the change on screen, not the page's newer one: edits saved since are refused, not discarded unseen
+  expect(mine.version).not.toBe(waitingPage.version);
   expect(discards(server.sent)).toEqual([
     {
       method: "POST",
       path: `/pages/${PAGE}/revision/discard`,
-      body: { expected_version: waitingPage.version },
+      body: { expected_version: mine.version },
     },
   ]);
   expect(text()).not.toContain("Nothing is waiting for review on this page");
@@ -1219,17 +1221,41 @@ test("cancelling a discard from the review screen changes nothing", async () => 
   expect(discardButton()).toBeDefined();
 });
 
-test("a discard from the review screen over a version saved since says so in the dialog", async () => {
+test.each([
+  {
+    name: "a version saved since",
+    status: 409,
+    body: { error: "version_conflict", message: "Changed elsewhere." },
+  },
+  {
+    name: "a refusal",
+    status: 403,
+    body: { error: "forbidden", message: "Changed elsewhere." },
+  },
+])("a discard from the review screen refused for $name says why in the dialog", async (refused) => {
   const { server } = await renderChange("review");
-  server.answer(() =>
-    Response.json({ error: "version_conflict", message: "Changed elsewhere." }, { status: 409 }),
-  );
+  server.answer(() => Response.json(refused.body, { status: refused.status }));
 
   await act(async () => discardButton()!.click());
   await press("Discard change");
 
   await until(() => expect(dialog()?.textContent).toContain("Changed elsewhere."));
   expect(text()).toContain("Waiting for review");
+});
+
+test("a change that went from the queue before its discard was sent sends nothing, and its row goes", async () => {
+  const { server } = await renderChange("queue");
+  // Published, rejected or discarded elsewhere since the queue was read
+  server.replace(null);
+
+  await act(async () => discardButton()!.click());
+  await press("Discard change");
+
+  await until(() =>
+    expect(dialog()?.textContent).toContain("The change could not be discarded. Try again."),
+  );
+  await until(() => expect(text()).toContain("Nothing is waiting for review"));
+  expect(server.sent).toEqual([]);
 });
 
 test("a discard from the review screen whose answer was lost is confirmed by reading the page back", async () => {

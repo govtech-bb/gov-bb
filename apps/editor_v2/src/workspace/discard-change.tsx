@@ -71,6 +71,15 @@ export function useDiscardChange(
   const pending = reading || discard.state === "sending" || discard.state === "checking";
   const unsettled = discard.state === "unsettled";
 
+  // The button that opened the dialog, which a refusal can take away with its row
+  const opener = useRef<Element | null>(null);
+
+  // The dialog says why it failed; the change and the queue are read again
+  const reread = (pageId: string) => {
+    void client.invalidateQueries({ queryKey: revisionQuery(api, pageId).queryKey });
+    void client.invalidateQueries({ queryKey: reviewQueueQuery(api).queryKey });
+  };
+
   const settled = useEffectEvent((outcome: Outcome<{ page: ApiPage }>) => {
     if (!offered) return;
 
@@ -79,13 +88,10 @@ export function useDiscardChange(
       client.setQueryData(reviewQueueQuery(api).queryKey, (queue) =>
         queue?.filter((entry) => entry.page_id !== offered.pageId),
       );
+      client.setQueryData(pageQuery(api, offered.pageId).queryKey, outcome.answer.page);
       setOpen(false);
       discarded(outcome.answer.page);
-    } else if (outcome.kind !== "unknown") {
-      // The dialog says why; the change and the queue are read again
-      void client.invalidateQueries({ queryKey: revisionQuery(api, offered.pageId).queryKey });
-      void client.invalidateQueries({ queryKey: reviewQueueQuery(api).queryKey });
-    }
+    } else if (outcome.kind !== "unknown") reread(offered.pageId);
   });
 
   useLayoutEffect(() => {
@@ -115,9 +121,12 @@ export function useDiscardChange(
           client.fetchQuery({ ...revisionQuery(api, offered.pageId), staleTime: 0 }),
       ]);
 
-      // Only the page's id and version are sent; categories only word the answer, which isn't shown here
+      // The version of the change on screen, so edits saved to it since are refused rather than discarded unseen.
+      // Only the page's id and version are sent; categories only word the answer, which isn't shown here.
+      const version = offered.revision?.version ?? page.version;
+
       sent.current = {
-        base: { page, markdown: pageToMarkdown(page, []) },
+        base: { page: { ...page, version }, markdown: pageToMarkdown(page, []) },
         categories: [],
         revision,
       };
@@ -125,6 +134,8 @@ export function useDiscardChange(
       setUnread({
         kind: error instanceof ApiFailure && error.status === 401 ? "signed-out" : "missing",
       });
+      // Such as a change decided or discarded elsewhere since the screen read it
+      reread(offered.pageId);
 
       return;
     } finally {
@@ -147,6 +158,7 @@ export function useDiscardChange(
         setUnread(undefined);
       }
 
+      opener.current = document.activeElement;
       setOffered(next);
       setOpen(true);
     },
@@ -158,7 +170,12 @@ export function useDiscardChange(
         outcome={unread ?? discard.outcome}
         unsettled={unsettled}
         pending={pending}
-        finalFocus={() => (discard.outcome?.kind === "landed" ? (focus() ?? true) : true)}
+        // Once the change has gone, or its row with it, the focus goes where the screen says
+        finalFocus={() =>
+          discard.outcome?.kind === "landed" || !opener.current?.isConnected
+            ? (focus() ?? true)
+            : true
+        }
         onConfirm={() => void confirm()}
       />
     ),

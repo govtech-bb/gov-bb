@@ -516,6 +516,7 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
           description="It may have been published, rejected or discarded."
           actions={back}
         />
+        {discard.dialog}
       </div>
     );
 
