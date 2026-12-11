@@ -112,9 +112,17 @@ describe('/services page (#3244)', () => {
     expect(html.match(/<li/g)).toHaveLength(1)
   })
 
+  it('is headed "Government services" in the h1 and the tab title', () => {
+    expect(render([])).toMatch(/<h1[^>]*>Government services<\/h1>/)
+    const head = (Route.options.head as () => { meta: object[] })()
+    expect(head.meta).toContainEqual({
+      title: 'Government services | Government of Barbados',
+    })
+  })
+
   // An empty api_v2 list replaces the static one, never falls back to it.
   it('shows no services for an empty api_v2 list', () => {
-    expect(render([])).toContain('No alpha services yet.')
+    expect(render([])).toContain('No government services yet.')
   })
 })
 

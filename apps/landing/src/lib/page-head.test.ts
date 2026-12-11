@@ -33,15 +33,15 @@ describe('seoTags', () => {
 
 describe('pageHead', () => {
   it('suffixes the title and sets the description', () => {
-    const { meta } = pageHead('Alpha services', 'Browse services')
+    const { meta } = pageHead('Government services', 'Browse services')
     expect(findMeta(meta, 'description')?.content).toBe('Browse services')
     expect(meta.find((m) => 'title' in m)).toEqual({
-      title: 'Alpha services | Government of Barbados',
+      title: 'Government services | Government of Barbados',
     })
   })
 
   it('adds canonical + og tags when a path is given', () => {
-    const head = pageHead('Alpha services', 'Browse services', {
+    const head = pageHead('Government services', 'Browse services', {
       path: '/services',
     })
     expect(findMeta(head.meta, 'og:url')?.content).toBe(`${SITE_URL}/services`)
