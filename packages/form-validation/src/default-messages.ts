@@ -43,6 +43,8 @@ export function defaultValidationMessage(
     case "maxItems":
     case "maxSelection":
       return `Select at most ${value}`;
+    case "exclusiveGroups":
+      return "Select options from one group only";
     // Synthetic date codes emitted by validateDateField (dates have no single
     // rule type for "the value entered isn't a real/complete date").
     case "invalid_date":

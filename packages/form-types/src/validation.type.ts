@@ -64,6 +64,7 @@ export const validationTypeSchema = z.enum([
   "radio",
   "minSelection",
   "maxSelection",
+  "exclusiveGroups",
   "email",
   "phone",
   "fileTypes",
