@@ -135,6 +135,7 @@ export {
 } from "./form-step.type";
 
 export type {
+  DeclarantNameSource,
   FormStep,
   RecipeFormStep,
   RecipeFormStepField,

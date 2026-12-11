@@ -173,6 +173,9 @@ export function hydrateForm(
       ...(recipeStep.conditionalMarkdown !== undefined
         ? { conditionalMarkdown: recipeStep.conditionalMarkdown }
         : {}),
+      ...(recipeStep.declarantName !== undefined
+        ? { declarantName: recipeStep.declarantName }
+        : {}),
     };
   });
 

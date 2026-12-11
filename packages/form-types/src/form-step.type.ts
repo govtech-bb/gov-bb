@@ -7,6 +7,14 @@ import {
 } from "./behavior.type";
 import { kebabIdSchema } from "./id-pattern";
 
+const declarantNameSourceSchema = z.object({
+  stepId: kebabIdSchema,
+  first: kebabIdSchema,
+  middle: kebabIdSchema.optional(),
+  last: kebabIdSchema,
+});
+export type DeclarantNameSource = z.infer<typeof declarantNameSourceSchema>;
+
 export const formStepSchema = z.object({
   stepId: kebabIdSchema,
   title: z.string(),
@@ -32,6 +40,11 @@ export const formStepSchema = z.object({
   // an anonymous form (e.g. the exit survey) that issues no meaningful
   // reference, the design shows no ID. Omitted ⇒ the ID is shown as before.
   hideReferenceNumber: z.boolean().optional(),
+  // Whose name the declaration step shows, for a form where the person
+  // declaring depends on the route (a guardian registering a child, or the
+  // young person themselves). The first source whose step is visible and has
+  // a first or last name wins. Omitted ⇒ the name is matched by field id.
+  declarantName: z.array(declarantNameSourceSchema).min(1).optional(),
   // Retired (#2442): confirmation copy lives in `markdownContent`, which the
   // serving path renders; `nextSteps` was silently dropped. Reject the dead key
   // at the schema — not just the file-scan invariant — so DB state, AI drafts
