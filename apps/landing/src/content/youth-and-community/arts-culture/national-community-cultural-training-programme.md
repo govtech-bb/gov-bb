@@ -14,13 +14,15 @@ Use this service to register for the National Community Cultural Training Progra
 
 The Youth Development Programme, part of the Division of Youth Affairs, runs the training.
 
+## Who can register
+
+You can register if you are aged 9 to 21.
+
+A parent or guardian can register their child, or a young person in their care.
+
+If you are 16 or under and registering yourself, your parent or guardian must give their details and agree to your registration. Have them with you when you fill in the form.
+
 ## What you learn
-
-Training lasts 10 weeks, for 4 hours a week. This is 40 hours of beginner training in total.
-
-Training takes place in communities across Barbados, for example at community centres, schools and churches.
-
-Not every subject is offered at every location, so you may need to travel to learn the one you want. Locations may change before the training starts.
 
 You can learn:
 
@@ -36,13 +38,11 @@ You can learn:
 - violin
 - voice training
 
-## Who can register
+Training lasts 10 weeks, for 4 hours a week. This is 40 hours of beginner training in total.
 
-You can register if you are aged 9 to 21.
+Training takes place in communities across Barbados, for example at community centres, schools and churches.
 
-A parent or guardian can register their child, or a young person in their care.
-
-If you are 16 or under and registering yourself, your parent or guardian must give their details and agree to your registration. Have them with you when you fill in the form.
+Not every subject is offered at every location, so you may need to travel to learn the one you want. Locations may change before the training starts.
 
 ## Before you start
 
