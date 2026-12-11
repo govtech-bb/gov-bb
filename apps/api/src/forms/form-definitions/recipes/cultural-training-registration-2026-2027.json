@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-11T19:40:41.000Z",
+  "updatedAt": "2026-12-11T20:28:55.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -3912,14 +3912,14 @@
             },
             "options": [
               {
-                "label": "I am the parent or guardian of the person being registered, and I agree to this registration.",
+                "label": "I confirm that I have the consent of my parent or guardian to complete this registration.",
                 "value": "confirmed"
               }
             ],
             "validations": {
               "required": {
                 "value": true,
-                "error": "Your parent or guardian must confirm that they agree to this registration"
+                "error": "Confirm that you have the consent of your parent or guardian to complete this registration."
               }
             },
             "behaviours": [

@@ -239,6 +239,34 @@ describe("cultural-training-registration-2026-2027 photo permission label", () =
   });
 });
 
+describe("cultural-training-registration-2026-2027 parent or guardian agreement", () => {
+  const AGREEMENT_FIELDS = ["guardian-confirmed", "parent-confirmed"];
+
+  it.each([
+    [
+      "a 16-year-old registering themselves",
+      answers("myself", 16),
+      ["parent-confirmed"],
+    ],
+    ["a 17-year-old registering themselves", answers("myself", 17), []],
+    [
+      "a parent registering a 16-year-old",
+      answers("someone-else", 16),
+      ["guardian-confirmed"],
+    ],
+    [
+      "a parent registering a 17-year-old",
+      answers("someone-else", 17),
+      ["guardian-confirmed"],
+    ],
+  ])("shows %s the right box", async (_, values, shown) => {
+    const c = await contract();
+    const { activeFieldsByInstance } = evaluateFormConditions(c, values);
+    const active = activeFieldsByInstance.get("declaration")?.[0];
+    expect(AGREEMENT_FIELDS.filter((id) => active?.has(id))).toEqual(shown);
+  });
+});
+
 describe("cultural-training-registration-2026-2027 email and telephone", () => {
   // "(optional)" comes from a field's static required rule, so whoever may
   // leave email and telephone blank must get fields that are always optional.
