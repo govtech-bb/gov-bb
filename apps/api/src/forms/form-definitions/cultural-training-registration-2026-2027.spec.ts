@@ -428,7 +428,11 @@ describe("cultural-training-registration-2026-2027 age limit", () => {
     vi.useRealTimers();
   });
 
-  async function dateOfBirthErrors(dateOfBirth: string) {
+  async function dateOfBirthErrors(dateOfBirth: {
+    day: string;
+    month: string;
+    year: string;
+  }) {
     const c = await contract();
     const field = c.steps
       .find((s) => s.stepId === "applicant-details")
@@ -438,16 +442,28 @@ describe("cultural-training-registration-2026-2027 age limit", () => {
   }
 
   it.each([
-    ["someone who turns 9 tomorrow", "2017-12-12", [TOO_YOUNG]],
-    ["someone who turns 9 today", "2017-12-11", []],
-    ["someone who turns 22 tomorrow", "2004-12-12", []],
-    ["someone who turns 22 today", "2004-12-11", [TOO_OLD]],
+    [
+      "someone who turns 9 tomorrow",
+      { day: "12", month: "12", year: "2017" },
+      [TOO_YOUNG],
+    ],
+    ["someone who turns 9 today", { day: "11", month: "12", year: "2017" }, []],
+    [
+      "someone who turns 22 tomorrow",
+      { day: "12", month: "12", year: "2004" },
+      [],
+    ],
+    [
+      "someone who turns 22 today",
+      { day: "11", month: "12", year: "2004" },
+      [TOO_OLD],
+    ],
   ])("checks the age of %s", async (_, dateOfBirth, expected) => {
     expect(await dateOfBirthErrors(dateOfBirth)).toEqual(expected);
   });
 
   it.each(["myself", "someone-else"] as const)(
-    "applies to the young person's date of birth when registering %s",
+    "uses the one date of birth field for the young person when registering %s",
     async (who) => {
       const c = await contract();
       const { activeFieldsByInstance } = evaluateFormConditions(
