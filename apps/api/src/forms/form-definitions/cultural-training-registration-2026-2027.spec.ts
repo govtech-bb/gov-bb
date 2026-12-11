@@ -284,3 +284,44 @@ describe("cultural-training-registration-2026-2027 email and telephone", () => {
     expect(shown).toEqual(expected);
   });
 });
+
+describe("cultural-training-registration-2026-2027 which school", () => {
+  // DOYA asked which school, to see whether school outreach is reaching
+  // anyone. Only "School" asks it, and it is optional.
+  const OPTIONS = [
+    "community-outreach",
+    "radio",
+    "television",
+    "newspaper",
+    "social-media",
+    "friend-or-family",
+    "church-or-community-group",
+    "other",
+  ];
+  it.each<[string, boolean]>([
+    ["school", true],
+    ...OPTIONS.map((option): [string, boolean] => [option, false]),
+  ])("%s keeps the school answer: %s", async (option, kept) => {
+    const c = await contract();
+    const values = {
+      "how-did-you-find-out": {
+        "how-did-you-find-out": option,
+        "how-did-you-find-out-school": "Harrison College",
+      },
+    } as unknown as SubmissionValues;
+    const { visibleValues } = evaluateFormConditions(c, values);
+    const step = (visibleValues as Record<string, Record<string, unknown>>)[
+      "how-did-you-find-out"
+    ];
+    expect(step?.["how-did-you-find-out-school"] !== undefined).toBe(kept);
+  });
+
+  it("is optional", async () => {
+    const c = await contract();
+    const field = c.steps
+      .find((s) => s.stepId === "how-did-you-find-out")
+      ?.elements.find((e) => e.fieldId === "how-did-you-find-out-school");
+    expect(field, "how-did-you-find-out-school is missing").toBeDefined();
+    expect(field!.validations?.required?.value).toBe(false);
+  });
+});

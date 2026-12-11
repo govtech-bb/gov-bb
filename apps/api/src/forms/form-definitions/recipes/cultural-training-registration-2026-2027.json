@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-11T19:40:41.000Z",
+  "updatedAt": "2026-12-11T20:29:14.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -3774,6 +3774,26 @@
                 "targetFieldId": "how-did-you-find-out",
                 "operator": "equal",
                 "value": "other"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "how-did-you-find-out-school",
+            "label": "Which school did you hear about it from?",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "how-did-you-find-out",
+                "operator": "equal",
+                "value": "school"
               }
             ]
           }
