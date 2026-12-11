@@ -33,6 +33,7 @@ const REASONS: Record<string, string> = {
   maxItems: 'Too many selected',
   minSelection: 'Too few selected',
   maxSelection: 'Too many selected',
+  exclusiveGroups: 'Clashing options selected',
   radio: 'No option chosen',
   fileTypes: 'File type not allowed',
   maxSize: 'File too large',

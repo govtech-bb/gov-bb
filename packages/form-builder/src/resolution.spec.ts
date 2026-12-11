@@ -842,6 +842,29 @@ describe("hydrateForm", () => {
     expect(contract.steps[0].conditionalTitle).toBeUndefined();
   });
 
+  it("carries a step's declarantName through to the hydrated step", () => {
+    const declarantName = [
+      {
+        stepId: "guardian-details",
+        first: "guardian-first-name",
+        last: "guardian-last-name",
+      },
+    ];
+    const recipe = makeRecipe({
+      steps: [
+        {
+          stepId: "declaration",
+          title: "Confirm and submit",
+          declarantName,
+          elements: [],
+        },
+      ],
+    });
+
+    const contract = hydrateForm(recipe, catalog);
+    expect(contract.steps[0].declarantName).toEqual(declarantName);
+  });
+
   it("carries a step's markdownContent through to the hydrated step", () => {
     const recipe = makeRecipe({
       steps: [

@@ -137,6 +137,9 @@ export function serializeRecipeDraft(
         ...(stepDraft.conditionalMarkdown !== undefined
           ? { conditionalMarkdown: stepDraft.conditionalMarkdown }
           : {}),
+        ...(stepDraft.declarantName !== undefined
+          ? { declarantName: stepDraft.declarantName }
+          : {}),
       };
 
       return step;
@@ -253,6 +256,9 @@ export function deserializeRecipe(
         ...(markdownContent !== undefined ? { markdownContent } : {}),
         ...(recipeStep.conditionalMarkdown !== undefined
           ? { conditionalMarkdown: recipeStep.conditionalMarkdown }
+          : {}),
+        ...(recipeStep.declarantName !== undefined
+          ? { declarantName: recipeStep.declarantName }
           : {}),
       };
     },

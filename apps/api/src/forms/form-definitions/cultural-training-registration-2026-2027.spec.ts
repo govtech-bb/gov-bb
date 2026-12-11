@@ -126,6 +126,25 @@ describe("cultural-training-registration-2026-2027 applicant email recipient", (
   });
 });
 
+describe("cultural-training-registration-2026-2027 declarant name", () => {
+  // The declaration shows the first source on a visible step, so every name
+  // field it names must exist or the guardian route falls back to the child.
+  it("names only fields that exist on their step", async () => {
+    const c = await contract();
+    const declaration = c.steps.find((s) => s.stepId === "declaration");
+    expect(declaration?.declarantName?.map((s) => s.stepId)).toEqual([
+      "guardian-details",
+      "applicant-details",
+    ]);
+    for (const { stepId, ...parts } of declaration?.declarantName ?? []) {
+      const fieldIds = c.steps
+        .find((s) => s.stepId === stepId)
+        ?.elements.map((e) => e.fieldId);
+      expect(fieldIds).toEqual(expect.arrayContaining(Object.values(parts)));
+    }
+  });
+});
+
 describe("cultural-training-registration-2026-2027 ID or passport", () => {
   // Barbadians give their national ID; anyone else gives a passport number.
   it.each([
@@ -149,6 +168,45 @@ describe("cultural-training-registration-2026-2027 ID or passport", () => {
       (id) => step?.[id] !== undefined,
     );
     expect(ids).toEqual(kept);
+  });
+});
+
+describe("cultural-training-registration-2026-2027 young person's address", () => {
+  // Someone registering themselves always gives their address. A parent gives
+  // the young person's only after saying it differs from their own, so the
+  // fields must not show while the question is still unanswered. A "no" left
+  // over from the parent route must not show both sets. Each field carries its
+  // own copy of the condition, so every one is checked.
+  const APPLICANT_ADDRESS = [
+    "applicant-address-line-1",
+    "applicant-address-line-2",
+    "applicant-parish",
+  ];
+  const YOUNG_PERSON_ADDRESS = [
+    "young-person-address-line-1",
+    "young-person-address-line-2",
+    "young-person-parish",
+  ];
+  it.each([
+    ["myself", undefined, APPLICANT_ADDRESS],
+    ["myself", "no", APPLICANT_ADDRESS],
+    ["someone-else", undefined, []],
+    ["someone-else", "yes", []],
+    ["someone-else", "no", YOUNG_PERSON_ADDRESS],
+  ])("%s answering %j shows %j", async (who, sameAddress, shown) => {
+    const c = await contract();
+    const values = {
+      "who-are-you-registering": { "who-are-you-registering": who },
+      "applicant-contact-details": {
+        "applicant-same-address-as-guardian": sameAddress,
+      },
+    } as unknown as SubmissionValues;
+    const { activeFieldsByInstance } = evaluateFormConditions(c, values);
+    const active = activeFieldsByInstance.get("applicant-contact-details")?.[0];
+    const ids = [...APPLICANT_ADDRESS, ...YOUNG_PERSON_ADDRESS].filter((id) =>
+      active?.has(id),
+    );
+    expect(ids).toEqual(shown);
   });
 });
 

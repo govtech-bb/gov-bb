@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-10T04:13:24.000Z",
+  "updatedAt": "2026-12-11T18:04:44.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -542,9 +542,10 @@
             "behaviours": [
               {
                 "type": "fieldConditionalOn",
-                "targetFieldId": "applicant-same-address-as-guardian",
-                "operator": "notEqual",
-                "value": "yes"
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "myself"
               }
             ]
           }
@@ -562,9 +563,10 @@
             "behaviours": [
               {
                 "type": "fieldConditionalOn",
-                "targetFieldId": "applicant-same-address-as-guardian",
-                "operator": "notEqual",
-                "value": "yes"
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "myself"
               }
             ]
           }
@@ -576,9 +578,75 @@
             "behaviours": [
               {
                 "type": "fieldConditionalOn",
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "myself"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/address-lookup",
+          "overrides": {
+            "fieldId": "young-person-address-line-1",
+            "label": "Address line 1",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Enter their address"
+              }
+            },
+            "geocodeTargets": {
+              "line2FieldId": "young-person-address-line-2",
+              "parishFieldId": "young-person-parish"
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
                 "targetFieldId": "applicant-same-address-as-guardian",
-                "operator": "notEqual",
-                "value": "yes"
+                "operator": "equal",
+                "value": "no"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/address",
+          "overrides": {
+            "fieldId": "young-person-address-line-2",
+            "label": "Address line 2",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "applicant-same-address-as-guardian",
+                "operator": "equal",
+                "value": "no"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/parish",
+          "overrides": {
+            "fieldId": "young-person-parish",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select their parish"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "applicant-same-address-as-guardian",
+                "operator": "equal",
+                "value": "no"
               }
             ]
           }
@@ -3731,6 +3799,20 @@
     {
       "stepId": "declaration",
       "title": "Confirm and submit your application",
+      "declarantName": [
+        {
+          "stepId": "guardian-details",
+          "first": "guardian-first-name",
+          "middle": "guardian-middle-names",
+          "last": "guardian-last-name"
+        },
+        {
+          "stepId": "applicant-details",
+          "first": "applicant-first-name",
+          "middle": "applicant-middle-names",
+          "last": "applicant-last-name"
+        }
+      ],
       "elements": [
         {
           "ref": "components/confirmation",
