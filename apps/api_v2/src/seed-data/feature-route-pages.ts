@@ -5,7 +5,7 @@ export interface FeatureMeta {
   url: string;
   title: string;
   description: string;
-  category: string;
+  category?: string;
   subcategory?: string;
   keywords?: string[];
   visibility?: SeedPage["visibility"];
@@ -14,7 +14,7 @@ export interface FeatureMeta {
 /** The snapshot page for a landing route's `-meta.ts` `META`. */
 export const featureRoutePage = (meta: FeatureMeta): SeedPage => ({
   url: `/${meta.url}`,
-  category: meta.subcategory ?? meta.category,
+  category: meta.subcategory ?? meta.category ?? null,
   parent: null,
   title: meta.title,
   description: meta.description,

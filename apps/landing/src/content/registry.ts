@@ -170,12 +170,15 @@ const featurePages: Array<ContentPage> = Object.entries(featureMetaModules).map(
       )
     }
     const meta = parsed.data
-    if (!CATEGORY_BY_SLUG[meta.category]) {
+    if (meta.category && !CATEGORY_BY_SLUG[meta.category]) {
       throw new Error(
         `Feature "${meta.url}" references unknown category "${meta.category}". Add it to src/content/categories.ts.`,
       )
     }
-    if (meta.subcategory && !getSubcategory(meta.category, meta.subcategory)) {
+    if (
+      meta.subcategory &&
+      !(meta.category && getSubcategory(meta.category, meta.subcategory))
+    ) {
       throw new Error(
         `Feature "${meta.url}" sets subcategory "${meta.subcategory}" but category "${meta.category}" does not declare it.`,
       )
@@ -183,7 +186,7 @@ const featurePages: Array<ContentPage> = Object.entries(featureMetaModules).map(
     const frontmatter: Frontmatter = {
       title: meta.title,
       description: meta.description,
-      categories: [meta.category],
+      categories: meta.category ? [meta.category] : [],
       subcategory: meta.subcategory,
       visibility: meta.visibility,
       keywords: meta.keywords,
@@ -474,6 +477,39 @@ export function resolveBareSlugRedirect(
   if (!url || url === key) return undefined
   if (!isUrlVisible(url, viewer, overlay)) return undefined
   return url
+}
+
+/**
+ * Where pages that moved to another category went, old address → new (#4010).
+ * A page's category is part of its address, so moving one breaks bookmarks,
+ * emails and search results that still have the old address. api_v2 records
+ * a redirect when a move is published; this does the same for the static site
+ * until it reads api_v2.
+ */
+export const MOVED_PAGES: ReadonlyMap<string, string> = new Map([
+  [
+    'work-employment/apply-for-conductor-licence',
+    'business-trade/apply-for-conductor-licence',
+  ],
+])
+
+/**
+ * The new address of a moved page, or of its `/start` step, without a leading
+ * slash, or `undefined` when the address never moved or its page is not one
+ * the viewer may see. The step goes to the step at the new address, which goes
+ * on to the page if it has no form.
+ */
+export function resolveMovedPageRedirect(
+  path: string,
+  viewer: ViewLevel,
+  overlay?: ReadonlyMap<string, ViewLevel>,
+): string | undefined {
+  const key = path.replace(/^\/+|\/+$/g, '')
+  const step = key.endsWith('/start') ? '/start' : ''
+  const to = MOVED_PAGES.get(key.slice(0, key.length - step.length))
+  const page = to ? findPage(to) : undefined
+  if (!page || !isVisible(page, viewer, overlay)) return undefined
+  return `${page.url}${step}`
 }
 
 /**
