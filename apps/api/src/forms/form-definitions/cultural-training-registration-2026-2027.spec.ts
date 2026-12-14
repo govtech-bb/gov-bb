@@ -407,7 +407,28 @@ describe("cultural-training-registration-2026-2027 current status", () => {
     [["not-working", "at-school-part-time"]],
     [["not-working", "other"]],
     [["working-part-time", "at-school-part-time", "self-employed"]],
+    [["not-working", "vocational-training"]],
+    [["working-full-time", "vocational-training"]],
   ])("accepts %j", async (selected) => {
     expect(await currentStatusErrors(selected)).toEqual([]);
+  });
+
+  it.each<[string, boolean]>([
+    ["at-school-full-time", true],
+    ["at-school-part-time", true],
+    ["vocational-training", false],
+  ])("%s keeps the school name: %s", async (status, kept) => {
+    const c = await contract();
+    const values = {
+      "school-or-work": {
+        "current-status": [status],
+        "school-name": "Harrison College",
+      },
+    } as unknown as SubmissionValues;
+    const { visibleValues } = evaluateFormConditions(c, values);
+    const step = (visibleValues as Record<string, Record<string, unknown>>)[
+      "school-or-work"
+    ];
+    expect(step?.["school-name"] !== undefined).toBe(kept);
   });
 });
