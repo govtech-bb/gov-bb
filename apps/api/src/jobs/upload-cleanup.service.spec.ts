@@ -135,9 +135,9 @@ describe("UploadCleanupService", () => {
     listReturns([{ Key: key, LastModified: OLD }]);
     // The query filters by age only, not status — a pending_payment/error row
     // still references its files, so every status counts as a reference. The
-    // submission-vs-draft distinction lives in the SQL (UNION of both tables) and
-    // is exercised by the follow-up integration test; here one referencing row is
-    // enough to prove the key is spared.
+    // submission-vs-draft distinction lives in the SQL (UNION ALL of both tables)
+    // and is exercised by the follow-up integration test; here one referencing
+    // row is enough to prove the key is spared.
     dbQuery.mockResolvedValue([{ values: valuesWith(key) }]);
 
     const service = await makeService();
@@ -159,6 +159,13 @@ describe("UploadCleanupService", () => {
     expect(counts.kept).toBe(1);
     expect(counts.deleted).toBe(0);
     expect(s3Mock.commandCalls(DeleteObjectsCommand)).toHaveLength(0);
+    // Guard the drafts branch of the reference query: a draft reference is the
+    // main thing protecting an in-progress citizen's upload, so deleting the
+    // `UNION ALL … form_drafts` branch from the SQL must fail this test.
+    expect(dbQuery).toHaveBeenCalledWith(
+      expect.stringContaining('"form_drafts"'),
+      expect.anything(),
+    );
   });
 
   it("never lists an upload newer than the cutoff for deletion", async () => {
@@ -268,11 +275,19 @@ describe("UploadCleanupService", () => {
     const service = await makeService();
     await service.run();
 
-    // query(sql, [oldestStale, batchKeys]): the bound uses the OLDER date.
+    // query(sql, [oldestStale, batchKeys]): the submissions branch bounds by the
+    // OLDER date.
     expect(dbQuery).toHaveBeenCalledWith(
       expect.stringContaining("created_at >= $1"),
       [older, expect.arrayContaining([uploadKey("older.pdf")])],
     );
+    // The drafts branch must carry NO created_at bound: a draft can be created
+    // before a file is uploaded into it, so an age bound there could miss a live
+    // reference and delete the file. Guard it so the bound can't creep onto drafts.
+    const sql = dbQuery.mock.calls[0][0] as string;
+    const draftsBranch = sql.split("UNION ALL")[1];
+    expect(draftsBranch).toContain('"form_drafts"');
+    expect(draftsBranch).not.toContain("created_at");
   });
 
   it("batches DeleteObjects at 1000 keys per call", async () => {

@@ -202,7 +202,8 @@ export class UploadCleanupService {
    * table — which matters because submitted-form files are retained forever, so
    * the oldest stale upload can be ~launch date. The expression here MUST match
    * the index's exactly or the index is not used. Table names come from the
-   * entity metadata so a rename can't silently desync this raw query.
+   * entity metadata so a table rename can't silently desync this raw query; the
+   * column names (`created_at`, `values`) are fixed schema.
    */
   private async referencedKeys(
     batch: string[],
