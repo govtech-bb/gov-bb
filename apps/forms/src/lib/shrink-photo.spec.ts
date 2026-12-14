@@ -175,4 +175,23 @@ describe("shrinkPhoto", () => {
     await shrinkPhoto(photo(), LIMIT);
     expect(bitmap.close).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ["fit", () => 2 * MB],
+    ["too-big", () => 6 * MB],
+    ["failed", () => null],
+  ] as const)("empties the canvas when it is done (%s)", async (_, bytes) => {
+    bytesAt = bytes;
+    const make = document.createElement.bind(document);
+    let canvas: HTMLCanvasElement | undefined;
+    vi.spyOn(document, "createElement").mockImplementation(((tag: string) => {
+      const el = make(tag);
+      if (tag === "canvas") canvas = el as HTMLCanvasElement;
+      return el;
+    }) as typeof document.createElement);
+
+    await shrinkPhoto(photo(), LIMIT);
+
+    expect(canvas).toMatchObject({ width: 0, height: 0 });
+  });
 });

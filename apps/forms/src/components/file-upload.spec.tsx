@@ -596,6 +596,12 @@ describe("FileUpload", () => {
       expect(
         screen.getAllByRole("button", { name: "Dismiss photo.jpg" }),
       ).toHaveLength(1);
+      // The row shown while shrinking has Cancel, not Dismiss, so check it's
+      // gone and isn't still holding Continue.
+      expect(
+        screen.queryByRole("button", { name: "Cancel photo.jpg" }),
+      ).toBeNull();
+      expect(uploadBlock(limitedField.id)).toBeUndefined();
     });
 
     it("holds Continue while the photo is being made smaller", async () => {
