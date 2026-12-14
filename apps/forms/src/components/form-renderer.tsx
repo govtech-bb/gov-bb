@@ -491,14 +491,27 @@ function ActiveStep({
   // steps / first instances (renders exactly as before).
   const instanceMarker = getInstanceMarker(currentStep);
 
-  // Resolve the validators for a field. Pre-built validators live in
-  // formMeta.validationProperties (keyed by field id), but repeat-instance
-  // fields (`step~N_*`) are created after buildValidation runs, so they have no
-  // entry. Fall back to building them from the field's own `validations` so
-  // every repeat instance is validated like the first. (See #432.)
-  const resolveValidators = (field: ClientPrimitive) =>
-    formMeta.validationProperties[field.id] ??
-    buildFieldValidationProperties(field);
+  // Validators are built here, not in buildForm, so they read the live step
+  // list: "Add another" replaces formMeta.steps, and a repeat instance
+  // (`step~N_*`, #432) only exists after that. optionalIf is judged against it
+  // (#3999).
+  const liveSteps = React.useRef(formMeta.steps);
+  liveSteps.current = formMeta.steps;
+  const validatorsById = React.useMemo(
+    () => new Map<string, FieldValidationProperties>(),
+    [formMeta],
+  );
+  const resolveValidators = (field: ClientPrimitive) => {
+    let validators = validatorsById.get(field.id);
+    if (!validators) {
+      validators = buildFieldValidationProperties(
+        field,
+        () => liveSteps.current,
+      );
+      validatorsById.set(field.id, validators);
+    }
+    return validators;
+  };
 
   const handlePrevious = () => {
     const prevStep = visibleSteps[stepIndex - 1];
@@ -568,6 +581,7 @@ function ActiveStep({
         collectStepErrorCodes(
           failedFields,
           form.state.values as Record<string, unknown>,
+          formMeta.steps,
         ),
       ),
     );

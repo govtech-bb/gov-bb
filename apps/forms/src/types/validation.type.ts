@@ -31,10 +31,4 @@ export interface FieldValidationProperties<
   ): Promise<FieldError[] | undefined>;
 }
 
-type stepId = string;
-export interface FormValidation {
-  properties: Record<string, FieldValidationProperties>;
-  defaults: Record<stepId, FieldValue>;
-}
-
 export type FieldValidationErrors = Record<string, string[]>;

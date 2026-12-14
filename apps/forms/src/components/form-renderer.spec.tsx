@@ -169,7 +169,6 @@ function makeMeta(overrides: Record<string, unknown> = {}) {
     formId: "test-form",
     formTitle: "Test Form",
     steps: [],
-    validationProperties: {},
     contactDetails: undefined,
     defaultValues: {},
     repeatSettings: {},
@@ -960,40 +959,35 @@ describe("FormRenderer", () => {
     expect(renderers).toHaveLength(2);
   });
 
-  it("builds validators from the field when it is missing from validationProperties (repeat instances, #432)", () => {
+  // A repeat-instance field (step~N_*, #432) exists only after "Add another"
+  // replaces the step list, and optionalIf is judged against that list (#3999).
+  it("builds each field's validators once, reading the live step list", () => {
     const { buildFieldValidationProperties } = vi.mocked(formsLibMock);
-    // A repeat-instance field (step~N_*) that buildValidation never saw, so it
-    // has no entry in formMeta.validationProperties. Before the fix it would be
-    // rendered with no validators and silently bypass validation.
-    const repeatField = makePlainField("step-1~1_name", "name", "step-1~1");
-    const presentField = makePlainField("step-1~1_age", "age", "step-1~1");
-    const step = makeStep("step-1~1", [repeatField, presentField]);
-
-    render(
+    const nameField = makePlainField("step-1~1_name", "name", "step-1~1");
+    const ageField = makePlainField("step-1~1_age", "age", "step-1~1");
+    const step = makeStep("step-1~1", [nameField, ageField]);
+    const formMeta = makeMeta({ steps: [step] }) as { steps: unknown[] };
+    const renderStep = () => (
       <FormRenderer
         form={mockForm}
-        formMeta={
-          makeMeta({
-            steps: [step],
-            // Only `age` has a pre-built validator entry; `name` does not.
-            validationProperties: {
-              "step-1~1_age": { onDynamic: vi.fn(), onBlur: vi.fn() },
-            },
-          }) as any
-        }
+        formMeta={formMeta as any}
         stepId="step-1~1"
         visibleSteps={[step]}
         repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
-      />,
+      />
     );
 
-    // The missing field falls back to building validators from the field; the
-    // present field uses its pre-built entry and is not rebuilt.
-    expect(buildFieldValidationProperties).toHaveBeenCalledWith(repeatField);
-    expect(buildFieldValidationProperties).not.toHaveBeenCalledWith(
-      presentField,
-    );
+    const { rerender } = render(renderStep());
+    const addedStep = makeStep("step-1~2", []);
+    formMeta.steps = [step, addedStep];
+    rerender(renderStep());
+
+    const calls = buildFieldValidationProperties.mock.calls;
+    expect(calls.map(([field]) => field)).toEqual([nameField, ageField]);
+    for (const [, getSteps] of calls) {
+      expect(getSteps()).toEqual([step, addedStep]);
+    }
   });
 
   it("show-hide group: nests controlled fields inside its toggle renderer", () => {
