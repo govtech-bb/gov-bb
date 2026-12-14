@@ -32,7 +32,8 @@ branch (umbrella epic #4218). The work started in the fork
 `IsaiahSama/gov-bb` and moved here on 14 Dec 2026. Its closed fork issues are
 the history: a reference like `IsaiahSama/gov-bb#N` points there, and a bare
 `#N` is an issue in this repo. Drop this section once `forms-v2` merges into
-`main`.
+`main`. The commands below assume `gh` targets this repo; in a checkout
+whose `gh repo set-default` is a fork, add `-R govtech-bb/gov-bb`.
 
 - **Integration branch.** Branch from `forms-v2` and open PRs against it, not
   `main`. CI runs on it. Once CI is green and an independent reviewer agent
