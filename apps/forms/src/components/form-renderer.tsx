@@ -498,19 +498,25 @@ function ActiveStep({
   const liveSteps = React.useRef(formMeta.steps);
   liveSteps.current = formMeta.steps;
   // formMeta is the cache key: a refetched contract may change the rules.
+  // Within it, each field's validators are rebuilt when its resolved label
+  // changes: a date field's default messages ("Enter <label>") read the label,
+  // and conditionalLabel can change it on a later answer.
   const validatorsById = React.useMemo(
-    () => new Map<string, FieldValidationProperties>(),
+    () =>
+      new Map<
+        string,
+        { label: string; validators: FieldValidationProperties }
+      >(),
     [formMeta],
   );
   const resolveValidators = (field: ClientPrimitive) => {
-    let validators = validatorsById.get(field.id);
-    if (!validators) {
-      validators = buildFieldValidationProperties(
-        field,
-        () => liveSteps.current,
-      );
-      validatorsById.set(field.id, validators);
-    }
+    const cached = validatorsById.get(field.id);
+    if (cached?.label === field.label) return cached.validators;
+    const validators = buildFieldValidationProperties(
+      field,
+      () => liveSteps.current,
+    );
+    validatorsById.set(field.id, { label: field.label, validators });
     return validators;
   };
 

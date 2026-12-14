@@ -53,33 +53,46 @@ function serializeInsetEntry(entry: MockInsetEntry) {
   };
 }
 
+// The validators each field was last rendered with, by field id, so a test can
+// run them and read the message the applicant would see.
+const renderedValidators = vi.hoisted(
+  () => new Map<string, { onDynamic?: (input: any) => unknown }>(),
+);
+
 vi.mock("./field-renderer", () => ({
   __esModule: true,
   default: (props: {
     field: { id: string; label?: string; hint?: string };
+    validationProperties?: { onDynamic?: (input: any) => unknown };
     children?: ReactNode;
     formVersion?: string;
     insetFieldsByOption?: Map<string, MockInsetEntry[]>;
-  }) => (
-    <div
-      data-testid="field-renderer"
-      data-field-id={props.field.id}
-      data-label={props.field.label}
-      data-hint={props.field.hint}
-      data-form-version={props.formVersion}
-      data-inset-options={
-        props.insetFieldsByOption
-          ? JSON.stringify(
-              Array.from(props.insetFieldsByOption.entries()).map(
-                ([value, entries]) => [value, entries.map(serializeInsetEntry)],
-              ),
-            )
-          : ""
-      }
-    >
-      {props.children}
-    </div>
-  ),
+  }) => {
+    renderedValidators.set(props.field.id, props.validationProperties ?? {});
+    return (
+      <div
+        data-testid="field-renderer"
+        data-field-id={props.field.id}
+        data-label={props.field.label}
+        data-hint={props.field.hint}
+        data-form-version={props.formVersion}
+        data-inset-options={
+          props.insetFieldsByOption
+            ? JSON.stringify(
+                Array.from(props.insetFieldsByOption.entries()).map(
+                  ([value, entries]) => [
+                    value,
+                    entries.map(serializeInsetEntry),
+                  ],
+                ),
+              )
+            : ""
+        }
+      >
+        {props.children}
+      </div>
+    );
+  },
 }));
 
 vi.mock("./error-summary", () => ({
@@ -129,9 +142,12 @@ import { trackEvent } from "../lib/analytics";
 const mockTrackEvent = trackEvent as Mock;
 
 import * as formsLibMock from "@forms/lib";
-// The real collector, past the @forms/lib mock below, for the
-// form-validation-error payload tests (#3929).
-import { collectStepErrorCodes as realCollectStepErrorCodes } from "../lib/form-builder/validation-builder";
+// The real collector and builder, past the @forms/lib mock below, for the
+// form-validation-error payload tests (#3929) and the date-label test.
+import {
+  buildFieldValidationProperties as realBuildFieldValidationProperties,
+  collectStepErrorCodes as realCollectStepErrorCodes,
+} from "../lib/form-builder/validation-builder";
 
 vi.mock("@forms/lib", async () => ({
   // The real one, so per-answer titles, labels and hints resolve from the
@@ -1002,6 +1018,64 @@ describe("FormRenderer", () => {
       />,
     );
     expect(calls).toHaveLength(4);
+  });
+
+  // A date field's default messages read its label, so they must follow
+  // conditionalLabel when the answer that drives it changes.
+  it("rebuilds a field's validators when its resolved label changes", () => {
+    vi.mocked(formsLibMock.buildFieldValidationProperties).mockImplementation(
+      realBuildFieldValidationProperties,
+    );
+    let values: Record<string, unknown> = {
+      "applying-with_applying-with": "on-my-own",
+    };
+    mockUseStore.mockImplementation(
+      (_store: unknown, selector: (state: any) => any) =>
+        selector({ values, fieldMeta: {} }),
+    );
+    const step = makeStep("property", [
+      {
+        ...makePlainField("property_bought", "bought", "property"),
+        htmlType: "date",
+        label: "Date you bought the land",
+        conditionalLabel: [
+          {
+            targetStepId: "applying-with",
+            targetFieldId: "applying-with",
+            operator: "equal",
+            value: "with-another-person",
+            label: "Date you bought the land together",
+          },
+        ],
+        validations: { required: { value: true } },
+      },
+    ]);
+    const props = {
+      form: mockForm,
+      formMeta: makeMeta() as any,
+      stepId: "property",
+      visibleSteps: [step],
+      repeatableStepSettingsRef: mockRepeatableStepSettingsRef as any,
+      submissionState: mockSubmissionState as any,
+    };
+    const errorFor = () =>
+      renderedValidators.get("property_bought")?.onDynamic?.({
+        value: undefined,
+        fieldApi: { form: { state: { values } } },
+      });
+
+    const { rerender } = render(<FormRenderer {...props} />);
+    expect(errorFor()).toEqual([
+      expect.objectContaining({ message: "Enter date you bought the land" }),
+    ]);
+
+    values = { "applying-with_applying-with": "with-another-person" };
+    rerender(<FormRenderer {...props} />);
+    expect(errorFor()).toEqual([
+      expect.objectContaining({
+        message: "Enter date you bought the land together",
+      }),
+    ]);
   });
 
   it("show-hide group: nests controlled fields inside its toggle renderer", () => {
