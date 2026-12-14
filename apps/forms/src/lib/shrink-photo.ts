@@ -12,18 +12,27 @@
  *   save any. The bitmap and canvas are freed as soon as they are done with.
  * - Re-encoding drops the photo's metadata, including any GPS location.
  *
- * Returns null whenever the browser can't do this, or the result is still too
- * big: the caller then refuses the file as it would without shrinking.
+ * Only a "fit" result carries a file. On "too-big" or "failed" the caller
+ * refuses the photo as it would without shrinking.
  */
+
+/**
+ * How it went, and the size in bytes of the smallest copy made (0 when none
+ * was), so it can be counted.
+ */
+export type ShrinkResult =
+  | { outcome: "fit"; size: number; file: File }
+  | { outcome: "too-big" | "failed"; size: number; file?: undefined };
 
 const MAX_EDGE_PX = 2400;
 const JPEG_QUALITIES = [0.85, 0.7];
+const FAILED: ShrinkResult = { outcome: "failed", size: 0 };
 
 export async function shrinkPhoto(
   file: File,
   limit: number,
-): Promise<File | null> {
-  if (typeof createImageBitmap !== "function") return null;
+): Promise<ShrinkResult> {
+  if (typeof createImageBitmap !== "function") return FAILED;
 
   const canvas = document.createElement("canvas");
   let bitmap: ImageBitmap | undefined;
@@ -37,7 +46,7 @@ export async function shrinkPhoto(
     canvas.height = Math.round(bitmap.height * scale);
 
     const context = canvas.getContext("2d");
-    if (!context) return null;
+    if (!context) return FAILED;
     // JPEG has no transparency, so a transparent part of a PNG would turn
     // black. Paint it white, like paper.
     context.fillStyle = "#ffffff";
@@ -46,19 +55,25 @@ export async function shrinkPhoto(
     bitmap.close();
     bitmap = undefined;
 
+    let smallest = Infinity;
     for (const quality of JPEG_QUALITIES) {
       const blob = await toJpeg(canvas, quality);
-      if (!blob) return null;
+      if (!blob) return FAILED;
       if (blob.size <= limit) {
-        return new File([blob], jpgName(file.name), {
-          type: "image/jpeg",
-          lastModified: file.lastModified,
-        });
+        return {
+          outcome: "fit",
+          size: blob.size,
+          file: new File([blob], jpgName(file.name), {
+            type: "image/jpeg",
+            lastModified: file.lastModified,
+          }),
+        };
       }
+      smallest = Math.min(smallest, blob.size);
     }
-    return null;
+    return { outcome: "too-big", size: smallest };
   } catch {
-    return null;
+    return FAILED;
   } finally {
     bitmap?.close();
     // A zero-size canvas lets the browser release its pixel memory now.

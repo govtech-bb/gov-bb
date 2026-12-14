@@ -416,6 +416,18 @@ describe("file and print event codes (#3514)", () => {
   });
 });
 
+describe("file shrink event code (#4114)", () => {
+  const HUGE_ID =
+    "apply-for-national-summer-camp-programme-tropical-trails-and-tales-science-camp-2026";
+
+  it("gives form-file-shrink a compact code that maps back to its name", () => {
+    const name = eventName(HUGE_ID, "form-file-shrink");
+    expect(name.split(":")[1]).toBe("ffshr");
+    expect(canonicalEvent("ffshr")).toBe("form-file-shrink");
+    expect(name.length).toBeLessThanOrEqual(50);
+  });
+});
+
 describe("eventFormKey — ids longer than 44 chars (#2682)", () => {
   const HUGE_ID =
     "apply-for-national-summer-camp-programme-tropical-trails-and-tales-science-camp-2026";

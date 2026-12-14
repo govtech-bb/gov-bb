@@ -454,11 +454,20 @@ export default function FileUpload({
           showRow({ id, name: file.name, status: "uploading", progress: 0 });
           const run = new AbortController();
           runsRef.current.set(id, run);
-          const smaller = await shrinkPhoto(file, itemMaxSize.value);
+          const result = await shrinkPhoto(file, itemMaxSize.value);
+          trackEvent("form-file-shrink", {
+            form: formId ?? "",
+            category: formCategory(formId ?? ""),
+            step: field.stepId,
+            field: field.fieldId,
+            before_kb: Math.round(file.size / 1024),
+            after_kb: Math.round(result.size / 1024),
+            outcome: result.outcome,
+          });
           if (run.signal.aborted) return;
           runsRef.current.delete(id);
-          if (smaller) {
-            toSend = smaller;
+          if (result.file) {
+            toSend = result.file;
             madeSmaller = true;
           }
         }

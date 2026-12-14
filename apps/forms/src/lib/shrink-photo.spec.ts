@@ -77,43 +77,48 @@ describe("shrinkPhoto", () => {
   });
 
   it("returns a JPEG under the limit from the first try at quality 0.85", async () => {
-    const shrunk = await shrinkPhoto(photo(), LIMIT);
+    const result = await shrinkPhoto(photo(), LIMIT);
 
     expect(encodes.map((e) => e.quality)).toEqual([0.85]);
-    expect(shrunk).toBeInstanceOf(File);
-    expect(shrunk?.type).toBe("image/jpeg");
-    expect(shrunk?.size).toBe(2 * MB);
+    expect(result.outcome).toBe("fit");
+    expect(result.file).toBeInstanceOf(File);
+    expect(result.file?.type).toBe("image/jpeg");
+    expect(result.file?.size).toBe(2 * MB);
+    expect(result.size).toBe(2 * MB);
   });
 
   it("tries once more at quality 0.7 when 0.85 is still over the limit", async () => {
     bytesAt = (quality) => (quality === 0.85 ? 6 * MB : 4 * MB);
 
-    const shrunk = await shrinkPhoto(photo(), LIMIT);
+    const result = await shrinkPhoto(photo(), LIMIT);
 
     expect(encodes.map((e) => e.quality)).toEqual([0.85, 0.7]);
-    expect(shrunk?.size).toBe(4 * MB);
+    expect(result.file?.size).toBe(4 * MB);
   });
 
   it("accepts a result exactly at the limit, as the upload's size check does", async () => {
     bytesAt = () => LIMIT;
 
-    expect(await shrinkPhoto(photo(), LIMIT)).not.toBeNull();
+    expect((await shrinkPhoto(photo(), LIMIT)).outcome).toBe("fit");
   });
 
-  it("returns null when both tries are still over the limit", async () => {
-    bytesAt = () => 6 * MB;
+  it("says it is still too big, with the smallest size it reached, when both tries are over", async () => {
+    bytesAt = (quality) => (quality === 0.85 ? 7 * MB : 6 * MB);
 
-    expect(await shrinkPhoto(photo(), LIMIT)).toBeNull();
+    expect(await shrinkPhoto(photo(), LIMIT)).toEqual({
+      outcome: "too-big",
+      size: 6 * MB,
+    });
   });
 
   it("names the result .jpg, keeping the rest of the name", async () => {
     expect(
-      (await shrinkPhoto(photo("scan.png", "image/png"), LIMIT))?.name,
+      (await shrinkPhoto(photo("scan.png", "image/png"), LIMIT)).file?.name,
     ).toBe("scan.jpg");
-    expect((await shrinkPhoto(photo("IMG_1234.JPEG"), LIMIT))?.name).toBe(
+    expect((await shrinkPhoto(photo("IMG_1234.JPEG"), LIMIT)).file?.name).toBe(
       "IMG_1234.jpg",
     );
-    expect((await shrinkPhoto(photo("certificate"), LIMIT))?.name).toBe(
+    expect((await shrinkPhoto(photo("certificate"), LIMIT)).file?.name).toBe(
       "certificate.jpg",
     );
   });
@@ -129,13 +134,15 @@ describe("shrinkPhoto", () => {
     );
   });
 
-  it("returns null when the browser has no createImageBitmap", async () => {
+  const FAILED = { outcome: "failed", size: 0 };
+
+  it("fails when the browser has no createImageBitmap", async () => {
     vi.stubGlobal("createImageBitmap", undefined);
 
-    expect(await shrinkPhoto(photo(), LIMIT)).toBeNull();
+    expect(await shrinkPhoto(photo(), LIMIT)).toEqual(FAILED);
   });
 
-  it("returns null when the browser cannot read the image", async () => {
+  it("fails when the browser cannot read the image", async () => {
     vi.stubGlobal(
       "createImageBitmap",
       vi.fn(async () => {
@@ -143,20 +150,20 @@ describe("shrinkPhoto", () => {
       }),
     );
 
-    expect(await shrinkPhoto(photo(), LIMIT)).toBeNull();
+    expect(await shrinkPhoto(photo(), LIMIT)).toEqual(FAILED);
   });
 
-  it("returns null when the canvas has no 2D context", async () => {
+  it("fails when the canvas has no 2D context", async () => {
     vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(null);
 
-    expect(await shrinkPhoto(photo(), LIMIT)).toBeNull();
+    expect(await shrinkPhoto(photo(), LIMIT)).toEqual(FAILED);
     expect(bitmap.close).toHaveBeenCalled();
   });
 
-  it("returns null when the browser cannot encode the JPEG", async () => {
+  it("fails when the browser cannot encode the JPEG", async () => {
     bytesAt = () => null;
 
-    expect(await shrinkPhoto(photo(), LIMIT)).toBeNull();
+    expect(await shrinkPhoto(photo(), LIMIT)).toEqual(FAILED);
   });
 
   it("frees the decoded photo whether it fits or not", async () => {

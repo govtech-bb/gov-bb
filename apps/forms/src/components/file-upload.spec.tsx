@@ -35,7 +35,7 @@ import { flushJourney, trackEvent } from "../lib/analytics";
 
 // jsdom can't decode images; shrink-photo.spec.ts tests the real helper.
 vi.mock("../lib/shrink-photo", () => ({ shrinkPhoto: vi.fn() }));
-import { shrinkPhoto } from "../lib/shrink-photo";
+import { shrinkPhoto, type ShrinkResult } from "../lib/shrink-photo";
 
 const mockSendFile = sendFile as Mock;
 const mockShrinkPhoto = shrinkPhoto as Mock;
@@ -149,7 +149,7 @@ describe("FileUpload", () => {
     vi.clearAllMocks();
     mockSendFile.mockResolvedValue("uploads/k");
     mockCheckFile.mockResolvedValue(makeUploaded("default.pdf"));
-    mockShrinkPhoto.mockResolvedValue(null);
+    mockShrinkPhoto.mockResolvedValue({ outcome: "failed", size: 0 });
   });
 
   it("sets the multiple attribute on the input when field.multiple is true", () => {
@@ -473,12 +473,17 @@ describe("FileUpload", () => {
       },
     };
     const MADE_SMALLER = "It was made smaller to fit the size limit.";
+    const fit = (file: File): ShrinkResult => ({
+      outcome: "fit",
+      size: file.size,
+      file,
+    });
 
     it("uploads a smaller copy of a photo over itemMaxSize", async () => {
       const user = userEvent.setup();
       const photo = makeFile("photo.jpg", "image/jpeg", 5000);
       const smaller = makeFile("photo.jpg", "image/jpeg", 500);
-      mockShrinkPhoto.mockResolvedValue(smaller);
+      mockShrinkPhoto.mockResolvedValue(fit(smaller));
       mockCheckFile.mockResolvedValue(
         makeUploaded("photo.jpg", "image/jpeg", 500),
       );
@@ -501,7 +506,7 @@ describe("FileUpload", () => {
     it("sends an over-limit PNG as its JPEG copy", async () => {
       const user = userEvent.setup();
       const smaller = makeFile("scan.jpg", "image/jpeg", 500);
-      mockShrinkPhoto.mockResolvedValue(smaller);
+      mockShrinkPhoto.mockResolvedValue(fit(smaller));
       const { fileInput } = renderComponent({ field: limitedField });
 
       await user.upload(fileInput, makeFile("scan.png", "image/png", 5000));
@@ -567,7 +572,7 @@ describe("FileUpload", () => {
 
     it("refuses the photo with the recipe's message when it can't be made small enough", async () => {
       const user = userEvent.setup();
-      mockShrinkPhoto.mockResolvedValue(null);
+      mockShrinkPhoto.mockResolvedValue({ outcome: "too-big", size: 2000 });
       const { onFileChange, fileInput } = renderComponent({
         field: limitedField,
       });
@@ -610,9 +615,9 @@ describe("FileUpload", () => {
 
     it("uploads nothing when the photo is cancelled while it is made smaller", async () => {
       const user = userEvent.setup();
-      let finishShrinking: (file: File) => void = () => {};
+      let finishShrinking: (result: ShrinkResult) => void = () => {};
       mockShrinkPhoto.mockReturnValue(
-        new Promise<File>((resolve) => (finishShrinking = resolve)),
+        new Promise<ShrinkResult>((resolve) => (finishShrinking = resolve)),
       );
       const { onFileChange, fileInput } = renderComponent({
         field: limitedField,
@@ -623,7 +628,7 @@ describe("FileUpload", () => {
         await screen.findByRole("button", { name: "Cancel photo.jpg" }),
       );
       await act(async () =>
-        finishShrinking(makeFile("photo.jpg", "image/jpeg", 500)),
+        finishShrinking(fit(makeFile("photo.jpg", "image/jpeg", 500))),
       );
 
       expect(mockSendFile).not.toHaveBeenCalled();
@@ -634,7 +639,7 @@ describe("FileUpload", () => {
     it("on Retry, sends the smaller copy again without shrinking it again", async () => {
       const user = userEvent.setup();
       const smaller = makeFile("photo.jpg", "image/jpeg", 500);
-      mockShrinkPhoto.mockResolvedValue(smaller);
+      mockShrinkPhoto.mockResolvedValue(fit(smaller));
       mockSendFile
         .mockRejectedValueOnce(
           new FileUploadError(UPLOAD_PROBLEM_MESSAGE, "put"),
@@ -657,6 +662,54 @@ describe("FileUpload", () => {
       expect(mockSendFile.mock.calls[1][0].file).toBe(smaller);
       expect(liveRegion()).toHaveTextContent(
         `photo.jpg added. ${MADE_SMALLER}`,
+      );
+    });
+
+    // Counted so we can see how often shrinking helps, and how often it
+    // doesn't (#4114). Sizes only, never the file name.
+    it.each([
+      ["fit", fit(makeFile("photo.jpg", "image/jpeg", 1024)), 1],
+      ["too-big", { outcome: "too-big", size: 2048 } as ShrinkResult, 2],
+      ["failed", { outcome: "failed", size: 0 } as ShrinkResult, 0],
+    ])(
+      "counts a photo that was made smaller with outcome %s",
+      async (outcome, result, afterKb) => {
+        const user = userEvent.setup();
+        mockShrinkPhoto.mockResolvedValue(result);
+        const { fileInput } = renderComponent({
+          formId: "some-form",
+          field: limitedField,
+        });
+
+        await user.upload(
+          fileInput,
+          makeFile("photo.jpg", "image/jpeg", 5 * 1024),
+        );
+
+        await waitFor(() =>
+          expect(mockTrackEvent).toHaveBeenCalledWith("form-file-shrink", {
+            form: "some-form",
+            category: expect.any(String),
+            step: "step-1",
+            field: "doc-field",
+            before_kb: 5,
+            after_kb: afterKb,
+            outcome,
+          }),
+        );
+      },
+    );
+
+    it("doesn't count a file that didn't need making smaller", async () => {
+      const user = userEvent.setup();
+      const { fileInput } = renderComponent({ field: limitedField });
+
+      await user.upload(fileInput, makeFile("photo.jpg", "image/jpeg", 1000));
+
+      await waitFor(() => expect(mockSendFile).toHaveBeenCalled());
+      expect(mockTrackEvent).not.toHaveBeenCalledWith(
+        "form-file-shrink",
+        expect.anything(),
       );
     });
   });
