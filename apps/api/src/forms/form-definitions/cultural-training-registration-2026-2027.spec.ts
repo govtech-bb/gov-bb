@@ -393,6 +393,30 @@ describe("cultural-training-registration-2026-2027 current status", () => {
     return validateField(field as unknown as Primitive, selected, {});
   }
 
+  it("offers vocational training after the school options", async () => {
+    const c = await contract();
+    const field = c.steps
+      .find((s) => s.stepId === "school-or-work")
+      ?.elements?.find((e) => e.fieldId === "current-status") as unknown as {
+      options: { label: string; value: string }[];
+    };
+    expect(field.options.map((o) => o.value)).toEqual([
+      "working-full-time",
+      "working-part-time",
+      "self-employed",
+      "at-school-full-time",
+      "at-school-part-time",
+      "vocational-training",
+      "not-working",
+      "other",
+    ]);
+    expect(
+      field.options.find((o) => o.value === "vocational-training")?.label,
+    ).toBe(
+      "Doing vocational training or a course, for example City and Guilds or NVQ",
+    );
+  });
+
   it.each(["working-full-time", "working-part-time", "self-employed"])(
     "rejects not-working with %s",
     async (working) => {
