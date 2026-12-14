@@ -245,6 +245,49 @@ export const SCHEMAS = {
     },
   },
 
+  listFormRecipes: {
+    summary: "Every form's recipe, for api v1",
+    description:
+      "api v1's read of the recipes it serves. Each recipe is as its file " +
+      "has it, keys in the file's order, with the SHA-256 of the file's " +
+      "text, and whether the form is under maintenance; forms are in form " +
+      "id order. The ETag is of the body: send it back as `If-None-Match` " +
+      "for a 304 while no recipe or flag has changed. " +
+      "Never cached (`no-store`). Without the form recipes token, a 401.",
+    tags: ["forms"],
+    headers: z.object({
+      "x-form-recipes-token": z
+        .string()
+        .optional()
+        .describe(
+          "api v1's FORM_RECIPES_SECRET, sent server to server. Required: " +
+            "the preview token does not open this read.",
+        ),
+    }),
+    security: [{ formRecipesToken: [] }],
+    response: {
+      200: z.object({
+        forms: z.array(
+          z.object({
+            form_id: z.string(),
+            sha256: z.string(),
+            // Unparsed, so serialising it cannot reorder its keys.
+            recipe: z.unknown(),
+            under_maintenance: z
+              .boolean()
+              .describe(
+                "True while the form is down for maintenance: its page " +
+                  "stays up without a Start link. Not part of the recipe, " +
+                  "so it doesn't change `sha256`.",
+              ),
+          }),
+        ),
+      }),
+      401: error,
+      500: error,
+    },
+  },
+
   getSiteVersion: {
     summary: "A token that moves whenever content changes",
     description:
@@ -511,6 +554,35 @@ export const SCHEMAS = {
       404: error,
       409: z.union([conflict, revisionState]),
       422: validationFailed,
+      500: error,
+      ...authErrors,
+    },
+  },
+
+  discardRevision: {
+    summary: "Discard a page's draft or submitted revision",
+    description:
+      "Needs the editor role, and the editor must be the revision's " +
+      "submitter or one of its `contributors` (403 otherwise). Closes the " +
+      "page's open revision, a draft or one waiting for review, as " +
+      "`discarded`, recording the editor in `decided_by` and the time; the " +
+      "page's history gains a `discarded` entry by them, and the review " +
+      "queue stops listing it. The live page is unchanged. " +
+      "The page `expected_version` is required: missing is a 400, stale a " +
+      "409 `version_conflict`. 404 when the page has no draft or submitted " +
+      "revision; a rejected one can't be discarded. Discarding moves the " +
+      "page version, so an approver holding the earlier one gets a 409 on " +
+      "publish or reject, and a 404 once they reload. " +
+      "Returns the page as the editor now works on it: the live page.",
+    tags: ["pages"],
+    params: idParams,
+    body: VersionCommandBody,
+    security: editorSecurity,
+    response: {
+      200: EditorPage,
+      400: error,
+      404: error,
+      409: conflict,
       500: error,
       ...authErrors,
     },
@@ -800,9 +872,28 @@ export const SCHEMAS = {
               "The editor decides what to offer from this list; api_v2 " +
               "checks each change itself.",
           ),
+        tourCompletedAt: z.iso
+          .datetime()
+          .nullable()
+          .describe(
+            "When the employee finished the editor's guided tour, or null " +
+              "when they haven't, so the editor starts it on their first " +
+              "visit. `POST /editor/me/tour` sets it.",
+          ),
       }),
+      500: error,
       ...authErrors,
     },
+  },
+  finishTour: {
+    summary: "Record that the signed-in employee finished the editor's tour",
+    description:
+      "Any signed-in employee, whatever their roles, and only for " +
+      "themselves. Sets `tourCompletedAt` on `GET /editor/me` to now; a " +
+      "second call keeps the first time.",
+    tags: ["auth"],
+    security: editorSecurity,
+    response: { 204: z.undefined(), 500: error, ...authErrors },
   },
 
   roles: {

@@ -2,9 +2,11 @@ import {
   ApiFailure,
   CategoryRefused,
   isText,
+  PAGE_VERSIONS,
   type CategoryResult,
   type CreatePageInput,
   type ApiPage,
+  type PageHistoryEntry,
   type ApiRevision,
   type Collection,
   type EditorApi,
@@ -72,7 +74,14 @@ type PageSubmission = { base: ServerPageBaseline; categories: readonly Category[
 
 type PageDeletion = { id: string; version: number };
 
-type PageRestoration = { id: string; versionNo: number; version: number };
+type PageRestoration = {
+  id: string;
+  versionNo: number;
+  version: number;
+  isPublic: boolean;
+  /** The page's newest version in the history on screen when the restore dialog opened. */
+  historyVersion: number;
+};
 
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- Preserve dialog refusal precedence before classification drops HTTP status.
 function pageDialogRefusal(error: unknown, creating: boolean): never {
@@ -132,6 +141,13 @@ async function readCategories(api: EditorApi) {
 type RevisionRejection = { reviewed: ApiRevision; comment: string };
 
 type RevisionPublication = { revision?: ApiRevision; page?: ApiPage };
+
+/** The page on screen and the open change on it that the editor takes back. */
+export type RevisionDiscard = {
+  base: ServerPageBaseline;
+  categories: readonly Category[];
+  revision: ApiRevision;
+};
 
 async function readRevision(api: EditorApi, id: string) {
   try {
@@ -216,11 +232,25 @@ export const writes = {
     readBack: (sent) => readPage(api, sent.id),
     landed: (found) => found === undefined,
   }),
-  restorePage: (api: EditorApi): Write<PageRestoration, ApiPage> => ({
+  restorePage: (api: EditorApi): Write<PageRestoration, ApiPage | PageHistoryEntry[]> => ({
     send: (sent) => api.restoreVersion(sent.id, sent.versionNo, sent.version),
-    readBack: (sent) => readPage(api, sent.id),
-    // Page reads do not identify the restored history version, including for pending revisions.
-    landed: () => false,
+    readBack: (sent) => api.history(sent.id),
+    // Only a page that isn't public gets a `reverted` entry naming the version: a public page's restore goes into its
+    // pending revision. The entry must still be the page's newest version, so a stale list on screen can't let an
+    // older restore that was since changed or deleted confirm this one.
+    landed: (found, sent) => {
+      if (sent.isPublic || !Array.isArray(found)) return false;
+
+      const newest = found.find(
+        (entry) => PAGE_VERSIONS.has(entry.action) || entry.action === "deleted",
+      );
+
+      return (
+        newest?.action === "reverted" &&
+        newest.restored_from === sent.versionNo &&
+        newest.version_no > sent.historyVersion
+      );
+    },
   }),
   publishRevision: (api: EditorApi): Write<ApiRevision, RevisionPublication> => ({
     send: async (reviewed) => {
@@ -262,6 +292,27 @@ export const writes = {
       found.status === "rejected" &&
       found.comment === sent.comment &&
       reviewedFieldsMatch(found.fields, sent.reviewed),
+  }),
+  discardRevision: (api: EditorApi): Write<RevisionDiscard, ServerPageBaseline> => ({
+    send: async (sent) => {
+      const page = await api.discardRevision(sent.base.page.id, sent.base.page.version);
+
+      return { page, markdown: pageToMarkdown(page, sent.categories) };
+    },
+    readBack: async (sent) => {
+      const page = await readPage(api, sent.base.page.id);
+
+      return page && { page, markdown: pageToMarkdown(page, sent.categories) };
+    },
+    // Back at its live values: a change published meanwhile would leave the page at the proposed ones instead.
+    landed: (found, sent) =>
+      !!found &&
+      found.page.version !== sent.base.page.version &&
+      found.page.pending_revision === null &&
+      found.page.visibility === "public" &&
+      sent.revision.changes.every(
+        (change) => JSON.stringify(found.page[change.field]) === JSON.stringify(change.live),
+      ),
   }),
   createCategory: (api: EditorApi): Write<CategorySaveRequest, Category> => ({
     send: async (sent) => categoryAnswer(await api.createCategory(sent.fields)),

@@ -32,7 +32,9 @@ You can upload files in PDF, JPG or PNG format, up to 10 MB each. You can also c
 
 It takes about 10 minutes to apply online.
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## What the form asks for
 

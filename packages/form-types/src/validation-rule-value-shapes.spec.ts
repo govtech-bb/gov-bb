@@ -100,6 +100,27 @@ describe("recipe schema rejects off-shape rule values (#2384)", () => {
     },
   );
 
+  it("accepts exclusiveGroups as two or more groups of options", () => {
+    expect(
+      serviceContractRecipeSchema.safeParse(
+        recipeWith({ exclusiveGroups: { value: [["none"], ["a", "b"]] } }),
+      ).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    ["a flat list", ["none", "a"]],
+    ["a single group", [["none", "a"]]],
+    ["an empty group", [["none"], []]],
+    ["an option in two groups", [["none", "a"], ["a"]]],
+  ])("rejects exclusiveGroups given %s", (_, value) => {
+    expect(
+      serviceContractRecipeSchema.safeParse(
+        recipeWith({ exclusiveGroups: { value } }),
+      ).success,
+    ).toBe(false);
+  });
+
   it("still accepts a rule bound by referenceFieldId instead of a value", () => {
     expect(
       serviceContractRecipeSchema.safeParse(

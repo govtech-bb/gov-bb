@@ -6,13 +6,25 @@ follows its webhook into a **non-prod** case-management system (CaMS), asserts a
 case was created (same reference code + the uploaded file copied), then removes
 the test case. Background: #3011, #3861, ADR 0087.
 
-**Status: not yet armed.** The CaMS read + `removeTestCase` endpoints the journey
-needs are a proposed contract (case-management#812) and are not provisioned, so
-the CI job **soft-skips** (warning + `exit 0`) while `E2E_CAMS_API_KEY` is unset.
-It does not gate the deploy until it is re-armed (see
-[Re-arming the gate](#re-arming-the-gate)). This fail-safe is deliberate — a gate
-that failed closed before provisioning would block every staging → prod
-promotion (the #3536 lesson from Journey 3).
+**Status: runs on staging, not yet a gate.** The CaMS read + `removeTestCase`
+endpoints are live (case-management#821) and staging is provisioned (#3899/#4002:
+the `staging-e2e` key, the `isTest` programme, `MDA_WEBHOOK_DESTINATIONS["E2E"]`,
+the DB rows). So `E2E_CAMS_API_KEY` is set and the journey **runs for real** on
+each staging deploy — it no longer soft-skips.
+
+A non-public form is **view-only unless its id is in staging's
+`PREVIEW_SUBMISSION_FORM_IDS`** (ADR 0114): the `?preview=` token opens the form
+but does **not** authorise its submit — the forms app drops the token from the
+URL once the form unlocks, and the submit path does not read the preview cookie
+(#1682). Until `e2e-j4-case-check` is added there (provisioning step 5), the
+submit returns `400 "This recipe is an unpublished preview and cannot be
+submitted"` and the journey is red — harmless today only because the job is
+`continue-on-error`. (The #4027 diagnostic is what surfaced this body.)
+
+It is **not yet a gate**: while it
+is being stabilised (#4006) the job is `continue-on-error`, so a red J4 does not
+fail the deploy. See [Re-arming the gate](#re-arming-the-gate). The run step keeps
+an `exit 0` fail-safe only for the case where the key is somehow unset.
 
 ## Required environment
 
@@ -23,9 +35,9 @@ The run step sets these; the two tokens and the CaMS key come from the
 | --- | --- | --- |
 | `SMOKE_BASE_URL` | `https://forms.staging.alpha.gov.bb` | Fixed staging forms host |
 | `SMOKE_LANDING_URL` | `https://staging.alpha.gov.bb` | Fixed staging landing host |
-| `PREVIEW_TOKEN` | `secrets.RECIPE_PREVIEW_TOKEN` | Opens the non-public test form (`?preview=`); must match **staging's** recipe-preview token |
+| `PREVIEW_TOKEN` | `secrets.RECIPE_PREVIEW_TOKEN_STAGING` | Opens the non-public test form (`?preview=`); must match **staging's** recipe-preview token. This only **views** the form — submitting it needs the form in `PREVIEW_SUBMISSION_FORM_IDS` (provisioning step 5), not this token |
 | `SMOKE_SUBMISSION_TOKEN` | `secrets.SMOKE_SUBMISSION_TOKEN_STAGING` | Marks the submit as a smoke submission (ADR 0087); the staging token (#3324) — must match staging's API `SMOKE_SUBMISSION_TOKEN`, or the API ignores the header and the run submits for real (not a smoke test) |
-| `E2E_CAMS_BASE_URL` | `https://cases.staging.alpha.gov.bb` | Non-prod CaMS base (confirm the real host when provisioning) |
+| `E2E_CAMS_BASE_URL` | `https://case-management-staging.alpha.gov.bb` | Staging CaMS base (non-prod) |
 | `E2E_CAMS_API_KEY` | `secrets.E2E_CAMS_API_KEY` | CaMS `x-api-key` for the `E2E_` test programme; empty ⇒ the job soft-skips |
 
 ## Environment scope — staging only, never prod
@@ -65,7 +77,7 @@ All these steps are per-environment and **staging-scoped** — none ship to prod
 2. **`staging-e2e` secrets.** Set `E2E_CAMS_API_KEY` (the key from step 1) on the
    `staging-e2e` GitHub Environment. The job already reads
    `SMOKE_SUBMISSION_TOKEN_STAGING` (the existing staging smoke token, shared with
-   `smoke-test-forms`) and `RECIPE_PREVIEW_TOKEN`, so no env-level override is
+   `smoke-test-forms`) and `RECIPE_PREVIEW_TOKEN_STAGING`, so no env-level override is
    needed — just confirm both resolve to staging's values.
 3. **`MDA_WEBHOOK_DESTINATIONS` entry.** Add an `E2E` key to staging's
    `MDA_WEBHOOK_DESTINATIONS` secret, pointing `url` at the non-prod CaMS
@@ -95,29 +107,53 @@ All these steps are per-environment and **staging-scoped** — none ship to prod
    Do **not** run this on prod — the test form is `preview` (invisible), and an
    `E2E` row in prod would only make the boot-time webhook audit log a false
    "ministry E2E has no destination" error.
+5. **Allow the test form to submit (`PREVIEW_SUBMISSION_FORM_IDS`).**
+   `e2e-j4-case-check` is `visibility: preview` (non-public). Submitting a
+   non-public form needs `bypassVisibility`, which the submit controller grants
+   only from a forwarded `X-Recipe-Preview` header **or** this allowlist (ADR
+   0114) — and the header never arrives, because the forms app drops `?preview=`
+   from the URL once the form unlocks and the submit path does not read the
+   preview cookie (#1682). So add `e2e-j4-case-check` to staging's
+   `PREVIEW_SUBMISSION_FORM_IDS`. This env lives in the **staging API ECS task
+   definition, managed by tofu in alpha-infra** (the gov-bb deploy only swaps the
+   image), so it is set there, not in this repo. **Append** to the existing
+   comma-separated list, e.g.
+   `PREVIEW_SUBMISSION_FORM_IDS=apply-for-temporary-restaurant-permit,e2e-j4-case-check`.
+   Leave prod empty (ADR 0114); the form is `preview` there anyway, so nothing
+   changes on prod. The bypass only reaches non-public **published file** recipes
+   (which `e2e-j4-case-check` is) — DB-only builder drafts stay unsubmittable.
 
 ## Re-arming the gate
 
-Once provisioning is complete and a real run is green, in `deploy-staging.yml`:
+Once the journey is green on staging, make J4 a real gate (tracked in #4008):
 
-1. In the `journey-case-management` run step, replace the soft-skip
-   (`echo "::warning::…"; exit 0`) with a fail-closed guard
-   (`echo "::error::E2E_CAMS_API_KEY is not set…"; exit 1`), matching Journey 3's
+1. **Fail-closed key guard.** In the `journey-case-management` run step, replace
+   the `exit 0` fail-safe (`echo "::warning::…"; exit 0`) with
+   `echo "::error::E2E_CAMS_API_KEY is not set…"; exit 1`, matching Journey 3's
    `deploy-sandbox.yml` guard.
-2. Add `journey-case-management` to the `summary` job's `needs` so a red run
-   fails the staging deploy, and wire the prod gate (Deploy Production requires a
-   green staging J4).
+2. **Remove `continue-on-error: true`** from the `journey-case-management` job
+   (added in #4006 while J4 stabilised). This is what makes a red J4 fail the
+   Deploy Staging run. NOTE: do **not** rely on `summary.needs` — the `summary`
+   job has `if: always()` and only writes a table, so adding J4 there gates
+   nothing; the job's own result (once no longer tolerated) is the gate.
+3. **Wire the prod gate.** Add a "Guard — staging passed Journey 4" step to
+   `deploy-prod.yml`, mirroring the Journey 5 guard (it reads the staging job
+   conclusion by name, `startswith("Journey 4")`), so prod won't deploy a commit
+   whose staging J4 didn't pass.
 
 ## Open acceptance criteria (tracked until re-arm)
 
-This feature delivers the J4 code but leaves the gate dormant, so two of #3011's
-acceptance criteria are not yet satisfied and live on #3861 until re-arm:
+J4 now runs for real on staging, but it isn't a gate yet (the job is
+`continue-on-error`), so two of #3011's acceptance criteria are still open and
+live on #3861 until re-arm:
 
 - **Tracker status (#3011 AC): not checked** — no non-prod tracker exists yet;
   recorded as a gap here per #3011's "or the gap is recorded" escape hatch.
-- **First real run** (case created + reference match + files copied) and the
-  [re-arming](#re-arming-the-gate) steps (fail-closed guard, `summary.needs`, the
-  prod gate) — all pending case-management#812 + the provisioning above.
+- **First real run** (case created + reference match + files copied) proven
+  green — currently blocked on provisioning step 5 (`e2e-j4-case-check` added to
+  staging's `PREVIEW_SUBMISSION_FORM_IDS`, an alpha-infra change) — then the
+  [re-arming](#re-arming-the-gate) steps (fail-closed guard, remove
+  `continue-on-error`, the prod gate) — tracked in #4008.
 
 ## Related
 

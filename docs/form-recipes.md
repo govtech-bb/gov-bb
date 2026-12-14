@@ -26,10 +26,14 @@
 - The API serves them from disk. No DB. The `form_definitions` table is
   builder scratch space — not a runtime source.
 - Authors publish via `apps/form_builder` → it opens a PR that adds the
-  recipe file → review → merge → restart the API → the recipe is live.
-- The `RECIPE_SOURCE` env var defaults to `files`. `db` is a
-  dev-only escape hatch (`NODE_ENV=development` required) for previewing
-  builder drafts without going through the publish PR.
+  recipe file → review → merge → restart the API → the recipe is live. With
+  `RECIPE_SOURCE=api_v2`, the API instead serves api_v2's stored recipes and
+  reads them again every minute, so a recipe api_v2 holds goes live without a
+  restart (#3214).
+- The `RECIPE_SOURCE` env var defaults to `files`. `shadow` and `api_v2` read
+  api_v2's stored recipes (see [Environment configuration](#recipe_source)).
+  `db` is a dev-only escape hatch (`NODE_ENV=development` required) for
+  previewing builder drafts without going through the publish PR.
 
 ---
 
@@ -101,10 +105,44 @@ you ever move it:
 | `files` *(default)* | Serve from disk via `RecipeFileLoaderService`. |
 | `db` (only with `NODE_ENV=development`) | Serve from `form_definitions` rows. Lets builder drafts surface without going through the publish PR. |
 | `db` (with `NODE_ENV` not `development`) | **Ignored.** A warning is logged and the API falls back to `files`. |
+| `shadow` | Serve from disk, and once a minute compare the files with api_v2's stored recipes. `GET /monitoring/recipes` reports what differs (#3214). |
+| `api_v2` | Serve api_v2's stored recipes, read again once a minute, without a restart. The files serve until the first good read; a failed read keeps what is served (#3214). |
+| any other value | **Ignored.** A warning is logged and the API serves `files`. |
+
+`shadow` and `api_v2` also need `FORM_RECIPES_URL` and `FORM_RECIPES_SECRET`;
+see [v2-environment-variables.md](v2-environment-variables.md). Setting
+`RECIPE_SOURCE` back to `files` is the rollback.
 
 The prod gate lives in `FormDefinitionsService.source()`. End-user callers
 don't need to remember it — they call `getRecipe()` and the right source is
 chosen for them.
+
+### Switching staging to `api_v2` (#3217)
+
+Both APIs' settings live in alpha-infra. An apply only registers a new task
+definition, so after each one roll the service onto it:
+`aws ecs update-service --cluster simple-service-builder-staging --service ssb-api-staging --task-definition ssb-api-staging`
+for api v1, and the same with `api-v2-staging` for api_v2.
+Re-running the latest Deploy Staging run repeats the import, its check and
+the forms smoke tests without deploying anything new.
+
+1. Set the GitHub secret `MONITORING_API_TOKEN_STAGING` and the variable
+   `FORM_RECIPES_IMPORT_STAGING=true`, then re-run Deploy Staging. Its
+   "Import form recipes into api_v2" job fills the table. api v1 is still in
+   `files` mode, so its check has nothing to check yet.
+2. alpha-infra gives both APIs one generated `FORM_RECIPES_SECRET`, and api
+   v1 `FORM_RECIPES_URL` and `RECIPE_SOURCE=shadow`. Roll api_v2, then api
+   v1, and re-run Deploy Staging. The import job now fails if any stored
+   recipe differs from api v1's file.
+3. alpha-infra sets `RECIPE_SOURCE=api_v2`. Roll api v1, run "Check staging
+   api v1's form recipes" with `api_v2`, then re-run Deploy Staging for the
+   smoke tests.
+
+**Rollback.** alpha-infra sets `RECIPE_SOURCE=files`, and api v1 is rolled.
+api v1 then makes no request to api_v2 and serves the recipe files in its
+image. Run "Check staging api v1's form recipes" with `files`, then re-run
+Deploy Staging for the smoke tests. The import can stay on: in `files` mode it
+changes nothing api v1 serves.
 
 ### `NODE_ENV`
 

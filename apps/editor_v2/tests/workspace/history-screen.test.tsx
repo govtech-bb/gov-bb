@@ -264,6 +264,30 @@ test("the live write an approval let through reads as publishing it, not as the 
   expect(items()[1]).toContain("Changed: Title, Content");
 });
 
+test("a discarded change says whether its editor discarded it or an approver took the page out of public view", async () => {
+  const approver = { actor: "approver-1", actor_name: "Ben Approver" };
+  const unpublishedAt = "2026-10-28T14:00:00.000Z";
+
+  await render([
+    entry({ version_no: 6, ...approver, action: "unpublished", occurred_at: unpublishedAt }),
+    entry({ version_no: 5, ...approver, action: "discarded", occurred_at: unpublishedAt }),
+    entry({ version_no: 4, action: "submitted", occurred_at: "2026-10-28T13:00:00.000Z" }),
+    entry({ version_no: 3, action: "discarded", occurred_at: "2026-10-28T12:00:00.000Z" }),
+    entry({ version_no: 2, action: "submitted" }),
+    entry({ version_no: 1, action: "created" }),
+  ]);
+
+  await until(() => expect(items()).toHaveLength(6));
+  expect(items().map((item) => item?.match(/^(.*?)\d/)?.[1])).toEqual([
+    "Taken out of public view by Ben Approver",
+    "Review closed when the page was taken out of public view by Ben Approver",
+    "Submitted for review by Ada Editor",
+    "Change discarded by Ada Editor",
+    "Submitted for review by Ada Editor",
+    "Created by Ada Editor",
+  ]);
+});
+
 test("a long history shows its latest 50 changes, then older ones 50 at a time", async () => {
   const approver = { actor: "approver-1", actor_name: "Ben Approver" };
   const approvedAt = "2026-10-28T12:00:00.000Z";
@@ -454,6 +478,38 @@ test.each([
     expect(document.body.textContent).not.toContain("Version restored");
   },
 );
+
+test("a lost restore of a page that isn't public is confirmed from the page's history", async () => {
+  const history = [...VERSIONS];
+  await render(history, { roles: ["editor"] });
+  await until(() => expect(buttons("Restore this version")).toHaveLength(2));
+  restored = new Response(null, { status: 503 });
+  await act(async () => buttons("Restore this version")[1]?.click());
+  history.unshift(entry({ version_no: 5, action: "reverted", restored_from: 1 }));
+
+  await act(async () => buttons("Restore version")[0]?.click());
+
+  await until(() => expect(document.body.textContent).toContain("Version restored"));
+  expect(document.body.textContent).toContain("Saved as a new change at the top of the history.");
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  expect(restores).toHaveLength(1);
+});
+
+test("a restore already at the top of the history on screen doesn't confirm a lost one", async () => {
+  await render([entry({ version_no: 5, action: "reverted", restored_from: 1 }), ...VERSIONS], {
+    roles: ["editor"],
+  });
+  await until(() => expect(buttons("Restore this version")).toHaveLength(3));
+  restored = new Response(null, { status: 503 });
+  await act(async () => buttons("Restore this version")[2]?.click());
+  await act(async () => buttons("Restore version")[0]?.click());
+
+  await until(() =>
+    expect(document.body.textContent).toContain("We couldn’t confirm the restore."),
+  );
+  expect(document.body.textContent).not.toContain("Version restored");
+  expect(restores).toHaveLength(1);
+});
 
 test("restore sends once while pending, blocks dismissal and returns focus after success", async () => {
   await render(VERSIONS, { roles: ["editor"] });

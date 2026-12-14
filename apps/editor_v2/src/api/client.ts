@@ -38,6 +38,15 @@ export type PageHistoryEntry = Json<
   paths["/pages/{id}/history"]["get"]["responses"][200]
 >["entries"][number];
 
+/** Entries whose snapshot is the page itself: a restore can bring one back, and the newest is the page as it stands. */
+export const PAGE_VERSIONS = new Set<PageHistoryEntry["action"]>([
+  "created",
+  "updated",
+  "published",
+  "unpublished",
+  "reverted",
+]);
+
 /** What rejecting a change sends: why, for the editor. */
 
 /** One row of the services list. */
@@ -381,6 +390,35 @@ const isPage = (value: unknown): value is ApiPage =>
       nullableText(value.pending_revision.comment))) &&
   isPageFields(value);
 
+const isPageHistory = (value: unknown): value is { entries: PageHistoryEntry[] } =>
+  isObject(value) &&
+  Array.isArray(value.entries) &&
+  value.entries.every(
+    (entry) =>
+      isObject(entry) &&
+      isEditVersion(entry.version_no) &&
+      isText(entry.action) &&
+      [
+        "created",
+        "updated",
+        "published",
+        "unpublished",
+        "reverted",
+        "deleted",
+        "submitted",
+        "approved",
+        "rejected",
+        "discarded",
+      ].includes(entry.action) &&
+      (entry.restored_from === null || isEditVersion(entry.restored_from)) &&
+      isText(entry.actor) &&
+      nullableText(entry.actor_name) &&
+      isStamp(entry.occurred_at) &&
+      Array.isArray(entry.changed) &&
+      entry.changed.every(isText) &&
+      nullableText(entry.comment),
+  );
+
 const isRevision = (value: unknown): value is ApiRevision =>
   isObject(value) &&
   isEditVersion(value.version) &&
@@ -588,6 +626,8 @@ export function createEditorApi(apiOrigin: string, landingOrigin?: string) {
     pagePaths: () =>
       read<Json<paths["/editor/page-paths"]["get"]["responses"][200]>>("/editor/page-paths"),
     service: (id: string) => read<ServiceDetail>(`/services/${id}`),
+    /** The categories the public site lists, from the site's own read: no preview token, so the public's view. */
+    siteCategories: () => read<Json<paths["/categories"]["get"]["responses"][200]>>("/categories"),
     /** The one shared category list: each top-level category, then its subcategories, in their order. */
     categories: async (): Promise<
       CategoryResult<
@@ -701,6 +741,10 @@ export function createEditorApi(apiOrigin: string, landingOrigin?: string) {
       checkedReply(await send("POST", "/collections", input), isEditorCollection),
     version: () => read<EstateVersion>("/version"),
     me: () => read<Me>("/editor/me"),
+    /** Records that the signed-in person finished the tour, so it doesn't play by itself again; the first time is kept. */
+    finishTour: async () => {
+      await send("POST", "/editor/me/tour");
+    },
     roles: () => read<RoleCatalogue>("/editor/roles"),
     employees: () => read<Employees>("/editor/employees"),
     /** Gives an employee a role; it applies from their next request. */
@@ -750,7 +794,7 @@ export function createEditorApi(apiOrigin: string, landingOrigin?: string) {
       checkedReply(await send("GET", `/pages/${id}/revision`), isRevision),
     /** What happened to a page, newest first. */
     history: async (id: string) =>
-      (await read<{ entries: PageHistoryEntry[] }>(`/pages/${id}/history`)).entries,
+      (await checkedReply(await send("GET", `/pages/${id}/history`), isPageHistory)).entries,
     /** Saves history version `versionNo`'s fields over the page as a new change, made against `expectedVersion`. */
     restoreVersion: async (id: string, versionNo: number, expectedVersion: number) =>
       checkedReply(
@@ -773,6 +817,12 @@ export function createEditorApi(apiOrigin: string, landingOrigin?: string) {
           expected_version: expectedVersion,
         }),
         isRevision,
+      ),
+    /** Takes back the page's open change at the version the editor holds; the live page stays as it is. */
+    discardRevision: async (id: string, expectedVersion: number) =>
+      checkedReply(
+        await send("POST", `/pages/${id}/revision/discard`, { expected_version: expectedVersion }),
+        isPage,
       ),
     deletePage: async (id: string, expectedVersion: number) => {
       await send("DELETE", `/pages/${id}?expected_version=${expectedVersion}`);

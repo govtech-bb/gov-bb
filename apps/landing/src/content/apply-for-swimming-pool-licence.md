@@ -43,7 +43,9 @@ There are 2 ways to apply.
 
    The form takes about 5 to 10 minutes to complete.
 
-   <a data-start-link>Start now</a>
+   :::action{target="form"}
+   Start now
+   :::
 
 2. ### Get a paper application from the polyclinic
 

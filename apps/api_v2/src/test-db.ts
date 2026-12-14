@@ -24,8 +24,10 @@ import { inject } from "vitest";
 import { PostgresCollections } from "./adapters/postgres-collections";
 import { PostgresPages } from "./adapters/postgres-pages";
 import { PostgresRoles } from "./adapters/postgres-roles";
+import { PostgresTour } from "./adapters/postgres-tour";
 import { buildApp, type AppOptions } from "./app";
 import { ping, type Database } from "./db";
+import { storedFormRecipes } from "./form-recipes";
 import { UserId, type Employee } from "./modules/auth";
 import {
   authorize,
@@ -126,9 +128,9 @@ export async function createEmptyDb(): Promise<TestDb> {
 }
 
 /**
- * Content services that let an approver make public what they wrote, as
- * AUTH_BYPASS does: for setting up fixtures, and for tests about something
- * other than review (ADR 0134).
+ * Content services that let an approver make public what they wrote, which
+ * the running API never does: for setting up fixtures, and for tests about
+ * something other than review (ADR 0134).
  */
 export const SELF_APPROVAL = { allowSelfApproval: true } as const;
 
@@ -148,6 +150,7 @@ export function createTestServices(
     index: new EditorIndex(pages),
     categories: new CategoryEditing(pages),
     collections: new CollectionEditing(new PostgresCollections(db)),
+    formRecipes: () => storedFormRecipes(db),
   };
 }
 
@@ -233,11 +236,18 @@ export async function createTestApp(
   options: Partial<
     Pick<
       AppOptions,
-      "auth" | "config" | "logger" | "previewSecret" | "landingSecret" | "ready"
+      | "auth"
+      | "config"
+      | "logger"
+      | "previewSecret"
+      | "landingSecret"
+      | "formRecipesSecret"
+      | "ready"
+      | "tour"
     >
   > & {
     sessions?: SessionReader;
-    /** Let an approver make public what they changed, as AUTH_BYPASS does. */
+    /** Let an approver make public what they changed, as SELF_APPROVAL does. */
     allowSelfApproval?: boolean;
     /** Who hears of review steps; nobody by default, as with notifications off. */
     notifier?: ReviewNotifier;
@@ -256,6 +266,7 @@ export async function createTestApp(
       roles,
     ),
     people: new People(roles, ["govtech.bb"]),
+    tour: options.tour ?? new PostgresTour(db),
     auth: options.auth ?? {
       handle: async () =>
         Response.json({ error: "test_auth_not_configured" }, { status: 404 }),
@@ -264,6 +275,9 @@ export async function createTestApp(
     ...(options.logger ? { logger: options.logger } : {}),
     ...(options.previewSecret ? { previewSecret: options.previewSecret } : {}),
     ...(options.landingSecret ? { landingSecret: options.landingSecret } : {}),
+    ...(options.formRecipesSecret
+      ? { formRecipesSecret: options.formRecipesSecret }
+      : {}),
     ready: options.ready ?? (() => ping(db)),
   });
 }

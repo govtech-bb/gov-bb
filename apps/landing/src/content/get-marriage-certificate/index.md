@@ -27,21 +27,21 @@ There are 2 ways to get a copy of a marriage certificate. You can:
 
 1. #### Request a copy online
 
-   You must pay online so you will need a debit or credit card, and you will need to have (or create) an EZPay+ account.<br />
+   You must pay online so you will need a debit or credit card, and you will need to have (or create) an EZPay+ account.\
    Every question is compulsory so if you are unsure about the basic information asked for, you should complete the paper form instead.
 
    <a data-start-link href="/family-birth-relationships/get-marriage-certificate/start">Complete the online form</a>
 
 2. #### Get a paper Application for marriage certificate form from the Registration Department
 
-   You must complete it by hand and return it to the department. You can pay with cash or by card when you collect it.<br />
+   You must complete it by hand and return it to the department. You can pay with cash or by card when you collect it.\
    If you are unsure about the basic details asked for (for example, if there is estrangement in the family), you should complete the paper form.
 
-   Registration Department<br>
-   Supreme Court Complex<br>
-   Whitepark Road<br>
-   St. Michael<br>
-   (246) 535-9700<br>
+   Registration Department\
+   Supreme Court Complex\
+   Whitepark Road\
+   St. Michael\
+   (246) 535-9700\
    Open Monday to Friday: 8:30am to 3:15pm
 
 ## Cost of certificates

@@ -25,7 +25,9 @@ You do not need receipts for mileage claims, but you must use the published Civi
 
 You can claim online. The form takes about 10 to 15 minutes, depending on how many trips you are claiming for.
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## What the form asks for
 

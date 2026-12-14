@@ -426,13 +426,19 @@ test("a refusal for want of a role says so", async () => {
   await enter(control("Title"), "Offices");
   server.answer({
     status: 403,
-    body: { error: "forbidden", message: "You need the admin or approver role to do this." },
+    body: {
+      error: "forbidden",
+      message:
+        "You don't have permission to create a collection. Ask an admin for the approver or admin role.",
+    },
   });
 
   await submit();
 
   await until(() =>
-    expect(dialog()?.textContent).toContain("You need the admin or approver role to do this."),
+    expect(dialog()?.textContent).toContain(
+      "You don't have permission to create a collection. Ask an admin for the approver or admin role.",
+    ),
   );
 });
 

@@ -21,8 +21,8 @@ const RouterLink = forwardRef<HTMLAnchorElement, RouterLinkProps>(
 RouterLink.displayName = 'RouterLink'
 
 /**
- * The site chrome. Callers decide whether About Barbados is listed: the public
- * root from its route context; the CMS preview cannot know, and omits it.
+ * The site chrome. The caller decides whether About Barbados is listed: the
+ * root, from its route context (`aboutBarbadosListed`).
  */
 export default function Header({
   assetBase,

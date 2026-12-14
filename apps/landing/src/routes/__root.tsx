@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import {
   HeadContent,
   Outlet,
@@ -10,10 +10,10 @@ import { SkipLink } from '@govtech-bb/react'
 import { SiteFooter } from '../components/SiteFooter'
 import { BreadcrumbRegion } from '../components/BreadcrumbRegion'
 import Header from '../components/Header'
-import { CATEGORY_BY_SLUG, isCategoryVisible } from '../content/registry'
 import { ErrorPage } from '../components/ErrorPage'
 import { trackEvent, UMAMI_SCRIPT_ATTRIBUTES } from '../lib/analytics'
 import { categoryTreeQuery } from '../lib/api-v2-categories'
+import { aboutBarbadosListed } from '../lib/listed-categories'
 import { COOKIE_MAX_AGE_SECONDS, resolveViewLevel } from '../lib/preview'
 import {
   deriveVisibilityOverlay,
@@ -147,11 +147,22 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 
     return { level, serviceStatuses, categoryTree: tree }
   },
-  head: () => ({
+  head: ({ matches }) => ({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'Government Services | Government of Barbados' },
+      // Every 404 renders the root's NotFoundPage, and a route that isn't
+      // found sets no title of its own, so without this it would announce
+      // itself with the homepage's title (#4020). When the root is the
+      // not-found boundary, as it is here, the router marks it `_notFound`
+      // and leaves its status 'success'; a deeper boundary gets 'notFound'.
+      {
+        title: matches.some(
+          (match) => match._notFound || match.status === 'notFound',
+        )
+          ? 'Page not found | Government of Barbados'
+          : 'Government Services | Government of Barbados',
+      },
       { name: 'theme-color', content: '#000000' },
       // Open Graph / Twitter defaults. Per-page routes override the title,
       // description and url (via `pageHead`); these site-wide values aren't
@@ -214,7 +225,6 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
     ],
   }),
   notFoundComponent: NotFoundPage,
-  errorComponent: ServerErrorPage,
   component: RootLayout,
   shellComponent: RootDocument,
 })
@@ -253,29 +263,7 @@ function NotFoundPage() {
         'Return to the homepage',
         'Browse our services directory',
       ]}
-      secondary={{ label: 'Browse our service directory', href: '/services' }}
-      primary={{ label: 'Return to homepage', href: '/' }}
-    />
-  )
-}
-
-function ServerErrorPage() {
-  return (
-    <ErrorPage
-      title="Something went wrong on our end"
-      intro={
-        <>
-          We're experiencing a technical problem. This isn't your fault. Our
-          team has been notified and is working to fix it.
-        </>
-      }
-      suggestions={[
-        'Refresh the page and try again',
-        'Return to the homepage',
-        'Try again in a few minutes',
-        'Contact us if the problem continues',
-      ]}
-      secondary={{ label: 'Contact us', href: '/feedback' }}
+      secondary={{ label: 'Browse our services directory', href: '/services' }}
       primary={{ label: 'Return to homepage', href: '/' }}
     />
   )
@@ -283,19 +271,16 @@ function ServerErrorPage() {
 
 function RootLayout() {
   const { level, serviceStatuses, categoryTree } = Route.useRouteContext()
-  // api_v2 mode (ADR 0132): listed only when the viewer's tree lists it. An
-  // unreadable tree hides it too, never falling back to the static category.
-  const showAboutBarbados =
-    categoryTree.kind === 'disabled'
-      ? isCategoryVisible(
-          CATEGORY_BY_SLUG['about-barbados'],
-          level,
-          deriveVisibilityOverlay(serviceStatuses),
-        )
-      : categoryTree.kind === 'found' &&
-        categoryTree.categories.some(
-          (category) => category.url === '/about-barbados',
-        )
+  // Worked out again only when the root context changes, not on every render.
+  const showAboutBarbados = useMemo(
+    () =>
+      aboutBarbadosListed(
+        categoryTree,
+        level,
+        deriveVisibilityOverlay(serviceStatuses),
+      ),
+    [categoryTree, level, serviceStatuses],
+  )
 
   return (
     <>

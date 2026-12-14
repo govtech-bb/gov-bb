@@ -52,7 +52,9 @@ There are 2 ways to apply for a hotel licence. You can:
 
    Allow about 10 to 15 minutes to complete the form.
 
-   <a data-start-link>Start now</a>
+   :::action{target="form"}
+   Start now
+   :::
 
 2. **Get a paper application from the polyclinic**
 

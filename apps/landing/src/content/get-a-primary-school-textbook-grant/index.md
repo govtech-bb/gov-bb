@@ -40,7 +40,9 @@ There are 2 ways to register for the Primary School Textbook Grant. You can:
    - the name of the child’s school and principal.
    - the parent or guardian’s contact details.
 
-   <a data-start-link>Register online</a>
+   :::action{target="form"}
+   Register online
+   :::
 
 2. #### Get in touch with the Ministry
 

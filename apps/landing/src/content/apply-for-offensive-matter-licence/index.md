@@ -48,7 +48,9 @@ You can apply online or use a paper form.
 
    The form takes about 10 minutes to complete.
 
-   <a data-start-link>Start now</a>
+   :::action{target="form"}
+   Start now
+   :::
 
 2. **Apply using a paper form**
 

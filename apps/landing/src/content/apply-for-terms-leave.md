@@ -27,7 +27,9 @@ The length of your leave is calculated from normal teaching days only. Public ho
 
 You can apply online. It takes about 10 minutes once you have your information ready.
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## What the form asks for
 

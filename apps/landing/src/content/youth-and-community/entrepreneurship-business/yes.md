@@ -24,7 +24,9 @@ From idea to enterprise. Direct technical assistance from Youth Enterprise Offic
 
 Complete the short application form to register your interest. Your progress is saved automatically.
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## More information
 

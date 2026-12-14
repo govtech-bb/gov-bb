@@ -35,6 +35,7 @@ import {
   maxItemsRunner,
   minSelectionRunner,
   maxSelectionRunner,
+  exclusiveGroupsRunner,
   radioRunner,
 } from "./array";
 import { fileTypesRunner, itemMaxSizeRunner, maxSizeRunner } from "./file";
@@ -68,6 +69,7 @@ export const RULE_REGISTRY: Partial<Record<ValidationType, RuleRunner>> = {
   maxItems: maxItemsRunner,
   minSelection: minSelectionRunner,
   maxSelection: maxSelectionRunner,
+  exclusiveGroups: exclusiveGroupsRunner,
   radio: radioRunner,
   fileTypes: fileTypesRunner,
   itemMaxSize: itemMaxSizeRunner,

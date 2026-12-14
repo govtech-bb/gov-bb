@@ -17,7 +17,9 @@ You can use this service if you are the parent or guardian of a child sitting th
 
 You can complete the form online. It takes about 15 minutes.
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## What the form asks for
 

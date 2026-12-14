@@ -17,7 +17,9 @@ keywords:
 ---
 If you are eligible, you can get prescription medication free at a government polyclinic pharmacy or pay a small dispensing fee at a private pharmacy that participates in the government subsidy programme. This service is provided through the Special Benefit Service (SBS). The Barbados Drug Service (BDS) pays the pharmacy on your behalf.
 
-<a data-start-link href="/health-and-emergency-services/find-an-open-pharmacy/find">Find an open pharmacy</a>
+:::action{href="/health-and-emergency-services/find-an-open-pharmacy/find"}
+Find an open pharmacy
+:::
 
 ## What to take to the pharmacy
 

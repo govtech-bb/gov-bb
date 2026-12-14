@@ -43,7 +43,9 @@ Applying takes about `[PLACEHOLDER: 10 minutes — CONFIRM]`.
 
 > _MDA note: Confirm how long the form takes to complete._
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## What happens after you apply
 

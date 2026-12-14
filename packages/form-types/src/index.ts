@@ -135,6 +135,7 @@ export {
 } from "./form-step.type";
 
 export type {
+  DeclarantNameSource,
   FormStep,
   RecipeFormStep,
   RecipeFormStepField,
@@ -218,6 +219,10 @@ export {
   eraseBranchName,
   fitBranchSegment,
   formIdFromDeployBranch,
+  serviceBranchLabel,
+  serviceBranchPrefix,
+  serviceBranchName,
+  serviceIdFromServiceBranch,
 } from "./deploy-branch";
 
 export type {

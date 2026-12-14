@@ -46,8 +46,8 @@ let services: ReturnType<typeof createTestServices>;
 
 beforeEach(async () => {
   ({ db, close } = await createTestDb());
-  // Fixtures are set up as AUTH_BYPASS would, so only the app under test
-  // holds an approver to the self-approval rule.
+  // Fixtures are set up with self-approval allowed, so only the app under
+  // test holds an approver to the self-approval rule.
   services = createTestServices(db, SELF_APPROVAL);
   // The cookie names the fixture; its roles come from the database.
   app = await createTestApp(db, { sessions: sessionsFor(FIXTURES) });
@@ -405,6 +405,7 @@ describe("GET /editor/me", () => {
       name: TEST_EDITOR.name,
       roles: ["reader", "editor"],
       permissions: ["content:read", "pages:edit", "collections:edit"],
+      tourCompletedAt: null,
     });
   });
 });

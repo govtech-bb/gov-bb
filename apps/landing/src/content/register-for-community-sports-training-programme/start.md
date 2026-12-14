@@ -20,4 +20,6 @@ As well as your contact details and depending on what you’re registering for, 
 3. Your employment status to help with scheduling.
 4. The address and phone number for an emergency contact.
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::

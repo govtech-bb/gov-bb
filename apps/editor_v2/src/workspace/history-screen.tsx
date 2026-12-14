@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useLayoutEffect, useRef, useState } from "react";
-import type { EditorApi, PageHistoryEntry } from "../api/client";
+import { PAGE_VERSIONS, type EditorApi, type PageHistoryEntry } from "../api/client";
 import { writes } from "../api/writes";
 import { pageFieldLabel } from "../api/page-fields";
 import { historyQuery, pageQuery, permissionsQuery } from "../api/queries";
@@ -30,17 +30,8 @@ const ACTIONS: Record<PageHistoryEntry["action"], string> = {
   submitted: "Submitted for review",
   approved: "Approved and published",
   rejected: "Rejected",
-  discarded: "Review closed when the page was taken out of public view",
+  discarded: "Change discarded",
 };
-
-/** Entries whose snapshot is the page itself, so a restore can bring it back (ADR 0135). */
-const VERSIONS = new Set<PageHistoryEntry["action"]>([
-  "created",
-  "updated",
-  "published",
-  "unpublished",
-  "reverted",
-]);
 
 /**
  * Whether an edit is the live write an approval let through: the API writes it in the approval's transaction, so
@@ -51,6 +42,17 @@ const appliesApproval = (entry: PageHistoryEntry, older: PageHistoryEntry | unde
   older?.action === "approved" &&
   older.actor === entry.actor &&
   older.occurred_at === entry.occurred_at;
+
+/**
+ * Whether a discard is the review an approver closed by taking the page out of public view: the API writes it in the
+ * unpublish's transaction, so straight before it, by the same approver, at the same `occurred_at`. An editor's own
+ * discard has no unpublish after it. `newer` is the entry after it.
+ */
+const closedByUnpublish = (entry: PageHistoryEntry, newer: PageHistoryEntry | undefined) =>
+  entry.action === "discarded" &&
+  newer?.action === "unpublished" &&
+  newer.actor === entry.actor &&
+  newer.occurred_at === entry.occurred_at;
 
 /** Who did it: the system for imports and seeding, though it has a user row named "System", or their name. */
 const byWhom = (entry: PageHistoryEntry) =>
@@ -83,21 +85,23 @@ export function HistoryScreen({
     pageId: string;
     version: number;
     isPublic: boolean;
+    historyVersion: number;
   }>();
 
   // The page's current version is the newest one: restoring it would change nothing
-  const current = entries?.find((entry) => VERSIONS.has(entry.action))?.version_no;
+  const current = entries?.find((entry) => PAGE_VERSIONS.has(entry.action))?.version_no;
   const restore = useWrite(api, writes.restorePage);
   const outcome = restore.outcome;
 
   useLayoutEffect(() => {
     if (outcome?.kind === "landed") {
-      const restoredPage = outcome.answer;
+      // The restored page, or the history that confirmed a lost answer for a page that isn't public
+      const answer = outcome.answer;
       toast("Version restored", {
         description:
-          restoredPage.visibility !== "public"
+          Array.isArray(answer) || answer.visibility !== "public"
             ? "Saved as a new change at the top of the history."
-            : restoredPage.pending_revision?.status === "submitted"
+            : answer.pending_revision?.status === "submitted"
               ? "The change is still waiting for review."
               : "Saved as a change. Submit it for review to publish it.",
       });
@@ -152,8 +156,10 @@ export function HistoryScreen({
                 <span className="font-semibold">
                   {appliesApproval(entry, entries[index + 1])
                     ? "Approved change published"
-                    : (entry.action === "reverted" && restoredWhen(entry)) ||
-                      ACTIONS[entry.action]}{" "}
+                    : closedByUnpublish(entry, entries[index - 1])
+                      ? "Review closed when the page was taken out of public view"
+                      : (entry.action === "reverted" && restoredWhen(entry)) ||
+                        ACTIONS[entry.action]}{" "}
                   by {byWhom(entry)}
                 </span>
                 <time dateTime={entry.occurred_at} className="text-14 text-muted tabular-nums">
@@ -169,14 +175,14 @@ export function HistoryScreen({
                 )}
                 {editor &&
                   page.data &&
-                  VERSIONS.has(entry.action) &&
+                  PAGE_VERSIONS.has(entry.action) &&
                   entry.version_no !== current && (
                     <Button
                       variant="secondary"
                       size="sm"
                       className="mt-1 w-fit"
                       onClick={() => {
-                        if (!page.data) return;
+                        if (!page.data || current === undefined) return;
                         const { id, version, visibility } = page.data;
 
                         restore.forget();
@@ -185,6 +191,7 @@ export function HistoryScreen({
                           pageId: id,
                           version,
                           isPublic: visibility === "public",
+                          historyVersion: current,
                         });
                       }}
                     >
@@ -238,6 +245,8 @@ export function HistoryScreen({
             id: restoring.pageId,
             versionNo: restoring.entry.version_no,
             version: restoring.version,
+            isPublic: restoring.isPublic,
+            historyVersion: restoring.historyVersion,
           }));
         }}
       />

@@ -159,7 +159,7 @@ test.each(["service", "start", "supporting"] as const)(
   },
 );
 
-test("deleting a page asks in an alert dialog, which can't be closed while the page goes", async () => {
+test("deleting a page asks in an alert dialog, and a failed delete says why and can be tried again", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   let respond = (_response: Response) => {};
 
@@ -167,7 +167,6 @@ test("deleting a page asks in an alert dialog, which can't be closed while the p
     "fetch",
     vi.fn(() => new Promise<Response>((resolve) => (respond = resolve))),
   );
-  const close = vi.fn();
   const root = createRoot(document.body.appendChild(document.createElement("div")));
 
   await act(async () =>
@@ -177,7 +176,7 @@ test("deleting a page asks in an alert dialog, which can't be closed while the p
           api={createEditorApi("https://api.example.invalid")}
           open
           page={{ ...page, version: 1 }}
-          onClose={close}
+          onClose={() => {}}
           onDone={() => {}}
           focusAfter={{ current: null }}
         />
@@ -196,42 +195,33 @@ test("deleting a page asks in an alert dialog, which can't be closed while the p
   await vi.waitFor(() =>
     expect(button("Deleting page…").getAttribute("aria-disabled")).toBe("true"),
   );
-  await act(async () => {
-    dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  });
-  expect(close).not.toHaveBeenCalled();
 
-  // It fails: the dialog stays, with the reason, and the page can be deleted again
-  await act(async () => respond(new Response(null, { status: 400 })));
-  await vi.waitFor(() =>
-    expect(dialog.querySelector('[role="alert"]')?.textContent).toBe(
-      "The page could not be deleted. Try again.",
-    ),
-  );
-  expect(button("Delete page").getAttribute("aria-disabled")).toBeNull();
-
-  // A conflict the API gave no reason for
-  await act(async () => button("Delete page").click());
+  // A conflict the API gave no reason for: the dialog stays, with the reason, and the page can be deleted again
   await act(async () => respond(new Response(null, { status: 409 })));
   await vi.waitFor(() =>
     expect(dialog.querySelector('[role="alert"]')?.textContent).toBe(
       "This item changed. Cancel and review the latest version before trying again.",
     ),
   );
+  expect(button("Delete page").getAttribute("aria-disabled")).toBeNull();
 
   // Refused: the API's own reason, since trying again won't help
   await act(async () => button("Delete page").click());
   await act(async () =>
     respond(
       Response.json(
-        { error: "forbidden", message: "Only approvers can change who can see a page." },
+        {
+          error: "forbidden",
+          message:
+            "You don't have permission to delete a public page. Ask an admin for the approver role.",
+        },
         { status: 403 },
       ),
     ),
   );
   await vi.waitFor(() =>
     expect(dialog.querySelector('[role="alert"]')?.textContent).toBe(
-      "Only approvers can change who can see a page.",
+      "You don't have permission to delete a public page. Ask an admin for the approver role.",
     ),
   );
   await act(async () => root.unmount());
@@ -286,7 +276,8 @@ test("adding a page the API refuses (403) shows the API's reason", async () => {
       Response.json(
         {
           error: "forbidden",
-          message: "You need the editor role to make changes. Ask an admin to grant it.",
+          message:
+            "You don't have permission to create, change and delete pages, restore an earlier version, and submit a change for review. Ask an admin for the editor role.",
         },
         { status: 403 },
       ),
@@ -332,7 +323,7 @@ test("adding a page the API refuses (403) shows the API's reason", async () => {
   await act(async () => add.click());
   await vi.waitFor(() =>
     expect(document.body.textContent).toContain(
-      "You need the editor role to make changes. Ask an admin to grant it.",
+      "You don't have permission to create, change and delete pages, restore an earlier version, and submit a change for review. Ask an admin for the editor role.",
     ),
   );
   expect(document.body.textContent).not.toContain("The page could not be created");

@@ -30,6 +30,7 @@ import {
   createTestDb,
   createTestServices,
   expectOk,
+  registerEmployees,
   SELF_APPROVAL,
   TEST_EDITOR,
   TEST_EMPLOYEE,
@@ -57,6 +58,11 @@ const PUBLIC_WRITES = new Set([
   "POST /api/auth/*", // signing in is how a caller gets a session
 ]);
 const READS = new Set(["GET", "HEAD"]);
+/** Writes any signed-in employee may make about themselves, whatever their roles, and why. */
+const OWN_WRITES: Readonly<Record<string, string>> = {
+  "POST /editor/me/tour":
+    "records that the caller finished the editor tour, which a newcomer with no role takes too (#4076)",
+};
 
 const writes = () =>
   registered.filter(
@@ -108,6 +114,7 @@ it("finds the editor's writes, so an empty route list cannot pass", () => {
       "POST /pages/:id/revision/submit",
       "POST /pages/:id/revision/reject",
       "POST /pages/:id/revision/publish",
+      "POST /pages/:id/revision/discard",
       "POST /pages/:id/history/:version/restore",
       "POST /editor/categories",
       "PUT /editor/categories/:id",
@@ -142,6 +149,9 @@ it("refuses every write without a session and leaves the database unchanged", as
 });
 
 it("refuses a valid request to every write route to an employee who holds only Reader, and leaves the database unchanged", async () => {
+  const routes = writes().map(({ method, url }) => `${method} ${url}`);
+  for (const route of Object.keys(OWN_WRITES))
+    expect(routes, route).toContain(route);
   await db.execute(
     sql`insert into auth_user (id, name, email, "emailVerified")
         values (${NO_ROLES.id}, ${NO_ROLES.name}, ${NO_ROLES.email}, true)`,
@@ -150,7 +160,8 @@ it("refuses a valid request to every write route to an employee who holds only R
   // only the service's permission check can refuse it.
   const requests: [string, InjectOptions][] = [];
   for (const [n, { method, url }] of writes().entries())
-    requests.push([`${method} ${url}`, await requestFor(method, url, n)]);
+    if (!(`${method} ${url}` in OWN_WRITES))
+      requests.push([`${method} ${url}`, await requestFor(method, url, n)]);
   const snapshot = async () =>
     (
       await db.execute(sql`
@@ -250,6 +261,16 @@ async function pageWrite(
                 (page_id, status, fields, live_updated_at, created_by, contributors, submitted_by)
               select id, 'submitted', ${JSON.stringify(fields)}::jsonb, updated_at,
                      'other-author', '{other-author}', 'other-author'
+              from content_pages where id = ${id}
+              `,
+    );
+  // Discarding needs an open revision the employee wrote, and the version read.
+  if (url.endsWith("/revision/discard"))
+    await db.execute(
+      sql`insert into page_revisions
+                (page_id, status, fields, live_updated_at, created_by, contributors)
+              select id, 'draft', ${JSON.stringify(fields)}::jsonb, updated_at,
+                     ${TEST_EMPLOYEE.id}, ${`{${TEST_EMPLOYEE.id}}`}
               from content_pages where id = ${id}
               `,
     );
@@ -406,6 +427,7 @@ const NOT_CONTENT: Readonly<Record<string, string>> = {
   "POST /editor/waiting-roles": "gives a role by email, in waiting_roles",
   "DELETE /editor/waiting-roles/:id":
     "takes a waiting role away, in waiting_roles",
+  "POST /editor/me/tour": "records the caller's tour, in auth_user",
 };
 
 it("records every signed-in write against the employee", async () => {
@@ -507,14 +529,16 @@ async function routesChangingWhatCitizensSee(employee: Employee) {
           sql`insert into content_pages (id, url, slug, title, visibility, body_markdown)
               values (${target}, ${`/existing-${n}`}, 'existing', 'Existing', ${from}, '')`,
         );
-        // Read the page root after setting up its revision.
+        // Read the page root after setting up its revision. Only its
+        // author may discard one, so the employee wrote that one.
+        const author = url.endsWith("/discard") ? employee.id : "probe-author";
         if (url.includes("/revision/"))
           await db.execute(
             sql`insert into page_revisions
                       (page_id, status, fields, live_updated_at, created_by, contributors, submitted_by)
                     select id, ${url.endsWith("/submit") ? "draft" : "submitted"},
                            ${JSON.stringify(fields)}::jsonb, updated_at,
-                           'probe-author', '{probe-author}', 'probe-author'
+                           ${author}, ${`{${author}}`}, ${author}
                     from content_pages where id = ${target}
                     `,
           );
@@ -619,6 +643,36 @@ it("refuses publishing or rejecting a revision to someone who can't publish, cha
     expect(await revisions(), url).toEqual(before);
   }
   await signedIn.close();
+});
+
+it("needs the editor role to discard a revision, so an approver who holds no other role is refused, changing nothing (#4160)", async () => {
+  const approverOnly: Employee = { ...NO_ROLES, roles: ["approver"] };
+  await registerEmployees(db, [approverOnly]);
+  const request = await pageWrite("POST", "/pages/:id/revision/discard", 0);
+  const before = (
+    await db.execute(
+      sql`select json_agg(r order by r.id) from page_revisions r`,
+    )
+  ).rows;
+  const signedIn = await createTestApp(db, {
+    sessions: { findSession: async () => ok(approverOnly) },
+  });
+  const response = await signedIn.inject(request);
+  await signedIn.close();
+  expect(response.statusCode).toBe(403);
+  expect(response.json()).toEqual({
+    error: "forbidden",
+    message: expect.stringMatching(
+      /^You don't have permission to .* Ask an admin for the editor role\.$/,
+    ),
+  });
+  expect(
+    (
+      await db.execute(
+        sql`select json_agg(r order by r.id) from page_revisions r`,
+      )
+    ).rows,
+  ).toEqual(before);
 });
 
 it("needs categories:manage for every category write, so landing shows only an approver's changes (#3201)", async () => {

@@ -10,6 +10,7 @@ import {
 } from "../modules/permissions";
 import type {
   ContentStoreUnavailable,
+  NotRevisionAuthor,
   PageConflict,
   PageNotFound,
   PageRejected,
@@ -18,6 +19,7 @@ import type {
 } from "../modules/page";
 import { Redacted } from "../modules/redacted";
 import type { EmployeeGate } from "../services/editor-access";
+import type { EditorTour } from "../services/editor-tour";
 import type { IPeople } from "../services/people";
 import type { EditorIndex } from "../services/editor-index";
 import type { PageEditing } from "../services/page-editing";
@@ -38,6 +40,7 @@ function pageRefused(
     | RevisionStateConflict
     | PermissionDenied
     | SelfApproval
+    | NotRevisionAuthor
     | PageRejected
     | ContentStoreUnavailable,
 ) {
@@ -59,6 +62,7 @@ function pageRefused(
         .send({ error: error.reason, message: error.message });
     case "PermissionDenied":
     case "SelfApproval":
+    case "NotRevisionAuthor":
       return reply
         .status(403)
         .send({ error: "forbidden", message: error.message });
@@ -81,10 +85,20 @@ export const editorRoutes: FastifyPluginAsyncZod<{
   collections: CollectionEditing;
   access: EmployeeGate;
   people: IPeople;
+  tour: EditorTour;
   editorOrigin: string;
 }> = async (
   editor,
-  { editing, index, categories, collections, access, people, editorOrigin },
+  {
+    editing,
+    index,
+    categories,
+    collections,
+    access,
+    people,
+    tour,
+    editorOrigin,
+  },
 ) => {
   editor.decorateRequest("employee", null);
   editor.addHook("onRequest", async (request, reply) => {
@@ -255,13 +269,30 @@ export const editorRoutes: FastifyPluginAsyncZod<{
     method: "GET",
     url: "/editor/me",
     schema: SCHEMAS.me,
-    handler: async (request) => {
+    handler: async (request, reply) => {
       const { roles: held, ...employee } = actor(request);
+      const completed = await tour.completedAt(employee.id);
+      if (!completed.ok)
+        return reply
+          .status(500)
+          .send(storageFailed(request.log, completed.error));
       return {
         ...employee,
         roles: [...held],
         permissions: [...permissionsOf(held)],
+        tourCompletedAt: completed.value?.toISOString() ?? null,
       };
+    },
+  });
+  editor.route({
+    method: "POST",
+    url: "/editor/me/tour",
+    schema: SCHEMAS.finishTour,
+    handler: async (request, reply) => {
+      const completed = await tour.complete(actor(request).id);
+      return completed.ok
+        ? reply.status(204).send()
+        : reply.status(500).send(storageFailed(request.log, completed.error));
     },
   });
   editor.route({
@@ -381,6 +412,22 @@ export const editorRoutes: FastifyPluginAsyncZod<{
       return published.ok
         ? published.value
         : pageRefused(request, reply, published.error);
+    },
+  });
+  editor.route({
+    method: "POST",
+    url: "/pages/:id/revision/discard",
+    schema: SCHEMAS.discardRevision,
+    handler: async (request, reply) => {
+      const expected = request.body.expected_version;
+      const discarded = await editing.discard(
+        request.params.id,
+        expected,
+        actor(request),
+      );
+      return discarded.ok
+        ? discarded.value
+        : pageRefused(request, reply, discarded.error);
     },
   });
   editor.route({

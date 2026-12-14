@@ -191,6 +191,27 @@ describe("editor API client", () => {
     });
   });
 
+  it("discards a page's open change at the version the editor holds, and reads the page it leaves", async () => {
+    const api = createEditorApi(origin);
+    status = 200;
+    response = JSON.stringify(savedPage);
+
+    expect(await api.discardRevision("page-1", 4)).toMatchObject({ id: "page-1" });
+    expect(requests.at(-1)).toMatchObject({
+      url: "/pages/page-1/revision/discard",
+      method: "POST",
+      headers: { "content-type": "application/json" },
+    });
+    expect(JSON.parse(requests.at(-1)?.body ?? "null")).toEqual({ expected_version: 4 });
+
+    status = 409;
+    response = JSON.stringify({ error: "version_conflict", message: "Changed." });
+    expect(await failureOf(api.discardRevision("page-1", 4))).toMatchObject({
+      status: 409,
+      code: "version_conflict",
+    });
+  });
+
   it.each([undefined, null, "not-a-stamp"])(
     "refuses a revision whose live timestamp cannot support publish recovery: %j",
     async (live_updated_at) => {
@@ -213,6 +234,67 @@ describe("editor API client", () => {
       );
     },
   );
+
+  it.each([
+    ["version_no", undefined],
+    ["version_no", "9"],
+    ["version_no", 1.5],
+    ["action", undefined],
+    ["action", "restored"],
+    ["restored_from", undefined],
+    ["restored_from", "1"],
+    ["restored_from", 1.5],
+  ])("refuses unchecked history confirmation evidence: %s=%j", async (field, value) => {
+    status = 200;
+    response = JSON.stringify({
+      entries: [
+        {
+          version_no: 9,
+          action: "reverted",
+          restored_from: 1,
+          actor: "editor",
+          actor_name: null,
+          occurred_at: savedPage.updated_at,
+          changed: [],
+          comment: null,
+          [field]: value,
+        },
+      ],
+    });
+    await expect(createEditorApi(origin).history("page-1")).rejects.toBeInstanceOf(
+      ApiAnswerMalformed,
+    );
+  });
+
+  it("reads validated history entries, including a non-restore's null source", async () => {
+    status = 200;
+
+    const entries = [
+      {
+        version_no: 9,
+        action: "reverted",
+        restored_from: 1,
+        actor: "editor",
+        actor_name: null,
+        occurred_at: savedPage.updated_at,
+        changed: ["title"],
+        comment: null,
+      },
+      {
+        version_no: 1,
+        action: "created",
+        restored_from: null,
+        actor: "system",
+        actor_name: "System",
+        occurred_at: savedPage.created_at,
+        changed: [],
+        comment: null,
+      },
+    ];
+
+    response = JSON.stringify({ entries });
+    await expect(createEditorApi(origin).history("page-1")).resolves.toEqual(entries);
+  });
 
   describe("a record's detail (#3782)", () => {
     // What the API may send in place of a value: a list of anything, or an object

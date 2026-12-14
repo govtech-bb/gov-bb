@@ -36,6 +36,48 @@
       "when": 1795726470584,
       "tag": "0004_role_history",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796170856441,
+      "tag": "0005_forms",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796170856838,
+      "tag": "0006_forms_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796704376521,
+      "tag": "0008_tour_completed_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796736535288,
+      "tag": "0009_feature_tools_alpha_digital",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796803680126,
+      "tag": "0010_retired_forms_information",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796822931237,
+      "tag": "0011_forms_under_maintenance",
+      "breakpoints": true
     }
   ]
 }

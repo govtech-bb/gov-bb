@@ -941,7 +941,8 @@ test("while roles load, changes wait without saying why", async () => {
 });
 
 test("a move the API refuses (403) says why, not to try again", async () => {
-  const message = "You need the editor role to make changes. Ask an admin to grant it.";
+  const message =
+    "You don't have permission to add, change, move and delete categories. Ask an admin for the approver role.";
 
   vi.stubGlobal(
     "fetch",

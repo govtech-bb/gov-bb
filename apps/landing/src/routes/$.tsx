@@ -30,6 +30,7 @@ import { shouldHideStartLink } from '../lib/hide-start-link'
 import { checkFormAccessible } from '../lib/preview-form-access'
 import { contentSource, getApiV2Page } from '../lib/api-v2-page'
 import type { ContentSource, SerializedContentPage } from '../lib/api-v2-page'
+import { REASONS } from '../lib/api-v2-log'
 import { contactRefs, getContactRecords } from '../lib/api-v2-collections'
 import type { ContactRecords } from '../lib/api-v2-collections'
 import {
@@ -60,6 +61,30 @@ const toListItem = (p: ContentPage): CategoryListItem => ({
   href: `/${p.url}`,
 })
 
+/**
+ * A page's description. A `/start` step often has none (or an empty one), so
+ * it borrows its service page's from the same source the step came from
+ * (#3995): Lighthouse's SEO audit fails a page with no meta description.
+ */
+async function pageDescription(
+  page: SerializedContentPage,
+  fromApiV2: boolean,
+): Promise<string | undefined> {
+  if (page.frontmatter.description || !page.slug.endsWith('/start')) {
+    return page.frontmatter.description || undefined
+  }
+  const serviceUrl = page.url.replace(/\/start$/, '')
+  if (!fromApiV2) return findPage(serviceUrl)?.frontmatter.description
+  const service = await getApiV2Page({ data: `/${serviceUrl}` })
+  return service.kind === 'page'
+    ? service.page.frontmatter.description
+    : undefined
+}
+
+/** A `<meta name="description">`, or none for an empty description. */
+const descriptionMeta = (description: string | null | undefined) =>
+  description ? [{ name: 'description', content: description }] : []
+
 type LoaderData =
   | {
       // A static page sends only its URL across the loader→client
@@ -89,6 +114,9 @@ type LoaderData =
       /** The records the page's `::contact` blocks name (#3185), read now so
        * a changed record shows with no page edit and no deploy. */
       contactRecords: ContactRecords
+      /** The page's description, or for a `/start` step with none its
+       * service page's (#3995), for the meta description. */
+      description?: string
     }
   | {
       // api_v2 mode (ADR 0132): a category's own pages and its subcategories,
@@ -278,6 +306,7 @@ export const Route = createFileRoute('/$')({
         underMaintenance,
         applicationClosed,
         contactRecords,
+        description: await pageDescription(page, v2Page !== undefined),
         level: v2Page
           ? v2Page.frontmatter.visibility
           : pageLevel(page, overlay),
@@ -314,6 +343,48 @@ export const Route = createFileRoute('/$')({
       }
     }
 
+    // A form retired for good leaves its page as information (#4011): the page
+    // drops its form and its `/start` step, and that old address, from a
+    // bookmark or an email, goes to the page. A page whose form is only off
+    // for a while keeps both, so its `/start` step 404s above, as before.
+    // This holds for any page without a form, not only those five: a
+    // `/start` address under an information page goes to that page.
+    // no-store, as for api_v2's redirects: a form that comes back brings its
+    // step back, and a cached permanent redirect would hide it.
+    if (segments.length > 1 && segments.at(-1) === 'start') {
+      const pagePath = segments.slice(0, -1).join('/')
+      const v2Parent = import.meta.env.VITE_API_V2_URL
+        ? await getApiV2Page({ data: `/${pagePath}` })
+        : ({ kind: 'miss', reason: 'skipped' } as const)
+      let target: string | undefined
+      if (v2Parent.kind === 'redirect') {
+        // A page api_v2 has moved: try its step at the new address, which
+        // comes back here if that step is gone too. A page moved to the
+        // homepage, or to an address with a query or fragment, has no step
+        // to try there (`//start` would name another site), so it goes to
+        // that address.
+        const to = v2Parent.to
+        target = to !== '/' && !/[?#]/.test(to) ? `${to}/start` : to
+      } else {
+        // As for any page: api_v2 first, which has already checked
+        // visibility, then the registry.
+        const parent =
+          v2Parent.kind === 'page' ? v2Parent.page : findPage(pagePath)
+        const visible =
+          v2Parent.kind === 'page' ||
+          (parent !== undefined && isVisible(parent, level, overlay))
+        if (parent && visible && !parent.frontmatter.form_id)
+          target = `/${pagePath}`
+      }
+      if (target) {
+        throw redirect({
+          href: target,
+          statusCode: 301,
+          headers: { 'Cache-Control': 'no-store' },
+        })
+      }
+    }
+
     // Before 404ing, try the bare slug: an intuitive URL like
     // `/get-marriage-certificate` should land on the page that exists at its
     // canonical category-prefixed URL rather than a dead end (#2145). Gated
@@ -323,6 +394,11 @@ export const Route = createFileRoute('/$')({
     if (redirectTo) {
       throw redirect({ href: `/${redirectTo}`, statusCode: 301 })
     }
+
+    // api_v2 failed and nothing else can stand in, so the page may well exist:
+    // the error page (500), not a 404 (#4044).
+    if (v2.kind === 'miss' && REASONS[v2.reason].source === 'static-fallback')
+      throw new Error(`api_v2 ${v2.reason} for /${splat}`)
 
     throw notFound()
   },
@@ -344,17 +420,16 @@ export const Route = createFileRoute('/$')({
       const page = loaderData.page ?? findPage(loaderData.url)
       if (!page) return {}
       const title = page.frontmatter.title
+      const { description } = loaderData
       const isPublic = loaderData.level === 'public'
       // Canonical/OG only for indexable pages — a gated page is noindex.
       const seo = isPublic
-        ? seoTags(title, page.frontmatter.description ?? '', `/${page.url}`)
+        ? seoTags(title, description ?? '', `/${page.url}`)
         : undefined
       return {
         meta: [
           { title },
-          ...(page.frontmatter.description
-            ? [{ name: 'description', content: page.frontmatter.description }]
-            : []),
+          ...descriptionMeta(description),
           // A gated page only reaches here for a token holder, but keep
           // crawlers out in case the URL is ever shared.
           ...(isPublic ? [] : [{ name: 'robots', content: 'noindex' }]),
@@ -395,7 +470,14 @@ export const Route = createFileRoute('/$')({
         sitePath(category.url),
       )
 
-      return { meta: [{ title }, ...seo.meta], links: seo.links }
+      return {
+        meta: [
+          { title },
+          ...descriptionMeta(category.description),
+          ...seo.meta,
+        ],
+        links: seo.links,
+      }
     }
     if (loaderData.kind === 'subcategory') {
       const { category, subcategory } = loaderData
@@ -406,7 +488,14 @@ export const Route = createFileRoute('/$')({
         `/${category.slug}/${subcategory.slug}`,
       )
 
-      return { meta: [{ title }, ...seo.meta], links: seo.links }
+      return {
+        meta: [
+          { title },
+          ...descriptionMeta(subcategory.description),
+          ...seo.meta,
+        ],
+        links: seo.links,
+      }
     }
     const { category } = loaderData
     const seo = seoTags(
@@ -414,7 +503,14 @@ export const Route = createFileRoute('/$')({
       category.description ?? '',
       `/${category.slug}`,
     )
-    return { meta: [{ title: category.title }, ...seo.meta], links: seo.links }
+    return {
+      meta: [
+        { title: category.title },
+        ...descriptionMeta(category.description),
+        ...seo.meta,
+      ],
+      links: seo.links,
+    }
   },
   component: ContentRoute,
 })
@@ -526,9 +622,6 @@ function PageView({
     formId: page.frontmatter.form_id,
     availableForms,
   })
-  // A co-located `.tsx` page renders its own title/layout; everything else is
-  // a `.md` page rendered through the markdown article chrome.
-  const Body = page.selfRendered ? page.Component : undefined
   return (
     <Shell>
       {level !== 'public' ? <ReviewBanner level={level} /> : null}
@@ -545,17 +638,13 @@ function PageView({
           <p>Applications for this service have closed.</p>
         </StatusBanner>
       ) : null}
-      {Body ? (
-        <Body />
-      ) : (
-        <MarkdownContent
-          hast={page.hast}
-          frontmatter={page.frontmatter}
-          availableForms={new Set(availableForms)}
-          hideStartLink={hideStartLink}
-          contactRecords={contactRecords}
-        />
-      )}
+      <MarkdownContent
+        hast={page.hast}
+        frontmatter={page.frontmatter}
+        availableForms={new Set(availableForms)}
+        hideStartLink={hideStartLink}
+        contactRecords={contactRecords}
+      />
     </Shell>
   )
 }

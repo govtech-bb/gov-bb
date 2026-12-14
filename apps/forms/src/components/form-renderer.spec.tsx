@@ -110,7 +110,18 @@ vi.mock("./submission-confirmation", () => ({
 
 vi.mock("./applicant-name-display", () => ({
   __esModule: true,
-  default: () => <div data-testid="applicant-name-display" />,
+  default: (props: {
+    steps: unknown[];
+    declarantName?: unknown;
+    declarantLabel?: string;
+  }) => (
+    <div
+      data-testid="applicant-name-display"
+      data-steps={props.steps.length}
+      data-declarant-name={JSON.stringify(props.declarantName)}
+      data-declarant-label={props.declarantLabel}
+    />
+  ),
 }));
 
 vi.mock("../lib/analytics", () => ({ trackEvent: vi.fn() }));
@@ -122,7 +133,14 @@ import * as formsLibMock from "@forms/lib";
 // form-validation-error payload tests (#3929).
 import { collectStepErrorCodes as realCollectStepErrorCodes } from "../lib/form-builder/validation-builder";
 
-vi.mock("@forms/lib", () => ({
+vi.mock("@forms/lib", async () => ({
+  // The real one, so per-answer titles, labels and hints resolve from the
+  // values each test feeds the store.
+  getVisibleValues: (
+    await vi.importActual<
+      typeof import("../lib/form-builder/helpers/behavior-helper")
+    >("../lib/form-builder/helpers/behavior-helper")
+  ).getVisibleValues,
   getFullFieldId: (step: string, field: string) => `${step}_${field}`,
   addRepeatableStep: vi.fn(() => []),
   removeRepeatableStep: vi.fn(() => []),
@@ -637,6 +655,39 @@ describe("FormRenderer", () => {
     expect(screen.getByTestId("applicant-name-display")).toBeInTheDocument();
   });
 
+  it("passes the form's steps and the declaration's declarantName and declarantLabel to ApplicantNameDisplay", () => {
+    const declarantName = [
+      {
+        stepId: "guardian-details",
+        first: "guardian-first-name",
+        last: "guardian-last-name",
+      },
+    ];
+    const guardianStep = makeStep("guardian-details");
+    const step = {
+      ...makeStep("declaration"),
+      declarantName,
+      declarantLabel: "Your name:",
+    };
+    render(
+      <FormRenderer
+        form={mockForm}
+        formMeta={makeMeta({ steps: [guardianStep, step] }) as any}
+        stepId="declaration"
+        visibleSteps={[step]}
+        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
+        submissionState={mockSubmissionState as any}
+      />,
+    );
+    const display = screen.getByTestId("applicant-name-display");
+    expect(display).toHaveAttribute("data-steps", "2");
+    expect(display).toHaveAttribute(
+      "data-declarant-name",
+      JSON.stringify(declarantName),
+    );
+    expect(display).toHaveAttribute("data-declarant-label", "Your name:");
+  });
+
   it("renders SubmissionConfirmation on submission-confirmation step", () => {
     const step = makeStep("submission-confirmation");
     render(
@@ -787,6 +838,105 @@ describe("FormRenderer", () => {
       values = { "applying-with_applying-with": "on-my-own" };
       const { renderer } = renderHintStep({ conditionalHint });
       expect(renderer()).not.toHaveAttribute("data-hint");
+    });
+  });
+
+  describe("an answer on a step that is now hidden (#3948)", () => {
+    // The applicant said they own property, answered "with another person" on
+    // the step that question opens, then went back and said they own none.
+    // That step is now hidden, but form state keeps its answer (keep-but-hide),
+    // so the label, hint and title must not resolve from it.
+    const steps = [
+      makeStep("owns-property", [
+        makePlainField("owns-property_owns", "owns", "owns-property"),
+      ]),
+      makeStep(
+        "applying-with",
+        [
+          makePlainField(
+            "applying-with_applying-with",
+            "applying-with",
+            "applying-with",
+          ),
+        ],
+        [
+          {
+            type: "stepConditionalOn",
+            targetStepId: "owns-property",
+            targetFieldId: "owns",
+            operator: "equal",
+            value: "yes",
+          },
+        ],
+      ),
+    ];
+    const watchesApplyingWith = {
+      targetStepId: "applying-with",
+      targetFieldId: "applying-with",
+      operator: "equal" as const,
+      value: "with-another-person",
+    };
+    const propertyStep = {
+      ...makeStep("property", [
+        {
+          ...makePlainField("property_land", "land", "property"),
+          label: "Land you own",
+          conditionalLabel: [
+            { ...watchesApplyingWith, label: "Land you own jointly" },
+          ],
+          hint: "Static hint",
+          conditionalHint: [
+            { ...watchesApplyingWith, hint: "Include land you own jointly." },
+          ],
+        },
+      ]),
+      title: "Tell us about your land",
+      conditionalTitle: [
+        { ...watchesApplyingWith, title: "Tell us about your joint land" },
+      ],
+    };
+
+    beforeEach(() => {
+      mockUseStore.mockImplementation(
+        (_store: unknown, selector: (state: any) => any) =>
+          selector({
+            values: {
+              "owns-property_owns": "no",
+              "applying-with_applying-with": "with-another-person", // stale
+            },
+            fieldMeta: {},
+          }),
+      );
+      render(
+        <FormRenderer
+          form={mockForm}
+          formMeta={makeMeta({ steps: [...steps, propertyStep] }) as any}
+          stepId="property"
+          visibleSteps={[propertyStep]}
+          repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
+          submissionState={mockSubmissionState as any}
+        />,
+      );
+    });
+
+    it("renders the field's default label", () => {
+      expect(screen.getByTestId("field-renderer")).toHaveAttribute(
+        "data-label",
+        "Land you own",
+      );
+    });
+
+    it("renders the field's static hint", () => {
+      expect(screen.getByTestId("field-renderer")).toHaveAttribute(
+        "data-hint",
+        "Static hint",
+      );
+    });
+
+    it("renders the step's default title", () => {
+      expect(
+        screen.getByRole("heading", { name: /Tell us about your land/ }),
+      ).toBeInTheDocument();
     });
   });
 
@@ -2181,6 +2331,6 @@ describe("FormRenderer — returning from a Change (#2812)", () => {
     const target = makeStep("s2");
 
     expect(renderAt(true).isStepValid(target)).toBe(false);
-    expect(stepPassesValidation).toHaveBeenCalledWith(target, mockForm);
+    expect(stepPassesValidation).toHaveBeenCalledWith(target, mockForm, []);
   });
 });

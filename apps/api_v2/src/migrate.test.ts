@@ -2,12 +2,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { sql } from "drizzle-orm";
 import { generateDrizzleJson, generateMigration } from "drizzle-kit/api";
+import type { Pool } from "pg";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { Database } from "./db";
 import { migrate, MIGRATIONS_FOLDER, readJournal } from "./migrate";
 import * as schema from "./schema";
-import { createEmptyDb } from "./test-db";
+import { createEmptyDb, createTestDb } from "./test-db";
 
 const JOURNAL = readJournal();
 const ALL = JOURNAL.map((entry) => entry.tag);
@@ -79,6 +80,45 @@ const ledger = async (exec: (script: string) => Promise<{ rows: unknown[] }>) =>
     )
     .map((row) => row.created_at);
 
+/**
+ * What Postgres reports for the current schema, a line per fact. Triggers and
+ * functions exist only in custom SQL, so the behaviour tests cover them.
+ */
+const catalog = async (pool: Pool) => {
+  const { rows } = await pool.query<{ fact: string }>(`
+    select 'table ' || tablename as fact
+      from pg_tables where schemaname = current_schema()
+    union all
+    select format('column %s.%s %s%s%s', c.relname, a.attname,
+             format_type(a.atttypid, a.atttypmod),
+             case when a.attnotnull then ' not null' end,
+             case a.attgenerated when 's' then ' generated as ' else ' default ' end
+               || pg_get_expr(d.adbin, d.adrelid))
+      from pg_attribute a
+      join pg_class c on c.oid = a.attrelid
+      left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+     where c.relnamespace = current_schema()::regnamespace
+       and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped
+    union all
+    select format('constraint %s.%s %s', conrelid::regclass, conname,
+             pg_get_constraintdef(oid))
+      from pg_constraint where connamespace = current_schema()::regnamespace
+    union all
+    select indexdef from pg_indexes where schemaname = current_schema()
+    union all
+    select format('enum %s (%s)', t.typname,
+             string_agg(quote_literal(e.enumlabel), ', ' order by e.enumsortorder))
+      from pg_enum e join pg_type t on t.oid = e.enumtypid
+     where t.typnamespace = current_schema()::regnamespace
+     group by t.typname
+    union all
+    select format('sequence %s as %s start %s increment %s min %s max %s cache %s%s',
+             sequencename, data_type, start_value, increment_by, min_value,
+             max_value, cache_size, case when cycle then ' cycle' end)
+      from pg_sequences where schemaname = current_schema()`);
+  return rows.map((row) => row.fact).sort();
+};
+
 describe("migrate", () => {
   it("creates the content and authentication tables, and the system user", async () => {
     const { db, pool, exec, close } = await freshDb();
@@ -96,6 +136,7 @@ describe("migrate", () => {
       "collection_records",
       "content_pages",
       "data_collections",
+      "forms",
       "page_redirects",
       "page_revisions",
       "schema_migrations",
@@ -271,6 +312,253 @@ describe("migrate", () => {
       throw new Error(instruction, { cause });
     });
     expect(migration, instruction).toEqual([]);
+  });
+
+  it("builds the same tables, columns, constraints, indexes, enums and sequences as schema.ts", async () => {
+    // Custom SQL that changes what schema.ts describes shows up here, as
+    // well as a schema.ts change with no migration.
+    const migrated = await createTestDb();
+    const declared = await createEmptyDb();
+    try {
+      // The runner's ledger, which schema.ts does not describe.
+      await migrated.pool.query("drop table schema_migrations");
+      // From nothing, so no rename prompt can come up.
+      for (const statement of await generateMigration(
+        generateDrizzleJson({}),
+        generateDrizzleJson(schema),
+      ))
+        await declared.pool.query(statement);
+      const [fromMigrations, fromSchema] = await Promise.all([
+        catalog(migrated.pool),
+        catalog(declared.pool),
+      ]);
+
+      expect({
+        onlyFromMigrations: fromMigrations.filter(
+          (fact) => !fromSchema.includes(fact),
+        ),
+        onlyFromSchema: fromSchema.filter(
+          (fact) => !fromMigrations.includes(fact),
+        ),
+      }).toEqual({ onlyFromMigrations: [], onlyFromSchema: [] });
+    } finally {
+      await migrated.close();
+      await declared.close();
+    }
+  });
+
+  it("adds auth_user.tour_completed_at, and runs again over a column a revert left behind (#4076)", async () => {
+    const { pool, exec, close } = await freshDb();
+    try {
+      const column = async () =>
+        (
+          await exec(`select data_type, is_nullable from information_schema.columns
+            where table_name = 'auth_user' and column_name = 'tour_completed_at'`)
+        ).rows;
+      await migrate(pool);
+      expect(await column()).toEqual([
+        { data_type: "timestamp with time zone", is_nullable: "YES" },
+      ]);
+
+      // A revert removes the migration, never the column, so a re-land
+      // runs it over the column.
+      await exec(
+        readFileSync(
+          join(MIGRATIONS_FOLDER, "0008_tour_completed_at.sql"),
+          "utf8",
+        ),
+      );
+
+      expect(await column()).toEqual([
+        { data_type: "timestamp with time zone", is_nullable: "YES" },
+      ]);
+    } finally {
+      await close();
+    }
+  });
+
+  it("lists the four #4016 tools as alpha digital services, keeps what a page already says, and runs again as a no-op", async () => {
+    const { pool, exec, close } = await freshDb();
+    try {
+      await migrate(pool);
+      const holidays = "/bank-holiday-calendar";
+      const shelter =
+        "/health-and-emergency-services/find-an-emergency-shelter";
+      const stormready = "/health-and-emergency-services/stormready";
+      const water = "/health-and-emergency-services/water-outages";
+      // Another tool without the keys is not one of the four, and gains none.
+      const other = "/money-financial-support/a-calculator";
+      await exec(`
+        insert into content_pages (url, slug, title, body_markdown, frontmatter)
+          select url, url, url, '', frontmatter::jsonb from (values
+            ('${holidays}', '{"keywords":["k"]}'),
+            ('${shelter}', '{}'),
+            -- An editor chose this page's stage: it keeps it.
+            ('${stormready}', '{"lede":"L","stage":"beta"}'),
+            ('${water}', '{"keywords":["k"]}'),
+            ('${other}', '{"keywords":["k"]}')
+          ) as v(url, frontmatter);
+        insert into page_revisions (page_id, status, fields, live_updated_at, created_by, contributors)
+          select p.id, v.status, v.fields::jsonb, p.updated_at, 'a', '{a}'
+            from (values
+              ('${holidays}', 'draft', '{"frontmatter":{"keywords":["k"]}}'),
+              ('${holidays}', 'published', '{"frontmatter":{}}'),
+              ('${shelter}', 'published', '{"frontmatter":{}}'),
+              ('${stormready}', 'submitted', '{"frontmatter":{"stage":"beta"}}'),
+              -- A save with no frontmatter at all.
+              ('${water}', 'submitted', '{}'),
+              ('${other}', 'submitted', '{"frontmatter":{"keywords":["k"]}}')
+            ) as v(url, status, fields)
+            join content_pages p on p.url = v.url;
+      `);
+      const rows = async () =>
+        (
+          await exec(`
+            select p.url, p.frontmatter as live, r.status, r.fields -> 'frontmatter' as revision
+              from content_pages p join page_revisions r on r.page_id = p.id
+             order by p.url, r.status`)
+        ).rows;
+      const migration = readFileSync(
+        join(MIGRATIONS_FOLDER, "0009_feature_tools_alpha_digital.sql"),
+        "utf8",
+      );
+
+      await exec(migration);
+      const after = await rows();
+
+      const listed = { stage: "alpha", service_type: "digital" };
+      expect(after).toEqual([
+        {
+          url: holidays,
+          live: { keywords: ["k"], ...listed },
+          status: "draft",
+          revision: { keywords: ["k"], ...listed },
+        },
+        // A published revision is history: it keeps what was published.
+        {
+          url: holidays,
+          live: { keywords: ["k"], ...listed },
+          status: "published",
+          revision: {},
+        },
+        { url: shelter, live: listed, status: "published", revision: {} },
+        {
+          url: stormready,
+          live: { lede: "L", stage: "beta", service_type: "digital" },
+          status: "submitted",
+          revision: { stage: "beta", service_type: "digital" },
+        },
+        {
+          url: water,
+          live: { keywords: ["k"], ...listed },
+          status: "submitted",
+          revision: listed,
+        },
+        {
+          url: other,
+          live: { keywords: ["k"] },
+          status: "submitted",
+          revision: { keywords: ["k"] },
+        },
+      ]);
+      const version = async () =>
+        (await exec("select url, version from content_pages order by url"))
+          .rows;
+      const versions = await version();
+      // A row's xmin is the transaction that last wrote it: a re-run that
+      // rewrote a row with the same values would still change it.
+      const written = async () =>
+        (
+          await exec(`select xmin::text from content_pages
+                      union all select xmin::text from page_revisions`)
+        ).rows;
+      const writes = await written();
+      await exec(migration);
+      expect(await rows()).toEqual(after);
+      expect(await version()).toEqual(versions);
+      expect(await written()).toEqual(writes);
+    } finally {
+      await close();
+    }
+  });
+
+  it("labels only the five retired forms' pages information, live and open revisions, and runs again as a no-op (#4011)", async () => {
+    const { pool, exec, close } = await freshDb();
+    try {
+      await migrate(pool);
+      const retired = [
+        "/travel-id-citizenship/post-office-redirection-individual",
+        "/travel-id-citizenship/post-office-redirection-business",
+        "/travel-id-citizenship/post-office-redirection-deceased",
+        "/work-employment/apply-for-conductor-licence",
+        "/work-employment/register-summer-camp",
+      ];
+      // A tool page with no form says 'digital' on purpose and keeps it.
+      const pages = [...retired, "/money-financial-support/a-calculator"];
+      await exec(`
+        insert into content_pages (url, slug, title, body_markdown, frontmatter)
+          select url, url, url, '', '{"service_type":"digital","title":"T"}'
+            from unnest(array['${pages.join("','")}']) as url;
+        -- An editor already removed this page's label: it gains none.
+        update content_pages set frontmatter = '{"title":"T"}'
+         where url = '${retired[3]}';
+        insert into page_revisions (page_id, status, fields, live_updated_at, created_by, contributors)
+          select id, status, '{"frontmatter":{"service_type":"digital"}}', updated_at, 'a', '{a}'
+            from content_pages,
+                 -- One page's open revision is a draft, the rest submitted.
+                 -- A rejected one can be submitted again as it is.
+                 unnest(array[case when url = '${retired[0]}' then 'draft'
+                                   else 'submitted' end, 'published', 'rejected']) as status;
+      `);
+      const labels = async () =>
+        (
+          await exec(`
+            select p.url, p.frontmatter ->> 'service_type' as live,
+                   p.frontmatter ->> 'title' as title,
+                   r.status, r.fields -> 'frontmatter' ->> 'service_type' as revision
+              from content_pages p join page_revisions r on r.page_id = p.id
+             order by p.url, r.status`)
+        ).rows;
+      const migration = readFileSync(
+        join(MIGRATIONS_FOLDER, "0010_retired_forms_information.sql"),
+        "utf8",
+      );
+
+      await exec(migration);
+      const after = await labels();
+
+      expect(after).toEqual(
+        [...pages].sort().flatMap((url) => {
+          const label = retired.includes(url) ? "information" : "digital";
+          const live = url === retired[3] ? null : label;
+          const open = url === retired[0] ? "draft" : "submitted";
+          // A published revision is history: it keeps what was published.
+          return [
+            { url, live, title: "T", status: "published", revision: "digital" },
+            { url, live, title: "T", status: open, revision: label },
+            { url, live, title: "T", status: "rejected", revision: label },
+          ].sort((a, b) => a.status.localeCompare(b.status));
+        }),
+      );
+      const version = async () =>
+        (await exec("select url, version from content_pages order by url"))
+          .rows;
+      const versions = await version();
+      // A row's xmin is the transaction that last wrote it: a re-run that
+      // rewrote a row with the same values would still change it.
+      const written = async () =>
+        (
+          await exec(`select xmin::text from content_pages
+                      union all select xmin::text from page_revisions`)
+        ).rows;
+      const writes = await written();
+      await exec(migration);
+      expect(await labels()).toEqual(after);
+      expect(await version()).toEqual(versions);
+      expect(await written()).toEqual(writes);
+    } finally {
+      await close();
+    }
   });
 
   it("dates every migration after the one before it", () => {
