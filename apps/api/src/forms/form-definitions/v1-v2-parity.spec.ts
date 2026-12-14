@@ -136,7 +136,7 @@ const NOT_EQUAL_OMITTED: Accepted = {
   omitted: true,
 };
 const NOT_A_YEAR: Accepted = {
-  why: "an answer that isn't 4 digits: v1 adds maxYear's 'cannot be in the future' to a number that can't be a year, such as 0 or 2, which v2 drops (validation.ts note 2, owner decision on #309). And v1 takes a 2-digit year, such as 18, which v2 refuses as not in full: pinned by #116's parity suite (packages/form-runtime/src/parity/parity.spec.ts:532), awaiting the owner's decision",
+  why: "an answer that isn't 4 digits: v1 adds maxYear's 'cannot be in the future' to a number that can't be a year, such as 0 or 2, which v2 drops (validation.ts note 2, owner decision on #309). And v1 takes a 2-digit year, such as 18, which v2 refuses as not in full: pinned by #116's parity suite (packages/form-runtime/src/parity/parity.spec.ts:532), owner decision on #407",
   v1Only: / cannot be in the future$/,
   v2Only: / in full, for example 2015$/,
   when: (value) => !/^\d{4}$/.test(String(value)),
@@ -272,7 +272,7 @@ const receiptRepointed = (
 const linked = (sent: unknown) =>
   sortedJson(sent).replace(/<a href=\\"mailto:([^"\\]+)\\">\1<\/a>/g, "$1");
 const MAILTO =
-  "v2's confirmation copy links a bare email address (mailto:), where v1's showed it as text (recipe-converter content.ts): awaiting owner decision, asked on #408";
+  "v2's confirmation copy links a bare email address (mailto:), where v1's showed it as text (recipe-converter content.ts), owner decision on #408";
 const CERTIFICATES = [
   "get-birth-certificate",
   "get-death-certificate",
