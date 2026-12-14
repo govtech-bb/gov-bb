@@ -1,0 +1,29 @@
+# Gitleaks findings checked by hand and found to be test or example values,
+# not credentials. Each line is one finding's fingerprint (commit:file:rule:line),
+# so only that exact finding is ignored: the same value anywhere else, or in a
+# later commit, is still reported. Add a line only after checking the value
+# can't be used against any real service; rotate a real one first.
+
+# Severance pay rates test: record keys such as a rate name and year in stub
+# records, which the generic rule takes for API keys.
+6c9239f9f371873a0bc6768014e8acf086c82fda:apps/landing/src/routes/money-financial-support/calculate-severance-pay/-lib/rates.test.ts:generic-api-key:196
+6c9239f9f371873a0bc6768014e8acf086c82fda:apps/landing/src/routes/money-financial-support/calculate-severance-pay/-lib/rates.test.ts:generic-api-key:197
+6c9239f9f371873a0bc6768014e8acf086c82fda:apps/landing/src/routes/money-financial-support/calculate-severance-pay/-lib/rates.test.ts:generic-api-key:212
+
+# Processors editor spec: a made-up MDA contact id in a test draft.
+1543f0fec72833f84f4062f87fab601f54466576:apps/form_builder/app/components/builder/processors-editor.spec.tsx:generic-api-key:1003
+
+# Water alerts subscription spec: a confirm/unsubscribe token passed to the
+# service under test with a mocked repository. Real tokens are a fresh
+# randomUUID() per subscriber, and grant no access to any outside service.
+5c523b75532f956ace9e66e85729c7fd8452c25e:apps/api/src/water-alerts/subscription.service.spec.ts:generic-api-key:7
+
+# Chat logger test (file since removed): an AWS-shaped key whose 16 characters
+# after AKIA run in alphabet order, used to check that redactString() hides it.
+4c6e7a8aa94825ab4ed8fe85f0f790886e174dee:apps/chat/src/lib/observability/logger.test.ts:aws-access-token:49
+
+# Form builder auth design doc: the deliberately wrong token in the
+# "curl + wrong header -> fails" example. The second line, with no commit, is
+# the same finding as a folder scan (gitleaks dir) reports it.
+acdd500a3d7cdd28d7333fa0d8cac9b7f62da424:docs/superpowers/specs/2026-05-22-form-builder-app-auth-design.md:curl-auth-header:179
+docs/superpowers/specs/2026-05-22-form-builder-app-auth-design.md:curl-auth-header:179
