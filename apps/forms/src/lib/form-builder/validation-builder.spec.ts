@@ -821,13 +821,46 @@ describe("buildFieldValidationProperties", () => {
         qualification,
         () => steps,
       );
-      onDynamic!({ value: null, fieldApi: makeFieldApi(values) });
+      expect(
+        onDynamic!({ value: null, fieldApi: makeFieldApi(values) }),
+      ).toEqual(["Upload your qualification"]);
       expect(values).toEqual({ licence_type: "renewal", ...ticked });
 
       values.licence_type = "new";
       expect(
         onDynamic!({ value: null, fieldApi: makeFieldApi(values) }),
       ).toBeUndefined();
+    });
+
+    // The API judges each optionalIf at its field's turn in the walk, before a
+    // later step is dropped, so a later hidden answer still counts there.
+    it("reads a later hidden step's answer, as the API does", () => {
+      const summary = makeField("summary", "documents", {
+        validations: { required: { value: true, error: "Add a summary" } },
+        behaviours: [
+          {
+            type: "optionalIf",
+            targetStepId: "letter",
+            targetFieldId: "use-letter",
+            operator: "equal",
+            value: true,
+          },
+        ],
+      });
+      const laterSteps: ClientFormStep[] = [
+        steps[0]!,
+        { stepId: "documents", title: "Documents", fields: [summary] },
+        steps[1]!,
+      ];
+      const values = { licence_type: "renewal", ...ticked };
+      const { onDynamic } = buildFieldValidationProperties(
+        summary,
+        () => laterSteps,
+      );
+      expect(
+        onDynamic!({ value: "", fieldApi: makeFieldApi(values, summary.id) }),
+      ).toBeUndefined();
+      expect(collectStepErrorCodes([summary], values, laterSteps)).toEqual([]);
     });
 
     it("reports the required code to analytics and fails the step", () => {

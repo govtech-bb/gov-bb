@@ -497,6 +497,7 @@ function ActiveStep({
   // (#3999).
   const liveSteps = React.useRef(formMeta.steps);
   liveSteps.current = formMeta.steps;
+  // formMeta is the cache key: a refetched contract may change the rules.
   const validatorsById = React.useMemo(
     () => new Map<string, FieldValidationProperties>(),
     [formMeta],

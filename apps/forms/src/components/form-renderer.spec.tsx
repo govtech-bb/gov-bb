@@ -988,6 +988,20 @@ describe("FormRenderer", () => {
     for (const [, getSteps] of calls) {
       expect(getSteps()).toEqual([step, addedStep]);
     }
+
+    // A refetched contract gives a new formMeta, whose rules may differ.
+    const refetched = makeMeta({ steps: [step] });
+    rerender(
+      <FormRenderer
+        form={mockForm}
+        formMeta={refetched as any}
+        stepId="step-1~1"
+        visibleSteps={[step]}
+        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
+        submissionState={mockSubmissionState as any}
+      />,
+    );
+    expect(calls).toHaveLength(4);
   });
 
   it("show-hide group: nests controlled fields inside its toggle renderer", () => {
