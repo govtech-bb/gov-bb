@@ -2,6 +2,7 @@ import { useStore, type AnyFormApi } from "@tanstack/react-form";
 import type { DeclarantNameSource } from "@govtech-bb/form-types";
 import type { ClientFormStep, FormValues } from "@forms/types";
 import { getVisibleValues } from "@forms/lib";
+import { formatWrittenDate } from "../lib/written-date";
 
 interface ApplicantNameDisplayProps {
   form: AnyFormApi;
@@ -92,34 +93,6 @@ function findDeclarantName(
   return {};
 }
 
-const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-
-function ordinal(day: number): string {
-  if (day >= 11 && day <= 13) return `${day}th`;
-  const endings: Record<number, string> = { 1: "st", 2: "nd", 3: "rd" };
-  return `${day}${endings[day % 10] ?? "th"}`;
-}
-
-/** The current local date in the content style guide's written format, e.g.
- * "December 11th, 2026". A numeric date like 11/12/2026 reads as 12 November
- * to anyone used to US dates. */
-export function formatToday(date = new Date()): string {
-  return `${MONTHS[date.getMonth()]} ${ordinal(date.getDate())}, ${date.getFullYear()}`;
-}
-
 export default function ApplicantNameDisplay({
   form,
   steps,
@@ -155,7 +128,7 @@ export default function ApplicantNameDisplay({
         <strong>{declarantLabel} </strong> {fullName}
       </p>
       <p>
-        <strong>Date: </strong> {formatToday()}
+        <strong>Date: </strong> {formatWrittenDate()}
       </p>
     </div>
   );
