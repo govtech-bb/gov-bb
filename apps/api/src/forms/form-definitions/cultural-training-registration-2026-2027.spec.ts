@@ -393,6 +393,30 @@ describe("cultural-training-registration-2026-2027 current status", () => {
     return validateField(field as unknown as Primitive, selected, {});
   }
 
+  it("offers vocational training after the school options", async () => {
+    const c = await contract();
+    const field = c.steps
+      .find((s) => s.stepId === "school-or-work")
+      ?.elements?.find((e) => e.fieldId === "current-status") as unknown as {
+      options: { label: string; value: string }[];
+    };
+    expect(field.options.map((o) => o.value)).toEqual([
+      "working-full-time",
+      "working-part-time",
+      "self-employed",
+      "at-school-full-time",
+      "at-school-part-time",
+      "vocational-training",
+      "not-working",
+      "other",
+    ]);
+    expect(
+      field.options.find((o) => o.value === "vocational-training")?.label,
+    ).toBe(
+      "Doing vocational training or a course, for example City and Guilds or NVQ",
+    );
+  });
+
   it.each(["working-full-time", "working-part-time", "self-employed"])(
     "rejects not-working with %s",
     async (working) => {
@@ -407,7 +431,28 @@ describe("cultural-training-registration-2026-2027 current status", () => {
     [["not-working", "at-school-part-time"]],
     [["not-working", "other"]],
     [["working-part-time", "at-school-part-time", "self-employed"]],
+    [["not-working", "vocational-training"]],
+    [["working-full-time", "vocational-training"]],
   ])("accepts %j", async (selected) => {
     expect(await currentStatusErrors(selected)).toEqual([]);
+  });
+
+  it.each<[string, boolean]>([
+    ["at-school-full-time", true],
+    ["at-school-part-time", true],
+    ["vocational-training", false],
+  ])("%s keeps the school name: %s", async (status, kept) => {
+    const c = await contract();
+    const values = {
+      "school-or-work": {
+        "current-status": [status],
+        "school-name": "Harrison College",
+      },
+    } as unknown as SubmissionValues;
+    const { visibleValues } = evaluateFormConditions(c, values);
+    const step = (visibleValues as Record<string, Record<string, unknown>>)[
+      "school-or-work"
+    ];
+    expect(step?.["school-name"] !== undefined).toBe(kept);
   });
 });
