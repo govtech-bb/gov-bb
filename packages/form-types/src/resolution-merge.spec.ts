@@ -159,6 +159,22 @@ describe("applyFieldOverrides with includeOther (#3949)", () => {
     expect(shipped).toHaveLength(2);
   });
 
+  it("gives each field its own Other option object", () => {
+    const first = optionsOf(
+      applyFieldOverrides(schoolSelect(), {
+        includeOther: true,
+      } as FieldOverrides),
+    );
+    const second = optionsOf(
+      applyFieldOverrides(schoolSelect(), {
+        includeOther: true,
+      } as FieldOverrides),
+    );
+
+    expect(first?.at(-1)).toEqual(OTHER);
+    expect(first?.at(-1)).not.toBe(second?.at(-1));
+  });
+
   it("ignores the flag on a field with no options list", () => {
     const merged = applyFieldOverrides(basePrimitive(), {
       includeOther: true,
