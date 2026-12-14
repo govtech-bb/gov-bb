@@ -491,14 +491,34 @@ function ActiveStep({
   // steps / first instances (renders exactly as before).
   const instanceMarker = getInstanceMarker(currentStep);
 
-  // Resolve the validators for a field. Pre-built validators live in
-  // formMeta.validationProperties (keyed by field id), but repeat-instance
-  // fields (`step~N_*`) are created after buildValidation runs, so they have no
-  // entry. Fall back to building them from the field's own `validations` so
-  // every repeat instance is validated like the first. (See #432.)
-  const resolveValidators = (field: ClientPrimitive) =>
-    formMeta.validationProperties[field.id] ??
-    buildFieldValidationProperties(field);
+  // Validators are built here, not in buildForm, so they read the live step
+  // list: "Add another" replaces formMeta.steps, and a repeat instance
+  // (`step~N_*`, #432) only exists after that. optionalIf is judged against it
+  // (#3999).
+  const liveSteps = React.useRef(formMeta.steps);
+  liveSteps.current = formMeta.steps;
+  // formMeta is the cache key: a refetched contract may change the rules.
+  // Within it, each field's validators are rebuilt when its resolved label
+  // changes: a date field's default messages ("Enter <label>") read the label,
+  // and conditionalLabel can change it on a later answer.
+  const validatorsById = React.useMemo(
+    () =>
+      new Map<
+        string,
+        { label: string; validators: FieldValidationProperties }
+      >(),
+    [formMeta],
+  );
+  const resolveValidators = (field: ClientPrimitive) => {
+    const cached = validatorsById.get(field.id);
+    if (cached?.label === field.label) return cached.validators;
+    const validators = buildFieldValidationProperties(
+      field,
+      () => liveSteps.current,
+    );
+    validatorsById.set(field.id, { label: field.label, validators });
+    return validators;
+  };
 
   const handlePrevious = () => {
     const prevStep = visibleSteps[stepIndex - 1];
@@ -568,6 +588,7 @@ function ActiveStep({
         collectStepErrorCodes(
           failedFields,
           form.state.values as Record<string, unknown>,
+          formMeta.steps,
         ),
       ),
     );
