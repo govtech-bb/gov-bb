@@ -20,8 +20,8 @@
  *    person's details. "myself" with an age under 17 shows `parent-details`
  *    and `parent-contact-details` after them. "myself" aged 17 or over shows
  *    neither.
- *  - `date-of-birth` has no age limit; the age it gives only picks the route
- *    (under 17 shows the parent steps).
+ *  - `date-of-birth` only accepts ages 9 to 21. Within that, the age picks
+ *    the route (under 17 shows the parent steps).
  *  - On the "myself" route, `applicant-email` and `applicant-telephone` show
  *    (required) at 17 or over, and optional `young-applicant-email` and
  *    `young-applicant-telephone` show under 17. The "someone-else" route
