@@ -214,6 +214,8 @@ export default function FileUpload({
     const runs = runsRef.current;
     return () => runs.forEach((run) => run.abort());
   }, []);
+  // The photo being made smaller, which the next one waits for (#4114).
+  const shrinkQueue = React.useRef<Promise<unknown>>(Promise.resolve());
 
   const dismissPending = (id: number) => {
     inputRef.current?.focus();
@@ -452,9 +454,21 @@ export default function FileUpload({
           canMakeSmaller(file)
         ) {
           showRow({ id, name: file.name, status: "uploading", progress: 0 });
+          setStatusMessage(`Uploading ${file.name}`);
           const run = new AbortController();
           runsRef.current.set(id, run);
-          const result = await shrinkPhoto(file, itemMaxSize.value);
+          // One photo at a time: each is read at full size (about 48 MB for
+          // 12 megapixels), so several at once could close the page on a
+          // low-memory phone. Uploads still run side by side. A photo
+          // cancelled while it waits is never read.
+          const job = shrinkQueue.current.then(() =>
+            run.signal.aborted
+              ? undefined
+              : shrinkPhoto(file, itemMaxSize.value),
+          );
+          shrinkQueue.current = job.catch(() => {});
+          const result = await job;
+          if (!result) return;
           trackEvent("form-file-shrink", {
             form: formId ?? "",
             category: formCategory(formId ?? ""),

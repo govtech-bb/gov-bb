@@ -642,6 +642,70 @@ describe("FileUpload", () => {
       expect(screen.queryByRole("button", { name: /photo\.jpg/ })).toBeNull();
     });
 
+    // Each photo is read at full size while it is made smaller, so several at
+    // once could close the page on a low-memory phone.
+    describe("when several photos are picked", () => {
+      const multipleField = { ...limitedField, multiple: true };
+      const TOO_BIG: ShrinkResult = { outcome: "too-big", size: 2000 };
+
+      it("makes them smaller one at a time", async () => {
+        const user = userEvent.setup();
+        let finishFirst: (result: ShrinkResult) => void = () => {};
+        mockShrinkPhoto
+          .mockReturnValueOnce(
+            new Promise<ShrinkResult>((resolve) => (finishFirst = resolve)),
+          )
+          .mockResolvedValueOnce(TOO_BIG);
+        const { fileInput } = renderComponent({ field: multipleField });
+
+        await user.upload(fileInput, [
+          makeFile("first.jpg", "image/jpeg", 5000),
+          makeFile("second.jpg", "image/jpeg", 5000),
+        ]);
+        await screen.findByRole("button", { name: "Cancel second.jpg" });
+        expect(mockShrinkPhoto).toHaveBeenCalledTimes(1);
+
+        await act(async () => finishFirst(TOO_BIG));
+        await waitFor(() => expect(mockShrinkPhoto).toHaveBeenCalledTimes(2));
+      });
+
+      it("never reads a photo cancelled while it waits its turn", async () => {
+        const user = userEvent.setup();
+        let finishFirst: (result: ShrinkResult) => void = () => {};
+        mockShrinkPhoto.mockReturnValueOnce(
+          new Promise<ShrinkResult>((resolve) => (finishFirst = resolve)),
+        );
+        const { fileInput } = renderComponent({ field: multipleField });
+
+        await user.upload(fileInput, [
+          makeFile("first.jpg", "image/jpeg", 5000),
+          makeFile("second.jpg", "image/jpeg", 5000),
+        ]);
+        await user.click(
+          await screen.findByRole("button", { name: "Cancel second.jpg" }),
+        );
+        await act(async () => finishFirst(TOO_BIG));
+
+        expect(mockShrinkPhoto).toHaveBeenCalledTimes(1);
+        expect(mockShrinkPhoto.mock.calls[0][0].name).toBe("first.jpg");
+        expect(
+          screen.queryByRole("button", { name: /second\.jpg/ }),
+        ).toBeNull();
+      });
+    });
+
+    it("announces the photo while it is made smaller", async () => {
+      const user = userEvent.setup();
+      mockShrinkPhoto.mockReturnValue(new Promise(() => {}));
+      const { fileInput } = renderComponent({ field: limitedField });
+
+      await user.upload(fileInput, makeFile("photo.jpg", "image/jpeg", 5000));
+
+      await waitFor(() =>
+        expect(liveRegion()).toHaveTextContent("Uploading photo.jpg"),
+      );
+    });
+
     it("on Retry, sends the smaller copy again without shrinking it again", async () => {
       const user = userEvent.setup();
       const smaller = makeFile("photo.jpg", "image/jpeg", 500);
