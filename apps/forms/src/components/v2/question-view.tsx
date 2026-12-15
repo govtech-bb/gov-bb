@@ -1,8 +1,5 @@
 import type { FieldValidationProperties, FieldViewModel } from "@forms/types";
-import type {
-  FormMetaV2,
-  QuestionModel,
-} from "../../lib/form-builder/build-form-v2";
+import type { FormMetaV2, QuestionModel } from "@forms/lib";
 import {
   Invalid,
   Missing,
@@ -67,8 +64,8 @@ const typeOf = (question: v2.Question): FieldViewModel["type"] => {
 };
 
 // A file question's picker settings, from its rules (the contract keeps them
-// there, in MB; the field components want bytes). A total-size rule has no
-// slot: it is judged at validation.
+// there, in MB; the field components want bytes). As in v1, `maxSize` is the
+// total limit and `itemMaxSize` the per-file one.
 const fileSettings = (
   question: Extract<v2.Question, { kind: "file" }>,
   context: RichTextContext,
@@ -76,8 +73,13 @@ const fileSettings = (
   const types = question.validation?.find(
     (rule) => rule.type === "fileTypes",
   ) as Extract<v2.ValidationRule, { type: "fileTypes" }> | undefined;
-  const size = question.validation?.find(
+  const each = question.validation?.find(
     (rule) => rule.type === "maxFileSize",
+  ) as
+    | Extract<v2.ValidationRule, { type: "maxFileSize" | "maxTotalFileSize" }>
+    | undefined;
+  const total = question.validation?.find(
+    (rule) => rule.type === "maxTotalFileSize",
   ) as
     | Extract<v2.ValidationRule, { type: "maxFileSize" | "maxTotalFileSize" }>
     | undefined;
@@ -85,10 +87,10 @@ const fileSettings = (
     multiple: question.config?.multiple ?? false,
     types: types?.value ?? [],
     typesError: types && plain(types.message, context),
-    maxSize: size && size.value * MB,
-    itemMaxSize: size && {
-      value: size.value * MB,
-      error: plain(size.message, context),
+    maxSize: total && total.value * MB,
+    itemMaxSize: each && {
+      value: each.value * MB,
+      error: plain(each.message, context),
     },
   };
 };

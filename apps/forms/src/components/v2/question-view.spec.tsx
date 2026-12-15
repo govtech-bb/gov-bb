@@ -2,7 +2,7 @@ import { render } from "@testing-library/react";
 import { isDateValidationError } from "@govtech-bb/form-validation";
 import { Invalid, Missing } from "@govtech-bb/form-runtime";
 import type { v2 } from "@govtech-bb/form-types";
-import { buildFormV2, stateKey } from "../../lib/form-builder/build-form-v2";
+import { buildFormV2, stateKey } from "@forms/lib";
 import {
   answerContextV2,
   errorCodesV2,
@@ -257,34 +257,58 @@ describe("fieldViewModelFromV2", () => {
     ).toBe("long");
   });
 
-  it("carries a file question's settings from its rules", () => {
-    const model = view(
-      q({
-        kind: "file",
-        config: { multiple: true },
-        validation: [
-          {
-            id: "fileTypes",
-            type: "fileTypes",
-            value: ["application/pdf", ".png"],
-            message: "Use a PDF or PNG",
-          },
-          {
-            id: "maxFileSize",
-            type: "maxFileSize",
-            value: 2,
-            unit: "MB",
-            message: "Too big",
-          },
-        ],
-      }),
-    );
-    expect(model.file).toEqual({
+  const fileRules = {
+    types: {
+      id: "fileTypes",
+      type: "fileTypes",
+      value: ["application/pdf", ".png"],
+      message: "Use a PDF or PNG",
+    },
+    each: {
+      id: "maxFileSize",
+      type: "maxFileSize",
+      value: 5,
+      unit: "MB",
+      message: "Too big",
+    },
+    total: {
+      id: "maxTotalFileSize",
+      type: "maxTotalFileSize",
+      value: 20,
+      unit: "MB",
+      message: "Too big in all",
+    },
+  };
+  const fileView = (...rules: object[]) =>
+    view(q({ kind: "file", config: { multiple: true }, validation: rules }))
+      .file;
+
+  it("carries a file question's types", () => {
+    expect(fileView(fileRules.types)).toEqual({
       multiple: true,
       types: ["application/pdf", ".png"],
       typesError: "Use a PDF or PNG",
-      maxSize: 2 * 1_048_576,
-      itemMaxSize: { value: 2 * 1_048_576, error: "Too big" },
+    });
+  });
+
+  it("maps a per-file limit to itemMaxSize, as v1 does", () => {
+    expect(fileView(fileRules.each)).toMatchObject({
+      itemMaxSize: { value: 5 * 1_048_576, error: "Too big" },
+      maxSize: undefined,
+    });
+  });
+
+  it("maps a total limit to maxSize, as v1 does", () => {
+    expect(fileView(fileRules.total)).toMatchObject({
+      maxSize: 20 * 1_048_576,
+      itemMaxSize: undefined,
+    });
+  });
+
+  it("maps both limits, each to its own slot", () => {
+    expect(fileView(fileRules.each, fileRules.total)).toMatchObject({
+      maxSize: 20 * 1_048_576,
+      itemMaxSize: { value: 5 * 1_048_576, error: "Too big" },
     });
   });
 

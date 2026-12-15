@@ -1,7 +1,13 @@
 export { parseDatePart } from "./validation-methods";
 export { fetchContract } from "./form-fetcher";
 export { buildForm } from "./build-form";
-export { savedValuesV2, type FormMetaV2 } from "./build-form-v2";
+export {
+  buildFormV2,
+  savedValuesV2,
+  stateKey,
+  type FormMetaV2,
+  type QuestionModel,
+} from "./build-form-v2";
 export {
   buildFieldValidationProperties,
   collectStepErrorCodes,
