@@ -8,6 +8,7 @@ import {
   answerContextV2,
   errorCodesV2,
   fieldViewModelFromV2,
+  questionErrorsV2,
   richTextContextV2,
   validatorsFromV2,
 } from "./question-view";
@@ -515,6 +516,25 @@ describe("validatorsFromV2", () => {
       properties.onDynamic?.({ value, fieldApi: undefined as never } as never);
     expect(check("6")).toEqual(["Over the cap"]);
     expect(check("5")).toBeUndefined();
+  });
+});
+
+describe("questionErrorsV2", () => {
+  const required = { value: true, message: "Enter it" };
+  const errorsOf = (visible: boolean) => {
+    const m = meta(q({ visible, required }));
+    const { logic, context } = reading(m);
+    return questionErrorsV2(m.pages[0].questions[0], "", context, logic);
+  };
+
+  it("judges a question logic shows", () => {
+    expect(errorsOf(true)).toEqual([
+      { ruleId: "required", message: "Enter it" },
+    ]);
+  });
+
+  it("has no errors for a question logic hides", () => {
+    expect(errorsOf(false)).toEqual([]);
   });
 });
 

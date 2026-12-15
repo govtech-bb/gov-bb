@@ -116,6 +116,17 @@ describe("useLogicV2", () => {
     expect(second[2]).toEqual(first[2]);
   });
 
+  it("returns the today it judges logic on", () => {
+    let today = "";
+    function Today() {
+      const form = useForm({ defaultValues: meta.defaultValues });
+      today = useLogicV2(form, meta).today;
+      return null;
+    }
+    render(<Today />);
+    expect(vi.mocked(evaluateLogic).mock.lastCall?.[2]).toEqual({ today });
+  });
+
   it("reads a hidden question's answer as Missing in the context", () => {
     render(<Harness />);
     const shown = answerContextV2(meta, seen.at(-1) as LogicResult);

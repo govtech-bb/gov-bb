@@ -501,7 +501,9 @@ describe("behavior-helper.spec.ts on v2: answers on a hidden step or field (#394
     // flipping A back shows B with it, and it hides C again.
     state.a_answer = "yes";
     expect(shownPages(chain, state)).toEqual(["a", "b"]);
-    expect(state.b_answer).toBe("yes");
+    expect(
+      logicOf(chain, state).answers[model(chain, "b_answer").question.id],
+    ).toBe("yes");
   });
 
   it("judges a condition on a hidden field of a shown step as if it were empty", () => {

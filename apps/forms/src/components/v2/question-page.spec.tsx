@@ -852,6 +852,42 @@ describe("QuestionPageV2 applies the logic result (#4238)", () => {
     expect(completeAndContinue).not.toHaveBeenCalled();
   });
 
+  it("stops Continue on a page's logic message alone", async () => {
+    const pageOnly = buildFormV2({
+      id: "logical",
+      title: "Logical",
+      timeZone: "America/Barbados",
+      steps: [
+        {
+          id: "p1",
+          role: "questions",
+          title: "First page",
+          elements: [
+            { type: "question", id: "gate", label: "Gate", kind: "text" },
+          ],
+        },
+        { id: "p2", role: "questions", title: "Second", elements: [] },
+      ],
+      logic: [
+        {
+          id: "bad",
+          when: when("bad"),
+          actions: [
+            { type: "error", target: "p1", message: "This page is wrong" },
+          ],
+        },
+      ],
+    } as unknown as v2.ServedForm);
+    render(<Page formMeta={pageOnly} />);
+    answer("bad");
+    await proceed();
+    const summary = await screen.findByRole("alert");
+    expect(
+      within(summary).getByRole("link", { name: "This page is wrong" }),
+    ).toHaveAttribute("href", "#p1");
+    expect(completeAndContinue).not.toHaveBeenCalled();
+  });
+
   it("shows a question's logic message on the field when its own rules pass", async () => {
     render(<Page formMeta={logical} values={{ p1_code: "ab" }} />);
     answer("bad");
