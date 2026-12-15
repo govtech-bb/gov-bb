@@ -45,6 +45,7 @@ import { DocumentSessions, keptViews } from "./document-views";
 import { GovbbLogo } from "./govbb-logo";
 import { ServicesList } from "./services-list";
 import { SitePagesScreen } from "./site-pages-screen";
+import { FormsScreen } from "./forms-screen";
 import type { ServicesSearch } from "./services-search";
 import type { PageDocument, WorkspaceLocation } from "./model";
 import { pageHasUnsavedChanges, type PageSession } from "./page-session";
@@ -85,6 +86,7 @@ export function ServiceWorkspace({ api, email, onSignOut, notice }: Account & { 
   const onSitePages = !!useMatch({ from: "/_workspace/site-pages", shouldThrow: false });
   const sitePageId = onSitePages ? params.pageId : undefined;
   const onCategories = !!useMatch({ from: "/_workspace/categories", shouldThrow: false });
+  const onForms = !!useMatch({ from: "/_workspace/forms", shouldThrow: false });
   const onReviews = !!useMatch({ from: "/_workspace/reviews", shouldThrow: false });
   const reviewing = params.pageId;
   const historySearch = useSearch({ from: "/_workspace/history/$pageId", shouldThrow: false });
@@ -350,7 +352,9 @@ export function ServiceWorkspace({ api, email, onSignOut, notice }: Account & { 
             ? { label: "Collections", render: <Link to="/collections" /> }
             : onPeople
               ? { label: "People", render: <Link to="/people" /> }
-              : { label: "Services", render: <Link to="/services" search={servicesSearch} /> },
+              : onForms
+                ? { label: "Forms", render: <Link to="/forms" /> }
+                : { label: "Services", render: <Link to="/services" search={servicesSearch} /> },
   ];
 
   const workspaceName = sitePageId ? sitePage?.title : serviceName;
@@ -388,7 +392,9 @@ export function ServiceWorkspace({ api, email, onSignOut, notice }: Account & { 
                             ? "Collections"
                             : onPeople
                               ? "People"
-                              : "Services",
+                              : onForms
+                                ? "Forms"
+                                : "Services",
                       ]
         }
       />
@@ -552,6 +558,11 @@ export function ServiceWorkspace({ api, email, onSignOut, notice }: Account & { 
               <SitePagesScreen api={api} />
             </section>
           )}
+          {!location && onForms && (
+            <section>
+              <FormsScreen api={api} />
+            </section>
+          )}
           {!location && onCategories && (
             <section>
               <CategoriesScreen
@@ -627,6 +638,7 @@ export function ServiceWorkspace({ api, email, onSignOut, notice }: Account & { 
           )}
           {!location &&
             !onSitePages &&
+            !onForms &&
             !onCategories &&
             !onCollections &&
             !onPeople &&

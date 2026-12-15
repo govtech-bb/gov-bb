@@ -57,6 +57,9 @@ export type SitePageSummary = Json<
   paths["/editor/site-pages"]["get"]["responses"][200]
 >["pages"][number];
 
+/** A form in the editor's list: its id and its recipe's title. */
+export type FormSummary = Json<paths["/editor/forms"]["get"]["responses"][200]>["forms"][number];
+
 /** A service opened in the editor: its summary and every page in it. */
 export type ServiceDetail = Json<paths["/services/{id}"]["get"]["responses"][200]>;
 
@@ -623,6 +626,7 @@ export function createEditorApi(apiOrigin: string, landingOrigin?: string) {
   return {
     services,
     sitePages: async () => (await read<{ pages: SitePageSummary[] }>("/editor/site-pages")).pages,
+    forms: async () => (await read<{ forms: FormSummary[] }>("/editor/forms")).forms,
     pagePaths: () =>
       read<Json<paths["/editor/page-paths"]["get"]["responses"][200]>>("/editor/page-paths"),
     service: (id: string) => read<ServiceDetail>(`/services/${id}`),

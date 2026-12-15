@@ -5,6 +5,7 @@ import {
   categoriesQuery,
   collectionQuery,
   collectionsQuery,
+  formsQuery,
   pageQuery,
   reviewQueueQuery,
   revisionQuery,
@@ -60,6 +61,11 @@ export function primeSitePage(client: QueryClient, api: EditorApi, pageId: strin
   void loadPageEditor();
   void client.prefetchQuery({ ...pageQuery(api, pageId), staleTime: PRELOAD_FRESH });
   void client.prefetchQuery({ ...categoriesQuery(api), staleTime: PRELOAD_FRESH });
+}
+
+/** Starts loading the forms before their list opens. */
+export function primeForms(client: QueryClient, api: EditorApi) {
+  void client.prefetchQuery({ ...formsQuery(api), staleTime: PRELOAD_FRESH });
 }
 
 /** Starts loading the categories before their screen opens. */
