@@ -79,7 +79,8 @@ export function QuestionPageV2({
     return out;
   }, [form, formMeta, page]);
 
-  // A hidden question has no UI, so it is neither judged nor summarised.
+  // A hidden question has no UI, so it is neither judged nor summarised. A
+  // safeguard: validateQuestion returns [] for one today.
   const drawn = page.questions.filter((model) => model.drawn);
 
   const errors = useStore(
@@ -139,22 +140,36 @@ export function QuestionPageV2({
     navigateToStep(formMeta.pages[pageIndex - 1].id);
   };
 
-  const { description, navigation } = page;
+  const { navigation } = page;
+  const description = page.description?.length ? (
+    <RichText value={page.description} context={context} />
+  ) : undefined;
 
   return (
     <div className="govbb-width-container govbb-main-wrapper govbb-grid-row">
       <div className="form-page govbb-grid-column-two-thirds-from-desktop">
-        <ServiceHeading
-          service={formMeta.formTitle}
-          description={
-            description?.length ? (
-              <RichText value={description} context={context} />
-            ) : undefined
-          }
-          className="mb-8"
-        >
-          <RichText value={page.title} context={context} />
-        </ServiceHeading>
+        {page.questions.length === 0 ? (
+          // A page of content only (an intro): its content carries its own
+          // heading, so the page draws no h1 of its own, as v1's content step.
+          <div className="govbb-service-heading mb-8">
+            <p className="govbb-service-heading__service">
+              {formMeta.formTitle}
+            </p>
+            {description && (
+              <p className="govbb-service-heading__description">
+                {description}
+              </p>
+            )}
+          </div>
+        ) : (
+          <ServiceHeading
+            service={formMeta.formTitle}
+            description={description}
+            className="mb-8"
+          >
+            <RichText value={page.title} context={context} />
+          </ServiceHeading>
+        )}
         <ErrorSummary errors={errors} />
 
         <div className="form-page__step">

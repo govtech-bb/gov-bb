@@ -1,7 +1,8 @@
 import { render } from "@testing-library/react";
 import { isDateValidationError } from "@govtech-bb/form-validation";
 import { Invalid, Missing } from "@govtech-bb/form-runtime";
-import type { v2 } from "@govtech-bb/form-types";
+import type { FormStep, Primitive, v2 } from "@govtech-bb/form-types";
+import { mapFieldToLocale } from "../../lib/form-builder/field-mapper";
 import { buildFormV2, stateKey } from "@forms/lib";
 import {
   answerContextV2,
@@ -54,15 +55,24 @@ const view = (question: v2.Question) =>
   fieldViewModelFromV2(modelOf(question), "page-one", context);
 
 describe("fieldViewModelFromV2", () => {
-  it("names the field after its state key", () => {
+  it("keys the field by its state key", () => {
     expect(view(q({ key: "firstName" }))).toMatchObject({
       id: "page-one_firstName",
-      name: "page-one_firstName",
       stepId: "page-one",
       fieldId: "firstName",
       disabled: false,
       indented: false,
     });
+  });
+
+  it("gives the input v1's name for the same label (owner decision)", () => {
+    const label = "Your FULL Name";
+    const v1 = mapFieldToLocale(
+      { fieldId: "full-name", label, htmlType: "text" } as Primitive,
+      { stepId: "page-one", title: "One", elements: [] } as unknown as FormStep,
+    );
+    expect(view(q({ label })).name).toBe(v1.name);
+    expect(v1.name).toBe("Your full name");
   });
 
   it.each([
@@ -501,6 +511,32 @@ describe("answerContextV2", () => {
     });
     expect(bad.answer("born")).toBe(Invalid);
     expect(answerContextV2(m, {}).answer("born")).toBe(Missing);
+  });
+
+  it("reads a choice the field stored as text as its option's typed value", () => {
+    const typed = meta(
+      q({
+        id: "count",
+        kind: "choice",
+        options: [
+          { id: "one", label: "One", value: 1 },
+          { id: "yes", label: "Yes", value: true },
+        ],
+        config: { selection: "multiple", presentation: "checkboxes" },
+      }),
+      q({
+        id: "size",
+        kind: "choice",
+        options: [{ id: "one", label: "One", value: 1 }],
+        config: { selection: "single", presentation: "radio" },
+      }),
+    );
+    const read = answerContextV2(typed, {
+      "page-one_count": ["1", "true"],
+      "page-one_size": "1",
+    });
+    expect(read.answer("count")).toEqual([1, true]);
+    expect(read.answer("size")).toBe(1);
   });
 
   it("is Missing for an unknown id, and for every calculated value", () => {

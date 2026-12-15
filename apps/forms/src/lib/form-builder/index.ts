@@ -5,6 +5,7 @@ export {
   buildFormV2,
   savedValuesV2,
   stateKey,
+  typedChoiceValue,
   type FormMetaV2,
   type QuestionModel,
 } from "./build-form-v2";
@@ -17,6 +18,7 @@ export {
   getFullFieldId,
   stepFieldIdConcactenator,
   mapContractToLocale,
+  toSentenceCase,
 } from "./field-mapper";
 export {
   setupRepeatSteps,

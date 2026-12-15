@@ -1,5 +1,10 @@
 import type { FieldValidationProperties, FieldViewModel } from "@forms/types";
-import type { FormMetaV2, QuestionModel } from "@forms/lib";
+import {
+  toSentenceCase,
+  typedChoiceValue,
+  type FormMetaV2,
+  type QuestionModel,
+} from "@forms/lib";
 import {
   Invalid,
   Missing,
@@ -129,15 +134,18 @@ export function fieldViewModelFromV2(
       ? question.options.filter((option) => option.visible !== false)
       : undefined;
   const hint = asked?.hint;
+  const labelText = plain(question.label, context);
 
   return {
     id: model.name,
-    name: model.name,
+    // The input's `name` attribute, as v1's: no v2 question carries an
+    // authored name, so the sentence-cased label (owner decision on #4237).
+    name: toSentenceCase(labelText),
     stepId: pageId,
     fieldId: model.key,
     type: typeOf(question),
     label: <RichText value={question.label} context={context} />,
-    labelText: plain(question.label, context),
+    labelText,
     hint: hint === undefined ? undefined : renderHint(hint, context),
     hideLabel: asked?.parts?.label?.visible === false,
     required: asked?.required?.value === true,
@@ -169,7 +177,8 @@ const readDate = (question: v2.Question, raw: unknown) =>
     : Missing;
 
 const answerOf = (model: QuestionModel, raw: unknown): Parsed => {
-  if (model.question.kind !== "date") return parseAnswer(model.question, raw);
+  if (model.question.kind !== "date")
+    return parseAnswer(model.question, typedChoiceValue(model.question, raw));
   const date = readDate(model.question, raw);
   return typeof date === "object" ? Invalid : date;
 };
@@ -236,7 +245,7 @@ export const questionErrorsV2 = (
     if (typeof date === "object") return [date];
     answer = date;
   } else {
-    answer = parseAnswer(question, value);
+    answer = parseAnswer(question, typedChoiceValue(question, value));
   }
   return validateQuestion(question, answer, context);
 };

@@ -294,6 +294,46 @@ describe("savedValuesV2", () => {
     });
   });
 
+  it.each([
+    ["numbers", 1, 2],
+    ["booleans", true, false],
+  ])(
+    "keeps a choice of typed values, %s, as the field stores them: text",
+    (_, a, b) => {
+      const typed = buildFormV2(
+        served([
+          {
+            id: "typed",
+            role: "questions",
+            title: "Typed",
+            elements: [
+              question({
+                id: "pick",
+                kind: "choice",
+                options: [
+                  { id: "a", label: "A", value: a },
+                  { id: "b", label: "B", value: b },
+                ],
+                config: { selection: "single", presentation: "radio" },
+              }),
+              question({
+                id: "many",
+                kind: "choice",
+                options: [
+                  { id: "a", label: "A", value: a },
+                  { id: "b", label: "B", value: b },
+                ],
+                config: { selection: "multiple", presentation: "checkboxes" },
+              }),
+            ],
+          },
+        ]),
+      );
+      const saved = { typed_pick: String(a), typed_many: [String(b)] };
+      expect(savedValuesV2(typed, saved)).toEqual(saved);
+    },
+  );
+
   it("keeps an unticked one-option checkbox", () => {
     const declare = buildFormV2(
       served([

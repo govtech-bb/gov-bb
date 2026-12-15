@@ -159,6 +159,26 @@ export const buildFormV2 = (
   };
 };
 
+/**
+ * A choice's answer as its options' typed values. The field components store
+ * an option's value as text (`String(value)`), so a value of `1` or `true` is
+ * held as "1" or "true"; parseAnswer compares typed values. Text no option
+ * has, such as an unticked checkbox's "", is left for parseAnswer to judge.
+ * Any other kind's answer is returned as it is.
+ */
+export const typedChoiceValue = (
+  question: v2.Question,
+  raw: unknown,
+): unknown => {
+  if (question.kind !== "choice") return raw;
+  const typed = (item: unknown): unknown =>
+    Array.isArray(item)
+      ? item.map(typed)
+      : (question.options.find((option) => String(option.value) === item)
+          ?.value ?? item);
+  return typed(raw);
+};
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -176,7 +196,10 @@ const fitsOne = (question: v2.Question, value: unknown): boolean => {
         )
       );
     case "choice": {
-      const values: unknown[] = question.options.map((option) => option.value);
+      // The field components store an option's value as text.
+      const values: unknown[] = question.options.map((option) =>
+        String(option.value),
+      );
       return question.config.selection === "multiple"
         ? Array.isArray(value) && value.every((item) => values.includes(item))
         : // "" is an unticked one-option checkbox.

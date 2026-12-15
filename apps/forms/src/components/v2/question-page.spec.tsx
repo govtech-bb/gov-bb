@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
@@ -122,6 +122,37 @@ const served = {
           ],
           config: { selection: "multiple", presentation: "checkboxes" },
         },
+        {
+          type: "question",
+          id: "risks",
+          label: "Risks",
+          kind: "choice",
+          options: [
+            { id: "fire", label: "Fire", value: "fire" },
+            { id: "flood", label: "Flood", value: "flood" },
+          ],
+          config: {
+            selection: "multiple",
+            presentation: "accordion",
+            groups: [
+              { id: "g1", label: "Hot", optionIds: ["fire"] },
+              {
+                id: "g2",
+                label: "Wet",
+                higherRisk: true,
+                optionIds: ["flood"],
+              },
+            ],
+          },
+        },
+        {
+          type: "question",
+          id: "agree",
+          label: "Agreement",
+          kind: "choice",
+          options: [{ id: "yes", label: "I agree", value: "yes" }],
+          config: { selection: "single", presentation: "checkboxes" },
+        },
         { type: "question", id: "coords", label: "Coords", kind: "hidden" },
       ],
     },
@@ -149,27 +180,43 @@ const served = {
 
 const meta: FormMetaV2 = buildFormV2(served);
 
+// A form of one questions page, then the review page.
+const page = (id: string, elements: object[], extra: object = {}) =>
+  ({
+    ...served,
+    steps: [
+      { id, role: "questions", title: "A page", elements, ...extra },
+      served.steps.at(-1),
+    ],
+  }) as unknown as v2.ServedForm;
+
 const navigateToStep = vi.fn();
 const completeAndContinue = vi.fn();
 
+// The last form Page made, so a test can change an answer after mount.
+let formApi: { setFieldValue: (name: string, value: unknown) => void };
+
 function Page({
+  formMeta = meta,
   pageIndex = 0,
   values = {},
 }: {
+  formMeta?: FormMetaV2;
   pageIndex?: number;
   values?: Record<string, unknown>;
 }) {
   const form = useForm({
-    defaultValues: { ...meta.defaultValues, ...values },
+    defaultValues: { ...formMeta.defaultValues, ...values },
     validationLogic: revalidateLogic({
       mode: "submit",
       modeAfterSubmission: "change",
     }),
   });
+  formApi = form;
   return (
     <QuestionPageV2
       form={form}
-      formMeta={meta}
+      formMeta={formMeta}
       pageIndex={pageIndex}
       navigateToStep={navigateToStep}
       completeAndContinue={completeAndContinue}
@@ -327,8 +374,106 @@ describe("QuestionPageV2", () => {
     ).toBeInTheDocument();
   });
 
-  it("has no axe-detectable accessibility violations", async () => {
+  it("has no axe-detectable accessibility violations, errors showing", async () => {
     const { container } = render(<Page />);
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("alert");
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("judges a rule's bound against the answers as they are on Continue", async () => {
+    const dates = buildFormV2(
+      page("dates", [
+        { type: "question", id: "start", label: "Start", kind: "date" },
+        {
+          type: "question",
+          id: "end",
+          label: "End",
+          kind: "date",
+          validation: [
+            {
+              id: "after-start",
+              type: "dateAfter",
+              value: { answer: "start" },
+              message: "End must be after the start",
+            },
+          ],
+        },
+      ]),
+    );
+    render(
+      <Page
+        formMeta={dates}
+        values={{ dates_end: { day: "9", month: "5", year: "2026" } }}
+      />,
+    );
+    act(() =>
+      formApi.setFieldValue("dates_start", {
+        day: "10",
+        month: "5",
+        year: "2026",
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(
+      await screen.findAllByText("End must be after the start"),
+    ).toHaveLength(2);
+    expect(completeAndContinue).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["numbers", 1, 2],
+    ["booleans", true, false],
+  ])("passes Continue on a radio whose values are %s", async (_, a, b) => {
+    const typed = buildFormV2(
+      page("typed", [
+        {
+          type: "question",
+          id: "pick",
+          label: "Pick one",
+          kind: "choice",
+          required: required("Pick one"),
+          options: [
+            { id: "a", label: "First", value: a },
+            { id: "b", label: "Second", value: b },
+          ],
+          config: { selection: "single", presentation: "radio" },
+        },
+      ]),
+    );
+    render(<Page formMeta={typed} />);
+    await userEvent.click(screen.getByRole("radio", { name: "First" }));
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() =>
+      expect(completeAndContinue).toHaveBeenCalledWith("typed"),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("draws a page with no questions with v1's content-step heading, no h1 of its own", () => {
+    const intro = buildFormV2(
+      page(
+        "intro",
+        [
+          {
+            type: "content",
+            id: "welcome",
+            kind: "heading",
+            content: "Welcome to camp",
+            config: { level: 1 },
+          },
+          paragraph("about", "Read this first."),
+        ],
+        { title: "Welcome to camp", description: "Science camp 2026" },
+      ),
+    );
+    const { container } = render(<Page formMeta={intro} />);
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(
+      container.querySelector(".govbb-service-heading__service"),
+    ).toHaveTextContent("Demo form");
+    expect(
+      container.querySelector(".govbb-service-heading__description"),
+    ).toHaveTextContent("Science camp 2026");
   });
 });

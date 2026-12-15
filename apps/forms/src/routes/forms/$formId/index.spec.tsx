@@ -775,12 +775,18 @@ describe("RouteComponent on a v2 form (#4236, #4237)", () => {
   });
 
   it("saves the answers to session storage as they change", () => {
+    let values: Record<string, unknown> = { details_title: "Dr" };
     mockUseStore.mockImplementation((_store: any, selector: any) =>
-      selector({ values: { details_title: "Dr" } }),
+      selector({ values }),
     );
-    render(<Route.component />);
+    const { rerender } = render(<Route.component />);
     expect(storeFormData).toHaveBeenLastCalledWith("test-form", {
       details_title: "Dr",
+    });
+    values = { details_title: "Prof" };
+    rerender(<Route.component />);
+    expect(storeFormData).toHaveBeenLastCalledWith("test-form", {
+      details_title: "Prof",
     });
   });
 
