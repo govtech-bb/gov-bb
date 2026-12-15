@@ -2,7 +2,7 @@ import {
   parseLegacyPageStartLink,
   serializeLegacyPageStartLink,
 } from "@govtech-bb/govbbmarkd/legacy";
-import { UnsupportedPageContent } from "../markdown";
+import { phrasing, UnsupportedPageContent } from "../markdown";
 import { safePageUrl } from "../modules/text";
 import { decorateButton } from "./actions";
 import { defineBlock } from "./define-block";
@@ -21,8 +21,8 @@ declare module "./node" {
 }
 
 /**
- * An existing `<a data-start-link>` marker, kept as it was written: retained only for existing serialized editor states
- * and HTML markers. New Start buttons are actions taking readers to the linked form (see ./actions).
+ * An existing `<a data-start-link>` marker: retained only for existing serialized editor states and HTML markers. One with
+ * an href is kept as it was written. New Start buttons are actions taking readers to the linked form (see ./actions).
  */
 export const startLink = defineBlock({
   key: "page-start-link",
@@ -48,6 +48,22 @@ export const startLink = defineBlock({
       },
       $export(node, context) {
         if (!(node instanceof PageComponentNode)) throw new Error("Expected a Start button");
+
+        // Without an href it goes to the linked form, and is saved as a new Start button is (see ./actions)
+        if (node.getAttributes().href === undefined)
+          return [
+            {
+              type: "containerDirective",
+              name: "action",
+              attributes: { target: "form" },
+              children: [
+                {
+                  type: "paragraph",
+                  children: phrasing(node.getChildren().flatMap((child) => context.$export(child))),
+                },
+              ],
+            },
+          ];
 
         return [
           {

@@ -91,7 +91,7 @@ test("a Start button shows its destination, ⌘K changes it, and it can go back 
 
   await caretIn(editor, "Start now");
   await act(async () => button("Use linked form")!.click());
-  expect(page(editor)).toBe("<a data-start-link>Start now</a>\n");
+  expect(page(editor)).toBe(':::action{target="form"}\nStart now\n:::\n');
   await caretIn(editor, "Start now");
   expect(popover()?.textContent).toContain("Linked form");
 });

@@ -12,6 +12,7 @@ import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { govbbPageCodec, govbbPageEditor } from "../../src/presets/govbb-page";
 import { $setPageMetadata } from "../../src/pages/metadata";
 import { PagePreview } from "../../src/pages/preview";
+import { asSavedStart } from "../helpers/saved-start";
 
 function visual(source: string) {
   const prepared = govbbPageCodec.prepare(source);
@@ -125,12 +126,11 @@ test.each([
     );
     const edited = govbbPageCodec.encode(editor.getEditorState().toJSON());
     expect(edited).toContain("New instructions");
-    expect(edited).toContain("<strong>");
-    expect(edited).toContain("<em>");
-    expect(edited).toContain("<del>");
-    expect(edited).toContain("<code>");
+    // Saved as a Start button to the linked form, its label's formats kept
+    expect(edited).toContain(':::action{target="form"}');
+    expect(edited).not.toContain("data-start-link");
     expect(visual(edited).root.children.slice(1)).toEqual(
-      editor.getEditorState().toJSON().root.children.slice(1),
+      asSavedStart(editor.getEditorState().toJSON().root.children.slice(1)),
     );
   } finally {
     editor.dispose();

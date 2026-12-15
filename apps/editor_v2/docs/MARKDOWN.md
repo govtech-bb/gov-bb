@@ -33,7 +33,9 @@ Get help
 :::
 ::::
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 <highlights>
 <highlight title="Water">Store 3 gallons per person.</highlight>
@@ -42,7 +44,9 @@ Get help
 
 The single-line `::action[Label]{href="/next"}` form is also accepted; fenced actions are the canonical form.
 
-A Start marker can have an explicit `href`; without one it retains the page's form association. Import does not invent a destination or change the linked form. Action labels and destinations remain editable. Notice and Details bodies can contain supported Markdown blocks. Highlights keep landing's HTML; see [Legacy highlights and muted text](#legacy-highlights-and-muted-text-3315).
+An existing `<a data-start-link>` Start marker can have an explicit `href`, which is kept as written. Without one it goes to the page's linked form, and a body edit saves it as `:::action{target="form"}`, as a new Start button is written (#4134). Import does not invent a destination or change the linked form. Action labels and destinations remain editable. Notice and Details bodies can contain supported Markdown blocks. Highlights keep landing's HTML; see [Legacy highlights and muted text](#legacy-highlights-and-muted-text-3315).
+
+A line break is saved as a Markdown hard break, a `\` at the end of the line, not `<br>`. Markdown has no line break at the end of a block, so one there isn't saved. A table cell and a heading hold one line: Enter and Shift+Enter add no line in a table cell, and a line break already in a cell or heading is saved as a space (#4134).
 
 The original file is preserved exactly until a visual edit. Changes to page details preserve the original body Markdown, including whitespace, through Save and Publish. Export after a body edit may normalize Markdown formatting while retaining text, grouping, metadata and URLs. Unsupported raw HTML, comments, specialist components, images, code blocks and other unsupported syntax make the whole page source-only, as does invalid YAML. The CMS opens such a page read-only, saying it can't be edited there, and leaves its saved content unchanged; pages have no Markdown source editing. Source-only pages have no rendered preview.
 
@@ -68,7 +72,7 @@ Contact rendering is shared through `@govtech-bb/govbbmarkd/contact-record`, not
 
 The NIS self-employed overview uses a standalone `:::action`; its record-and-benefits page and StormReady use `::::actions` containing fenced `:::action` blocks. These replace `<link-button>` and `<buttons>` without adding HTML support: both syntaxes render through the same `LinkButton` and `ButtonGroup` components.
 
-Labels, order, primary/secondary variants and explicit URLs are retained, including the external registration URL, payment anchor and print query. An explicit URL ending in `/form` stays a URL, not a linked-form reference. Existing `<a data-start-link>` markers are unchanged.
+Labels, order, primary/secondary variants and explicit URLs are retained, including the external registration URL, payment anchor and print query. An explicit URL ending in `/form` stays a URL, not a linked-form reference. Existing `<a data-start-link>` markers were unchanged; #4134 saves those without an `href` as actions.
 
 Both NIS pages open visually and retain their content through body edits and reopening. StormReady's action group and converted notice (#3313) round-trip independently. Its imported page also opens visually after the contact conversion above; the static source and frozen HTML fixtures are unchanged. The generated API snapshot updates future imports, not an already-imported database.
 
@@ -84,7 +88,7 @@ The current landing content uses existing blocks rather than new HTML support:
 
 Pension guidance and Crop Over permits must open visually and retain their content through body edits and reopening. StormReady's notice and converted actions (#3314) are editable on their own; the import-time contact conversion above makes the full imported page editable.
 
-Plain `<br>` tags already import as hard breaks and are left unchanged. The frozen HTML fixtures still test source-only preservation; they are not rewritten to match current content. The generated API snapshot carries the conversions for future imports, not updates to an already-imported database.
+Plain `<br>` tags import as hard breaks, and a body edit saves them as Markdown hard breaks (#4134). The frozen HTML fixtures still test source-only preservation; they are not rewritten to match current content. The generated API snapshot carries the conversions for future imports, not updates to an already-imported database.
 
 ### Legacy highlights and muted text (#3315)
 

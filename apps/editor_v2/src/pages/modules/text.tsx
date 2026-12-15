@@ -3,6 +3,7 @@ import {
   $createParagraphNode,
   $createTextNode,
   $createLineBreakNode,
+  $findMatchingParent,
   $isParagraphNode,
   $isTextNode,
   $isLineBreakNode,
@@ -35,7 +36,6 @@ import { registerPageBlockExit } from "../block-exit";
 import { pageInsertAction } from "../insertion";
 import { pageTurnInto } from "../turn-into";
 import { PageRuleNode } from "../nodes";
-import { $hasTrait } from "../blocks/node";
 
 /** Visual editing additionally excludes whitespace and scheme-relative destinations; empty links remain editable. */
 export function safePageUrl(value: string): boolean {
@@ -59,6 +59,24 @@ function formatDescendants(node: LexicalNode, format: TextFormatType) {
     // SAFETY: This branch is only used with element nodes returned by the registered inline converters.
     for (const child of (node as import("lexical").ElementNode).getChildren())
       formatDescendants(child, format);
+  }
+}
+
+/**
+ * Only line breaks follow the node in its block, or another block does, as in a list item: Markdown has no line break
+ * there, and shows a `\` written there as text.
+ */
+function $endsBlock(node: LexicalNode): boolean {
+  for (let current = node; ;) {
+    let next = current.getNextSibling();
+
+    while ($isLineBreakNode(next)) next = next.getNextSibling();
+
+    if (next) return !next.isInline();
+    const parent = current.getParent();
+
+    if (!parent?.isInline()) return true;
+    current = parent;
   }
 }
 
@@ -172,10 +190,14 @@ const text: PageHandler = {
       return [result];
     }
 
-    if ($isLineBreakNode(node))
-      return node.getParents().some((parent) => $hasTrait(parent, "button"))
-        ? [{ type: "break" }]
-        : [{ type: "html", value: "<br>" }];
+    if ($isLineBreakNode(node)) {
+      if ($endsBlock(node)) return [];
+
+      // A Markdown heading is one line, so its line breaks are saved as spaces, as a table cell's are
+      return $findMatchingParent(node, $isHeadingNode)
+        ? [{ type: "text", value: " " }]
+        : [{ type: "break" }];
+    }
 
     if (node instanceof PageRuleNode) return [{ type: "thematicBreak" }];
 
@@ -237,6 +259,17 @@ function registerPageFormats(editor: LexicalEditor) {
   });
 }
 
+// A page's `<br>` is often followed by a line ending: the editor would show it as an empty line, which the page
+// doesn't, and after a Markdown hard break it would be saved as `&#xA;`
+function registerBreakLineEndings(editor: LexicalEditor) {
+  return editor.registerNodeTransform(TextNode, (node) => {
+    const text = node.getTextContent();
+
+    if ($isLineBreakNode(node.getPreviousSibling()) && /^[\r\n]/.test(text))
+      node.setTextContent(text.replace(/^[\r\n]+/, ""));
+  });
+}
+
 export function PageTextModule(): PageModule {
   const base = TextModule({ initialize: false });
 
@@ -245,6 +278,7 @@ export function PageTextModule(): PageModule {
     registrations: [
       ...(base.registrations ?? []),
       { key: "page-formats", phase: "document", register: registerPageFormats },
+      { key: "page-break-line-endings", phase: "document", register: registerBreakLineEndings },
       { key: "page-block-exit", phase: "browser", register: registerPageBlockExit },
     ],
     nodes: [
