@@ -233,6 +233,9 @@ layer that can see it, and it changes only when that behaviour changes
   database, and a screen with its real modules. Mock only the edges: network,
   clock, AWS, third-party SDKs, browser APIs that jsdom lacks. Never
   `vi.mock` the repo's own modules.
+- In frontend tests, fake HTTP with msw, not by replacing `fetch`. A request
+  that no handler expected fails the test. Type the handlers from the API's
+  OpenAPI spec where there is one.
 - A refactor changes no tests. If one has to, it checked the implementation:
   rewrite it to check behaviour, and say so in the PR.
 - Don't assert page copy, labels, recipe JSON or field lists, unless the text

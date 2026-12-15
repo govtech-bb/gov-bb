@@ -4,7 +4,8 @@
 **Status:** Proposed
 **Related:** [#4278](https://github.com/govtech-bb/gov-bb/issues/4278) (this
 decision), [#4277](https://github.com/govtech-bb/gov-bb/issues/4277) (the
-story), [ADR 0047](./0047-live-smoke-tests-run-post-deploy-not-per-pr.md),
+story), [#4295](https://github.com/govtech-bb/gov-bb/issues/4295) (msw in
+editor_v2), [ADR 0047](./0047-live-smoke-tests-run-post-deploy-not-per-pr.md),
 [ADR 0050](./0050-per-pr-preview-smoke-tests-gate-the-frontend.md),
 [ADR 0086](./0086-red-deploy-smoke-is-triage-not-a-spec-update.md),
 [ADR 0142](./0142-form-recipes-live-in-the-api-v2-database.md)
@@ -62,7 +63,7 @@ layer that can see it. A test changes only when that behaviour changes.**
 | Layer | What it tests | Replace only | Examples |
 | --- | --- | --- | --- |
 | Unit | Pure logic through its exported functions: conditions, validation, expressions, parsing, mapping | Nothing | `packages/form-conditions`, `packages/expressions` |
-| Integration | A route over HTTP with a real database, or a screen rendered with its real modules | The edges: network, clock, AWS, third-party SDKs, browser APIs that jsdom lacks | `apps/api_v2` route tests, `apps/editor_v2` screen tests |
+| Integration | A route over HTTP with a real database, or a screen rendered with its real modules | The edges: network (with msw, rule 2), clock, AWS, third-party SDKs, browser APIs that jsdom lacks | `apps/api_v2` route tests, `apps/editor_v2` screen tests |
 | Live smoke | A person can start each gated form from landing and submit it, on the deployed site | Nothing (ADRs 0047, 0050, 0087) | `forms-smoke.yml` |
 | Repo checks | A rule that every recipe, ADR or workflow must follow | Nothing | `scripts/*-guards.ts`, `recipe-invariants.spec.ts` |
 
@@ -75,32 +76,44 @@ live smokes.
    table. If a module is hard to test without mocking its neighbours, test
    it one layer up, or move its logic into a pure function and unit-test
    that.
-2. **A refactor changes no tests.** A PR that keeps behaviour and has to
+2. **Fake HTTP with msw, and fail on a request no test expected.** In
+   frontend tests, the network edge is msw, not a replaced `fetch`
+   (`vi.stubGlobal` or `vi.spyOn`). A setup file starts one msw server for
+   every test. A request that no handler expected fails the test, even if
+   the app catches the error. govbb-chatbot uses this pattern
+   (`test/support/network-guard.ts`). Shared handlers fake each API that
+   the app calls, and a test overrides one with `server.use(...)` for its
+   own state, such as an error, a conflict or a lost response. Where the
+   API has an OpenAPI spec, type the handlers from it (`openapi-msw`). Then
+   a fake response that no longer matches the API fails the type check.
+   #4295 sets this up in editor_v2, whose client is already typed from
+   api_v2's `openapi.json`.
+3. **A refactor changes no tests.** A PR that keeps behaviour and has to
    change a test has found a test that checks the implementation. That PR
    rewrites the test to check behaviour, and says so in its description.
-3. **Do not write tests that repeat content.** Do not assert page copy,
+4. **Do not write tests that repeat content.** Do not assert page copy,
    labels, recipe JSON or field lists, unless the text is itself the
    behaviour, such as an error message that tells the user what to fix.
    A rule that every form must follow goes in the repo checks, once, for
    all forms. Do not add new per-form recipe specs. The 14 that exist read
    the recipe files, and #3221 removes them with the files.
-4. **The deploy gate's smoke is generated from the form's served contract.**
+5. **The deploy gate's smoke is generated from the form's served contract.**
    It walks one happy path and submits (#4280). Keep a hand-written smoke
    only when the generated smoke cannot complete the form, such as a payment
    step. When a hand-written per-form smoke next needs a change, replace it
    with the generated smoke. A red smoke is still triage, not an automatic
    spec update (ADR 0086).
-5. **Coverage gates track branch coverage only.** Each project keeps a
+6. **Coverage gates track branch coverage only.** Each project keeps a
    `branches` floor 1 to 2 points below its measured value, and raises the
    floor when coverage rises, as ADR 0001 says. Line, statement and function
    thresholds are removed (#4279). The 90% target in ADR 0004 goes, and so do
    its exemptions.
-6. **Write a test when behaviour is new or a bug is fixed.** A bug fix keeps
+7. **Write a test when behaviour is new or a bug is fixed.** A bug fix keeps
    a test that fails without the fix. A change that adds no behaviour, such
    as a rename, a copy change, config or a refactor, adds no test.
-7. **Delete tests with what they cover.** When a feature goes, its tests go
+8. **Delete tests with what they cover.** When a feature goes, its tests go
    in the same PR.
-8. **One test file for each feature or route group.** Do not grow one file
+9. **One test file for each feature or route group.** Do not grow one file
    for a whole app. #4281 and #4282 split the two largest files.
 
 Existing tests that break these rules are fixed when a PR touches them, not
@@ -122,6 +135,8 @@ left as they are until #3222 removes them.
 - The knowledge in the hand-written smokes, such as masked inputs, selects
   and show/hide toggles, moves into the generated smoke's driver once, for
   each field type.
+- Tests that replace `fetch` switch to msw when a PR touches them. editor_v2
+  has 21 such files, and the other apps have 17.
 - CLAUDE.md has a "What to test" section with these rules, so agents follow
   them by default.
 - When this ADR is accepted, ADRs 0001 and 0004 are marked Superseded by
