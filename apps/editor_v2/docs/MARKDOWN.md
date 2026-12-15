@@ -64,6 +64,14 @@ The imported StormReady and NIS pages must open visually, save unchanged byte-fo
 
 Contact rendering is shared through `@govtech-bb/govbbmarkd/contact-record`, not the retired `block-kit` package. This supersedes #3185's earlier instruction to keep `block-kit`.
 
+### Facts from a collection (#3590)
+
+```md
+Call :fact[the Drug Service]{collection="contacts" record="barbados-drug-service" field="phone"} if you have questions.
+```
+
+Fact from a collection is in the slash menu. It puts a fact at the caret in any text except a link's, a button's or a highlight's. The fact shows as a chip with the record's current value. Pressing the chip, or Enter on it, opens a picker. The picker chooses the record, the detail and the fallback, and also the collection when the host lists more than one. It can open the record for editing. Landing shows the fallback when the record or detail has gone, and shows nothing when there is no fallback. In the editor, such a fact is flagged in red, with what the page shows instead. A fact pasted into a highlight becomes its fallback as plain text. A fact with padded attributes keeps the page in Markdown source, as a contact block does.
+
 ### Legacy button conversions (#3314)
 
 The NIS self-employed overview uses a standalone `:::action`; its record-and-benefits page and StormReady use `::::actions` containing fenced `:::action` blocks. These replace `<link-button>` and `<buttons>` without adding HTML support: both syntaxes render through the same `LinkButton` and `ButtonGroup` components.
