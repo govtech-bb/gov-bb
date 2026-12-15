@@ -20,6 +20,22 @@ import { PageComponentNode } from "../../src/pages/blocks/node";
 import { govbbPageCodec, govbbPageEditor } from "../../src/presets/govbb-page";
 import { pageControl, renderPageEditor, selectPageText } from "../helpers/page-editor";
 
+/** Opens a page, makes an edit, and saves it. */
+function save(source: string, edit: () => void) {
+  const prepared = govbbPageCodec.prepare(source);
+
+  if (prepared.mode !== "visual") throw new Error("Expected a visual page");
+  const editor = createHeadlessEditor(govbbPageEditor, prepared.state);
+
+  try {
+    editor.update(edit, { discrete: true });
+
+    return govbbPageCodec.encode(editor.getEditorState().toJSON());
+  } finally {
+    editor.dispose();
+  }
+}
+
 /** Opens a page, adds a paragraph to its body, and saves it, which writes the whole body again. */
 function saveWithEdit(source: string, edit = () => {}) {
   const prepared = govbbPageCodec.prepare(source);
@@ -106,6 +122,27 @@ test("the line ending after a page's <br> isn't saved as a character reference",
   expect(saveWithEdit("Registry<br>\nSupreme Court<br />\nOpen daily\n")).toBe(
     "Registry\\\nSupreme Court\\\nOpen daily\n\nMore\n",
   );
+});
+
+// The Markdown can't keep these line breaks, so the page's Markdown alone can't tell their edit from an unchanged page
+test.each([
+  ["a heading", "## Fees<br>2026\n", "## Fees 2026\n"],
+  ["a table cell", "| Fee |\n| --- |\n| One<br>two |\n", "| Fee     |\n| ------- |\n| One two |\n"],
+])("replacing a line break in %s with a space is saved", (_, source, saved) => {
+  expect(save(source, () => $nodesOfType(LineBreakNode)[0]?.replace($createTextNode(" ")))).toBe(
+    saved,
+  );
+});
+
+test("removing a line break at the end of a paragraph is saved", () => {
+  expect(save("First<br>\n", () => $nodesOfType(LineBreakNode)[0]?.remove())).toBe("First\n");
+});
+
+test("a Start marker without a label stays a marker, as an action needs one", () => {
+  const saved = saveWithEdit("<a data-start-link><br></a>\n");
+
+  expect(saved).toBe("<a data-start-link></a>\n\nMore\n");
+  expect(govbbPageCodec.prepare(saved).mode).toBe("visual");
 });
 
 test("a Start marker without an address is saved as a Start button to the linked form", () => {

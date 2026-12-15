@@ -191,6 +191,8 @@ const text: PageHandler = {
     }
 
     if ($isLineBreakNode(node)) {
+      if (context.exact) return [{ type: "html", value: "<br>" }];
+
       if ($endsBlock(node)) return [];
 
       // A Markdown heading is one line, so its line breaks are saved as spaces, as a table cell's are

@@ -102,8 +102,12 @@ const tables: PageHandler = {
           ? child.getChildren().flatMap((text) => context.$export(text))
           : context.$export(child);
 
-        // A Markdown table cell holds one line
-        return index ? [{ type: "text" as const, value: " " }, ...content] : content;
+        // A Markdown table cell holds one line, so its lines are saved with a space between them
+        const between = context.exact
+          ? { type: "html" as const, value: "<br>" }
+          : { type: "text" as const, value: " " };
+
+        return index ? [between, ...content] : content;
       });
 
       return [{ type: "tableCell", children: phrasing(children) }];

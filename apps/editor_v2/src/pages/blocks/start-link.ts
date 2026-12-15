@@ -49,19 +49,17 @@ export const startLink = defineBlock({
       $export(node, context) {
         if (!(node instanceof PageComponentNode)) throw new Error("Expected a Start button");
 
-        // Without an href it goes to the linked form, and is saved as a new Start button is (see ./actions)
-        if (node.getAttributes().href === undefined)
+        const label = phrasing(node.getChildren().flatMap((child) => context.$export(child)));
+
+        // Without an href it goes to the linked form, and is saved as a new Start button is (see ./actions). An action
+        // needs a label, so a marker without one is kept as it was written
+        if (node.getAttributes().href === undefined && label.length)
           return [
             {
               type: "containerDirective",
               name: "action",
               attributes: { target: "form" },
-              children: [
-                {
-                  type: "paragraph",
-                  children: phrasing(node.getChildren().flatMap((child) => context.$export(child))),
-                },
-              ],
+              children: [{ type: "paragraph", children: label }],
             },
           ];
 
