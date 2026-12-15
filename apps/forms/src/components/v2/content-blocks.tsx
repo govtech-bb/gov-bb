@@ -144,9 +144,10 @@ export function ContentBlocks({
       .map((block) => <Fragment key={block.id}>{renderBlock(block)}</Fragment>);
 
   // Each run of paragraphs, headings and lists shares one wrapper; a callout
-  // or an expandable ends it.
+  // or an expandable ends it, hidden or not, as each v1 element has its own
+  // wrapper. A run with every block hidden has no wrapper.
   const groups: Block[][] = [];
-  for (const block of blocks.filter(shown)) {
+  for (const block of blocks) {
     const last = groups.at(-1);
     const inRun = block.kind !== "callout" && block.kind !== "expandable";
     if (
@@ -161,15 +162,17 @@ export function ContentBlocks({
 
   return (
     <>
-      {groups.map((group) =>
-        group[0].kind === "callout" || group[0].kind === "expandable" ? (
-          <Fragment key={group[0].id}>{renderBlock(group[0])}</Fragment>
-        ) : (
-          <div key={group[0].id} className={RUN}>
-            {renderBlocks(group)}
-          </div>
-        ),
-      )}
+      {groups
+        .filter((group) => group.some(shown))
+        .map((group) =>
+          group[0].kind === "callout" || group[0].kind === "expandable" ? (
+            <Fragment key={group[0].id}>{renderBlock(group[0])}</Fragment>
+          ) : (
+            <div key={group[0].id} className={RUN}>
+              {renderBlocks(group)}
+            </div>
+          ),
+        )}
     </>
   );
 }

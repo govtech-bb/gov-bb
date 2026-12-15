@@ -222,6 +222,21 @@ describe("ContentBlocks", () => {
       ]);
     });
 
+    it("still ends a run at a hidden callout, giving two wrappers", () => {
+      const c = view([
+        para("A"),
+        callout("W", undefined, { visible: false }),
+        para("B"),
+      ]);
+      const wrappers = c.querySelectorAll(WRAPPER);
+      expect(wrappers).toHaveLength(2);
+      expect(Array.from(wrappers).map((w) => w.textContent)).toEqual([
+        "A",
+        "B",
+      ]);
+      expect(c.querySelector(".govbb-inset-text")).toBeNull();
+    });
+
     it("ends a run at an expandable", () => {
       const c = view([para("a"), expandable("s", [para("x")]), para("b")]);
       expect(c.querySelectorAll(WRAPPER)).toHaveLength(2);
