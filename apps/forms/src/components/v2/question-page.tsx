@@ -40,6 +40,7 @@ export function QuestionPageV2({
   form,
   formMeta,
   logic,
+  getLogic,
   pageIndex,
   navigateToStep,
   completeAndContinue,
@@ -49,6 +50,8 @@ export function QuestionPageV2({
   formMeta: FormMetaV2;
   /** The logic result (#4238), from one useLogicV2 call above this page. */
   logic: LogicResult;
+  /** The result for the answers as they are now, for validators. */
+  getLogic: () => LogicResult;
   /** A `role: "questions"` page's place in `formMeta.pages`. */
   pageIndex: number;
   navigateToStep: (pageId: string) => void;
@@ -62,14 +65,11 @@ export function QuestionPageV2({
     () => richTextContextV2(formMeta, logic),
     [formMeta, logic],
   );
-  // A validator or Continue reads the result as of the last render.
-  const logicRef = React.useRef(logic);
-  logicRef.current = logic;
 
   // Consecutive content blocks share one ContentBlocks, so its grouping
-  // holds (#4235). A validator reads the logic result as it is when it runs.
+  // holds (#4235). A validator reads the logic result as it is when it runs, not as last rendered.
   const runs = React.useMemo(() => {
-    const getContext = () => richTextContextV2(formMeta, logicRef.current);
+    const getContext = () => richTextContextV2(formMeta, getLogic());
     const byId = new Map(page.questions.map((m) => [m.question.id, m]));
     const out: Run[] = [];
     for (const element of page.elements) {
@@ -84,7 +84,7 @@ export function QuestionPageV2({
       }
     }
     return out;
-  }, [formMeta, page]);
+  }, [formMeta, page, getLogic]);
 
   // A hidden question has no UI, so it is neither judged nor summarised. A
   // safeguard: validateQuestion returns [] for one today.
@@ -116,7 +116,7 @@ export function QuestionPageV2({
     if (failed.length > 0) {
       // Named by key, with each failed rule's type (ruling 2 of #4237).
       const now = form.state.values;
-      const context = richTextContextV2(formMeta, logicRef.current);
+      const context = richTextContextV2(formMeta, getLogic());
       trackEvent(
         "form-validation-error",
         buildValidationErrorPayload(

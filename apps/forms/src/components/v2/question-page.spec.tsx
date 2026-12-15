@@ -214,12 +214,13 @@ function Page({
     }),
   });
   formApi = form;
-  const logic = useLogicV2(form, formMeta);
+  const { logic, getLogic } = useLogicV2(form, formMeta);
   return (
     <QuestionPageV2
       form={form}
       formMeta={formMeta}
       logic={logic}
+      getLogic={getLogic}
       pageIndex={pageIndex}
       navigateToStep={navigateToStep}
       completeAndContinue={completeAndContinue}
@@ -478,5 +479,60 @@ describe("QuestionPageV2", () => {
     expect(
       container.querySelector(".govbb-service-heading__description"),
     ).toHaveTextContent("Science camp 2026");
+  });
+});
+
+describe("QuestionPageV2 validators and logic", () => {
+  const bounded = buildFormV2({
+    id: "bounded",
+    title: "Bounded",
+    timeZone: "America/Barbados",
+    steps: [
+      {
+        id: "p1",
+        role: "questions",
+        title: "One",
+        elements: [
+          { type: "question", id: "gate", label: "Gate", kind: "text" },
+          {
+            type: "question",
+            id: "limit",
+            label: "Limit",
+            kind: "number",
+            validation: [
+              {
+                id: "maximum",
+                type: "maximum",
+                value: { value: "cap" },
+                message: "Over the cap",
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    calculated: [{ id: "cap", valueType: "number", expression: 100 }],
+    logic: [
+      {
+        id: "tight",
+        when: { op: "eq", left: { answer: "gate" }, right: "yes" },
+        actions: [{ type: "setValue", target: "cap", value: 5 }],
+      },
+    ],
+  } as unknown as v2.ServedForm);
+
+  it("judges a field on the logic of the answers just set, before any re-render", async () => {
+    render(<Page formMeta={bounded} />);
+    let errors: unknown[] = [];
+    await act(async () => {
+      formApi.setFieldValue("p1_gate", "yes");
+      formApi.setFieldValue("p1_limit", "50");
+      errors = await (
+        formApi as unknown as {
+          validateField: (name: string, cause: string) => Promise<unknown[]>;
+        }
+      ).validateField("p1_limit", "submit");
+    });
+    expect(errors).toEqual(["Over the cap"]);
   });
 });

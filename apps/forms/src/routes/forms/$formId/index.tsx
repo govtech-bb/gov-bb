@@ -580,7 +580,7 @@ function FormViewV2({ formMeta }: { formMeta: FormMetaV2 }) {
     storeFormData(formMeta.formId, values as FormValues);
   }, [formMeta.formId, values]);
 
-  const logic = useLogicV2(form, formMeta);
+  const { logic, getLogic } = useLogicV2(form, formMeta);
 
   // Every page is active until logic can hide one (#4238).
   const pages = React.useMemo(
@@ -603,6 +603,7 @@ function FormViewV2({ formMeta }: { formMeta: FormMetaV2 }) {
       form={form}
       formMeta={formMeta}
       logic={logic}
+      getLogic={getLogic}
       pageIndex={pageIndex}
       navigateToStep={navigateToStep}
       completeAndContinue={completeAndContinue}

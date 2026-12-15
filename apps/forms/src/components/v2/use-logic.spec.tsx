@@ -52,6 +52,7 @@ const meta = buildFormV2(served);
 
 let formApi: AnyFormApi;
 let seen: LogicResult[] = [];
+let getters: (() => LogicResult)[] = [];
 
 function Reader({ logic, id }: { logic: LogicResult; id: string }) {
   return <p data-testid={id}>{String(logic.visible.extra)}</p>;
@@ -60,8 +61,9 @@ function Reader({ logic, id }: { logic: LogicResult; id: string }) {
 function Harness({ formMeta = meta }: { formMeta?: FormMetaV2 }) {
   const form = useForm({ defaultValues: { p1_gate: "yes", p1_extra: "x" } });
   formApi = form;
-  const logic = useLogicV2(form, formMeta);
+  const { logic, getLogic } = useLogicV2(form, formMeta);
   seen.push(logic);
+  getters.push(getLogic);
   return (
     <>
       <Reader logic={logic} id="one" />
@@ -73,6 +75,7 @@ function Harness({ formMeta = meta }: { formMeta?: FormMetaV2 }) {
 beforeEach(() => {
   vi.mocked(evaluateLogic).mockClear();
   seen = [];
+  getters = [];
 });
 
 describe("useLogicV2", () => {
@@ -80,6 +83,18 @@ describe("useLogicV2", () => {
     render(<Harness />);
     expect(evaluateLogic).toHaveBeenCalledTimes(1);
     act(() => formApi.setFieldValue("p1_gate", "no"));
+    expect(evaluateLogic).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares one evaluation between a render and a validator after a change", () => {
+    render(<Harness />);
+    act(() => {
+      formApi.setFieldValue("p1_gate", "no");
+      // A validator asks inside the change, before the re-render.
+      expect((getters.at(-1) as () => LogicResult)().visible.extra).toBe(false);
+    });
+    expect(screen.getByTestId("one").textContent).toBe("false");
+    (getters.at(-1) as () => LogicResult)();
     expect(evaluateLogic).toHaveBeenCalledTimes(2);
   });
 
