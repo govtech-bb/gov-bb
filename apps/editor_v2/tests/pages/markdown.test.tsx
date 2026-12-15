@@ -472,7 +472,38 @@ test("an HTML Start marker with an address saves as the action form", () => {
   }
 });
 
-test("an HTML Start marker with an empty address saves as one without an address", () => {
+test("a Start button's address keeps character references through save and reopen", () => {
+  const editor = createHeadlessEditor(
+    govbbPageEditor,
+    visual('Apply online.\n\n<a data-start-link href="/apply/start?lang=en&amp;copy">Start</a>\n'),
+  );
+
+  try {
+    editor.update(() => $getRoot().getAllTextNodes()[0]!.setTextContent("Apply."), {
+      discrete: true,
+    });
+    const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
+    const reopened = createHeadlessEditor(govbbPageEditor, visual(saved));
+
+    try {
+      reopened.getEditorState().read(
+        () =>
+          expect(
+            $nodesOfType(PageComponentNode)
+              .find((node) => node.getKind() === "action")
+              ?.getAttributes(),
+          ).toEqual({ target: "form", href: "/apply/start?lang=en&copy" }),
+        { editor: reopened },
+      );
+    } finally {
+      reopened.dispose();
+    }
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("an HTML Start marker with an empty address keeps it until it is corrected", () => {
   const editor = createHeadlessEditor(
     govbbPageEditor,
     visual('Apply online.\n\n<a data-start-link href="">Start now</a>\n'),
@@ -483,7 +514,7 @@ test("an HTML Start marker with an empty address saves as one without an address
       discrete: true,
     });
     expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(
-      "Apply.\n\n<a data-start-link>Start now</a>\n",
+      'Apply.\n\n<a data-start-link href="">Start now</a>\n',
     );
   } finally {
     editor.dispose();

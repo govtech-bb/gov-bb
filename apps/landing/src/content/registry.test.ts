@@ -25,6 +25,7 @@ import {
   isWaysParagraph,
 } from '@govtech-bb/govbbmarkd/form-links'
 import type { ViewLevel } from '../lib/frontmatter'
+import { parseContentMarkdown } from '@govtech-bb/govbbmarkd'
 
 // The tests below walk loosely typed hast; ask the plugin what a start link is
 // rather than restating its predicate.
@@ -204,12 +205,37 @@ describe('start links to a /start step point at a page that exists (#3260)', () 
 
 // #4150: Start buttons are `:::action` blocks, so #3609 can escape raw HTML.
 describe('Start buttons are written in Markdown, not HTML', () => {
-  it('no page holds an <a data-start-link> marker', () => {
+  type Node = { type: string; value?: string; children?: Node[] }
+  const htmlStartLink = (node: Node): boolean =>
+    (node.type === 'html' && /\bdata-start-link\b/i.test(node.value ?? '')) ||
+    (node.children ?? []).some(htmlStartLink)
+
+  it('no page holds a data-start-link in raw HTML', () => {
     expect(
-      PAGES.filter((page) => page.body.includes('<a data-start-link')).map(
-        (page) => page.url,
-      ),
+      PAGES.filter((page) =>
+        htmlStartLink(
+          parseContentMarkdown(page.body, { frontmatter: false }).root,
+        ),
+      ).map((page) => page.url),
     ).toEqual([])
+  })
+
+  it('finds a marker however its attributes are written', () => {
+    for (const body of [
+      '<a href="/x/start" data-start-link>Start</a>',
+      '1. Apply\n\n   <A  DATA-START-LINK   href="/x/start">Start</A>',
+    ])
+      expect(
+        htmlStartLink(parseContentMarkdown(body, { frontmatter: false }).root),
+      ).toBe(true)
+    expect(
+      htmlStartLink(
+        parseContentMarkdown(
+          ':::action{target="form" href="/x/start"}\nStart\n:::',
+          { frontmatter: false },
+        ).root,
+      ),
+    ).toBe(false)
   })
 })
 

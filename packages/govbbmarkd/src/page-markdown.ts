@@ -8,7 +8,12 @@ import {
   toMarkdown,
   type Options,
 } from "mdast-util-to-markdown";
-import type { Directives, ContainerDirective } from "mdast-util-directive";
+import {
+  directiveToMarkdown,
+  type Directives,
+  type ContainerDirective,
+} from "mdast-util-directive";
+import { decodeHTMLAttribute } from "entities";
 import type { Root, RootContent, PhrasingContent, Table } from "mdast";
 import { z } from "zod";
 import { isSafeContentUrl } from "@govtech-bb/govbbmarkd/content-url";
@@ -588,6 +593,22 @@ export function parseContentMarkdown(
   };
 }
 
+const directiveHandlers = directiveToMarkdown().handlers!;
+
+/** Attribute values decode character references, so `&copy` would read back as ©. */
+function literalAttributes<Node extends Directives>(node: Node): Node {
+  const attributes = Object.entries(node.attributes ?? {}).map(
+    ([key, value]) =>
+      [
+        key,
+        value && decodeHTMLAttribute(value) !== value
+          ? value.replace(/&(?=[#A-Za-z])/g, "&amp;")
+          : value,
+      ] as const,
+  );
+  return { ...node, attributes: Object.fromEntries(attributes) };
+}
+
 /** Serializes the parsed tree with standard escaping and nested directive fences. */
 export function stringifyContentMarkdown(root: Root): string {
   return toMarkdown(root, {
@@ -604,6 +625,12 @@ export function stringifyContentMarkdown(root: Root): string {
         exit();
         return value;
       },
+      containerDirective: (node: ContainerDirective, ...rest) =>
+        directiveHandlers.containerDirective!(literalAttributes(node), ...rest),
+      leafDirective: (node: Directives, ...rest) =>
+        directiveHandlers.leafDirective!(literalAttributes(node), ...rest),
+      textDirective: (node: Directives, ...rest) =>
+        directiveHandlers.textDirective!(literalAttributes(node), ...rest),
     },
     extensions: processor.data("toMarkdownExtensions") ?? [],
   });

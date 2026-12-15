@@ -99,6 +99,10 @@ test.each([
     expect(page(editor)).toBe(':::action{target="form"}\nStart now\n:::\n');
     await caretIn(editor, "Start now");
     expect(popover()?.textContent).toContain("Linked form");
+
+    await pressLink();
+    await apply("/apply/start");
+    expect(page(editor)).toBe(':::action{target="form" href="/apply/start"}\nStart now\n:::\n');
   },
 );
 

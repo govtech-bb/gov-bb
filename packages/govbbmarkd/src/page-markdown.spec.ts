@@ -283,6 +283,32 @@ describe("GovBB Markdown", () => {
   });
 
   it.each([
+    "/apply/start?lang=en&copy",
+    "/apply?x=1&amp;y=2",
+    "/apply?star=&#42;",
+    "/apply?not&notify=1",
+    "/apply?x&copy=1&reg",
+    "/apply?b=1&c=2",
+  ])("keeps character references in an attribute literal: %s", (href) => {
+    const source = stringifyContentMarkdown({
+      type: "root",
+      children: [
+        {
+          type: "containerDirective",
+          name: "action",
+          attributes: { target: "form", href },
+          children: [
+            { type: "paragraph", children: [{ type: "text", value: "Go" }] },
+          ],
+        },
+      ],
+    });
+    expect(component(source)).toMatchObject({
+      target: { kind: "linked-form", href },
+    });
+  });
+
+  it.each([
     ":::details[Help]\nBody\n:::",
     ":::details[Help]\nBody\n:::\t ",
     ":::details[Help]\nBody\n::::",
