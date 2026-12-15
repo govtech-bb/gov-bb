@@ -293,6 +293,28 @@ describe("ContentBlocks", () => {
       ).toEqual(["a1"]);
     });
 
+    it("renders no empty nested list when every child is hidden", () => {
+      const blocks = [
+        list("l", [
+          item("a", { items: [item("a1", { visible: false })] }),
+          item("b", { items: [item("b1"), item("b2")] }),
+        ]),
+      ];
+      const authored = view(blocks);
+      expect(authored.querySelectorAll("li li")).toHaveLength(2);
+      expect(authored.querySelector("li ul li")?.textContent).toBe("b1");
+      expect(authored.querySelectorAll("li > ul")).toHaveLength(1);
+
+      const byLogic = view(blocks, {
+        logic: {
+          visible: {},
+          items: { l: { a1: true, b1: false, b2: false } },
+        },
+      });
+      expect(byLogic.querySelectorAll("li > ul")).toHaveLength(1);
+      expect(byLogic.querySelector("li li")?.textContent).toBe("a1");
+    });
+
     it("applies to blocks inside an expandable and a callout", () => {
       const c = view([
         expandable("s", [para("in", { visible: false }), para("kept")]),

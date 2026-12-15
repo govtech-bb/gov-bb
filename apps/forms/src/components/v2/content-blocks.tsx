@@ -42,6 +42,9 @@ export function ContentBlocks({
   );
 
   // Logic wins; an id it does not know keeps its authored value.
+  const itemShown = (list: ListBlock, item: ListItem) =>
+    (logic?.items[list.id]?.[item.id] ?? item.visible) !== false;
+
   const itemsOf = (list: ListBlock): ListItem[] => {
     const { items } = list.config;
     const all: ListItem[] = Array.isArray(items)
@@ -50,9 +53,7 @@ export function ContentBlocks({
           id: String(i),
           content,
         }));
-    return all.filter(
-      (item) => (logic?.items[list.id]?.[item.id] ?? item.visible) !== false,
-    );
+    return all.filter((item) => itemShown(list, item));
   };
 
   const shown = (block: Block) =>
@@ -66,20 +67,17 @@ export function ContentBlocks({
 
   const renderList = (list: ListBlock, items: ListItem[]): ReactNode => {
     const List = list.config.ordered ? "ol" : "ul";
+    // A nested list shows only when one of its items does.
+    const nested = (item: ListItem) => {
+      const children = item.items?.filter((child) => itemShown(list, child));
+      return children?.length ? renderList(list, children) : null;
+    };
     return (
       <List>
         {items.map((item) => (
           <li key={item.id}>
             {text(item.content)}
-            {item.items &&
-              renderList(
-                list,
-                item.items.filter(
-                  (child) =>
-                    (logic?.items[list.id]?.[child.id] ?? child.visible) !==
-                    false,
-                ),
-              )}
+            {nested(item)}
           </li>
         ))}
       </List>
