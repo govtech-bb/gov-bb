@@ -15,6 +15,7 @@ import {
   formSchemaCacheKey,
   contractQueryOptions,
   formMetaQueryOptions,
+  formMetaV2QueryOptions,
   normalizePreviewToken,
   CONTRACT_CACHE_KEY,
   FORM_SCHEMA_CACHE_KEY,
@@ -349,6 +350,46 @@ describe("contract schemaVersion and the FormMeta cache (#46)", () => {
       );
     },
   );
+});
+
+describe("formMetaV2QueryOptions (#4236)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("keys the v2 FormMeta apart from the v1 one", () => {
+    expect(
+      formMetaV2QueryOptions("v2-minimal", v2MinimalContract as never, "tok")
+        .queryKey,
+    ).toEqual([...formSchemaCacheKey("v2-minimal", "tok"), 2]);
+  });
+
+  it("is dropped when a refetch brings a different contract", async () => {
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const options = formMetaV2QueryOptions(
+      "v2-minimal",
+      v2MinimalContract as never,
+    );
+    const built = await qc.ensureQueryData(options);
+    expect(built.formId).toBe("v2-minimal");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: "success",
+          data: { ...v2MinimalContract, title: "Renamed" },
+        }),
+      })),
+    );
+
+    await qc.ensureQueryData(contractQueryOptions("v2-minimal"));
+
+    expect(qc.getQueryData(options.queryKey)).toBeUndefined();
+  });
 });
 
 // ---------------------------------------------------------------------------

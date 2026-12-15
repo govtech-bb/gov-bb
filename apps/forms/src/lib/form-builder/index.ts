@@ -1,6 +1,7 @@
 export { parseDatePart } from "./validation-methods";
 export { fetchContract } from "./form-fetcher";
 export { buildForm } from "./build-form";
+export { savedValuesV2, type FormMetaV2 } from "./build-form-v2";
 export {
   buildFieldValidationProperties,
   collectStepErrorCodes,
@@ -32,6 +33,7 @@ export {
 export {
   contractQueryOptions,
   formMetaQueryOptions,
+  formMetaV2QueryOptions,
   formSchemaCacheKey,
   CONTRACT_CACHE_KEY,
   FORM_SCHEMA_CACHE_KEY,
