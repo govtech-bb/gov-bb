@@ -561,8 +561,8 @@ const NOT_RENDERED_YET = new FormFetchError(
  * Its logic result (#4238) decides the pages: the step guard steps through
  * the pages it shows, so Continue skips a hidden one, including those a goTo
  * skips, and a `?step=` naming one redirects, as v1's does. With
- * `settings.hiddenAnswers: "clear"`, a hidden question's answer is deleted,
- * from session storage too.
+ * `settings.hiddenAnswers: "clear"`, a hidden question's answer goes back to
+ * its default, or is deleted, from session storage too.
  */
 function FormViewV2({ formMeta }: { formMeta: FormMetaV2 }) {
   const { step, preview } = Route.useSearch();
@@ -588,16 +588,21 @@ function FormViewV2({ formMeta }: { formMeta: FormMetaV2 }) {
 
   const { logic, getLogic, today } = useLogicV2(form, formMeta);
 
-  // Set to undefined, which session storage leaves out: deleteField would
-  // also delete every field whose name starts with this one's. A question the
-  // result doesn't know, on a repeating page (#4240, #4241), is kept.
+  // A hidden answer goes back to the question's default, as v1's
+  // defaultValues, so one hidden from the start keeps it for when it shows.
+  // With no default it is undefined, which session storage leaves out:
+  // deleteField would also delete every field whose name starts with this
+  // one's. A question the result doesn't know, on a repeating page (#4240,
+  // #4241), is kept.
   const clear = formMeta.form.settings.hiddenAnswers === "clear";
   React.useEffect(() => {
     if (!clear) return;
     for (const page of formMeta.pages)
-      for (const { question, name } of page.questions)
-        if (logic.visible[question.id] === false && values[name] !== undefined)
-          form.setFieldValue(name, undefined, { dontValidate: true });
+      for (const { question, name } of page.questions) {
+        const start = formMeta.defaultValues[name];
+        if (logic.visible[question.id] === false && values[name] !== start)
+          form.setFieldValue(name, start, { dontValidate: true });
+      }
   }, [clear, formMeta, logic, values, form]);
 
   const pages = React.useMemo(
@@ -620,8 +625,11 @@ function FormViewV2({ formMeta }: { formMeta: FormMetaV2 }) {
   if (formMeta.pages[pageIndex].role !== "questions") {
     return <FormError error={NOT_RENDERED_YET} reset={() => {}} />;
   }
+  // Keyed by page: a page's state, such as whether Continue was pressed on
+  // it, is its own.
   return (
     <QuestionPageV2
+      key={stepId}
       form={form}
       formMeta={formMeta}
       logic={logic}

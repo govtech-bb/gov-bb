@@ -769,6 +769,38 @@ describe("QuestionPageV2 applies the logic result (#4238)", () => {
     expect(completeAndContinue).not.toHaveBeenCalled();
   });
 
+  it("drops a question's message from the summary once logic hides it", async () => {
+    render(<Page formMeta={logical} />);
+    answer("show");
+    await proceed();
+    const summary = await screen.findByRole("alert");
+    expect(
+      within(summary).getByRole("link", { name: "Enter extra" }),
+    ).toBeInTheDocument();
+    answer("");
+    expect(screen.queryByRole("link", { name: "Enter extra" })).toBeNull();
+  });
+
+  it("leaves out of the summary an error on a question logic hides, whatever set it", () => {
+    render(<Page formMeta={logical} />);
+    // TanStack resets a field's meta as it unmounts, so only an error set
+    // while it is hidden, as the API's 422 will set one (#4243), stays.
+    act(() =>
+      (
+        formApi as unknown as {
+          setFieldMeta: (
+            name: string,
+            update: (prev: object) => object,
+          ) => void;
+        }
+      ).setFieldMeta("p1_extra", (prev) => ({
+        ...prev,
+        errorMap: { onServer: "The server refused extra" },
+      })),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("shows the label, hint and title the rules set", () => {
     render(<Page formMeta={logical} />);
     answer("reword");

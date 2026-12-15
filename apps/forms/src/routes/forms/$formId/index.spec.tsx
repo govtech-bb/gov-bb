@@ -74,22 +74,30 @@ const mockFormRendererProps: { current: any } = { current: undefined };
 const mockQuestionPageProps: { current: any } = { current: undefined };
 // The logic result useLogicV2 hands the v2 view (#4238).
 const mockLogic: { current: any } = { current: undefined };
-vi.mock("@forms/components", () => ({
-  FormRenderer: (props: any) => {
-    mockFormRendererProps.current = props;
-    return <div data-testid="form-renderer" />;
-  },
-  QuestionPageV2: (props: any) => {
-    mockQuestionPageProps.current = props;
-    return <div data-testid="question-page" />;
-  },
-  FormError: () => <div data-testid="form-error" />,
-  useLogicV2: () => ({
-    logic: mockLogic.current,
-    getLogic: () => mockLogic.current,
-    today: "2026-12-15",
-  }),
-}));
+// How often the v2 question page has mounted.
+const mockQuestionPageMounts = { count: 0 };
+vi.mock("@forms/components", async () => {
+  const { useEffect } = await import("react");
+  return {
+    FormRenderer: (props: any) => {
+      mockFormRendererProps.current = props;
+      return <div data-testid="form-renderer" />;
+    },
+    QuestionPageV2: (props: any) => {
+      mockQuestionPageProps.current = props;
+      useEffect(() => {
+        mockQuestionPageMounts.count += 1;
+      }, []);
+      return <div data-testid="question-page" />;
+    },
+    FormError: () => <div data-testid="form-error" />,
+    useLogicV2: () => ({
+      logic: mockLogic.current,
+      getLogic: () => mockLogic.current,
+      today: "2026-12-15",
+    }),
+  };
+});
 
 vi.mock("../../../lib/session-storage", () => ({
   getFormData: vi.fn(() => null),
@@ -831,6 +839,19 @@ describe("RouteComponent on a v2 form (#4236, #4237)", () => {
     });
   });
 
+  it("mounts each page afresh, so its state stays its own", () => {
+    mockQuestionPageMounts.count = 0;
+    const search = vi
+      .spyOn(Route, "useSearch")
+      .mockReturnValue({ step: "details" });
+    const { rerender } = render(<Route.component />);
+    search.mockReturnValue({ step: "contact" });
+    rerender(<Route.component />);
+    search.mockReturnValue({ step: "details" });
+    rerender(<Route.component />);
+    expect(mockQuestionPageMounts.count).toBe(3);
+  });
+
   it("skips a page logic hides on Continue (#4238)", () => {
     mockLogic.current = logicHiding("contact");
     render(<Route.component />);
@@ -867,20 +888,39 @@ describe("RouteComponent on a v2 form (#4236, #4237)", () => {
   });
 
   describe("settings.hiddenAnswers", () => {
-    const answered = () =>
+    let values: Record<string, unknown>;
+    const answered = (answer = "Dr") => {
+      values = { details_title: answer };
       mockUseStore.mockImplementation((_store: any, selector: any) =>
-        selector({ values: { details_title: "Dr" } }),
+        selector({ values }),
       );
-    const settled = (hiddenAnswers: string) => {
+    };
+    const settled = (
+      hiddenAnswers: string,
+      defaultValues: object = { details_title: "Mr" },
+    ) => {
       const meta = v2Meta("a", "Mr");
       vi.spyOn(Route, "useLoaderData").mockReturnValue({
         ...meta,
         form: { settings: { hiddenAnswers } },
+        defaultValues,
       });
     };
 
-    it("deletes a hidden question's answer when it is clear", () => {
+    it("resets a hidden question's answer to its default when it is clear", () => {
       settled("clear");
+      answered();
+      mockLogic.current = logicHiding("title");
+      render(<Route.component />);
+      expect(mockFormInstance.setFieldValue).toHaveBeenCalledWith(
+        "details_title",
+        "Mr",
+        { dontValidate: true },
+      );
+    });
+
+    it("deletes a hidden answer with no default when it is clear", () => {
+      settled("clear", {});
       answered();
       mockLogic.current = logicHiding("title");
       render(<Route.component />);
@@ -889,6 +929,16 @@ describe("RouteComponent on a v2 form (#4236, #4237)", () => {
         undefined,
         { dontValidate: true },
       );
+    });
+
+    it("keeps the default of a question hidden at mount, so it shows when the question does", () => {
+      settled("clear");
+      answered("Mr");
+      mockLogic.current = logicHiding("title");
+      const { rerender } = render(<Route.component />);
+      mockLogic.current = logicHiding();
+      rerender(<Route.component />);
+      expect(mockFormInstance.setFieldValue).not.toHaveBeenCalled();
     });
 
     it("keeps a shown question's answer when it is clear", () => {
