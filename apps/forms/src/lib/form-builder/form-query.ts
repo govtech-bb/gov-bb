@@ -34,6 +34,7 @@ import {
 import type { ClientServiceContract, FormMeta } from "@forms/types";
 import type { v2 } from "@govtech-bb/form-types";
 import { fetchContract } from "./form-fetcher";
+import { buildFormV2, type FormMetaV2 } from "./build-form-v2";
 
 // ---------------------------------------------------------------------------
 // Cache key constants
@@ -184,6 +185,24 @@ export const formMetaQueryOptions = (
       import("./build-form").then((m) =>
         m.buildForm(structuredClone(clientContract)),
       ),
+    staleTime: 60_000,
+    gcTime: 30 * 60_000,
+  });
+
+/**
+ * The v2 FormMeta's options (#4236): buildFormV2 on a served v2 form. Its key
+ * is the v1 FormMeta's with a 2 after it, so the contract tier's drop (a
+ * prefix match) removes it too, and a v1 FormMeta built in a race with a
+ * contract turning v2 is never read as a v2 one.
+ */
+export const formMetaV2QueryOptions = (
+  formId: string,
+  served: v2.ServedForm,
+  preview?: string,
+) =>
+  queryOptions<FormMetaV2>({
+    queryKey: [...formSchemaCacheKey(formId, preview), 2],
+    queryFn: () => buildFormV2(served),
     staleTime: 60_000,
     gcTime: 30 * 60_000,
   });

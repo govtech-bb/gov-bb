@@ -7,6 +7,9 @@ import {
   restoreRepeatableStepsFromStorage,
   contractQueryOptions,
   formMetaQueryOptions,
+  formMetaV2QueryOptions,
+  savedValuesV2,
+  type FormMetaV2,
 } from "@forms/lib";
 import { FormRenderer, FormError, ApplicationClosed } from "@forms/components";
 import { isFormClosed } from "@govtech-bb/form-types";
@@ -64,8 +67,8 @@ export const Route = createFileRoute("/forms/$formId/")({
    * Two-tier caching loader:
    *
    * 1. Tier 1 — Fetch (or serve from cache) the contract: a v1
-   *    ClientServiceContract, or a v2.ServedForm, which shows the error page
-   *    until the v2 renderer lands (#46).
+   *    ClientServiceContract, or a v2.ServedForm, which builds a v2 FormMeta
+   *    with buildFormV2 (#4236).
    *    Cache key: ["service-contract", formId, preview | null]
    *    The preview token (from `?preview=`) is forwarded here so an operator
    *    can preview a non-public form.
@@ -81,17 +84,20 @@ export const Route = createFileRoute("/forms/$formId/")({
    * the background. A refetch that brings a different contract drops the
    * FormMeta, so the load after it builds the new one (#172).
    */
-  loader: async ({ params, context, deps }): Promise<FormMeta> => {
+  loader: async ({ params, context, deps }): Promise<FormMeta | FormMetaV2> => {
     const { queryClient } = context;
 
     // Tier 1: get the contract (from cache or server).
     const clientContract = await queryClient.ensureQueryData(
       contractQueryOptions(params.formId, deps.preview),
     );
-    // A v2 contract shows the error page until the v2 renderer lands (#50),
-    // so nothing half-renders. It never reaches the FormMeta tier (#46).
+    // A v2 contract builds its own FormMeta (#4236). Seeding the referring
+    // service by key is #4246's.
     if ("schemaVersion" in clientContract) {
-      throw new FormFetchError("This form can't be shown yet.", 501);
+      rememberFormCategory(clientContract.id, clientContract.category);
+      return queryClient.ensureQueryData(
+        formMetaV2QueryOptions(params.formId, clientContract, deps.preview),
+      );
     }
     // Analytics events tag the form with the category the API sends (#3250).
     rememberFormCategory(clientContract.formId, clientContract.category);
@@ -133,6 +139,12 @@ export const Route = createFileRoute("/forms/$formId/")({
 function RouteComponent() {
   const formMeta = Route.useLoaderData();
   const { preview } = Route.useSearch();
+  if ("schemaVersion" in formMeta) {
+    // Each build makes a new idempotency key, so a FormMeta swapped under a
+    // mounted view (a loader re-run after a republish) remounts it with fresh
+    // state, where FormView's refs would keep the old form's (fork #50).
+    return <FormViewV2 key={formMeta.idempotencyKey} formMeta={formMeta} />;
+  }
   const { closingDateTime } = formMeta;
   // #1936: a form past its closing datetime shows the closed page instead of the
   // renderer. Previewing an unpublished recipe (?preview=) bypasses the gate so
@@ -156,7 +168,8 @@ function RouteComponent() {
 }
 
 function FormView() {
-  const formMeta = Route.useLoaderData();
+  // RouteComponent sends a v2 FormMeta to FormViewV2.
+  const formMeta = Route.useLoaderData() as FormMeta;
   const { step, preview, source, payment, returnTo } = Route.useSearch();
   const navigate = useNavigate({ from: "/forms/$formId/" });
   // Rehydrate the committed submission outcome on a confirmation-step reload so
@@ -524,6 +537,32 @@ function FormView() {
       returnToReview={returnTo === "check-your-answers"}
     />
   );
+}
+
+const NOT_RENDERED_YET = new FormFetchError(
+  "This form can't be shown yet.",
+  501,
+);
+
+/**
+ * A v2 form's answer state (#4236): its defaults, then the saved answers that
+ * still fit it, kept in session storage as v1's are. Read once, on mount:
+ * RouteComponent keys it so a new FormMeta mounts it afresh. Its pages render
+ * in #4237; until then it shows the error page, as before.
+ */
+function FormViewV2({ formMeta }: { formMeta: FormMetaV2 }) {
+  const [defaultValues] = React.useState(() => ({
+    ...formMeta.defaultValues,
+    ...savedValuesV2(formMeta, getFormData(formMeta.formId)),
+  }));
+  const form = useForm({ defaultValues });
+  const values = useStore(form.store, (state) => state.values);
+
+  React.useEffect(() => {
+    storeFormData(formMeta.formId, values as FormValues);
+  }, [formMeta.formId, values]);
+
+  return <FormError error={NOT_RENDERED_YET} reset={() => {}} />;
 }
 
 function findReferringServiceFieldId(formMeta: FormMeta): string | undefined {

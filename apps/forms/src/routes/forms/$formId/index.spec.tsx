@@ -58,6 +58,12 @@ vi.mock("@forms/lib", async () => ({
   restoreRepeatableStepsFromStorage: vi.fn(),
   contractQueryOptions: vi.fn(() => ({ queryKey: ["contract"] })),
   formMetaQueryOptions: vi.fn(() => ({ queryKey: ["form-meta"] })),
+  formMetaV2QueryOptions: vi.fn(() => ({ queryKey: ["form-meta-v2"] })),
+  savedValuesV2: (
+    await vi.importActual<
+      typeof import("../../../lib/form-builder/build-form-v2")
+    >("../../../lib/form-builder/build-form-v2")
+  ).savedValuesV2,
 }));
 
 // Captures the props FormRenderer is last rendered with so tests can assert
@@ -646,23 +652,83 @@ describe("Route.loader", () => {
     );
   });
 
-  it("shows the error page for a v2 contract and never reads or builds a FormMeta (#46)", async () => {
-    const { formMetaQueryOptions } = vi.mocked(formsLibMock);
+  it("builds a v2 FormMeta for a v2 contract, never a v1 one (#4236)", async () => {
+    const { formMetaQueryOptions, formMetaV2QueryOptions } =
+      vi.mocked(formsLibMock);
     formMetaQueryOptions.mockClear();
+    const contract = {
+      schemaVersion: 2,
+      id: "test-form",
+      category: "education",
+    };
+    const v2Meta = { schemaVersion: 2, formId: "test-form" };
     const mockQueryClient = {
       ensureQueryData: vi
         .fn()
-        .mockResolvedValue({ schemaVersion: 2, id: "test-form" }),
+        .mockResolvedValueOnce(contract)
+        .mockResolvedValueOnce(v2Meta),
     };
-    await expect(
-      Route.loader({
-        params: { formId: "test-form" },
-        context: { queryClient: mockQueryClient },
-        deps: { preview: undefined },
-      } as any),
-    ).rejects.toMatchObject({ name: "FormFetchError", status: 501 });
-    expect(mockQueryClient.ensureQueryData).toHaveBeenCalledTimes(1);
+    const result = await Route.loader({
+      params: { formId: "test-form" },
+      context: { queryClient: mockQueryClient },
+      deps: { preview: "tok" },
+    } as any);
+    expect(result).toBe(v2Meta);
+    expect(formMetaV2QueryOptions).toHaveBeenCalledWith(
+      "test-form",
+      contract,
+      "tok",
+    );
     expect(formMetaQueryOptions).not.toHaveBeenCalled();
+    expect(rememberFormCategory).toHaveBeenCalledWith("test-form", "education");
+  });
+});
+
+describe("RouteComponent on a v2 form (#4236)", () => {
+  const v2Meta = (idempotencyKey: string, title: string) => ({
+    schemaVersion: 2,
+    formId: "test-form",
+    formTitle: "Test form",
+    form: {},
+    pages: [
+      {
+        id: "details",
+        role: "questions",
+        elements: [],
+        questions: [
+          {
+            question: { type: "question", id: "title", kind: "text" },
+            key: "title",
+            name: "details_title",
+            drawn: true,
+          },
+        ],
+      },
+    ],
+    defaultValues: { details_title: title },
+    idempotencyKey,
+  });
+
+  it("starts from the defaults, then the saved answers that still fit", () => {
+    vi.spyOn(Route, "useLoaderData").mockReturnValue(v2Meta("a", "Mr"));
+    mockGetFormData.mockReturnValue({ details_title: "Dr", stale_field: "x" });
+    render(<Route.component />);
+    expect(mockUseForm).toHaveBeenLastCalledWith({
+      defaultValues: { details_title: "Dr" },
+    });
+    expect(screen.getByTestId("form-error")).toBeTruthy();
+  });
+
+  it("starts afresh when a new FormMeta replaces the one it was mounted with", () => {
+    const loader = vi
+      .spyOn(Route, "useLoaderData")
+      .mockReturnValue(v2Meta("a", "Mr"));
+    const { rerender } = render(<Route.component />);
+    loader.mockReturnValue(v2Meta("b", "Ms"));
+    rerender(<Route.component />);
+    expect(mockUseForm).toHaveBeenLastCalledWith({
+      defaultValues: { details_title: "Ms" },
+    });
   });
 });
 
