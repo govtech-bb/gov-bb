@@ -40,11 +40,12 @@ export const startLink = defineBlock({
         if (start.href !== undefined && !safePageUrl(start.href))
           throw new UnsupportedPageContent(node, "This link destination needs source editing");
 
-        // A marker with an address is the action form's Start button to that address.
+        // A marker with an address is the action form's Start button to that address; an empty
+        // address goes to the linked form, as landing renders it.
         return [
           new PageComponentNode(
-            start.href === undefined ? "start" : "action",
-            start.href === undefined ? {} : { target: "form", href: start.href },
+            start.href ? "action" : "start",
+            start.href ? { target: "form", href: start.href } : {},
           ).append(...start.label.flatMap((child) => context.$import(child))),
         ];
       },
@@ -53,7 +54,7 @@ export const startLink = defineBlock({
         const label = node.getChildren().flatMap((child) => context.$export(child));
         const { href } = node.getAttributes();
 
-        if (href !== undefined)
+        if (href)
           return [
             {
               type: "containerDirective",

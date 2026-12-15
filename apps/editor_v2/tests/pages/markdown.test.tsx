@@ -472,6 +472,24 @@ test("an HTML Start marker with an address saves as the action form", () => {
   }
 });
 
+test("an HTML Start marker with an empty address saves as one without an address", () => {
+  const editor = createHeadlessEditor(
+    govbbPageEditor,
+    visual('Apply online.\n\n<a data-start-link href="">Start now</a>\n'),
+  );
+
+  try {
+    editor.update(() => $getRoot().getAllTextNodes()[0]!.setTextContent("Apply."), {
+      discrete: true,
+    });
+    expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(
+      "Apply.\n\n<a data-start-link>Start now</a>\n",
+    );
+  } finally {
+    editor.dispose();
+  }
+});
+
 test("start-page form association and intentionally absent description remain distinct", () => {
   const editor = createHeadlessEditor(
     govbbPageEditor,
