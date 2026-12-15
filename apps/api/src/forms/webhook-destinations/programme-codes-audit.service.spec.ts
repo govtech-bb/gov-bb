@@ -46,6 +46,15 @@ function programme(code: string, is_test = false, team_archived = false) {
   return { code, name: code, form_id: null, is_test, team_archived };
 }
 
+/** What Node's fetch rejects with when the host refuses: the message names it. */
+function networkError(): TypeError {
+  return new TypeError("fetch failed", {
+    cause: Object.assign(new Error("getaddrinfo ENOTFOUND cms.youth.example"), {
+      code: "ENOTFOUND",
+    }),
+  });
+}
+
 function respond(status: number, body?: unknown): Response {
   return new Response(body === undefined ? null : JSON.stringify(body), {
     status,
@@ -62,11 +71,11 @@ function makeService({
   ministryKeys?: Record<string, string>;
   destinations?: Record<string, WebhookDestination>;
 } = {}) {
-  const byId = new Map(recipes.map((r) => [r.formId, r]));
   const recipeLoader = {
     findAll: vi.fn(() => recipes.map(({ formId }) => ({ formId }))),
     findByFormId: vi.fn(
-      ({ formId }: { formId: string }) => byId.get(formId) ?? null,
+      ({ formId }: { formId: string }) =>
+        recipes.find((r) => r.formId === formId) ?? null,
     ),
   };
   const formConfig = {
@@ -243,13 +252,8 @@ describe("ProgrammeCodesAuditService", () => {
   it.each([
     [
       "a network error",
-      () =>
-        Promise.reject(
-          new TypeError("fetch failed", {
-            cause: new Error("connect ECONNREFUSED 10.0.0.1:443"),
-          }),
-        ),
-      "GET /api/programmes failed: fetch failed: connect ECONNREFUSED 10.0.0.1:443",
+      () => Promise.reject(networkError()),
+      "GET /api/programmes failed: ENOTFOUND",
     ],
     [
       "a timeout",
@@ -272,6 +276,11 @@ describe("ProgrammeCodesAuditService", () => {
     [
       "an unexpected body",
       () => Promise.resolve(respond(200, { cases: [] })),
+      "GET /api/programmes answered with an unexpected body",
+    ],
+    [
+      "a body that is not JSON",
+      () => Promise.resolve(new Response("<html>", { status: 200 })),
       "GET /api/programmes answered with an unexpected body",
     ],
   ])(
@@ -305,6 +314,17 @@ describe("ProgrammeCodesAuditService", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("reports a host that does not resolve as unreachable, without naming it", async () => {
+    vi.mocked(assertSafeUrl).mockRejectedValueOnce(
+      new Error("Could not resolve host: cms.youth.example"),
+    );
+    const { service } = makeService();
+
+    expect((await service.audit()).unreachable).toEqual([
+      { ministryKey: "youth", reason: "destination host did not resolve" },
+    ]);
+  });
+
   it("reports a ministry with no destination, and a form with no ministry, as unreachable", async () => {
     const { service } = makeService({
       recipes: [FIXED, CATCHMENT],
@@ -325,14 +345,55 @@ describe("ProgrammeCodesAuditService", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("carries no secret or URL in its result", async () => {
-    fetchMock.mockResolvedValue(respond(500));
+  it("carries no secret, URL or host in its result or its logs", async () => {
+    fetchMock.mockRejectedValue(networkError());
     const { service } = makeService({ recipes: [FIXED, CATCHMENT] });
 
-    const text = JSON.stringify(await service.audit());
+    const text = JSON.stringify([
+      await service.audit(),
+      vi.mocked(Logger.prototype.warn).mock.calls,
+      vi.mocked(Logger.prototype.error).mock.calls,
+    ]);
 
+    expect(text).toContain("ENOTFOUND");
     expect(text).not.toContain(SECRET);
     expect(text).not.toContain("cms.youth.example");
+  });
+
+  it("logs a result once, not again on each request that finds the same", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    fetchMock.mockImplementation(async () => respond(200, { programmes: [] }));
+    const { service } = makeService();
+
+    await service.audit();
+    vi.advanceTimersByTime(61_000);
+    await service.audit();
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(Logger.prototype.error).toHaveBeenCalledTimes(1);
+  });
+
+  it("checks api_v2's set again once it is installed", async () => {
+    const recipes = [FIXED];
+    let answer!: (r: Response) => void;
+    fetchMock
+      .mockReturnValueOnce(new Promise<Response>((r) => (answer = r)))
+      .mockImplementation(async () =>
+        respond(200, { programmes: [programme("BYAC")] }),
+      );
+    const { service } = makeService({ recipes });
+
+    service.onApplicationBootstrap(); // reads the files
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    recipes.push(CATCHMENT); // api_v2's set is installed meanwhile
+    const installed = service.auditInstalledRecipes();
+    answer(respond(200, { programmes: [programme("BYAC")] }));
+    await installed;
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const audit = await service.audit();
+    expect(audit.problems).toHaveLength(7);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("serves a result under a minute old, and redoes it after", async () => {

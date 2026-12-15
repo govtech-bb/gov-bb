@@ -3,6 +3,7 @@ import {
   Logger,
   type OnApplicationBootstrap,
 } from "@nestjs/common";
+import { OnEvent } from "@nestjs/event-emitter";
 import { z } from "zod";
 import type { ServiceContractRecipe } from "@govtech-bb/form-types";
 import { catchmentProgrammeCodes } from "@/catchment/catchment-routing.service";
@@ -127,10 +128,12 @@ const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
  * citizen's case lands in the DLQ.
  *
  * It reads the recipes api v1 is serving now (files, or api_v2's set), runs
- * once after boot without holding boot up, and again on a monitoring request
- * once the last result is a minute old. Concurrent requests share one run. It
- * never throws: a run that cannot read the ministry keys keeps the previous
- * result. Neither the response nor the logs carry a secret or a URL.
+ * once after boot without holding boot up, again when api v1 installs a new
+ * set from api_v2, and again on a monitoring request once the last result is a
+ * minute old. Concurrent requests share one run. It never throws: a run that
+ * cannot read the ministry keys keeps the previous result. It logs only when
+ * the result changes, so polling repeats no error. Neither the response nor
+ * the logs carry a secret, a URL or a host.
  */
 @Injectable()
 export class ProgrammeCodesAuditService implements OnApplicationBootstrap {
@@ -143,6 +146,7 @@ export class ProgrammeCodesAuditService implements OnApplicationBootstrap {
   };
   private checkedAt?: number;
   private running?: Promise<ProgrammeCodesAudit>;
+  private logged?: string;
 
   constructor(
     private readonly recipes: RecipeFileLoaderService,
@@ -152,6 +156,17 @@ export class ProgrammeCodesAuditService implements OnApplicationBootstrap {
 
   onApplicationBootstrap(): void {
     void this.refresh();
+  }
+
+  /**
+   * In `RECIPE_SOURCE=api_v2` the boot run reads the files, because api_v2's
+   * set is installed after boot. Check each set once it is served.
+   */
+  @OnEvent("form-recipes.installed", { async: true })
+  async auditInstalledRecipes(): Promise<void> {
+    // A run already going read the set before this one.
+    await this.running;
+    await this.refresh();
   }
 
   /** The last result, redone first when it is a minute old or there is none. */
@@ -257,10 +272,12 @@ export class ProgrammeCodesAuditService implements OnApplicationBootstrap {
       // The API key goes with the request, so the same guard as the webhook
       // processor's: https only, no internal address.
       await assertSafeUrl(url);
-    } catch {
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "";
       return {
-        reason:
-          "destination url is not https or resolves to an internal address",
+        reason: /^(Could not resolve host|Host did not resolve)/.test(message)
+          ? "destination host did not resolve"
+          : "destination url is not https or resolves to an internal address",
       };
     }
 
@@ -293,25 +310,34 @@ export class ProgrammeCodesAuditService implements OnApplicationBootstrap {
     } catch (err) {
       return {
         reason:
-          err instanceof z.ZodError
-            ? "GET /api/programmes answered with an unexpected body"
-            : requestFailure(err),
+          err instanceof Error && err.name === "TimeoutError"
+            ? requestFailure(err)
+            : "GET /api/programmes answered with an unexpected body",
       };
     }
   }
 
   private log(ministries: number): void {
-    for (const p of this.result.problems) {
+    const { problems, unreachable } = this.result;
+    const fingerprint = JSON.stringify([problems, unreachable]);
+    if (fingerprint === this.logged) return;
+    this.logged = fingerprint;
+    // Form ids and codes can come from recipes edited in api_v2.
+    for (const p of problems) {
       this.logger.error(
-        `[programme-codes] form "${p.formId}" (ministry "${p.ministryKey}") sends "${p.code}": ${p.kind}`,
+        sanitizeForLog(
+          `[programme-codes] form "${p.formId}" (ministry "${p.ministryKey}") sends "${p.code}": ${p.kind}`,
+        ),
       );
     }
-    for (const u of this.result.unreachable) {
+    for (const u of unreachable) {
       this.logger.warn(
-        `[programme-codes] not checked${u.ministryKey ? ` for ministry "${u.ministryKey}"` : ""}: ${u.reason}`,
+        sanitizeForLog(
+          `[programme-codes] not checked${u.ministryKey ? ` for ministry "${u.ministryKey}"` : ""}: ${u.reason}`,
+        ),
       );
     }
-    if (this.result.ok && this.result.unreachable.length === 0) {
+    if (problems.length === 0 && unreachable.length === 0) {
       this.logger.log(
         `[programme-codes] OK — every code found in ${ministries} ministry CaMS`,
       );
@@ -319,19 +345,20 @@ export class ProgrammeCodesAuditService implements OnApplicationBootstrap {
   }
 }
 
-/** Why a request failed, without its URL or headers. */
+/**
+ * Why a request failed. Only the error code: fetch's messages name the host
+ * or address (`getaddrinfo ENOTFOUND <host>`), which comes from the secret.
+ */
 function requestFailure(err: unknown): string {
   if (err instanceof Error && err.name === "TimeoutError") {
     return `GET /api/programmes timed out after ${PROGRAMMES_TIMEOUT_MS / 1000} s`;
   }
   // fetch reports every network failure as "fetch failed", with the reason in
-  // `cause` (or only a `code` when every address refuses).
-  const cause =
-    err instanceof Error && err.cause instanceof Error
-      ? err.cause.message || (err.cause as NodeJS.ErrnoException).code
-      : undefined;
-  const message = err instanceof Error ? err.message : String(err);
-  return sanitizeForLog(
-    `GET /api/programmes failed: ${cause ? `${message}: ${cause}` : message}`,
-  );
+  // `cause`.
+  const cause = err instanceof Error ? err.cause : undefined;
+  const code =
+    cause instanceof Error ? (cause as NodeJS.ErrnoException).code : undefined;
+  return code
+    ? sanitizeForLog(`GET /api/programmes failed: ${code}`)
+    : "GET /api/programmes failed";
 }
