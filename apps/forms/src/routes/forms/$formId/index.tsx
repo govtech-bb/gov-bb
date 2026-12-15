@@ -557,6 +557,12 @@ const NOT_RENDERED_YET = new FormFetchError(
  * RouteComponent keys it so a new FormMeta mounts it afresh. It shows the
  * page `?step=` names (#4237): a questions page, or the error page for the
  * roles not drawn yet (#4242, #4244).
+ *
+ * Its logic result (#4238) decides the pages: the step guard steps through
+ * the pages it shows, so Continue skips a hidden one, including those a goTo
+ * skips, and a `?step=` naming one redirects, as v1's does. With
+ * `settings.hiddenAnswers: "clear"`, a hidden question's answer is deleted,
+ * from session storage too.
  */
 function FormViewV2({ formMeta }: { formMeta: FormMetaV2 }) {
   const { step, preview } = Route.useSearch();
@@ -580,20 +586,36 @@ function FormViewV2({ formMeta }: { formMeta: FormMetaV2 }) {
     storeFormData(formMeta.formId, values as FormValues);
   }, [formMeta.formId, values]);
 
-  const { logic, getLogic } = useLogicV2(form, formMeta);
+  const { logic, getLogic, today } = useLogicV2(form, formMeta);
 
-  // Every page is active until logic can hide one (#4238).
+  // Set to undefined, which session storage leaves out: deleteField would
+  // also delete every field whose name starts with this one's. A question the
+  // result doesn't know, on a repeating page (#4240, #4241), is kept.
+  const clear = formMeta.form.settings.hiddenAnswers === "clear";
+  React.useEffect(() => {
+    if (!clear) return;
+    for (const page of formMeta.pages)
+      for (const { question, name } of page.questions)
+        if (logic.visible[question.id] === false && values[name] !== undefined)
+          form.setFieldValue(name, undefined, { dontValidate: true });
+  }, [clear, formMeta, logic, values, form]);
+
   const pages = React.useMemo(
-    () => formMeta.pages.map((page) => ({ stepId: page.id })),
-    [formMeta],
+    () =>
+      formMeta.pages
+        .filter((page) => logic.visible[page.id])
+        .map((page) => ({ stepId: page.id })),
+    [formMeta, logic],
   );
   const { navigateToStep, completeAndContinue, currentIndex } = useStepGuard({
     formId: formMeta.formId,
     activeSteps: pages,
     currentStepId: step ?? "",
   });
-  // -1 for the moment the guard is redirecting from a page this form lacks.
-  const pageIndex = Math.max(0, currentIndex);
+  // -1 for the moment the guard is redirecting from a page this form lacks,
+  // or one logic hides.
+  const { stepId } = pages[Math.max(0, currentIndex)];
+  const pageIndex = formMeta.pages.findIndex((page) => page.id === stepId);
 
   if (formMeta.pages[pageIndex].role !== "questions") {
     return <FormError error={NOT_RENDERED_YET} reset={() => {}} />;
@@ -604,6 +626,7 @@ function FormViewV2({ formMeta }: { formMeta: FormMetaV2 }) {
       formMeta={formMeta}
       logic={logic}
       getLogic={getLogic}
+      today={today}
       pageIndex={pageIndex}
       navigateToStep={navigateToStep}
       completeAndContinue={completeAndContinue}

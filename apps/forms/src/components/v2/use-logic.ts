@@ -20,6 +20,12 @@ export type LogicV2 = {
    * cache, so a change is evaluated once however many read it.
    */
   getLogic: () => LogicResult;
+  /**
+   * The ISO date logic judges `today` as, pinned at mount in the form's time
+   * zone. Every answer context takes it, so a rule's bound agrees with logic
+   * across midnight.
+   */
+  today: string;
 };
 
 /**
@@ -53,5 +59,5 @@ export function useLogicV2(form: AnyFormApi, meta: FormMetaV2): LogicV2 {
       return result;
     };
   }, [form, meta, today]);
-  return { logic: getLogic(), getLogic };
+  return { logic: getLogic(), getLogic, today };
 }

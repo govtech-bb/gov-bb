@@ -72,6 +72,8 @@ vi.mock("@forms/lib", async () => ({
 const mockFormRendererProps: { current: any } = { current: undefined };
 // The props the v2 question page is last rendered with (#4237).
 const mockQuestionPageProps: { current: any } = { current: undefined };
+// The logic result useLogicV2 hands the v2 view (#4238).
+const mockLogic: { current: any } = { current: undefined };
 vi.mock("@forms/components", () => ({
   FormRenderer: (props: any) => {
     mockFormRendererProps.current = props;
@@ -82,8 +84,11 @@ vi.mock("@forms/components", () => ({
     return <div data-testid="question-page" />;
   },
   FormError: () => <div data-testid="form-error" />,
-  // The logic result is only handed to the mocked page (#4238).
-  useLogicV2: () => ({ logic: {}, getLogic: () => ({}) }),
+  useLogicV2: () => ({
+    logic: mockLogic.current,
+    getLogic: () => mockLogic.current,
+    today: "2026-12-15",
+  }),
 }));
 
 vi.mock("../../../lib/session-storage", () => ({
@@ -177,6 +182,7 @@ const mockFormMeta = {
 
 const mockFormInstance = {
   store: {},
+  setFieldValue: vi.fn(),
   Field: ({ children }: any) => (
     <>
       {children({
@@ -705,7 +711,7 @@ describe("RouteComponent on a v2 form (#4236, #4237)", () => {
     schemaVersion: 2,
     formId: "test-form",
     formTitle: "Test form",
-    form: {},
+    form: { settings: { hiddenAnswers: "retain" } },
     pages: [
       {
         id: "details",
@@ -721,14 +727,25 @@ describe("RouteComponent on a v2 form (#4236, #4237)", () => {
         ],
       },
       { id: "contact", role: "questions", elements: [], questions: [] },
+      { id: "more", role: "questions", elements: [], questions: [] },
       { id: "check-your-answers", role: "review", elements: [], questions: [] },
     ],
     defaultValues: { details_title: title },
     idempotencyKey,
   });
+  // Every page and question shown, but those named.
+  const logicHiding = (...hidden: string[]) => ({
+    visible: Object.fromEntries(
+      ["details", "contact", "more", "check-your-answers", "title"].map(
+        (id) => [id, !hidden.includes(id)],
+      ),
+    ),
+    goTo: {},
+  });
 
   beforeEach(() => {
     mockQuestionPageProps.current = undefined;
+    mockLogic.current = logicHiding();
     vi.spyOn(Route, "useLoaderData").mockReturnValue(v2Meta("a", "Mr"));
     vi.spyOn(Route, "useSearch").mockReturnValue({ step: "details" });
   });
@@ -804,6 +821,99 @@ describe("RouteComponent on a v2 form (#4236, #4237)", () => {
     render(<Route.component />);
     act(() => mockQuestionPageProps.current.navigateToStep("details"));
     expect(lastStep()).toBe("details");
+  });
+
+  it("hands the page the logic result and the day it is judged on", () => {
+    render(<Route.component />);
+    expect(mockQuestionPageProps.current).toMatchObject({
+      logic: mockLogic.current,
+      today: "2026-12-15",
+    });
+  });
+
+  it("skips a page logic hides on Continue (#4238)", () => {
+    mockLogic.current = logicHiding("contact");
+    render(<Route.component />);
+    act(() => mockQuestionPageProps.current.completeAndContinue("details"));
+    expect(lastStep()).toBe("more");
+  });
+
+  it("follows a goTo on Continue: the pages it skips are hidden", () => {
+    // As evaluateLogic leaves a goTo from details to the review.
+    mockLogic.current = {
+      ...logicHiding("contact", "more"),
+      goTo: { details: "check-your-answers" },
+    };
+    render(<Route.component />);
+    act(() => mockQuestionPageProps.current.completeAndContinue("details"));
+    expect(lastStep()).toBe("check-your-answers");
+  });
+
+  it("redirects a ?step= naming a page logic hides", () => {
+    mockLogic.current = logicHiding("contact");
+    vi.spyOn(Route, "useSearch").mockReturnValue({ step: "contact" });
+    vi.mocked(getFirstIncompleteActiveStep).mockImplementationOnce(
+      (_formId, steps) => steps[0],
+    );
+    render(<Route.component />);
+    expect(lastStep()).toBe("details");
+  });
+
+  it("shows a page after a hidden one by its place in the form", () => {
+    mockLogic.current = logicHiding("contact");
+    vi.spyOn(Route, "useSearch").mockReturnValue({ step: "more" });
+    render(<Route.component />);
+    expect(mockQuestionPageProps.current).toMatchObject({ pageIndex: 2 });
+  });
+
+  describe("settings.hiddenAnswers", () => {
+    const answered = () =>
+      mockUseStore.mockImplementation((_store: any, selector: any) =>
+        selector({ values: { details_title: "Dr" } }),
+      );
+    const settled = (hiddenAnswers: string) => {
+      const meta = v2Meta("a", "Mr");
+      vi.spyOn(Route, "useLoaderData").mockReturnValue({
+        ...meta,
+        form: { settings: { hiddenAnswers } },
+      });
+    };
+
+    it("deletes a hidden question's answer when it is clear", () => {
+      settled("clear");
+      answered();
+      mockLogic.current = logicHiding("title");
+      render(<Route.component />);
+      expect(mockFormInstance.setFieldValue).toHaveBeenCalledWith(
+        "details_title",
+        undefined,
+        { dontValidate: true },
+      );
+    });
+
+    it("keeps a shown question's answer when it is clear", () => {
+      settled("clear");
+      answered();
+      render(<Route.component />);
+      expect(mockFormInstance.setFieldValue).not.toHaveBeenCalled();
+    });
+
+    it("keeps an answer the result doesn't know, as a repeating page's", () => {
+      settled("clear");
+      answered();
+      const { title: _, ...known } = logicHiding().visible;
+      mockLogic.current = { visible: known, goTo: {} };
+      render(<Route.component />);
+      expect(mockFormInstance.setFieldValue).not.toHaveBeenCalled();
+    });
+
+    it("keeps a hidden question's answer when it is retain", () => {
+      settled("retain");
+      answered();
+      mockLogic.current = logicHiding("title");
+      render(<Route.component />);
+      expect(mockFormInstance.setFieldValue).not.toHaveBeenCalled();
+    });
   });
 
   it("sends a URL with no step to the first page", () => {

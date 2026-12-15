@@ -16,7 +16,6 @@ import {
   type DateInputError,
   type ExpressionContext,
   type LogicResult,
-  type Parsed,
   type RichTextContext,
   type RuleError,
 } from "@govtech-bb/form-runtime";
@@ -27,6 +26,14 @@ import { RichText } from "./rich-text";
 // Responsible for turning a v2 question into what the field components render
 // (#4237), beside v1's fieldViewModelFromV1: its view model, its validators,
 // and the answer context both read. Pure: the page and the route use these.
+//
+// Logic (#4238) reaches the question here, from the one LogicResult the page
+// holds: what shows (its options, label, hint and input), its label and hint,
+// and what is judged (setRequired's `required`, its `error` messages). The
+// "(optional)" mark, `aria-required` and the input's `name` stay with the
+// question as authored, as v1's do (optional-suffix.tsx). Logic wins; an id
+// the result doesn't know keeps its authored value, as in ContentBlocks: a
+// repeating page's questions, whose state is per entry (#4240, #4241).
 
 type QuestionConfig = {
   width?: "short" | "medium" | "long";
@@ -106,48 +113,72 @@ const fileSettings = (
 const renderHint = (
   hint: v2.RichText | v2.ContentBlock[],
   context: RichTextContext,
+  logic: LogicResult,
 ) =>
   Array.isArray(hint) &&
   hint.some((part) => typeof part === "object" && "type" in part) ? (
-    <ContentBlocks blocks={hint as v2.ContentBlock[]} context={context} />
+    <ContentBlocks
+      blocks={hint as v2.ContentBlock[]}
+      context={context}
+      logic={logic}
+    />
   ) : (
     <RichText value={hint as v2.RichText} context={context} />
   );
 
+// The authored label's text, read with no answers: a reference shows its
+// fallback, or nothing.
+const authoredText = (label: v2.RichText, context: RichTextContext) =>
+  plain(label, { ...context, answer: () => Missing, value: () => Missing });
+
 /**
- * The v2 adapter: builds the field components' view model from a v2 question.
- * Option ids are the values, as v1's, so DOM ids stay today's. Logic (#4238)
- * and repeats (#4240) are not read here.
+ * The v2 adapter: builds the field components' view model from a v2 question,
+ * as logic leaves it (#4238). Option ids are the values, as v1's, so DOM ids
+ * stay today's. Repeats (#4240) are not read here.
  */
 export function fieldViewModelFromV2(
   model: QuestionModel,
   pageId: string,
   context: RichTextContext,
+  logic: LogicResult,
 ): FieldViewModel {
   const { question } = model;
+  const { id } = question;
   const asked = question.kind === "hidden" ? undefined : question;
   // Each kind's config is a subset of this.
   const config = ((asked && "config" in asked && asked.config) ||
     {}) as QuestionConfig;
   const options =
     question.kind === "choice"
-      ? question.options.filter((option) => option.visible !== false)
+      ? question.options.filter(
+          (option) =>
+            logic.options[id]?.[option.id] ?? option.visible !== false,
+        )
       : undefined;
-  const hint = asked?.hint;
-  const labelText = plain(question.label, context);
+  const parts = logic.parts[id];
+  const shows = (part: "label" | "hint") =>
+    parts?.[part] ?? asked?.parts?.[part]?.visible !== false;
+  const hint = !shows("hint")
+    ? undefined
+    : id in logic.hints
+      ? logic.hints[id]
+      : asked?.hint;
+  const label = logic.labels[id] ?? question.label;
+  const labelText = plain(label, context);
 
   return {
     id: model.name,
     // The input's `name` attribute, as v1's: no v2 question carries an
-    // authored name, so the sentence-cased label (owner decision on #4237).
-    name: toSentenceCase(labelText),
+    // authored name, so the sentence-cased label (owner decision on #4237),
+    // as authored, so a reworded label leaves it as it is (#4238).
+    name: toSentenceCase(authoredText(question.label, context)),
     stepId: pageId,
     fieldId: model.key,
     type: typeOf(question),
-    label: <RichText value={question.label} context={context} />,
+    label: <RichText value={label} context={context} />,
     labelText,
-    hint: hint === undefined ? undefined : renderHint(hint, context),
-    hideLabel: asked?.parts?.label?.visible === false,
+    hint: hint === undefined ? undefined : renderHint(hint, context, logic),
+    hideLabel: !shows("label"),
     required: asked?.required?.value === true,
     disabled: asked?.disabled === true,
     placeholder: config.placeholder,
@@ -216,46 +247,86 @@ export const richTextContextV2 = (
   };
 };
 
+/** Whether a question shows, as logic leaves it (#4238). */
+export const isShownV2 = (question: v2.Question, logic: LogicResult) =>
+  logic.visible[question.id] ??
+  (question.kind === "hidden" || question.visible !== false);
+
+// The question as logic leaves it: setRequired's `required`, and setLabel's
+// label, which a date's messages name.
+const asLeft = (question: v2.Question, logic: LogicResult): v2.Question =>
+  question.kind === "hidden"
+    ? question
+    : {
+        ...question,
+        label: logic.labels[question.id] ?? question.label,
+        required: question.required && {
+          ...question.required,
+          value: logic.required[question.id] ?? question.required.value,
+        },
+      };
+
+/** The rule id logic's `error` messages are reported under (#4238). */
+const LOGIC = "logic";
+
+// A shown question's own errors, then logic's messages on it.
+const judge = (
+  model: QuestionModel,
+  value: unknown,
+  context: ExpressionContext,
+  logic: LogicResult,
+): { own: RuleError[]; messages: string[] } => {
+  const question = asLeft(model.question, logic);
+  // Logic reads a hidden question's answer as Missing: it isn't judged.
+  if (!isShownV2(question, logic)) return { own: [], messages: [] };
+  const messages = logic.errors[question.id] ?? [];
+  if (question.kind === "date") {
+    const date = readDate(question, value);
+    if (typeof date === "object") return { own: [date], messages };
+    return { own: validateQuestion(question, date, context), messages };
+  }
+  const answer = parseAnswer(question, typedChoiceValue(question, value));
+  return { own: validateQuestion(question, answer, context), messages };
+};
+
 /**
- * Every error a question's input has, in order: a date's input error alone
- * (with the parts to highlight), else what `validateQuestion` finds.
+ * Every error a shown question has, in order, as logic leaves it (#4238): a
+ * date's input error alone (with the parts to highlight), else what
+ * `validateQuestion` finds; then logic's `error` messages, under "logic". A
+ * question logic hides has none.
  */
 export const questionErrorsV2 = (
   model: QuestionModel,
   value: unknown,
   context: ExpressionContext,
+  logic: LogicResult,
 ): RuleError[] => {
-  const { question } = model;
-  let answer: Parsed;
-  if (question.kind === "date") {
-    const date = readDate(question, value);
-    if (typeof date === "object") return [date];
-    answer = date;
-  } else {
-    answer = parseAnswer(question, typedChoiceValue(question, value));
-  }
-  return validateQuestion(question, answer, context);
+  const { own, messages } = judge(model, value, context, logic);
+  return [...own, ...messages.map((message) => ({ ruleId: LOGIC, message }))];
 };
 
 /**
  * The validators the field takes, run on the same events as v1's (`onDynamic`).
- * Each run judges this field's current value and returns the first error's
- * message as plain text; a date's input errors keep the parts to highlight, as
- * v1's date validator does. Takes a RichTextContext, not just an
+ * Each run judges this field's current value against the logic result as it
+ * is then (#4238), and returns the first error's message as plain text, then
+ * logic's messages: v1 puts a cross-field check's message on its field, after
+ * the field's own. A date's input errors keep the parts to highlight, as v1's
+ * date validator does. Takes a RichTextContext, not just an
  * ExpressionContext, because a message can name an option by its label.
  */
 export const validatorsFromV2 = (
   model: QuestionModel,
-  getContext: () => RichTextContext,
+  read: () => { logic: LogicResult; context: RichTextContext },
 ): FieldValidationProperties => ({
   onDynamic({ value }) {
-    const context = getContext();
-    const [error] = questionErrorsV2(model, value, context);
-    if (!error) return undefined;
+    const { logic, context } = read();
+    const { own, messages } = judge(model, value, context, logic);
+    const [error] = own;
+    if (!error) return messages.length > 0 ? messages : undefined;
     const message = plain(error.message, context);
     return "parts" in error
-      ? [{ message, parts: (error as DateInputError).parts }]
-      : [message];
+      ? [{ message, parts: (error as DateInputError).parts }, ...messages]
+      : [message, ...messages];
   },
 });
 

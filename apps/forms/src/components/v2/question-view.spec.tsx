@@ -63,7 +63,21 @@ const modelOf = (question: v2.Question) => meta(question).pages[0].questions[0];
 
 const context = richTextContextV2(meta(q({})), logicOf(meta(q({}))));
 const view = (question: v2.Question) =>
-  fieldViewModelFromV2(modelOf(question), "page-one", context);
+  fieldViewModelFromV2(
+    modelOf(question),
+    "page-one",
+    context,
+    logicOf(meta(question)),
+  );
+// What a validator reads: the logic result and its context.
+const reading = (
+  m: FormMetaV2,
+  values: Record<string, unknown> = {},
+  today?: string,
+) => {
+  const logic = logicOf(m, values);
+  return { logic, context: richTextContextV2(m, logic, today) };
+};
 
 describe("fieldViewModelFromV2", () => {
   it("keys the field by its state key", () => {
@@ -353,7 +367,7 @@ const run = (
 ) => {
   const m = meta(question);
   const properties = validatorsFromV2(modelOf(question), () =>
-    richTextContextV2(m, logicOf(m, values), "2026-10-04"),
+    reading(m, values, "2026-10-04"),
   );
   return properties.onDynamic?.({
     value,
@@ -465,12 +479,9 @@ describe("validatorsFromV2", () => {
     });
     const m = meta(start, end);
     const properties = validatorsFromV2(m.pages[0].questions[1], () =>
-      richTextContextV2(
-        m,
-        logicOf(m, {
-          "page-one_start": { day: "10", month: "5", year: "2026" },
-        }),
-      ),
+      reading(m, {
+        "page-one_start": { day: "10", month: "5", year: "2026" },
+      }),
     );
     const check = (day: string) =>
       properties.onDynamic?.({
@@ -498,7 +509,7 @@ describe("validatorsFromV2", () => {
       calculated: [{ id: "cap", valueType: "number", expression: 5 }],
     } as unknown as v2.ServedForm);
     const properties = validatorsFromV2(m.pages[0].questions[0], () =>
-      richTextContextV2(m, logicOf(m)),
+      reading(m),
     );
     const check = (value: string) =>
       properties.onDynamic?.({ value, fieldApi: undefined as never } as never);
