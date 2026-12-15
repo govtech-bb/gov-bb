@@ -1,0 +1,479 @@
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { axe } from "jest-axe";
+import { revalidateLogic, useForm } from "@tanstack/react-form";
+import type { v2 } from "@govtech-bb/form-types";
+import { buildFormV2, type FormMetaV2 } from "@forms/lib";
+import { QuestionPageV2 } from "./question-page";
+
+vi.mock("../../lib/analytics", () => ({ trackEvent: vi.fn() }));
+vi.mock("../../lib/form-category", () => ({
+  formCategory: vi.fn(() => "test-category"),
+}));
+
+import { trackEvent } from "../../lib/analytics";
+
+const required = (message: string) => ({ value: true, message });
+
+const paragraph = (id: string, content: string) => ({
+  type: "content",
+  id,
+  kind: "paragraph",
+  content,
+});
+
+const yesNo = [
+  { id: "yes", label: "Yes", value: "yes" },
+  { id: "no", label: "No", value: "no" },
+];
+
+// One page holding every kind, a page with its own button labels, one with
+// none, then the review page (#4242), which this component does not draw.
+const served = {
+  id: "demo",
+  title: "Demo form",
+  timeZone: "America/Barbados",
+  steps: [
+    {
+      id: "about-you",
+      role: "questions",
+      title: "About you",
+      description: "Tell us about yourself.",
+      elements: [
+        paragraph("intro-1", "Before you start."),
+        paragraph("intro-2", "It takes 5 minutes."),
+        {
+          type: "question",
+          id: "q-first-name",
+          key: "firstName",
+          label: "First name",
+          kind: "text",
+          required: required("Enter your first name"),
+        },
+        {
+          type: "question",
+          id: "q-age",
+          key: "age",
+          label: "Age",
+          kind: "number",
+          required: required("Enter your age"),
+          validation: [
+            {
+              id: "at-least-18",
+              type: "minimum",
+              value: 18,
+              message: "You must be 18 or over",
+            },
+          ],
+        },
+        { type: "question", id: "notes", label: "Notes", kind: "long-text" },
+        { type: "question", id: "email", label: "Email", kind: "email" },
+        { type: "question", id: "phone", label: "Phone", kind: "phone" },
+        { type: "question", id: "birth", label: "Date of birth", kind: "date" },
+        { type: "question", id: "arrive", label: "Arrival", kind: "time" },
+        { type: "question", id: "upload", label: "Upload", kind: "file" },
+        {
+          type: "question",
+          id: "hours",
+          label: "Opening hours",
+          kind: "opening-hours",
+        },
+        {
+          type: "question",
+          id: "address",
+          label: "Address",
+          kind: "address-lookup",
+        },
+        {
+          type: "question",
+          id: "more",
+          label: "More details",
+          kind: "boolean",
+          config: { presentation: "disclosure" },
+        },
+        paragraph("between", "Now some choices."),
+        {
+          type: "question",
+          id: "pet",
+          label: "Do you have a pet?",
+          kind: "choice",
+          options: yesNo,
+          config: { selection: "single", presentation: "radio" },
+        },
+        {
+          type: "question",
+          id: "parish",
+          label: "Parish",
+          kind: "choice",
+          options: [
+            { id: "x", label: "Christ Church", value: "christ-church" },
+            { id: "y", label: "St Michael", value: "st-michael" },
+          ],
+          config: { selection: "single", presentation: "dropdown" },
+        },
+        {
+          type: "question",
+          id: "colours",
+          label: "Colours",
+          kind: "choice",
+          options: [
+            { id: "r", label: "Red", value: "red" },
+            { id: "b", label: "Blue", value: "blue" },
+          ],
+          config: { selection: "multiple", presentation: "checkboxes" },
+        },
+        {
+          type: "question",
+          id: "risks",
+          label: "Risks",
+          kind: "choice",
+          options: [
+            { id: "fire", label: "Fire", value: "fire" },
+            { id: "flood", label: "Flood", value: "flood" },
+          ],
+          config: {
+            selection: "multiple",
+            presentation: "accordion",
+            groups: [
+              { id: "g1", label: "Hot", optionIds: ["fire"] },
+              {
+                id: "g2",
+                label: "Wet",
+                higherRisk: true,
+                optionIds: ["flood"],
+              },
+            ],
+          },
+        },
+        {
+          type: "question",
+          id: "agree",
+          label: "Agreement",
+          kind: "choice",
+          options: [{ id: "yes", label: "I agree", value: "yes" }],
+          config: { selection: "single", presentation: "checkboxes" },
+        },
+        { type: "question", id: "coords", label: "Coords", kind: "hidden" },
+      ],
+    },
+    {
+      id: "contact",
+      role: "questions",
+      title: "Contact",
+      navigation: { nextLabel: "Next", backLabel: "Back" },
+      elements: [{ type: "question", id: "town", label: "Town", kind: "text" }],
+    },
+    {
+      id: "extra",
+      role: "questions",
+      title: "Extra",
+      elements: [{ type: "question", id: "more", label: "More", kind: "text" }],
+    },
+    {
+      id: "check-your-answers",
+      role: "review",
+      title: "Check your answers",
+      elements: [],
+    },
+  ],
+} as unknown as v2.ServedForm;
+
+const meta: FormMetaV2 = buildFormV2(served);
+
+// A form of one questions page, then the review page.
+const page = (id: string, elements: object[], extra: object = {}) =>
+  ({
+    ...served,
+    steps: [
+      { id, role: "questions", title: "A page", elements, ...extra },
+      served.steps.at(-1),
+    ],
+  }) as unknown as v2.ServedForm;
+
+const navigateToStep = vi.fn();
+const completeAndContinue = vi.fn();
+
+// The last form Page made, so a test can change an answer after mount.
+let formApi: { setFieldValue: (name: string, value: unknown) => void };
+
+function Page({
+  formMeta = meta,
+  pageIndex = 0,
+  values = {},
+}: {
+  formMeta?: FormMetaV2;
+  pageIndex?: number;
+  values?: Record<string, unknown>;
+}) {
+  const form = useForm({
+    defaultValues: { ...formMeta.defaultValues, ...values },
+    validationLogic: revalidateLogic({
+      mode: "submit",
+      modeAfterSubmission: "change",
+    }),
+  });
+  formApi = form;
+  return (
+    <QuestionPageV2
+      form={form}
+      formMeta={formMeta}
+      pageIndex={pageIndex}
+      navigateToStep={navigateToStep}
+      completeAndContinue={completeAndContinue}
+    />
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+});
+
+describe("QuestionPageV2", () => {
+  it("shows the form, the page title and its description", () => {
+    render(<Page />);
+    expect(
+      screen.getByRole("heading", { level: 1, name: "About you" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Demo form")).toBeInTheDocument();
+    expect(screen.getByText("Tell us about yourself.")).toBeInTheDocument();
+  });
+
+  it("draws consecutive content blocks in one wrapper, in page order", () => {
+    const { container } = render(<Page />);
+    const runs = container.querySelectorAll(".govbb-content-text");
+    expect(runs).toHaveLength(2);
+    expect(runs[0]).toHaveTextContent("Before you start.It takes 5 minutes.");
+    expect(runs[1]).toHaveTextContent("Now some choices.");
+    // The second run sits between the disclosure and the radios.
+    const radios = screen.getByRole("group", { name: /Do you have a pet/ });
+    expect(
+      runs[1].compareDocumentPosition(radios) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("draws every kind of question under its state key", () => {
+    const { container } = render(<Page />);
+    expect(screen.getByLabelText(/First name/)).toHaveAttribute(
+      "id",
+      "about-you_firstName",
+    );
+    for (const [key, tag] of [
+      ["age", "INPUT"],
+      ["notes", "TEXTAREA"],
+      ["email", "INPUT"],
+      ["phone", "INPUT"],
+      ["arrive", "INPUT"],
+    ]) {
+      expect(container.querySelector(`#about-you_${key}`)?.tagName).toBe(tag);
+    }
+    expect(screen.getByText("Date of birth")).toBeInTheDocument();
+    expect(screen.getByText("Upload")).toBeInTheDocument();
+    expect(screen.getByText("Opening hours")).toBeInTheDocument();
+    expect(screen.getByText("Address")).toBeInTheDocument();
+    expect(screen.getByText("More details")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Yes" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: /Parish/ })).toHaveTextContent(
+      "St Michael",
+    );
+    expect(screen.getByRole("checkbox", { name: "Blue" })).toBeInTheDocument();
+    const hidden = container.querySelector("#about-you_coords");
+    expect(hidden).toHaveAttribute("type", "hidden");
+  });
+
+  it("marks a question optional only when it is not required", () => {
+    render(<Page />);
+    expect(screen.getByLabelText(/First name/)).not.toHaveAccessibleName(
+      /optional/,
+    );
+    expect(screen.getByLabelText(/Notes/)).toHaveAccessibleName(/\(optional\)/);
+  });
+
+  it("shows the definition's messages in the summary and on the field", async () => {
+    render(<Page values={{ "about-you_age": "12" }} />);
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    const summary = await screen.findByRole("alert");
+    expect(
+      within(summary).getByRole("link", { name: "Enter your first name" }),
+    ).toHaveAttribute("href", "#about-you_firstName");
+    expect(
+      within(summary).getByRole("link", { name: "You must be 18 or over" }),
+    ).toHaveAttribute("href", "#about-you_age");
+    expect(screen.getAllByText("Enter your first name")).toHaveLength(2);
+  });
+
+  it("sends form-validation-error naming each failed key and rule type", async () => {
+    render(<Page values={{ "about-you_age": "12" }} />);
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() =>
+      expect(trackEvent).toHaveBeenCalledWith("form-validation-error", {
+        form: "demo",
+        category: "test-category",
+        step: "about-you",
+        errorCount: 2,
+        fieldErrors: "firstName:required;age:minimum",
+      }),
+    );
+    expect(window.scrollTo).toHaveBeenCalledWith({
+      top: 0,
+      behavior: "smooth",
+    });
+    expect(completeAndContinue).not.toHaveBeenCalled();
+  });
+
+  it("completes the page through the step guard when every answer passes", async () => {
+    render(
+      <Page values={{ "about-you_firstName": "Ada", "about-you_age": "30" }} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() =>
+      expect(completeAndContinue).toHaveBeenCalledWith("about-you"),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(trackEvent).not.toHaveBeenCalledWith(
+      "form-validation-error",
+      expect.anything(),
+    );
+  });
+
+  it("has no Previous on the first page", () => {
+    render(<Page />);
+    expect(
+      screen.queryByRole("button", { name: "Previous" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("goes back to the page before, as v1 does", async () => {
+    render(<Page pageIndex={1} />);
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(navigateToStep).toHaveBeenCalledWith("about-you");
+    expect(trackEvent).toHaveBeenCalledWith("form-step-back", {
+      form: "demo",
+      category: "test-category",
+      step: "contact",
+    });
+  });
+
+  it("uses the page's navigation labels", () => {
+    render(<Page pageIndex={1} />);
+    expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Continue" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("reads Continue and Previous on a page with no labels", () => {
+    render(<Page pageIndex={2} />);
+    expect(
+      screen.getByRole("button", { name: "Continue" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Previous" }),
+    ).toBeInTheDocument();
+  });
+
+  it("has no axe-detectable accessibility violations, errors showing", async () => {
+    const { container } = render(<Page />);
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("alert");
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("judges a rule's bound against the answers as they are on Continue", async () => {
+    const dates = buildFormV2(
+      page("dates", [
+        { type: "question", id: "start", label: "Start", kind: "date" },
+        {
+          type: "question",
+          id: "end",
+          label: "End",
+          kind: "date",
+          validation: [
+            {
+              id: "after-start",
+              type: "dateAfter",
+              value: { answer: "start" },
+              message: "End must be after the start",
+            },
+          ],
+        },
+      ]),
+    );
+    render(
+      <Page
+        formMeta={dates}
+        values={{ dates_end: { day: "9", month: "5", year: "2026" } }}
+      />,
+    );
+    act(() =>
+      formApi.setFieldValue("dates_start", {
+        day: "10",
+        month: "5",
+        year: "2026",
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(
+      await screen.findAllByText("End must be after the start"),
+    ).toHaveLength(2);
+    expect(completeAndContinue).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["numbers", 1, 2],
+    ["booleans", true, false],
+  ])("passes Continue on a radio whose values are %s", async (_, a, b) => {
+    const typed = buildFormV2(
+      page("typed", [
+        {
+          type: "question",
+          id: "pick",
+          label: "Pick one",
+          kind: "choice",
+          required: required("Pick one"),
+          options: [
+            { id: "a", label: "First", value: a },
+            { id: "b", label: "Second", value: b },
+          ],
+          config: { selection: "single", presentation: "radio" },
+        },
+      ]),
+    );
+    render(<Page formMeta={typed} />);
+    await userEvent.click(screen.getByRole("radio", { name: "First" }));
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() =>
+      expect(completeAndContinue).toHaveBeenCalledWith("typed"),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("draws a page with no questions with v1's content-step heading, no h1 of its own", () => {
+    const intro = buildFormV2(
+      page(
+        "intro",
+        [
+          {
+            type: "content",
+            id: "welcome",
+            kind: "heading",
+            content: "Welcome to camp",
+            config: { level: 1 },
+          },
+          paragraph("about", "Read this first."),
+        ],
+        { title: "Welcome to camp", description: "Science camp 2026" },
+      ),
+    );
+    const { container } = render(<Page formMeta={intro} />);
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(
+      container.querySelector(".govbb-service-heading__service"),
+    ).toHaveTextContent("Demo form");
+    expect(
+      container.querySelector(".govbb-service-heading__description"),
+    ).toHaveTextContent("Science camp 2026");
+  });
+});
