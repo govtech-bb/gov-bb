@@ -257,6 +257,43 @@ describe("savedValuesV2", () => {
     expect(savedValuesV2(meta, saved)).toEqual({ details_name: "Ann" });
   });
 
+  describe("input shapes of a file, opening hours and a date", () => {
+    const shapes = buildFormV2(
+      served([
+        {
+          id: "shapes",
+          role: "questions",
+          title: "Shapes",
+          elements: [
+            question({ id: "upload", kind: "file" }),
+            question({ id: "hours", kind: "opening-hours" }),
+            question({ id: "born", kind: "date" }),
+          ],
+        },
+      ]),
+    );
+    const kept = (value: Record<string, unknown>) =>
+      savedValuesV2(shapes, value);
+
+    it("keeps a file list of entries and drops one of bare names", () => {
+      const files = { shapes_upload: [{ key: "k", name: "a.pdf" }] };
+      expect(kept(files)).toEqual(files);
+      expect(kept({ shapes_upload: ["a.pdf"] })).toEqual({});
+    });
+
+    it("keeps opening hours as strings and drops other items", () => {
+      const hours = { shapes_hours: ["Monday 09:00 - 17:00"] };
+      expect(kept(hours)).toEqual(hours);
+      expect(kept({ shapes_hours: [1] })).toEqual({});
+    });
+
+    it("drops a date with a part that isn't text", () => {
+      expect(
+        kept({ shapes_born: { day: 1, month: "2", year: "1990" } }),
+      ).toEqual({});
+    });
+  });
+
   it("keeps an unticked one-option checkbox", () => {
     const declare = buildFormV2(
       served([

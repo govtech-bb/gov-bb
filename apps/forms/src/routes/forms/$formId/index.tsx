@@ -546,7 +546,7 @@ const NOT_RENDERED_YET = new FormFetchError(
 
 /**
  * A v2 form's answer state (#4236): its defaults, then the saved answers that
- * still fit it, kept in session storage as v1's are. Read once, on mount:
+ * still fit it, read from session storage once, on mount:
  * RouteComponent keys it so a new FormMeta mounts it afresh. Its pages render
  * in #4237; until then it shows the error page, as before.
  */
@@ -555,12 +555,9 @@ function FormViewV2({ formMeta }: { formMeta: FormMetaV2 }) {
     ...formMeta.defaultValues,
     ...savedValuesV2(formMeta, getFormData(formMeta.formId)),
   }));
-  const form = useForm({ defaultValues });
-  const values = useStore(form.store, (state) => state.values);
-
-  React.useEffect(() => {
-    storeFormData(formMeta.formId, values as FormValues);
-  }, [formMeta.formId, values]);
+  // Saving the answers comes with the pages (#4237): saving them now would
+  // only prune a citizen's saved answers while they see the error page.
+  useForm({ defaultValues });
 
   return <FormError error={NOT_RENDERED_YET} reset={() => {}} />;
 }
