@@ -79,10 +79,9 @@ test("Start label formatting saves, reloads and undoes without changing literal 
       { discrete: true, tag: HISTORY_PUSH_TAG },
     );
     const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
-    expect(saved).toContain("<strong>");
-    expect(saved).toContain("<em>");
-    expect(saved).toContain("&amp;quot;");
-    expect(saved).toContain("&#42;literal&#42;");
+    expect(saved).toBe(
+      ':::action{target="form" href="/apply?first=1&second=2"}\n_**A \\&quot; \\*literal\\* \\<x>**_\n:::\n',
+    );
     expect(visual(saved).root.children.slice(1)).toEqual(
       editor.getEditorState().toJSON().root.children.slice(1),
     );

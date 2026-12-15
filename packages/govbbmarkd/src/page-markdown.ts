@@ -40,7 +40,11 @@ const contentFormId = z
 export type PageActionTarget =
   | { readonly kind: "url"; readonly href: z.infer<typeof contentUrl> }
   | { readonly kind: "form"; readonly formId: z.infer<typeof contentFormId> }
-  | { readonly kind: "linked-form" };
+  | {
+      readonly kind: "linked-form";
+      /** The page's own start page, which is hidden with the Start button. */
+      readonly href?: z.infer<typeof contentUrl>;
+    };
 
 /** Parsed content components contain only supported attributes and meaningful children. */
 export type PageMarkdownComponent =
@@ -242,21 +246,28 @@ export function parsePageComponent(node: Directives): PageComponentResult {
         "invalid-attributes",
         "An action variant must be primary or secondary.",
       );
-    if (
-      ["href", "form", "target"].filter((key) => Object.hasOwn(attributes, key))
-        .length !== 1
-    )
+    const destinations = ["href", "form", "target"].filter((key) =>
+      Object.hasOwn(attributes, key),
+    );
+    // The page's Start button at its start page's address: target="form" with an href.
+    const startPage =
+      destinations.length === 2 &&
+      attributes.target === "form" &&
+      attributes.href !== undefined;
+    if (destinations.length !== 1 && !startPage)
       return failure(
         node,
         "invalid-attributes",
-        'An action needs exactly one of href, form or target="form".',
+        'An action needs exactly one of href, form or target="form", or target="form" with an href.',
       );
     let target: PageActionTarget;
     if (attributes.href !== undefined) {
       const parsed = contentUrl.safeParse(attributes.href);
       if (!parsed.success)
         return failure(node, "unsafe-url", "An action requires a safe href.");
-      target = { kind: "url", href: parsed.data };
+      target = startPage
+        ? { kind: "linked-form", href: parsed.data }
+        : { kind: "url", href: parsed.data };
     } else if (attributes.form !== undefined) {
       const parsed = contentFormId.safeParse(attributes.form);
       if (!parsed.success)

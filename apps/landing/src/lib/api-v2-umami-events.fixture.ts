@@ -29,7 +29,7 @@ export const SERVICE_PAGE: PageResponse = {
   body_markdown: [
     'This service can be used to get a copy of a birth certificate for anyone whose birth was registered in Barbados.',
     '## How to apply',
-    `<a data-start-link href="${SERVICE_URL}/start">Complete the online form</a>`,
+    `:::action{target="form" href="${SERVICE_URL}/start"}\nComplete the online form\n:::`,
   ].join('\n\n'),
   form_id: 'get-birth-certificate',
   hide_start_links: false,

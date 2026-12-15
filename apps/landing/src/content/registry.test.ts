@@ -202,6 +202,17 @@ describe('start links to a /start step point at a page that exists (#3260)', () 
   })
 })
 
+// #4150: Start buttons are `:::action` blocks, so #3609 can escape raw HTML.
+describe('Start buttons are written in Markdown, not HTML', () => {
+  it('no page holds an <a data-start-link> marker', () => {
+    expect(
+      PAGES.filter((page) => page.body.includes('<a data-start-link')).map(
+        (page) => page.url,
+      ),
+    ).toEqual([])
+  })
+})
+
 describe('isSubPage', () => {
   it('flags a service step page whose parent URL is itself a page', () => {
     const start = findPage(
@@ -565,7 +576,7 @@ describe('route lists nest the start link (#2483)', () => {
       misshapen,
       'These pages have a "There are N ways" lead-in but a start link outside a list item. ' +
         'Hiding the online route would lower the count and orphan its heading. ' +
-        'Write the routes as a numbered list with the <a data-start-link> indented inside ' +
+        'Write the routes as a numbered list with the :::action Start button indented inside ' +
         'the online item (see apply-for-hotel-licence.md).',
     ).toEqual([])
   })

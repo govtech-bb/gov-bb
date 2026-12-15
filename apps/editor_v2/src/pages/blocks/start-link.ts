@@ -2,7 +2,7 @@ import {
   parseLegacyPageStartLink,
   serializeLegacyPageStartLink,
 } from "@govtech-bb/govbbmarkd/legacy";
-import { UnsupportedPageContent } from "../markdown";
+import { phrasing, UnsupportedPageContent } from "../markdown";
 import { safePageUrl } from "../modules/text";
 import { decorateButton } from "./actions";
 import { defineBlock } from "./define-block";
@@ -22,7 +22,8 @@ declare module "./node" {
 
 /**
  * An existing `<a data-start-link>` marker, kept as it was written: retained only for existing serialized editor states
- * and HTML markers. New Start buttons are actions taking readers to the linked form (see ./actions).
+ * and HTML markers. New Start buttons are actions taking readers to the linked form (see ./actions). A marker with an
+ * `href` opens and saves as `:::action{target="form" href="…"}`.
  */
 export const startLink = defineBlock({
   key: "page-start-link",
@@ -39,25 +40,30 @@ export const startLink = defineBlock({
         if (start.href !== undefined && !safePageUrl(start.href))
           throw new UnsupportedPageContent(node, "This link destination needs source editing");
 
+        // A marker with an address is the action form's Start button to that address.
         return [
           new PageComponentNode(
-            "start",
-            start.href === undefined ? {} : { href: start.href },
+            start.href === undefined ? "start" : "action",
+            start.href === undefined ? {} : { target: "form", href: start.href },
           ).append(...start.label.flatMap((child) => context.$import(child))),
         ];
       },
       $export(node, context) {
         if (!(node instanceof PageComponentNode)) throw new Error("Expected a Start button");
+        const label = node.getChildren().flatMap((child) => context.$export(child));
+        const { href } = node.getAttributes();
 
-        return [
-          {
-            type: "html",
-            value: serializeLegacyPageStartLink(
-              node.getChildren().flatMap((child) => context.$export(child)),
-              node.getAttributes().href,
-            ),
-          },
-        ];
+        if (href !== undefined)
+          return [
+            {
+              type: "containerDirective",
+              name: "action",
+              attributes: { target: "form", href },
+              children: [{ type: "paragraph", children: phrasing(label) }],
+            },
+          ];
+
+        return [{ type: "html", value: serializeLegacyPageStartLink(label) }];
       },
     },
   ],

@@ -66,6 +66,20 @@ describe("GovBB Markdown", () => {
     );
   });
 
+  it("reads a Start button that goes to the page's own start page as a linked form with an address", () => {
+    expect(
+      component(
+        ':::action{target="form" href="/family/get-birth-certificate/start"}\nComplete the online form\n:::',
+      ),
+    ).toMatchObject({
+      kind: "action",
+      target: {
+        kind: "linked-form",
+        href: "/family/get-birth-certificate/start",
+      },
+    });
+  });
+
   it("keeps bare colons literal inside component labels", () => {
     expect(
       component(':::action{href="/apply"}\nApply by 8:30am\n:::'),
@@ -127,6 +141,19 @@ describe("GovBB Markdown", () => {
   it.each([
     [':::action{href="javascript:alert(1)"}\nRun\n:::', "unsafe-url"],
     [':::action{href="/apply" form="birth"}\nStart\n:::', "invalid-attributes"],
+    [':::action{form="birth" target="form"}\nStart\n:::', "invalid-attributes"],
+    [
+      ':::action{href="/apply" form="birth" target="form"}\nStart\n:::',
+      "invalid-attributes",
+    ],
+    [
+      ':::action{href="/apply" target="page"}\nStart\n:::',
+      "invalid-attributes",
+    ],
+    [
+      ':::action{target="form" href="javascript:alert(1)"}\nRun\n:::',
+      "unsafe-url",
+    ],
     [
       ':::action{href="/apply" onclick="run()"}\nStart\n:::',
       "invalid-attributes",

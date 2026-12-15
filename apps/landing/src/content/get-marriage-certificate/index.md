@@ -30,7 +30,9 @@ There are 2 ways to get a copy of a marriage certificate. You can:
    You must pay online so you will need a debit or credit card, and you will need to have (or create) an EZPay+ account.\
    Every question is compulsory so if you are unsure about the basic information asked for, you should complete the paper form instead.
 
-   <a data-start-link href="/family-birth-relationships/get-marriage-certificate/start">Complete the online form</a>
+   :::action{target="form" href="/family-birth-relationships/get-marriage-certificate/start"}
+   Complete the online form
+   :::
 
 2. #### Get a paper Application for marriage certificate form from the Registration Department
 

@@ -46,6 +46,37 @@ describe("compileContentMarkdown", () => {
       children: [],
     });
   });
+  it.each(["escape", "legacy"] as const)(
+    'compiles target="form" with an href to the start link the HTML marker gives (%s)',
+    (html) => {
+      const withoutPositions = (value: unknown) =>
+        JSON.parse(
+          JSON.stringify(value, (key, field: unknown) =>
+            key === "position" ? undefined : field,
+          ),
+        );
+      const marker = compileContentMarkdown(
+        '<a data-start-link href="/x/start">Complete the <strong>online</strong> form</a>',
+        { html: "legacy" },
+      );
+      const action = compileContentMarkdown(
+        ':::action{target="form" href="/x/start"}\nComplete the **online** form\n:::',
+        html === "legacy" ? { html } : {},
+      );
+      if (!marker.ok || !action.ok) throw new Error("Expected valid Markdown");
+      // The marker sat in a paragraph of its own; the action is the link alone.
+      const [paragraph] = marker.value.hast.children;
+      if (paragraph?.type !== "element" || paragraph.tagName !== "p")
+        throw new Error("Expected the marker's paragraph");
+      expect(withoutPositions(action.value.hast.children)).toEqual(
+        withoutPositions(paragraph.children),
+      );
+      expect(action.value.hast.children[0]).toMatchObject({
+        tagName: "a",
+        properties: { dataStartLink: "", href: "/x/start" },
+      });
+    },
+  );
   it("escapes raw HTML by default and requires an explicit legacy opt-in", () => {
     const source = "<script>alert(1)</script>\n\n<notice>Keep this</notice>";
     const escaped = compileContentMarkdown(source);

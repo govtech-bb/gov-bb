@@ -342,7 +342,11 @@ test("birth instructions keep headings, paragraphs and Start actions inside thei
         const start = first.getChildren()[2];
 
         if (!(start instanceof PageComponentNode)) throw new Error("Missing Start button");
-        expect(start.getKind()).toBe("start");
+        expect(start.getKind()).toBe("action");
+        expect(start.getAttributes()).toEqual({
+          target: "form",
+          href: "/family-birth-relationships/get-birth-certificate/start",
+        });
         expect(second.getChildren().map((node) => node.getType())).toEqual([
           "heading",
           "paragraph",
@@ -365,11 +369,11 @@ test("editing a nested Start label and destination preserves its list item throu
   try {
     editor.update(
       () => {
-        const start = $nodesOfType(PageComponentNode).find((node) => node.getKind() === "start");
+        const start = $nodesOfType(PageComponentNode).find((node) => node.getKind() === "action");
         const label = start?.getFirstChild();
 
         if (!start || !$isTextNode(label)) throw new Error("Missing Start label");
-        start.setAttributes({ href: "/apply?next=online&ready=true" });
+        start.setAttributes({ target: "form", href: "/apply?next=online&ready=true" });
         label.setTextContent("Apply online now");
       },
       { discrete: true, tag: HISTORY_PUSH_TAG },
@@ -385,17 +389,20 @@ test("editing a nested Start label and destination preserves its list item throu
       { type: "paragraph", children: [{ type: "text", value: "Apply in person" }] },
     ]);
     expect(saved).toContain(
-      '<a data-start-link href="/apply?next=online&amp;ready=true"><strong>Apply online now</strong></a>',
+      ':::action{target="form" href="/apply?next=online&ready=true"}\n   **Apply online now**\n   :::',
     );
     const reopened = createHeadlessEditor(govbbPageEditor, visual(saved));
 
     try {
       reopened.getEditorState().read(
         () => {
-          const start = $nodesOfType(PageComponentNode).find((node) => node.getKind() === "start");
+          const start = $nodesOfType(PageComponentNode).find((node) => node.getKind() === "action");
           const item = start?.getParent();
           const list = item?.getParent();
-          expect(start?.getAttributes()).toEqual({ href: "/apply?next=online&ready=true" });
+          expect(start?.getAttributes()).toEqual({
+            target: "form",
+            href: "/apply?next=online&ready=true",
+          });
           expect(start?.getTextContent()).toBe("Apply online now");
           expect($isListItemNode(item)).toBe(true);
           expect($isListNode(list) && list.getListType()).toBe("number");
@@ -414,6 +421,52 @@ test("editing a nested Start label and destination preserves its list item throu
     editor.dispatchCommand(REDO_COMMAND, undefined);
     await Promise.resolve();
     expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(saved);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("a Start button to the page's start page opens visually and saves as written", () => {
+  const source =
+    'Apply online.\n\n:::action{target="form" href="/x/get-birth-certificate/start"}\nComplete the **online** form\n:::\n';
+
+  const editor = createHeadlessEditor(govbbPageEditor, visual(source));
+
+  try {
+    expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(source);
+    editor.update(
+      () => {
+        const label = $nodesOfType(PageComponentNode)
+          .find((node) => node.getKind() === "action")
+          ?.getLastChild();
+
+        if (!$isTextNode(label)) throw new Error("Missing Start label");
+        label.setTextContent(" form now");
+      },
+      { discrete: true },
+    );
+    expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(
+      source.replace(" form\n", " form now\n"),
+    );
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("an HTML Start marker with an address saves as the action form", () => {
+  const editor = createHeadlessEditor(
+    govbbPageEditor,
+    visual('Apply online.\n\n<a data-start-link href="/x/start"><strong>Start</strong> now</a>\n'),
+  );
+
+  try {
+    // Saving an unchanged page keeps its source; any edit writes the page afresh.
+    editor.update(() => $getRoot().getAllTextNodes()[0]!.setTextContent("Apply."), {
+      discrete: true,
+    });
+    expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(
+      'Apply.\n\n:::action{target="form" href="/x/start"}\n**Start** now\n:::\n',
+    );
   } finally {
     editor.dispose();
   }
@@ -710,7 +763,7 @@ test("notices, nested details, action groups and Start labels round-trip safely"
 
         const start = $getRoot()
           .getChildren()
-          .find((node) => node instanceof PageComponentNode && node.getKind() === "start");
+          .find((node) => node instanceof PageComponentNode && node.getKind() === "action");
 
         expect(start?.getTextContent()).toBe("A &quot; B");
       },
