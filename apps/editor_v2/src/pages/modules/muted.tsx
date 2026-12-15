@@ -11,20 +11,23 @@ import {
   type RangeSelection,
   type SerializedParagraphNode,
 } from "lexical";
+import { isPageDirective } from "@govtech-bb/govbbmarkd";
+import { isHtmlBreak } from "@govtech-bb/govbbmarkd/legacy";
 import type { Paragraph } from "mdast";
 import { SELECTION_TOOLBAR, TextColourMenu, type TextColours } from "@/editor/modules";
 import { defineSlot } from "@/editor/react";
-import type { PageHandler, PageModule } from "../definition";
+import { $parseDirective } from "../blocks/define-block";
+import type { MarkdownNode, PageHandler, PageModule } from "../definition";
 import { phrasing, UnsupportedPageContent } from "../markdown";
 import "./muted.css";
 
 type SerializedPageMuted = SerializedParagraphNode & { caption: boolean };
 
 /**
- * @deprecated Muted text is retained, not supported. Landing's `<muted>` only turns a paragraph grey, and small with
+ * @deprecated Muted text is retained, not supported. Landing's `:::muted` only turns a paragraph grey, and small with
  * `caption`: presentation with no meaning of its own, which new content shouldn't use. It stays only so the pages that
  * already have it remain editable, so nothing inserts it; the selection toolbar offers it as a colour, which can also
- * take it off. Remove this module once no page has `<muted>`.
+ * take it off. Remove this module once no page has muted text.
  */
 export class PageMutedNode extends ParagraphNode {
   __caption: boolean;
@@ -71,8 +74,8 @@ export class PageMutedNode extends ParagraphNode {
   }
 }
 
-// A paragraph in <muted> or <muted caption>, as landing's pages write it
-function mutedContent(node: Paragraph) {
+// A paragraph in <muted> or <muted caption>, as pages not saved since `:::muted` write it
+function legacyMutedContent(node: Paragraph) {
   const [first, ...content] = node.children;
   const last = content.pop();
   const open = first?.type === "html" ? /^<muted(\s+caption)?\s*>$/i.exec(first.value) : null;
@@ -82,11 +85,22 @@ function mutedContent(node: Paragraph) {
   return { caption: open[1] !== undefined, content };
 }
 
+// `:::muted` or `:::muted{caption}`, or the old HTML
+function mutedContent(node: MarkdownNode) {
+  if (isPageDirective(node)) {
+    const { caption, text } = $parseDirective(node, "muted");
+
+    return { caption, content: text };
+  }
+
+  return node.type === "paragraph" ? legacyMutedContent(node) : undefined;
+}
+
 const muted: PageHandler = {
-  accepts: (node) => node.type === "paragraph" && !!mutedContent(node),
+  accepts: (node) => (isPageDirective(node) ? node.name === "muted" : !!mutedContent(node)),
   owns: (node) => node instanceof PageMutedNode,
   $import(node, context) {
-    const text = node.type === "paragraph" ? mutedContent(node) : undefined;
+    const text = mutedContent(node);
 
     if (!text) throw new UnsupportedPageContent(node);
 
@@ -100,17 +114,16 @@ const muted: PageHandler = {
     if (!(node instanceof PageMutedNode)) throw new Error("Expected muted text");
     const children = phrasing(node.getChildren().flatMap((child) => context.$export(child)));
 
-    // An empty line has nothing to grey out
-    if (!children.length) return [{ type: "paragraph", children }];
+    // An empty line, or one of only line breaks, which show nothing, has nothing to grey out
+    if (children.every((child) => child.type === "break" || isHtmlBreak(child)))
+      return [{ type: "paragraph", children: [] }];
 
     return [
       {
-        type: "paragraph",
-        children: [
-          { type: "html", value: node.isCaption() ? "<muted caption>" : "<muted>" },
-          ...children,
-          { type: "html", value: "</muted>" },
-        ],
+        type: "containerDirective",
+        name: "muted",
+        attributes: node.isCaption() ? { caption: "" } : {},
+        children: [{ type: "paragraph", children }],
       },
     ];
   },

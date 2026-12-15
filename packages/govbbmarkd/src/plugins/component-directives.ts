@@ -55,6 +55,23 @@ const componentDirectives: Plugin<[handlers?: Handlers | undefined], Root> =
             node.data.hName = "summary-item";
             node.data.hProperties = { dataSummaryKey: component.key };
             break;
+          case "highlights":
+            node.data.hName = "highlights";
+            break;
+          // Landing draws their text straight inside the card or grey paragraph, not in a paragraph of its own. The
+          // compiler converts that text with the rest of the document, so references and footnotes resolve.
+          case "highlight":
+            node.data.hName = "highlight";
+            node.data.hProperties = { title: component.title };
+            // SAFETY: remark-rehype converts any mdast children; only this element's own wrapper is removed.
+            (node.children as RootContent[]) = component.text;
+            break;
+          case "muted":
+            node.data.hName = "muted";
+            node.data.hProperties = component.caption ? { caption: "" } : {};
+            // SAFETY: as for a highlight above.
+            (node.children as RootContent[]) = component.text;
+            break;
           case "contact":
             node.data.hName = "contact-record";
             node.data.hProperties = {

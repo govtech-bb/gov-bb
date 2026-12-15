@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parse } from "yaml";
 import {
+  $createLineBreakNode,
   $createParagraphNode,
   $createTextNode,
   $getRoot,
@@ -21,11 +22,13 @@ import {
   $generateNodesFromSerializedNodes,
   $insertGeneratedNodes,
 } from "@lexical/clipboard";
+import { parseContentMarkdown } from "@govtech-bb/govbbmarkd";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { govbbPageCodec, govbbPageEditor } from "../../src/presets/govbb-page";
 import { $pageMetadata, $setPageMetadata } from "../../src/pages/metadata";
 import { PagePreview } from "../../src/pages/preview";
 import { PageComponentNode } from "../../src/pages/blocks/node";
+import { PageMutedNode } from "../../src/pages/modules/muted";
 import { createEmptyPage } from "../../src/pages/converters";
 import { parsePageMarkdown } from "../../src/pages/markdown";
 import manifest from "../fixtures/pages/manifest.json";
@@ -184,6 +187,64 @@ test.each([
     ).toHaveLength(4);
 });
 
+test("the imported StormReady writes a highlight added to it, and a paragraph muted in it, as directives", () => {
+  const estate: { pages: { url: string; body_markdown: string }[] } = JSON.parse(
+    readFileSync(new URL("../../../api_v2/src/seed-data/estate.json", import.meta.url), "utf8"),
+  );
+
+  const source = estate.pages.find(
+    (page) => page.url === "/health-and-emergency-services/stormready",
+  )?.body_markdown;
+
+  if (!source) throw new Error("Missing the imported StormReady page");
+  const editor = createHeadlessEditor(govbbPageEditor, visual(source));
+
+  try {
+    editor.update(
+      () => {
+        const highlights = $getRoot()
+          .getChildren()
+          .find((node) => node instanceof PageComponentNode && node.getKind() === "highlights");
+
+        if (!$isElementNode(highlights)) throw new Error("Expected the highlights");
+        highlights.append(
+          new PageComponentNode("highlight").append(
+            new PageComponentNode("highlight-title").append($createTextNode("Shelter")),
+            new PageComponentNode("highlight-text").append($createTextNode("Know your nearest.")),
+          ),
+        );
+        $getRoot().append(new PageMutedNode().append($createTextNode("Updated each season.")));
+      },
+      { discrete: true },
+    );
+    const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
+
+    expect(saved).toContain(':::highlight{title="Shelter"}\nKnow your nearest.\n:::\n::::');
+    expect(saved).toContain(":::muted\nUpdated each season.\n:::");
+    expect(saved).toContain(":::muted{caption}\nThe checklist lets you tick items off");
+    expect(saved).not.toMatch(/<\/?(?:highlights?|muted)\b/);
+    expect(parseContentMarkdown(saved).errors).toEqual([]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("muted text holding only a line break, which shows nothing, is written as an empty line", () => {
+  const editor = createHeadlessEditor(govbbPageEditor, visual("Intro\n"));
+
+  try {
+    editor.update(() => $getRoot().append(new PageMutedNode().append($createLineBreakNode())), {
+      discrete: true,
+    });
+    const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
+
+    expect(saved).not.toContain(":::muted");
+    expect(govbbPageCodec.prepare(saved).mode).toBe("visual");
+  } finally {
+    editor.dispose();
+  }
+});
+
 test("muted text keeps whether it's a caption, and highlights their titles and plain text", () => {
   const source =
     '<muted caption>Small print</muted>\n\n<muted>Keep **trying**.</muted>\n\n<highlights>\n<highlight title="Water">Store 3 gallons<br>per person.</highlight>\n<highlight title="Documents">Keep your ID dry.</highlight>\n</highlights>\n';
@@ -227,12 +288,18 @@ test("muted text keeps whether it's a caption, and highlights their titles and p
 });
 
 test.each([
-  "- <muted>Small print</muted>\n- Plain\n",
-  '1. Prepare\n\n   <highlights>\n   <highlight title="Water">Store 3 gallons.</highlight>\n   </highlights>\n',
-  ':::notice\n<muted>Small print</muted>\n\n<highlights>\n<highlight title="Water">Store 3 gallons.</highlight>\n</highlights>\n:::\n',
+  ["- <muted>Small print</muted>\n- Plain\n", "- :::muted\n  Small print\n  :::\n- Plain\n"],
+  [
+    '1. Prepare\n\n   <highlights>\n   <highlight title="Water">Store 3 gallons.</highlight>\n   </highlights>\n',
+    '1. Prepare\n\n   ::::highlights\n   :::highlight{title="Water"}\n   Store 3 gallons.\n   :::\n   ::::\n',
+  ],
+  [
+    ':::notice\n<muted>Small print</muted>\n\n<highlights>\n<highlight title="Water">Store 3 gallons.</highlight>\n</highlights>\n:::\n',
+    ':::::notice\n:::muted\nSmall print\n:::\n\n::::highlights\n:::highlight{title="Water"}\nStore 3 gallons.\n:::\n::::\n:::::\n',
+  ],
 ])(
-  "muted text and highlights inside another block keep their HTML through an edit: %j",
-  (source) => {
+  "muted text and highlights inside another block are written as directives after an edit: %j",
+  (source, saved) => {
     const editor = createHeadlessEditor(govbbPageEditor, visual(source));
 
     try {
@@ -240,7 +307,8 @@ test.each([
         () => $getRoot().append($createParagraphNode().append($createTextNode("Added."))),
         { discrete: true },
       );
-      expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(`${source}\nAdded.\n`);
+      expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(`${saved}\nAdded.\n`);
+      expect(visual(saved).root.children.slice(1)).toEqual(visual(source).root.children.slice(1));
     } finally {
       editor.dispose();
     }
@@ -270,7 +338,7 @@ test("highlights added after a list item's text are a block of the item, as “/
     );
     const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
     expect(saved).toBe(
-      '- Prepare\n\n  <highlights>\n  <highlight title="Water">Store 3 gallons.</highlight>\n  </highlights>\n',
+      '- Prepare\n\n  ::::highlights\n  :::highlight{title="Water"}\n  Store 3 gallons.\n  :::\n  ::::\n',
     );
     expect(visual(saved).root.children[1]).toMatchObject({
       type: "list",
@@ -281,7 +349,7 @@ test("highlights added after a list item's text are a block of the item, as “/
   }
 });
 
-test("edited muted text and highlights are written back as the HTML landing renders", () => {
+test("edited muted text and highlights are written back as directives", () => {
   const editor = createHeadlessEditor(
     govbbPageEditor,
     visual(
@@ -306,7 +374,7 @@ test("edited muted text and highlights are written back as the HTML landing rend
     );
     const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
     expect(saved).toBe(
-      '<muted caption>Small print & more</muted>\n\n<highlights>\n<highlight title="Food &amp; &quot;water&quot;">Store &lt;3&gt; gallons.</highlight>\n</highlights>\n',
+      ':::muted{caption}\nSmall print & more\n:::\n\n::::highlights\n:::highlight{title="Food & &#x22;water&#x22;"}\nStore <3> gallons.\n:::\n::::\n',
     );
     expect(visual(saved).root.children.slice(1)).toEqual(
       editor.getEditorState().toJSON().root.children.slice(1),
