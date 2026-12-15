@@ -22,14 +22,20 @@ export interface FormRendererProps {
   returnToReview?: boolean;
 }
 
-export type UseStepGuardProps = {
+/**
+ * The guard reads only each step's id, so a v2 page (#4237) passes as
+ * `{ stepId }`. `Step` is the caller's step type; v1 passes ClientFormStep.
+ */
+export type UseStepGuardProps<
+  Step extends Pick<ClientFormStep, "stepId"> = ClientFormStep,
+> = {
   formId: string;
   /**
    * The condition-filtered list of steps that are currently visible/active.
    * Hidden or conditionally-removed steps must NOT be included — the guard
    * derives all accessibility decisions from this list.
    */
-  activeSteps: ClientFormStep[];
+  activeSteps: Step[];
   /**
    * The step ID currently reflected in the URL (?step=...).
    * The guard enforces that the user may only be on a step that is both
@@ -46,7 +52,7 @@ export type UseStepGuardProps = {
    * Whether a step's visible answers still pass validation. Only consulted
    * when `returnToReview` is set. Defaults to treating every step as valid.
    */
-  isStepValid?: (step: ClientFormStep) => boolean;
+  isStepValid?: (step: Step) => boolean;
 };
 
 /**

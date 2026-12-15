@@ -380,7 +380,7 @@ export default function FormRenderer({
   );
 }
 
-type StepGuard = ReturnType<typeof useStepGuard>;
+type StepGuard = ReturnType<typeof useStepGuard<ClientFormStep>>;
 
 interface ActiveStepProps extends FormRendererProps {
   currentStep: FormRendererProps["visibleSteps"][number];

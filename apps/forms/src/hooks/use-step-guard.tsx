@@ -27,13 +27,13 @@ const everyStepValid = () => true;
  * their completion records in session storage are retained but never used
  * to block or allow navigation while the step is not in activeSteps.
  */
-export function useStepGuard({
+export function useStepGuard<Step extends Pick<ClientFormStep, "stepId">>({
   formId,
   activeSteps,
   currentStepId,
   returnToReview = false,
   isStepValid = everyStepValid,
-}: UseStepGuardProps) {
+}: UseStepGuardProps<Step>) {
   const navigate = useNavigate({ from: "/forms/$formId/" });
 
   // ─── Internal primitive: write the step ID into the URL ──────────────────
@@ -65,7 +65,7 @@ export function useStepGuard({
    *                      memoised list.
    */
   const navigateToStep = useCallback(
-    (targetStepId: string, stepsOverride?: ClientFormStep[]) => {
+    (targetStepId: string, stepsOverride?: Step[]) => {
       const steps = stepsOverride ?? activeSteps;
       if (isStepAccessible(formId, targetStepId, steps)) {
         navigateToStepId(targetStepId);
@@ -91,7 +91,7 @@ export function useStepGuard({
    *                         `navigateToStep`).
    */
   const completeAndContinue = useCallback(
-    (completedStepId: string, stepsOverride?: ClientFormStep[]) => {
+    (completedStepId: string, stepsOverride?: Step[]) => {
       // TODO: Validate current step before marking as completed and navigating to the next step
       markStepCompleted(formId, completedStepId);
       const steps = stepsOverride ?? activeSteps;

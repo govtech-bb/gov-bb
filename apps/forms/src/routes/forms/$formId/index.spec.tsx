@@ -70,10 +70,16 @@ vi.mock("@forms/lib", async () => ({
 // the submissionState the route handler commits. Must be `mock`-prefixed so
 // jest's hoisted factory may reference it.
 const mockFormRendererProps: { current: any } = { current: undefined };
+// The props the v2 question page is last rendered with (#4237).
+const mockQuestionPageProps: { current: any } = { current: undefined };
 vi.mock("@forms/components", () => ({
   FormRenderer: (props: any) => {
     mockFormRendererProps.current = props;
     return <div data-testid="form-renderer" />;
+  },
+  QuestionPageV2: (props: any) => {
+    mockQuestionPageProps.current = props;
+    return <div data-testid="question-page" />;
   },
   FormError: () => <div data-testid="form-error" />,
 }));
@@ -88,6 +94,11 @@ vi.mock("../../../lib/session-storage", () => ({
   persistFormStartTime: vi.fn(),
   getFormStartTime: vi.fn(() => null),
   clearFormStartTime: vi.fn(),
+  // The step guard's reads, for the v2 view, which runs the real guard.
+  markStepCompleted: vi.fn(),
+  isStepAccessible: vi.fn(() => true),
+  getFirstIncompleteActiveStep: vi.fn(() => null),
+  getReviewReturnStep: vi.fn(() => null),
 }));
 
 vi.mock("../../../lib/submit-duration", () => ({
@@ -126,6 +137,9 @@ import {
   storeSubmissionState,
   getFormStartTime,
   persistFormStartTime,
+  storeFormData,
+  markStepCompleted,
+  getFirstIncompleteActiveStep,
 } from "../../../lib/session-storage";
 import { trackEvent } from "../../../lib/analytics";
 import { rememberFormCategory } from "../../../lib/form-category";
@@ -684,7 +698,7 @@ describe("Route.loader", () => {
   });
 });
 
-describe("RouteComponent on a v2 form (#4236)", () => {
+describe("RouteComponent on a v2 form (#4236, #4237)", () => {
   const v2Meta = (idempotencyKey: string, title: string) => ({
     schemaVersion: 2,
     formId: "test-form",
@@ -704,19 +718,29 @@ describe("RouteComponent on a v2 form (#4236)", () => {
           },
         ],
       },
+      { id: "contact", role: "questions", elements: [], questions: [] },
+      { id: "check-your-answers", role: "review", elements: [], questions: [] },
     ],
     defaultValues: { details_title: title },
     idempotencyKey,
   });
 
-  it("starts from the defaults, then the saved answers that still fit", () => {
+  beforeEach(() => {
+    mockQuestionPageProps.current = undefined;
     vi.spyOn(Route, "useLoaderData").mockReturnValue(v2Meta("a", "Mr"));
+    vi.spyOn(Route, "useSearch").mockReturnValue({ step: "details" });
+  });
+
+  // The URL the step guard last sent the citizen to.
+  const lastStep = () =>
+    mockNavigate.mock.lastCall?.[0].search({}).step as string | undefined;
+
+  it("starts from the defaults, then the saved answers that still fit", () => {
     mockGetFormData.mockReturnValue({ details_title: "Dr", stale_field: "x" });
     render(<Route.component />);
-    expect(mockUseForm).toHaveBeenLastCalledWith({
-      defaultValues: { details_title: "Dr" },
-    });
-    expect(screen.getByTestId("form-error")).toBeTruthy();
+    expect(mockUseForm).toHaveBeenLastCalledWith(
+      expect.objectContaining({ defaultValues: { details_title: "Dr" } }),
+    );
   });
 
   it("starts afresh when a new FormMeta replaces the one it was mounted with", () => {
@@ -726,9 +750,62 @@ describe("RouteComponent on a v2 form (#4236)", () => {
     const { rerender } = render(<Route.component />);
     loader.mockReturnValue(v2Meta("b", "Ms"));
     rerender(<Route.component />);
-    expect(mockUseForm).toHaveBeenLastCalledWith({
-      defaultValues: { details_title: "Ms" },
+    expect(mockUseForm).toHaveBeenLastCalledWith(
+      expect.objectContaining({ defaultValues: { details_title: "Ms" } }),
+    );
+  });
+
+  it("shows the questions page ?step= names", () => {
+    vi.spyOn(Route, "useSearch").mockReturnValue({ step: "contact" });
+    render(<Route.component />);
+    expect(screen.getByTestId("question-page")).toBeInTheDocument();
+    expect(mockQuestionPageProps.current).toMatchObject({
+      form: mockFormInstance,
+      pageIndex: 1,
     });
+  });
+
+  it("shows the error page on a page that isn't a questions page", () => {
+    vi.spyOn(Route, "useSearch").mockReturnValue({
+      step: "check-your-answers",
+    });
+    render(<Route.component />);
+    expect(screen.getByTestId("form-error")).toBeInTheDocument();
+    expect(screen.queryByTestId("question-page")).not.toBeInTheDocument();
+  });
+
+  it("saves the answers to session storage as they change", () => {
+    mockUseStore.mockImplementation((_store: any, selector: any) =>
+      selector({ values: { details_title: "Dr" } }),
+    );
+    render(<Route.component />);
+    expect(storeFormData).toHaveBeenLastCalledWith("test-form", {
+      details_title: "Dr",
+    });
+  });
+
+  it("goes to the next page through the step guard on Continue", () => {
+    render(<Route.component />);
+    act(() => mockQuestionPageProps.current.completeAndContinue("details"));
+    expect(markStepCompleted).toHaveBeenCalledWith("test-form", "details");
+    expect(lastStep()).toBe("contact");
+  });
+
+  it("goes back through the step guard on Previous", () => {
+    vi.spyOn(Route, "useSearch").mockReturnValue({ step: "contact" });
+    render(<Route.component />);
+    act(() => mockQuestionPageProps.current.navigateToStep("details"));
+    expect(lastStep()).toBe("details");
+  });
+
+  it("sends a URL with no step to the first page", () => {
+    vi.spyOn(Route, "useSearch").mockReturnValue({});
+    // Nothing completed yet.
+    vi.mocked(getFirstIncompleteActiveStep).mockImplementationOnce(
+      (_formId, steps) => steps[0],
+    );
+    render(<Route.component />);
+    expect(lastStep()).toBe("details");
   });
 });
 

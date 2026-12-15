@@ -10,8 +10,8 @@ import { RichText } from "./rich-text";
 
 // Responsible for showing v2 content blocks (#4235) with the markup v1's
 // renderContentElement and the react-markdown inside it produce, so converted
-// forms look the same. Nothing renders a v2 page yet: the question, declaration
-// and confirmation pages (#4237, #4244) use this.
+// forms look the same. The question page (#4237) uses this, as will the
+// declaration and confirmation pages (#4244).
 
 type Block = v2.ContentBlock;
 type ListBlock = Extract<Block, { kind: "list" }>;

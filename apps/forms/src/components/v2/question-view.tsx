@@ -9,6 +9,7 @@ import {
   segmentsToText,
   validateQuestion,
   type DateInput,
+  type DateInputError,
   type ExpressionContext,
   type Parsed,
   type RichTextContext,
@@ -220,6 +221,27 @@ export const richTextContextV2 = (
 };
 
 /**
+ * Every error a question's input has, in order: a date's input error alone
+ * (with the parts to highlight), else what `validateQuestion` finds.
+ */
+export const questionErrorsV2 = (
+  model: QuestionModel,
+  value: unknown,
+  context: ExpressionContext,
+): RuleError[] => {
+  const { question } = model;
+  let answer: Parsed;
+  if (question.kind === "date") {
+    const date = readDate(question, value);
+    if (typeof date === "object") return [date];
+    answer = date;
+  } else {
+    answer = parseAnswer(question, value);
+  }
+  return validateQuestion(question, answer, context);
+};
+
+/**
  * The validators the field takes, run on the same events as v1's (`onDynamic`).
  * Each run judges this field's current value and returns the first error's
  * message as plain text; a date's input errors keep the parts to highlight, as
@@ -232,19 +254,12 @@ export const validatorsFromV2 = (
 ): FieldValidationProperties => ({
   onDynamic({ value }) {
     const context = getContext();
-    const { question } = model;
-    let answer: Parsed;
-    if (question.kind === "date") {
-      const date = readDate(question, value);
-      if (typeof date === "object") {
-        return [{ message: plain(date.message, context), parts: date.parts }];
-      }
-      answer = date;
-    } else {
-      answer = parseAnswer(question, value);
-    }
-    const [error] = validateQuestion(question, answer, context);
-    return error ? [plain(error.message, context)] : undefined;
+    const [error] = questionErrorsV2(model, value, context);
+    if (!error) return undefined;
+    const message = plain(error.message, context);
+    return "parts" in error
+      ? [{ message, parts: (error as DateInputError).parts }]
+      : [message];
   },
 });
 

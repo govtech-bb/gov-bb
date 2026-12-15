@@ -11,7 +11,12 @@ import {
   savedValuesV2,
   type FormMetaV2,
 } from "@forms/lib";
-import { FormRenderer, FormError, ApplicationClosed } from "@forms/components";
+import {
+  FormRenderer,
+  FormError,
+  ApplicationClosed,
+  QuestionPageV2,
+} from "@forms/components";
 import { isFormClosed } from "@govtech-bb/form-types";
 import {
   formSearchParamSchema,
@@ -38,6 +43,7 @@ import {
   getFormStartTime,
   clearFormStartTime,
 } from "../../../lib/session-storage";
+import { useStepGuard } from "../../../hooks/use-step-guard";
 import { elapsedSeconds } from "../../../lib/submit-duration";
 import { buildPrintedAnswers } from "../../../lib/printed-answers";
 import {
@@ -547,19 +553,58 @@ const NOT_RENDERED_YET = new FormFetchError(
 /**
  * A v2 form's answer state (#4236): its defaults, then the saved answers that
  * still fit it, read from session storage once, on mount:
- * RouteComponent keys it so a new FormMeta mounts it afresh. Its pages render
- * in #4237; until then it shows the error page, as before.
+ * RouteComponent keys it so a new FormMeta mounts it afresh. It shows the
+ * page `?step=` names (#4237): a questions page, or the error page for the
+ * roles not drawn yet (#4242, #4244).
  */
 function FormViewV2({ formMeta }: { formMeta: FormMetaV2 }) {
+  const { step, preview } = Route.useSearch();
   const [defaultValues] = React.useState(() => ({
     ...formMeta.defaultValues,
     ...savedValuesV2(formMeta, getFormData(formMeta.formId)),
   }));
-  // Saving the answers comes with the pages (#4237): saving them now would
-  // only prune a citizen's saved answers while they see the error page.
-  useForm({ defaultValues });
+  const form = useForm({
+    // As v1: hold validation until Continue, then revalidate on change.
+    validationLogic: revalidateLogic({
+      mode: "submit",
+      modeAfterSubmission: "change",
+    }),
+    defaultValues,
+  });
 
-  return <FormError error={NOT_RENDERED_YET} reset={() => {}} />;
+  // Saves exactly the current answers, so a saved answer this form dropped
+  // on mount is gone from storage too (owner decision on #4236).
+  const values = useStore(form.store, (state) => state.values);
+  React.useEffect(() => {
+    storeFormData(formMeta.formId, values as FormValues);
+  }, [formMeta.formId, values]);
+
+  // Every page is active until logic can hide one (#4238).
+  const pages = React.useMemo(
+    () => formMeta.pages.map((page) => ({ stepId: page.id })),
+    [formMeta],
+  );
+  const { navigateToStep, completeAndContinue, currentIndex } = useStepGuard({
+    formId: formMeta.formId,
+    activeSteps: pages,
+    currentStepId: step ?? "",
+  });
+  // -1 for the moment the guard is redirecting from a page this form lacks.
+  const pageIndex = Math.max(0, currentIndex);
+
+  if (formMeta.pages[pageIndex].role !== "questions") {
+    return <FormError error={NOT_RENDERED_YET} reset={() => {}} />;
+  }
+  return (
+    <QuestionPageV2
+      form={form}
+      formMeta={formMeta}
+      pageIndex={pageIndex}
+      navigateToStep={navigateToStep}
+      completeAndContinue={completeAndContinue}
+      previewToken={preview}
+    />
+  );
 }
 
 function findReferringServiceFieldId(formMeta: FormMeta): string | undefined {
