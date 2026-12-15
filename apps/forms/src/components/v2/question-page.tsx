@@ -8,6 +8,7 @@ import type {
   FieldValidationErrors,
   FieldValidationProperties,
 } from "@forms/types";
+import type { LogicResult } from "@govtech-bb/form-runtime";
 import type { FormMetaV2, QuestionModel } from "@forms/lib";
 import ErrorSummary from "../error-summary";
 import { FieldView } from "../field-renderer/field-view";
@@ -27,7 +28,8 @@ import {
 // Responsible for one v2 questions page (#4237), in v1's step markup
 // (ActiveStep in form-renderer.tsx): the heading, the error summary, the
 // page's elements in order, then Continue and Previous through the step
-// guard. Logic (#4238), placement under options (#4239) and repeats (#4240,
+// guard. Logic (#4238) is computed above and handed down, but not applied to
+// rendering yet. Placement under options (#4239) and repeats (#4240,
 // #4241) are not read here: every question shows, in page order.
 
 type Run =
@@ -37,6 +39,7 @@ type Run =
 export function QuestionPageV2({
   form,
   formMeta,
+  logic,
   pageIndex,
   navigateToStep,
   completeAndContinue,
@@ -44,6 +47,8 @@ export function QuestionPageV2({
 }: {
   form: AnyFormApi;
   formMeta: FormMetaV2;
+  /** The logic result (#4238), from one useLogicV2 call above this page. */
+  logic: LogicResult;
   /** A `role: "questions"` page's place in `formMeta.pages`. */
   pageIndex: number;
   navigateToStep: (pageId: string) => void;
@@ -52,17 +57,19 @@ export function QuestionPageV2({
   previewToken?: string;
 }) {
   const page = formMeta.pages[pageIndex];
-  const values = useStore(form.store, (state) => state.values);
   // Labels, hints and messages may name answers, so they follow them.
   const context = React.useMemo(
-    () => richTextContextV2(formMeta, values),
-    [formMeta, values],
+    () => richTextContextV2(formMeta, logic),
+    [formMeta, logic],
   );
+  // A validator or Continue reads the result as of the last render.
+  const logicRef = React.useRef(logic);
+  logicRef.current = logic;
 
   // Consecutive content blocks share one ContentBlocks, so its grouping
-  // holds (#4235). A validator reads the answers as they are when it runs.
+  // holds (#4235). A validator reads the logic result as it is when it runs.
   const runs = React.useMemo(() => {
-    const getContext = () => richTextContextV2(formMeta, form.state.values);
+    const getContext = () => richTextContextV2(formMeta, logicRef.current);
     const byId = new Map(page.questions.map((m) => [m.question.id, m]));
     const out: Run[] = [];
     for (const element of page.elements) {
@@ -77,7 +84,7 @@ export function QuestionPageV2({
       }
     }
     return out;
-  }, [form, formMeta, page]);
+  }, [formMeta, page]);
 
   // A hidden question has no UI, so it is neither judged nor summarised. A
   // safeguard: validateQuestion returns [] for one today.
@@ -109,7 +116,7 @@ export function QuestionPageV2({
     if (failed.length > 0) {
       // Named by key, with each failed rule's type (ruling 2 of #4237).
       const now = form.state.values;
-      const context = richTextContextV2(formMeta, now);
+      const context = richTextContextV2(formMeta, logicRef.current);
       trackEvent(
         "form-validation-error",
         buildValidationErrorPayload(

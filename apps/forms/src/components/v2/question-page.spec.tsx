@@ -5,6 +5,7 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 import type { v2 } from "@govtech-bb/form-types";
 import { buildFormV2, type FormMetaV2 } from "@forms/lib";
 import { QuestionPageV2 } from "./question-page";
+import { useLogicV2 } from "./use-logic";
 
 vi.mock("../../lib/analytics", () => ({ trackEvent: vi.fn() }));
 vi.mock("../../lib/form-category", () => ({
@@ -213,10 +214,12 @@ function Page({
     }),
   });
   formApi = form;
+  const logic = useLogicV2(form, formMeta);
   return (
     <QuestionPageV2
       form={form}
       formMeta={formMeta}
+      logic={logic}
       pageIndex={pageIndex}
       navigateToStep={navigateToStep}
       completeAndContinue={completeAndContinue}

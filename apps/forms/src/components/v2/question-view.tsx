@@ -6,7 +6,6 @@ import {
   type QuestionModel,
 } from "@forms/lib";
 import {
-  Invalid,
   Missing,
   parseAnswer,
   readDateInput,
@@ -16,6 +15,7 @@ import {
   type DateInput,
   type DateInputError,
   type ExpressionContext,
+  type LogicResult,
   type Parsed,
   type RichTextContext,
   type RuleError,
@@ -176,34 +176,21 @@ const readDate = (question: v2.Question, raw: unknown) =>
     ? readDateInput(question, raw as DateInput)
     : Missing;
 
-const answerOf = (model: QuestionModel, raw: unknown): Parsed => {
-  if (model.question.kind !== "date")
-    return parseAnswer(model.question, typedChoiceValue(model.question, raw));
-  const date = readDate(model.question, raw);
-  return typeof date === "object" ? Invalid : date;
-};
-
 /**
- * What expressions read: `answer(id)` finds the question by its id on any
- * page and parses what the applicant typed under its state key. Calculated
- * values (#4238) are not built yet, so `value(id)` is Missing.
+ * What expressions read, from the logic result (#4238): `answer(id)` is the
+ * answer as the rules leave it, Missing once its question is hidden, and
+ * `value(id)` a calculated value.
  */
 export const answerContextV2 = (
   meta: FormMetaV2,
-  values: Record<string, unknown>,
+  logic: LogicResult,
   today?: string,
-): ExpressionContext => {
-  const byId = questionsById(meta);
-  return {
-    answer: (id) => {
-      const model = byId.get(id);
-      return model ? answerOf(model, values[model.name]) : Missing;
-    },
-    value: () => Missing,
-    timeZone: meta.form.timeZone,
-    today,
-  };
-};
+): ExpressionContext => ({
+  answer: (id) => logic.answers[id] ?? Missing,
+  value: (id) => logic.values[id] ?? Missing,
+  timeZone: meta.form.timeZone,
+  today,
+});
 
 const questionsById = (meta: FormMetaV2) =>
   new Map(
@@ -215,12 +202,12 @@ const questionsById = (meta: FormMetaV2) =>
 /** The answer context, plus the question lookup labels and messages need. */
 export const richTextContextV2 = (
   meta: FormMetaV2,
-  values: Record<string, unknown>,
+  logic: LogicResult,
   today?: string,
 ): RichTextContext => {
   const byId = questionsById(meta);
   return {
-    ...answerContextV2(meta, values, today),
+    ...answerContextV2(meta, logic, today),
     question: (id) => {
       const model = byId.get(id);
       if (!model) throw new Error(`No question "${id}" on this form`);

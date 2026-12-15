@@ -82,6 +82,8 @@ vi.mock("@forms/components", () => ({
     return <div data-testid="question-page" />;
   },
   FormError: () => <div data-testid="form-error" />,
+  // The logic result is only handed to the mocked page (#4238).
+  useLogicV2: () => ({}),
 }));
 
 vi.mock("../../../lib/session-storage", () => ({

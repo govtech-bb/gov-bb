@@ -16,6 +16,7 @@ import {
   FormError,
   ApplicationClosed,
   QuestionPageV2,
+  useLogicV2,
 } from "@forms/components";
 import { isFormClosed } from "@govtech-bb/form-types";
 import {
@@ -579,6 +580,8 @@ function FormViewV2({ formMeta }: { formMeta: FormMetaV2 }) {
     storeFormData(formMeta.formId, values as FormValues);
   }, [formMeta.formId, values]);
 
+  const logic = useLogicV2(form, formMeta);
+
   // Every page is active until logic can hide one (#4238).
   const pages = React.useMemo(
     () => formMeta.pages.map((page) => ({ stepId: page.id })),
@@ -599,6 +602,7 @@ function FormViewV2({ formMeta }: { formMeta: FormMetaV2 }) {
     <QuestionPageV2
       form={form}
       formMeta={formMeta}
+      logic={logic}
       pageIndex={pageIndex}
       navigateToStep={navigateToStep}
       completeAndContinue={completeAndContinue}

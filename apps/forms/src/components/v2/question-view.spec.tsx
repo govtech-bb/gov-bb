@@ -1,9 +1,9 @@
 import { render } from "@testing-library/react";
 import { isDateValidationError } from "@govtech-bb/form-validation";
-import { Invalid, Missing } from "@govtech-bb/form-runtime";
+import { Missing, evaluateLogic } from "@govtech-bb/form-runtime";
 import type { FormStep, Primitive, v2 } from "@govtech-bb/form-types";
 import { mapFieldToLocale } from "../../lib/form-builder/field-mapper";
-import { buildFormV2, stateKey } from "@forms/lib";
+import { answersV2, buildFormV2, stateKey, type FormMetaV2 } from "@forms/lib";
 import {
   answerContextV2,
   errorCodesV2,
@@ -48,9 +48,20 @@ const served = (...questions: v2.Question[]) =>
   }) as unknown as v2.ServedForm;
 
 const meta = (...questions: v2.Question[]) => buildFormV2(served(...questions));
+// The logic result for answers in the browser's state, as useLogicV2 makes it.
+const logicOf = (m: FormMetaV2, values: Record<string, unknown> = {}) =>
+  evaluateLogic(
+    {
+      steps: m.pages,
+      logic: m.form.logic,
+      calculated: m.form.calculated,
+      timeZone: m.form.timeZone,
+    },
+    answersV2(m, values),
+  );
 const modelOf = (question: v2.Question) => meta(question).pages[0].questions[0];
 
-const context = richTextContextV2(meta(q({})), {});
+const context = richTextContextV2(meta(q({})), logicOf(meta(q({}))));
 const view = (question: v2.Question) =>
   fieldViewModelFromV2(modelOf(question), "page-one", context);
 
@@ -342,7 +353,7 @@ const run = (
 ) => {
   const m = meta(question);
   const properties = validatorsFromV2(modelOf(question), () =>
-    richTextContextV2(m, values, "2026-10-04"),
+    richTextContextV2(m, logicOf(m, values), "2026-10-04"),
   );
   return properties.onDynamic?.({
     value,
@@ -454,9 +465,12 @@ describe("validatorsFromV2", () => {
     });
     const m = meta(start, end);
     const properties = validatorsFromV2(m.pages[0].questions[1], () =>
-      richTextContextV2(m, {
-        "page-one_start": { day: "10", month: "5", year: "2026" },
-      }),
+      richTextContextV2(
+        m,
+        logicOf(m, {
+          "page-one_start": { day: "10", month: "5", year: "2026" },
+        }),
+      ),
     );
     const check = (day: string) =>
       properties.onDynamic?.({
@@ -467,7 +481,7 @@ describe("validatorsFromV2", () => {
     expect(check("11")).toBeUndefined();
   });
 
-  it("skips a rule whose bound names a calculated value", () => {
+  it("reads a rule's bound from a calculated value", () => {
     const question = q({
       kind: "number",
       validation: [
@@ -479,7 +493,17 @@ describe("validatorsFromV2", () => {
         },
       ],
     });
-    expect(run(question, "999")).toBeUndefined();
+    const m = buildFormV2({
+      ...served(question),
+      calculated: [{ id: "cap", valueType: "number", expression: 5 }],
+    } as unknown as v2.ServedForm);
+    const properties = validatorsFromV2(m.pages[0].questions[0], () =>
+      richTextContextV2(m, logicOf(m)),
+    );
+    const check = (value: string) =>
+      properties.onDynamic?.({ value, fieldApi: undefined as never } as never);
+    expect(check("6")).toEqual(["Over the cap"]);
+    expect(check("5")).toBeUndefined();
   });
 });
 
@@ -494,7 +518,7 @@ describe("answerContextV2", () => {
     "page-one_age": "12",
     "page-one_born": { day: "3", month: "4", year: "2001" },
   };
-  const ctx = answerContextV2(m, values, "2026-10-04");
+  const ctx = answerContextV2(m, logicOf(m, values), "2026-10-04");
 
   it("reads an answer by question id, parsed", () => {
     expect(ctx.answer("name")).toBe("Ada");
@@ -505,12 +529,13 @@ describe("answerContextV2", () => {
     expect(ctx.answer("born")).toBe("2001-04-03");
   });
 
-  it("is Invalid for a date it cannot read and Missing for no boxes", () => {
-    const bad = answerContextV2(m, {
-      "page-one_born": { day: "31", month: "2", year: "2001" },
-    });
-    expect(bad.answer("born")).toBe(Invalid);
-    expect(answerContextV2(m, {}).answer("born")).toBe(Missing);
+  it("is Missing for a date it cannot read and for no boxes", () => {
+    const bad = answerContextV2(
+      m,
+      logicOf(m, { "page-one_born": { day: "31", month: "2", year: "2001" } }),
+    );
+    expect(bad.answer("born")).toBe(Missing);
+    expect(answerContextV2(m, logicOf(m)).answer("born")).toBe(Missing);
   });
 
   it("reads a choice the field stored as text as its option's typed value", () => {
@@ -531,15 +556,15 @@ describe("answerContextV2", () => {
         config: { selection: "single", presentation: "radio" },
       }),
     );
-    const read = answerContextV2(typed, {
-      "page-one_count": ["1", "true"],
-      "page-one_size": "1",
-    });
+    const read = answerContextV2(
+      typed,
+      logicOf(typed, { "page-one_count": ["1", "true"], "page-one_size": "1" }),
+    );
     expect(read.answer("count")).toEqual([1, true]);
     expect(read.answer("size")).toBe(1);
   });
 
-  it("is Missing for an unknown id, and for every calculated value", () => {
+  it("is Missing for an unknown id or calculated value", () => {
     expect(ctx.answer("nope")).toBe(Missing);
     expect(ctx.value("anything")).toBe(Missing);
   });
@@ -550,7 +575,7 @@ describe("answerContextV2", () => {
   });
 
   it("builds a rich text context that finds questions", () => {
-    const rich = richTextContextV2(m, values);
+    const rich = richTextContextV2(m, logicOf(m, values));
     expect(rich.question("age").kind).toBe("number");
     expect(rich.answer("name")).toBe("Ada");
     expect(stateKey("page-one", "name")).toBe("page-one_name");
