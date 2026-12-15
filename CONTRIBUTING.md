@@ -59,26 +59,13 @@ pnpm exec nx run <project>:test        # just one project
 
 ## How TDD drives coverage
 
-Coverage is enforced per-project via Vitest `thresholds`, governed by two
-decision records:
-
-- **[ADR 0001](docs/decisions/0001-coverage-thresholds-track-actuals-not-targets.md)
-  — thresholds track actuals, not targets.** Set a threshold 1–2 points *below*
-  measured coverage. Its job is to catch regressions, not declare an aspiration.
-- **[ADR 0004](docs/decisions/0004-90pct-coverage-target-and-exemptions.md)
-  — 90% target, exemptions, and the ratchet policy.** As test-first work raises
-  real coverage, thresholds ratchet **up** toward 90% and never slip back. Some
-  paths carry documented structural exemptions (e.g. `form-types` exports Zod
-  schemas, not callable functions; the `forms` renderer is covered by Playwright
-  journeys, not unit tests).
-
-The practical loop: writing the failing test first raises the measured number,
-the ratchet locks it in, and the threshold only ever moves up. Coverage is an
-*output* of the test-first discipline, not a separate chore.
-
-> The coverage ADRs predate the Jest→Vitest migration and reference
-> `jest.config.ts`; the policy is unchanged — it now rides on each project's
-> `vitest.config.ts`.
+Coverage is enforced per-project via a Vitest `branches` threshold in each
+project's `vitest.config.ts`, governed by
+**[ADR 0144](docs/decisions/0144-tests-check-behaviour-at-the-cheapest-layer-that-can-see-it.md)**
+(which supersedes ADRs 0001 and 0004). Only branch coverage is gated: it says
+whether a decision in the code was tested. Set the floor 1–2 points *below*
+measured branch coverage, and raise it when coverage rises. There are no line,
+statement or function thresholds.
 
 ## Before you commit
 

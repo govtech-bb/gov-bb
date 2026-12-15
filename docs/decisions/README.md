@@ -22,9 +22,7 @@ If this file conflicts in a merge, don't resolve it by hand: run `pnpm adr-index
 
 | ADR | Decision |
 | --- | --- |
-| [0001](0001-coverage-thresholds-track-actuals-not-targets.md) | Coverage thresholds track actuals, not targets |
 | [0003](0003-recipe-draft-as-ui-layer-type.md) | RecipeDraft is a UI-layer type; ServiceContractRecipe is the canonical persisted form |
-| [0004](0004-90pct-coverage-target-and-exemptions.md) | 90% coverage target, exemptions, and threshold ratchet policy |
 | [0005](0005-subcategories-are-category-data-not-markdown-indexes.md) | Sub-categories are category data, not markdown indexes |
 | [0009](0009-containerised-api-needs-explicit-workspace-symlinks.md) | Containerised api needs explicit workspace symlinks at root `node_modules` |
 | [0010](0010-analytics-events-use-fixed-names-and-structured-data.md) | Analytics events use fixed names and structured data |
@@ -150,6 +148,8 @@ If this file conflicts in a merge, don't resolve it by hand: run `pnpm adr-index
 
 | ADR | Decision | Superseded by |
 | --- | --- | --- |
+| [0001](0001-coverage-thresholds-track-actuals-not-targets.md) | Coverage thresholds track actuals, not targets | 0144 |
+| [0004](0004-90pct-coverage-target-and-exemptions.md) | 90% coverage target, exemptions, and threshold ratchet policy | 0144 |
 | [0006](0006-pnpm-uses-hoisted-node-linker.md) | pnpm uses the `hoisted` node-linker | 0122 |
 | [0008](0008-form-scheme-for-cross-app-links.md) | Cross-app links from Markdown use a `form:` scheme, not absolute URLs | 0011 |
 | [0011](0011-build-time-manifest-for-cross-app-link-availability.md) | Cross-app link availability is sourced from the destination app's API at build time | 0052 |
