@@ -57,10 +57,11 @@ pnpm exec nx run-many -t test          # everything
 pnpm exec nx run <project>:test        # just one project
 ```
 
-## How TDD drives coverage
+## Coverage gates
 
-Coverage is enforced per-project via a Vitest `branches` threshold in each
-project's `vitest.config.ts`, governed by
+Coverage is enforced via a Vitest `branches` threshold in the
+`vitest.config.ts` of each project that has a gate (`api`, `analytics`,
+`expressions`, `form-conditions`, `form-types`), governed by
 **[ADR 0144](docs/decisions/0144-tests-check-behaviour-at-the-cheapest-layer-that-can-see-it.md)**
 (which supersedes ADRs 0001 and 0004). Only branch coverage is gated: it says
 whether a decision in the code was tested. Set the floor 1–2 points *below*
