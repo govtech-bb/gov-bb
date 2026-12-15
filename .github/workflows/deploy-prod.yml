@@ -728,6 +728,37 @@ jobs:
           EXPECT_CODES: "200,302,307"
         run: bash .github/scripts/smoke-test-url.sh
 
+  # Reports, never gates (#3987): reads api v1's CaMS programme audit (#3986)
+  # from GET /monitoring/webhook-destinations and writes it to the job summary
+  # as warnings. Sandbox and staging fail on the same problems; production
+  # only shows them. Nothing needs this job, and REPORT_ONLY plus
+  # continue-on-error keep it from failing the run.
+  #
+  # Reads the MONITORING_API_TOKEN_PROD secret, equal to production api v1's
+  # MONITORING_API_TOKEN. Without it the summary carries a warning.
+  check-cams-programmes:
+    name: Check CaMS programme codes (report only)
+    needs: [setup, deploy-api]
+    if: ${{ !cancelled() && needs.setup.result == 'success' && (needs.deploy-api.result == 'success' || needs.deploy-api.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Read api v1's CaMS programme audit
+        env:
+          API_V1_URL: https://api.ssb.alpha.gov.bb
+          ENV_LABEL: production
+          MONITORING_API_TOKEN: ${{ secrets.MONITORING_API_TOKEN_PROD }}
+          REPORT_ONLY: "true"
+        run: bash .github/scripts/check-cams-programmes.sh
+
   summary:
     name: Deployment summary
     needs:

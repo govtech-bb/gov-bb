@@ -782,6 +782,40 @@ jobs:
           echo "::add-mask::$MONITORING_API_TOKEN"
           pnpm tsx scripts/check-form-recipes-status.ts
 
+  # Fails the deploy when a recipe sends a CaMS programme code that its
+  # ministry's staging CaMS does not have, or has as the wrong test flag or
+  # under an archived team (#3987). api v1 audits the codes at boot (#3986) and
+  # reports them on GET /monitoring/webhook-destinations; this reads that
+  # report once api v1 serves this release (and, when the import runs, after
+  # it), writes it to the job summary and fails on any problem. A CaMS api v1
+  # cannot reach is a warning only.
+  #
+  # Runs when api v1 deployed or was unaffected: recipes and CaMS programmes
+  # also change without an api v1 deploy.
+  #
+  # Needs the MONITORING_API_TOKEN_STAGING secret, equal to staging api v1's
+  # MONITORING_API_TOKEN. Without it this job fails.
+  check-cams-programmes:
+    name: Check CaMS programme codes
+    needs: [setup, deploy-api, import-form-recipes]
+    if: ${{ !cancelled() && needs.setup.result == 'success' && (needs.deploy-api.result == 'success' || needs.deploy-api.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Read api v1's CaMS programme audit
+        env:
+          API_V1_URL: https://api.staging.alpha.gov.bb
+          ENV_LABEL: staging
+          MONITORING_API_TOKEN: ${{ secrets.MONITORING_API_TOKEN_STAGING }}
+        run: bash .github/scripts/check-cams-programmes.sh
+
   amplify-editor-v2:
     name: Amplify build (editor_v2)
     needs: setup
@@ -1157,6 +1191,7 @@ jobs:
         smoke-test-forms,
         journey-5-payments,
         preview-token,
+        check-cams-programmes,
       ]
     if: always()
     runs-on: ubuntu-latest
@@ -1167,6 +1202,7 @@ jobs:
           SMOKE_RESULT: ${{ needs.smoke-test-forms.result }}
           PREVIEW_TOKEN_RESULT: ${{ needs.preview-token.result }}
           FORM_RECIPES_RESULT: ${{ needs.import-form-recipes.result }}
+          CAMS_PROGRAMMES_RESULT: ${{ needs.check-cams-programmes.result }}
         run: |
           row() {
             local label="$1" result="$2"
@@ -1197,6 +1233,7 @@ jobs:
             row "Forms smoke (J1)"     "$SMOKE_RESULT"
             row "Journey 5 (EZ Pay)"   "${{ needs.journey-5-payments.result }}"
             row "Preview token check"  "$PREVIEW_TOKEN_RESULT"
+            row "CaMS programme codes" "$CAMS_PROGRAMMES_RESULT"
             echo ""
             echo "**URLs (ALB / amplifyapp.com until DNS lands):**"
             echo "- API: ${{ env.API_SMOKE_URL }}"

@@ -1103,6 +1103,40 @@ jobs:
     if: needs.setup.outputs.editor-v2 == 'true' || needs.setup.outputs.amplify-config == 'true'
     uses: ./.github/workflows/deploy-editor-v2-sandbox.yml
 
+  # Fails the deploy when a recipe sends a CaMS programme code that its
+  # ministry's sandbox CaMS does not have, or has as the wrong test flag or
+  # under an archived team (#3987). api v1 audits the codes at boot (#3986) and
+  # reports them on GET /monitoring/webhook-destinations; this reads that
+  # report once api v1 serves this release, writes it to the job summary and
+  # fails on any problem. A CaMS api v1 cannot reach is a warning only.
+  #
+  # Runs when api v1 deployed or was unaffected: recipes and CaMS programmes
+  # also change without an api v1 deploy. In promote-to-staging's needs, so a
+  # missing code holds back staging.
+  #
+  # Needs the MONITORING_API_TOKEN_SANDBOX secret, equal to sandbox api v1's
+  # MONITORING_API_TOKEN. Without it this job fails.
+  check-cams-programmes:
+    name: Check CaMS programme codes
+    needs: [setup, deploy-api]
+    if: ${{ !cancelled() && needs.setup.result == 'success' && (needs.deploy-api.result == 'success' || needs.deploy-api.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Read api v1's CaMS programme audit
+        env:
+          API_V1_URL: https://forms.api.sandbox.alpha.gov.bb
+          ENV_LABEL: sandbox
+          MONITORING_API_TOKEN: ${{ secrets.MONITORING_API_TOKEN_SANDBOX }}
+        run: bash .github/scripts/check-cams-programmes.sh
+
   summary:
     name: Deployment summary
     needs:
@@ -1120,6 +1154,7 @@ jobs:
         preview-token,
         deploy-api-v2,
         deploy-editor-v2,
+        check-cams-programmes,
       ]
     if: always()
     runs-on: ubuntu-latest
@@ -1137,6 +1172,7 @@ jobs:
           PREVIEW_TOKEN_RESULT: ${{ needs.preview-token.result }}
           API_V2_RESULT: ${{ needs.deploy-api-v2.result }}
           EDITOR_V2_RESULT: ${{ needs.deploy-editor-v2.result }}
+          CAMS_PROGRAMMES_RESULT: ${{ needs.check-cams-programmes.result }}
           MIGRATIONS_GATE: ${{ needs.setup.outputs.migrations }}
         run: |
           # Report each target's ACTUAL job result, not just the
@@ -1182,6 +1218,7 @@ jobs:
             echo "| Preview token check | $(outcome "$PREVIEW_TOKEN_RESULT" | sed 's/deployed/passed/') |"
             echo "| api_v2 | $(outcome "$API_V2_RESULT") |"
             echo "| Amplify editor_v2 | $(outcome "$EDITOR_V2_RESULT") |"
+            echo "| CaMS programme codes | $(outcome "$CAMS_PROGRAMMES_RESULT" | sed 's/deployed/passed/') |"
             echo ""
             echo "**API URL:** https://forms.api.sandbox.alpha.gov.bb"
             echo "**Landing URL:** https://sandbox.alpha.gov.bb"
@@ -1209,6 +1246,7 @@ jobs:
         preview-token,
         deploy-api-v2,
         deploy-editor-v2,
+        check-cams-programmes,
       ]
     if: always() && contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
@@ -1228,8 +1266,8 @@ jobs:
   # every affected target deployed cleanly — a skipped/unaffected job is fine,
   # but any failure or cancellation stops the chain, so staging never receives
   # code sandbox couldn't ship. That includes the live forms smoke and the
-  # analytics build (#2756), api_v2 and editor_v2 (#3130), and the preview
-  # token check (#3781).
+  # analytics build (#2756), api_v2 and editor_v2 (#3130), the preview
+  # token check (#3781) and the CaMS programme codes check (#3987).
   #
   # Staging deploys the exact commit sandbox proved: this job fast-forwards the
   # `staging` branch to it and dispatches deploy-staging ON `staging`, so every
@@ -1255,6 +1293,7 @@ jobs:
         smoke-test-forms,
         journey-feature-flag,
         preview-token,
+        check-cams-programmes,
       ]
     if: ${{ github.event_name == 'push' && !failure() && !cancelled() }}
     runs-on: ubuntu-latest
