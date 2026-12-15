@@ -19,6 +19,10 @@ const mockApiV2Recipes = {
   status: vi.fn(),
 };
 
+const mockProgrammeCodes = {
+  audit: vi.fn(),
+};
+
 describe("MonitoringController", () => {
   let controller: MonitoringController;
 
@@ -29,6 +33,7 @@ describe("MonitoringController", () => {
       mockWebhookDestinations as never,
       mockMission6 as never,
       mockApiV2Recipes as never,
+      mockProgrammeCodes as never,
     );
   });
 
@@ -91,19 +96,35 @@ describe("MonitoringController", () => {
   });
 
   describe("webhookDestinationsAudit (GET /monitoring/webhook-destinations)", () => {
-    it("returns the per-MDA destinations audit", () => {
+    it("returns the per-MDA destinations audit with the programme codes audit", async () => {
       const audit = {
         issues: [],
         missingMinistries: ["health"],
         configuredMinistries: ["youth", "education"],
         ok: false,
       };
+      const programmes = {
+        checkedAt: "2026-12-15T12:00:00.000Z",
+        ok: false,
+        problems: [
+          {
+            formId: "apply-for-restaurant-licence",
+            ministryKey: "health",
+            code: "RESTAURANT_LICENCE_ST_PHILIP",
+            kind: "missing",
+          },
+        ],
+        unreachable: [
+          { ministryKey: "youth", reason: "GET /api/programmes not deployed" },
+        ],
+      };
       mockWebhookDestinations.getAudit.mockReturnValue(audit);
+      mockProgrammeCodes.audit.mockResolvedValue(programmes);
 
-      const result = controller.webhookDestinationsAudit();
+      const result = await controller.webhookDestinationsAudit();
 
       expect(result).toMatchObject({ status: "success" });
-      expect(result.data).toEqual(audit);
+      expect(result.data).toEqual({ ...audit, programmes });
     });
   });
 

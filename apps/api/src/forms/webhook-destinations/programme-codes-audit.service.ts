@@ -1,0 +1,337 @@
+import {
+  Injectable,
+  Logger,
+  type OnApplicationBootstrap,
+} from "@nestjs/common";
+import { z } from "zod";
+import type { ServiceContractRecipe } from "@govtech-bb/form-types";
+import { catchmentProgrammeCodes } from "@/catchment/catchment-routing.service";
+import { sanitizeForLog } from "@/common/log-sanitize";
+import { FormConfigService } from "@/forms/form-config/form-config.service";
+import { RecipeFileLoaderService } from "@/forms/form-definitions/recipe-file-loader.service";
+import { assertSafeUrl } from "@/forms/submissions/processors/url-safety";
+import {
+  isTestProgrammeCode,
+  programmeCodeFromProcessors,
+} from "@/forms/submissions/processors/webhook-mapping";
+import { WebhookDestinationsService } from "./webhook-destinations.service";
+
+/** A result younger than this is served as it is; an older one is redone. */
+const AUDIT_MAX_AGE_MS = 60_000;
+const PROGRAMMES_TIMEOUT_MS = 5_000;
+
+export interface ProgrammeCodeProblem {
+  formId: string;
+  ministryKey: string;
+  code: string;
+  kind: "missing" | "test_mismatch" | "team_archived";
+}
+
+/** A ministry whose programmes could not be read, so its codes were not checked. */
+export interface UnreachableMinistry {
+  ministryKey: string;
+  reason: string;
+}
+
+/** The `programmes` part of `GET /monitoring/webhook-destinations` (#3986). */
+export interface ProgrammeCodesAudit {
+  /** When the last audit completed; null before the first. */
+  checkedAt: string | null;
+  /** True when `problems` is empty. An unreachable ministry does not make it false. */
+  ok: boolean;
+  problems: ProgrammeCodeProblem[];
+  unreachable: UnreachableMinistry[];
+}
+
+// CaMS `GET /api/programmes` (govtech-bb/case-management#851). Other fields
+// (`name`, `form_id`) are not needed here.
+const programmesResponse = z.object({
+  programmes: z.array(
+    z.object({
+      code: z.string(),
+      is_test: z.boolean(),
+      team_archived: z.boolean(),
+    }),
+  ),
+});
+type CamsProgramme = z.infer<typeof programmesResponse>["programmes"][number];
+
+/**
+ * Every programme code a recipe's mapped webhooks can send. A catchment-routed
+ * form sends its programme code composed with each serving catchment's suffix
+ * (the same composition `CatchmentRoutingService` uses at submission); any
+ * other form sends each mapped webhook's own code.
+ */
+export function programmeCodesOf(
+  recipe: Pick<ServiceContractRecipe, "catchmentRouting" | "processors">,
+): string[] {
+  const processors = recipe.processors ?? [];
+  if (recipe.catchmentRouting) {
+    const code = programmeCodeFromProcessors(processors);
+    return code ? catchmentProgrammeCodes(code) : [];
+  }
+  const codes = processors.flatMap((p) => {
+    const code = programmeCodeFromProcessors([p]);
+    return code ? [code] : [];
+  });
+  return [...new Set(codes)];
+}
+
+/**
+ * The CaMS `GET /api/programmes` URL for a destination. The destination `url`
+ * is CaMS's case-creation endpoint, `POST {base}/api/cases`, so the programmes
+ * list sits beside it. A url that does not end in `/api/cases` is taken to be
+ * at the CaMS root. Query string and credentials are dropped.
+ */
+export function programmesUrl(destinationUrl: string): string {
+  const url = new URL(destinationUrl);
+  const path = url.pathname.replace(/\/+$/, "");
+  const base = path.endsWith("/api/cases")
+    ? path.slice(0, -"/api/cases".length)
+    : "";
+  return `${url.origin}${base}/api/programmes`;
+}
+
+/** The problems with one form's codes, given its ministry's CaMS programmes. */
+export function classifyProgrammeCodes(
+  formId: string,
+  ministryKey: string,
+  codes: readonly string[],
+  programmes: readonly CamsProgramme[],
+): ProgrammeCodeProblem[] {
+  const byCode = new Map(programmes.map((p) => [p.code, p]));
+  const problems: ProgrammeCodeProblem[] = [];
+  for (const code of codes) {
+    const programme = byCode.get(code);
+    if (!programme) {
+      problems.push({ formId, ministryKey, code, kind: "missing" });
+      continue;
+    }
+    // ADR 0087 amendment (#3533): an E2E_ code must be a test programme, and
+    // a test programme must have an E2E_ code.
+    if (programme.is_test !== isTestProgrammeCode(code)) {
+      problems.push({ formId, ministryKey, code, kind: "test_mismatch" });
+    }
+    if (programme.team_archived) {
+      problems.push({ formId, ministryKey, code, kind: "team_archived" });
+    }
+  }
+  return problems;
+}
+
+const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * Checks every programme code the served recipes can send against their
+ * ministry's CaMS (#3986), so a wrong code shows at deploy, not when a
+ * citizen's case lands in the DLQ.
+ *
+ * It reads the recipes api v1 is serving now (files, or api_v2's set), runs
+ * once after boot without holding boot up, and again on a monitoring request
+ * once the last result is a minute old. Concurrent requests share one run. It
+ * never throws: a run that cannot read the ministry keys keeps the previous
+ * result. Neither the response nor the logs carry a secret or a URL.
+ */
+@Injectable()
+export class ProgrammeCodesAuditService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(ProgrammeCodesAuditService.name);
+  private result: ProgrammeCodesAudit = {
+    checkedAt: null,
+    ok: true,
+    problems: [],
+    unreachable: [],
+  };
+  private checkedAt?: number;
+  private running?: Promise<ProgrammeCodesAudit>;
+
+  constructor(
+    private readonly recipes: RecipeFileLoaderService,
+    private readonly formConfig: FormConfigService,
+    private readonly destinations: WebhookDestinationsService,
+  ) {}
+
+  onApplicationBootstrap(): void {
+    void this.refresh();
+  }
+
+  /** The last result, redone first when it is a minute old or there is none. */
+  async audit(): Promise<ProgrammeCodesAudit> {
+    if (
+      this.checkedAt !== undefined &&
+      Date.now() - this.checkedAt < AUDIT_MAX_AGE_MS
+    ) {
+      return this.result;
+    }
+    return this.refresh();
+  }
+
+  private refresh(): Promise<ProgrammeCodesAudit> {
+    this.running ??= this.run().finally(() => {
+      this.running = undefined;
+    });
+    return this.running;
+  }
+
+  private async run(): Promise<ProgrammeCodesAudit> {
+    try {
+      const ministryKeys = await this.formConfig.listMinistryKeysByForm();
+      const unreachable: UnreachableMinistry[] = [];
+      const formsByMinistry = new Map<
+        string,
+        { formId: string; codes: string[] }[]
+      >();
+      for (const { formId } of this.recipes.findAll()) {
+        const recipe = this.recipes.findByFormId({ formId });
+        const codes = recipe ? programmeCodesOf(recipe) : [];
+        if (codes.length === 0) continue;
+        const ministryKey = ministryKeys.get(formId);
+        if (!ministryKey) {
+          // No ministry, so no CaMS to ask. The webhook processor sends such
+          // a form's cases to the DLQ.
+          unreachable.push({
+            ministryKey: "",
+            reason: `form "${formId}" has no ministry key (form_config → mda_contact)`,
+          });
+          continue;
+        }
+        const forms = formsByMinistry.get(ministryKey) ?? [];
+        forms.push({ formId, codes });
+        formsByMinistry.set(ministryKey, forms);
+      }
+
+      const problems: ProgrammeCodeProblem[] = [];
+      await Promise.all(
+        [...formsByMinistry].map(async ([ministryKey, forms]) => {
+          const programmes = await this.fetchProgrammes(ministryKey);
+          if ("reason" in programmes) {
+            unreachable.push({ ministryKey, reason: programmes.reason });
+            return;
+          }
+          for (const { formId, codes } of forms) {
+            problems.push(
+              ...classifyProgrammeCodes(formId, ministryKey, codes, programmes),
+            );
+          }
+        }),
+      );
+
+      problems.sort(
+        (a, b) =>
+          compare(a.formId, b.formId) ||
+          compare(a.code, b.code) ||
+          compare(a.kind, b.kind),
+      );
+      unreachable.sort(
+        (a, b) =>
+          compare(a.ministryKey, b.ministryKey) || compare(a.reason, b.reason),
+      );
+      this.checkedAt = Date.now();
+      this.result = {
+        checkedAt: new Date(this.checkedAt).toISOString(),
+        ok: problems.length === 0,
+        problems,
+        unreachable,
+      };
+      this.log(formsByMinistry.size);
+    } catch (err) {
+      this.logger.warn(
+        `[programme-codes] audit skipped — could not read the forms' ministries: ${sanitizeForLog(
+          err instanceof Error ? err.message : String(err),
+        )}`,
+      );
+    }
+    return this.result;
+  }
+
+  /** One ministry's CaMS programmes, or why they could not be read. */
+  private async fetchProgrammes(
+    ministryKey: string,
+  ): Promise<CamsProgramme[] | { reason: string }> {
+    const destination = this.destinations.get(ministryKey);
+    if (!destination) {
+      return { reason: "no destination in MDA_WEBHOOK_DESTINATIONS" };
+    }
+    let url: string;
+    try {
+      url = programmesUrl(destination.url);
+      // The API key goes with the request, so the same guard as the webhook
+      // processor's: https only, no internal address.
+      await assertSafeUrl(url);
+    } catch {
+      return {
+        reason:
+          "destination url is not https or resolves to an internal address",
+      };
+    }
+
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        headers: {
+          "X-API-Key": destination.secret,
+          accept: "application/json",
+        },
+        signal: AbortSignal.timeout(PROGRAMMES_TIMEOUT_MS),
+        // fetch would send the key on to wherever a redirect points.
+        redirect: "error",
+      });
+    } catch (err) {
+      return { reason: requestFailure(err) };
+    }
+    if (!response.ok) {
+      await response.body?.cancel();
+      // CaMS answers 404 until govtech-bb/case-management#851 is deployed.
+      return {
+        reason:
+          response.status === 404
+            ? "GET /api/programmes not deployed"
+            : `GET /api/programmes answered ${response.status}`,
+      };
+    }
+    try {
+      return programmesResponse.parse(await response.json()).programmes;
+    } catch (err) {
+      return {
+        reason:
+          err instanceof z.ZodError
+            ? "GET /api/programmes answered with an unexpected body"
+            : requestFailure(err),
+      };
+    }
+  }
+
+  private log(ministries: number): void {
+    for (const p of this.result.problems) {
+      this.logger.error(
+        `[programme-codes] form "${p.formId}" (ministry "${p.ministryKey}") sends "${p.code}": ${p.kind}`,
+      );
+    }
+    for (const u of this.result.unreachable) {
+      this.logger.warn(
+        `[programme-codes] not checked${u.ministryKey ? ` for ministry "${u.ministryKey}"` : ""}: ${u.reason}`,
+      );
+    }
+    if (this.result.ok && this.result.unreachable.length === 0) {
+      this.logger.log(
+        `[programme-codes] OK — every code found in ${ministries} ministry CaMS`,
+      );
+    }
+  }
+}
+
+/** Why a request failed, without its URL or headers. */
+function requestFailure(err: unknown): string {
+  if (err instanceof Error && err.name === "TimeoutError") {
+    return `GET /api/programmes timed out after ${PROGRAMMES_TIMEOUT_MS / 1000} s`;
+  }
+  // fetch reports every network failure as "fetch failed", with the reason in
+  // `cause` (or only a `code` when every address refuses).
+  const cause =
+    err instanceof Error && err.cause instanceof Error
+      ? err.cause.message || (err.cause as NodeJS.ErrnoException).code
+      : undefined;
+  const message = err instanceof Error ? err.message : String(err);
+  return sanitizeForLog(
+    `GET /api/programmes failed: ${cause ? `${message}: ${cause}` : message}`,
+  );
+}

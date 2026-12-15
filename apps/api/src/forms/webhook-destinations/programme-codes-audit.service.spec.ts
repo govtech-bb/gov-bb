@@ -1,0 +1,397 @@
+import { Logger } from "@nestjs/common";
+import type { ServiceContractRecipe } from "@govtech-bb/form-types";
+import { catchmentProgrammeCodes } from "@/catchment/catchment-routing.service";
+import { assertSafeUrl } from "@/forms/submissions/processors/url-safety";
+import {
+  ProgrammeCodesAuditService,
+  programmeCodesOf,
+  programmesUrl,
+} from "./programme-codes-audit.service";
+import type { WebhookDestination } from "./webhook-destinations.parser";
+
+vi.mock("@/forms/submissions/processors/url-safety", () => ({
+  assertSafeUrl: vi.fn().mockResolvedValue(undefined),
+}));
+
+const SECRET = "youth-api-key";
+const YOUTH: WebhookDestination = {
+  url: "https://cms.youth.example/api/cases",
+  secret: SECRET,
+};
+
+function mapped(programmeCode: string) {
+  return { type: "webhook", config: { mapping: { programmeCode } } };
+}
+
+const FIXED = {
+  formId: "fixed-form",
+  processors: [mapped("BYAC")],
+} as unknown as ServiceContractRecipe;
+
+const CATCHMENT = {
+  formId: "catchment-form",
+  catchmentRouting: {
+    coordinatesField: "address.coordinates",
+    parishField: "address.parish",
+  },
+  processors: [mapped("FOOD_BUSINESS_LICENCE")],
+} as unknown as ServiceContractRecipe;
+
+const EMAIL_ONLY = {
+  formId: "email-only",
+  processors: [{ type: "email", config: {} }],
+} as unknown as ServiceContractRecipe;
+
+function programme(code: string, is_test = false, team_archived = false) {
+  return { code, name: code, form_id: null, is_test, team_archived };
+}
+
+function respond(status: number, body?: unknown): Response {
+  return new Response(body === undefined ? null : JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function makeService({
+  recipes = [FIXED],
+  ministryKeys = { "fixed-form": "youth", "catchment-form": "youth" },
+  destinations = { youth: YOUTH } as Record<string, WebhookDestination>,
+}: {
+  recipes?: ServiceContractRecipe[];
+  ministryKeys?: Record<string, string>;
+  destinations?: Record<string, WebhookDestination>;
+} = {}) {
+  const byId = new Map(recipes.map((r) => [r.formId, r]));
+  const recipeLoader = {
+    findAll: vi.fn(() => recipes.map(({ formId }) => ({ formId }))),
+    findByFormId: vi.fn(
+      ({ formId }: { formId: string }) => byId.get(formId) ?? null,
+    ),
+  };
+  const formConfig = {
+    listMinistryKeysByForm: vi
+      .fn()
+      .mockResolvedValue(new Map(Object.entries(ministryKeys))),
+  };
+  const webhookDestinations = {
+    get: vi.fn((key: string) => destinations[key] ?? null),
+  };
+  const service = new ProgrammeCodesAuditService(
+    recipeLoader as never,
+    formConfig as never,
+    webhookDestinations as never,
+  );
+  return { service, formConfig };
+}
+
+let fetchMock: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+  vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+  vi.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+describe("programmeCodesOf", () => {
+  it("is the mapping's code for a fixed form", () => {
+    expect(programmeCodesOf(FIXED)).toEqual(["BYAC"]);
+  });
+
+  it("is one composed code per serving catchment for a catchment form", () => {
+    const codes = programmeCodesOf(CATCHMENT);
+    expect(codes).toEqual(catchmentProgrammeCodes("FOOD_BUSINESS_LICENCE"));
+    expect(codes).toHaveLength(7);
+    expect(codes).toContain("FOOD_BUSINESS_LICENCE_ST_PHILIP");
+  });
+
+  it("is empty for a form with no mapped webhook", () => {
+    expect(programmeCodesOf(EMAIL_ONLY)).toEqual([]);
+  });
+});
+
+describe("programmesUrl", () => {
+  it("puts /api/programmes beside the /api/cases endpoint", () => {
+    expect(programmesUrl("https://cms.example/api/cases")).toBe(
+      "https://cms.example/api/programmes",
+    );
+    expect(programmesUrl("https://cms.example/cams/api/cases/")).toBe(
+      "https://cms.example/cams/api/programmes",
+    );
+  });
+
+  it("takes any other path as the CaMS root, without query or credentials", () => {
+    expect(programmesUrl("https://u:p@cms.example/api/intake?key=x")).toBe(
+      "https://cms.example/api/programmes",
+    );
+  });
+});
+
+describe("ProgrammeCodesAuditService", () => {
+  it("passes a fixed form whose code CaMS has", async () => {
+    fetchMock.mockResolvedValue(
+      respond(200, { programmes: [programme("BYAC")] }),
+    );
+    const { service } = makeService();
+
+    const audit = await service.audit();
+
+    expect(audit).toEqual({
+      checkedAt: expect.any(String),
+      ok: true,
+      problems: [],
+      unreachable: [],
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://cms.youth.example/api/programmes");
+    expect(init.headers["X-API-Key"]).toBe(SECRET);
+    expect(init.redirect).toBe("error");
+    expect(vi.mocked(assertSafeUrl)).toHaveBeenCalledWith(url);
+  });
+
+  it("checks all 7 codes of a catchment form and lists the one CaMS lacks", async () => {
+    const codes = catchmentProgrammeCodes("FOOD_BUSINESS_LICENCE");
+    fetchMock.mockResolvedValue(
+      respond(200, {
+        programmes: codes
+          .filter((c) => c !== "FOOD_BUSINESS_LICENCE_ST_PHILIP")
+          .map((c) => programme(c)),
+      }),
+    );
+    const { service } = makeService({ recipes: [CATCHMENT, EMAIL_ONLY] });
+
+    const audit = await service.audit();
+
+    expect(audit.ok).toBe(false);
+    expect(audit.problems).toEqual([
+      {
+        formId: "catchment-form",
+        ministryKey: "youth",
+        code: "FOOD_BUSINESS_LICENCE_ST_PHILIP",
+        kind: "missing",
+      },
+    ]);
+  });
+
+  it("lists a missing code, and asks each ministry's CaMS once", async () => {
+    fetchMock.mockResolvedValue(
+      respond(200, { programmes: [programme("BYAC")] }),
+    );
+    const { service } = makeService({ recipes: [FIXED, CATCHMENT] });
+
+    const audit = await service.audit();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(audit.problems).toHaveLength(7);
+    expect(audit.problems.every((p) => p.kind === "missing")).toBe(true);
+    expect(audit.problems.map((p) => p.formId)).not.toContain("fixed-form");
+    expect(Logger.prototype.error).toHaveBeenCalledTimes(7);
+  });
+
+  it("lists a test code whose programme is not a test, and a real code whose programme is", async () => {
+    const e2e = {
+      formId: "e2e-form",
+      processors: [mapped("E2E_PUBLISH_CHECK")],
+    } as unknown as ServiceContractRecipe;
+    fetchMock.mockResolvedValue(
+      respond(200, {
+        programmes: [programme("BYAC", true), programme("E2E_PUBLISH_CHECK")],
+      }),
+    );
+    const { service } = makeService({
+      recipes: [FIXED, e2e],
+      ministryKeys: { "fixed-form": "youth", "e2e-form": "youth" },
+    });
+
+    expect((await service.audit()).problems).toEqual([
+      {
+        formId: "e2e-form",
+        ministryKey: "youth",
+        code: "E2E_PUBLISH_CHECK",
+        kind: "test_mismatch",
+      },
+      {
+        formId: "fixed-form",
+        ministryKey: "youth",
+        code: "BYAC",
+        kind: "test_mismatch",
+      },
+    ]);
+  });
+
+  it("lists a code whose team is archived, as well as a test mismatch on it", async () => {
+    fetchMock.mockResolvedValue(
+      respond(200, { programmes: [programme("BYAC", true, true)] }),
+    );
+    const { service } = makeService();
+
+    expect((await service.audit()).problems.map((p) => p.kind)).toEqual([
+      "team_archived",
+      "test_mismatch",
+    ]);
+  });
+
+  it.each([
+    [
+      "a network error",
+      () =>
+        Promise.reject(
+          new TypeError("fetch failed", {
+            cause: new Error("connect ECONNREFUSED 10.0.0.1:443"),
+          }),
+        ),
+      "GET /api/programmes failed: fetch failed: connect ECONNREFUSED 10.0.0.1:443",
+    ],
+    [
+      "a timeout",
+      () =>
+        Promise.reject(
+          new DOMException("The operation timed out.", "TimeoutError"),
+        ),
+      "GET /api/programmes timed out after 5 s",
+    ],
+    [
+      "a 404 (#851 not deployed)",
+      () => Promise.resolve(respond(404, { error: "not found" })),
+      "GET /api/programmes not deployed",
+    ],
+    [
+      "a 403 (bad key)",
+      () => Promise.resolve(respond(403)),
+      "GET /api/programmes answered 403",
+    ],
+    [
+      "an unexpected body",
+      () => Promise.resolve(respond(200, { cases: [] })),
+      "GET /api/programmes answered with an unexpected body",
+    ],
+  ])(
+    "reports %s as unreachable, not as missing codes",
+    async (_label, answer, reason) => {
+      fetchMock.mockImplementation(answer);
+      const { service } = makeService({ recipes: [FIXED, CATCHMENT] });
+
+      const audit = await service.audit();
+
+      expect(audit).toMatchObject({
+        ok: true,
+        problems: [],
+        unreachable: [{ ministryKey: "youth", reason }],
+      });
+      expect(Logger.prototype.error).not.toHaveBeenCalled();
+    },
+  );
+
+  it("reports a destination url that fails the SSRF guard as unreachable", async () => {
+    vi.mocked(assertSafeUrl).mockRejectedValueOnce(new Error("internal"));
+    const { service } = makeService();
+
+    expect((await service.audit()).unreachable).toEqual([
+      {
+        ministryKey: "youth",
+        reason:
+          "destination url is not https or resolves to an internal address",
+      },
+    ]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("reports a ministry with no destination, and a form with no ministry, as unreachable", async () => {
+    const { service } = makeService({
+      recipes: [FIXED, CATCHMENT],
+      ministryKeys: { "fixed-form": "health" },
+    });
+
+    expect((await service.audit()).unreachable).toEqual([
+      {
+        ministryKey: "",
+        reason:
+          'form "catchment-form" has no ministry key (form_config → mda_contact)',
+      },
+      {
+        ministryKey: "health",
+        reason: "no destination in MDA_WEBHOOK_DESTINATIONS",
+      },
+    ]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("carries no secret or URL in its result", async () => {
+    fetchMock.mockResolvedValue(respond(500));
+    const { service } = makeService({ recipes: [FIXED, CATCHMENT] });
+
+    const text = JSON.stringify(await service.audit());
+
+    expect(text).not.toContain(SECRET);
+    expect(text).not.toContain("cms.youth.example");
+  });
+
+  it("serves a result under a minute old, and redoes it after", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    fetchMock.mockImplementation(async () =>
+      respond(200, { programmes: [programme("BYAC")] }),
+    );
+    const { service } = makeService();
+
+    const first = await service.audit();
+    vi.advanceTimersByTime(59_000);
+    expect(await service.audit()).toBe(first);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(2_000);
+    const third = await service.audit();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(third.checkedAt).not.toBe(first.checkedAt);
+  });
+
+  it("shares one run between concurrent requests", async () => {
+    fetchMock.mockImplementation(async () =>
+      respond(200, { programmes: [programme("BYAC")] }),
+    );
+    const { service } = makeService();
+
+    const [a, b] = await Promise.all([service.audit(), service.audit()]);
+
+    expect(a).toBe(b);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs at boot without holding boot up", async () => {
+    let answer!: (r: Response) => void;
+    fetchMock.mockReturnValue(new Promise<Response>((r) => (answer = r)));
+    const { service } = makeService();
+
+    expect(service.onApplicationBootstrap()).toBeUndefined();
+    const pending = service.audit(); // joins the boot run
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    answer(respond(200, { programmes: [] }));
+
+    expect((await pending).problems).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("never throws at boot when the ministries cannot be read, and keeps no result", async () => {
+    const { service, formConfig } = makeService();
+    formConfig.listMinistryKeysByForm.mockRejectedValue(new Error("db down"));
+
+    expect(() => service.onApplicationBootstrap()).not.toThrow();
+    await expect(service.audit()).resolves.toEqual({
+      checkedAt: null,
+      ok: true,
+      problems: [],
+      unreachable: [],
+    });
+    expect(Logger.prototype.warn).toHaveBeenCalledWith(
+      expect.stringContaining("db down"),
+    );
+  });
+});
