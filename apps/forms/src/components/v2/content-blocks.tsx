@@ -23,6 +23,9 @@ type ListItem = {
 };
 
 // What v1 wraps a `text` element's markdown in: its blocks sit in one div.
+// "" and [] are both no text.
+const isBlank = (content: v2.RichText) => content.length === 0;
+
 const RUN = "govbb-content-text govbb-prose wrap-anywhere";
 
 export function ContentBlocks({
@@ -61,7 +64,7 @@ export function ContentBlocks({
     // A list with no lead-in and no items shown renders nothing.
     !(
       block.kind === "list" &&
-      block.content === "" &&
+      isBlank(block.content) &&
       itemsOf(block).length === 0
     );
 
@@ -106,7 +109,7 @@ export function ContentBlocks({
         const items = itemsOf(block);
         return (
           <>
-            {block.content !== "" && <p>{text(block.content)}</p>}
+            {!isBlank(block.content) && <p>{text(block.content)}</p>}
             {items.length > 0 && renderList(block, items)}
           </>
         );

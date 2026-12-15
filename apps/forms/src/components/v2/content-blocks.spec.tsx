@@ -293,6 +293,44 @@ describe("ContentBlocks", () => {
       ).toEqual(["a1"]);
     });
 
+    it.each([
+      ["", "an empty string"],
+      [[], "an empty array"],
+    ])(
+      "renders nothing for a list with lead-in %j (%s) and every item hidden",
+      (content) => {
+        const blocks = [
+          {
+            ...list("l", [item("a", { visible: false })]),
+            content,
+          } as v2.ContentBlock,
+        ];
+        expect(view(blocks).innerHTML).toBe("");
+        expect(
+          view(
+            blocks.map(
+              (b) =>
+                ({ ...b, config: { items: [item("a")] } }) as v2.ContentBlock,
+            ),
+            {
+              logic: { visible: {}, items: { l: { a: false } } },
+            },
+          ).innerHTML,
+        ).toBe("");
+      },
+    );
+
+    it.each([[""], [[]]])(
+      "renders no lead-in <p> for content %j when items show",
+      (content) => {
+        const c = view([
+          { ...list("l", [item("a")]), content } as v2.ContentBlock,
+        ]);
+        expect(c.querySelector("p")).toBeNull();
+        expect(c.querySelectorAll("li")).toHaveLength(1);
+      },
+    );
+
     it("renders no empty nested list when every child is hidden", () => {
       const blocks = [
         list("l", [
@@ -320,8 +358,10 @@ describe("ContentBlocks", () => {
         expandable("s", [para("in", { visible: false }), para("kept")]),
         callout("c", { blocks: [para("gone", { visible: false })] }),
       ]);
-      expect(c.textContent).not.toContain("in");
-      expect(c.textContent).toContain("kept");
+      expect(
+        Array.from(c.querySelectorAll("details p")).map((p) => p.textContent),
+      ).toEqual(["kept"]);
+      expect(c.querySelectorAll(".govbb-inset-text > p")).toHaveLength(1);
       expect(c.textContent).not.toContain("gone");
     });
 
