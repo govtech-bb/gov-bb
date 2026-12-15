@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { act } from "react";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import {
@@ -225,6 +225,40 @@ const chip = () => document.querySelector<HTMLButtonElement>('[aria-label$="Chan
 
 const picker = () => document.querySelector<HTMLElement>('[aria-label="Fact from a collection"]');
 
+const OFFICES: CollectionRecords = {
+  collection: {
+    key: "offices",
+    title: "Offices",
+    record_key: "key",
+    schema: {
+      fields: [
+        { key: "key", label: "Key" },
+        { key: "name", label: "Name" },
+        { key: "address", label: "Address" },
+      ],
+    },
+  },
+  records: [
+    { record_key: "bridgetown", data: { key: "bridgetown", name: "Bridgetown office" } },
+    { record_key: "speightstown", data: { key: "speightstown", name: "Speightstown office" } },
+  ],
+};
+
+const factSettings = () =>
+  editor.getEditorState().read(() => $nodesOfType(PageFactNode)[0]!.getSettings());
+
+/** The picker's select that offers this option. */
+const pickerSelect = (option: string) =>
+  [...picker()!.querySelectorAll("select")].find((select) =>
+    [...select.options].some((item) => item.value === option),
+  )!;
+
+const choose = (select: HTMLSelectElement, value: string) =>
+  act(async () => {
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+
 describe("a fact in the editor", () => {
   test("shows the record's current value, named by its detail and record", async () => {
     await mount(page(`Call ${FACT} today.`), { read: async () => CONTACTS });
@@ -313,5 +347,49 @@ describe("a fact in the editor", () => {
             ?.getSettings().field,
       ),
     ).toBe("email");
+  });
+
+  test("chooses its collection, record and fallback from the picker, and opens the record", async () => {
+    const openRecord = vi.fn();
+
+    await mount(page(`Call ${FACT} today.`), {
+      read: async (key) => ({ contacts: CONTACTS, offices: OFFICES })[key] ?? null,
+      list: async () => [
+        { key: "contacts", title: "Contacts" },
+        { key: "offices", title: "Offices" },
+      ],
+      openRecord,
+    });
+    await act(async () => chip().click());
+
+    // Another collection's records and details aren't this one's
+    await choose(pickerSelect("offices"), "offices");
+    expect(factSettings()).toEqual({
+      collection: "offices",
+      record: "",
+      field: "",
+      fallback: "the Drug Service",
+    });
+
+    await choose(pickerSelect("speightstown"), "speightstown");
+    expect(factSettings().record).toBe("speightstown");
+
+    const fallback = picker()!.querySelector("input")!;
+
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+        fallback,
+        "the office",
+      );
+      fallback.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(factSettings().fallback).toBe("the office");
+
+    const open = [...picker()!.querySelectorAll("button")].find(
+      (button) => button.textContent === "Open the record to change it",
+    )!;
+
+    await act(async () => open.click());
+    expect(openRecord).toHaveBeenCalledWith("offices", "speightstown");
   });
 });
