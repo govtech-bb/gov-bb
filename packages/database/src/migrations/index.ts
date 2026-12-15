@@ -28,3 +28,4 @@ export { CreateWaterAlertsTables1785917644000 } from "./1785917644000-CreateWate
 export { CreateWaterOpsAlerts1791536637000 } from "./1791536637000-CreateWaterOpsAlerts";
 export { DeleteByacServiceStatusRow1796142059129 } from "./1796142059129-DeleteByacServiceStatusRow";
 export { AddCamsDeliveredAtToFormSubmissions1796400240000 } from "./1796400240000-AddCamsDeliveredAtToFormSubmissions";
+export { AddUploadKeyGinIndexes1796486400000 } from "./1796486400000-AddUploadKeyGinIndexes";
