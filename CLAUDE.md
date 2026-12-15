@@ -221,6 +221,28 @@ pnpm test:types      # nx affected -t test:types: tsc --noEmit in each project t
 pnpm test:pr         # what CI checks, for affected projects: oxlint, types, tests, build + format
 ```
 
+### What to test
+
+A test checks behaviour that a user or a caller can see, at the cheapest
+layer that can see it, and it changes only when that behaviour changes
+([ADR 0144](docs/decisions/0144-tests-check-behaviour-at-the-cheapest-layer-that-can-see-it.md)).
+
+- Write a test for new behaviour, and for a bug fix (one that fails without
+  the fix). A rename, a copy change, config or a refactor adds no test.
+- Test pure logic through its exports. Test a route over HTTP with a real
+  database, and a screen with its real modules. Mock only the edges: network,
+  clock, AWS, third-party SDKs, browser APIs that jsdom lacks. Never
+  `vi.mock` the repo's own modules.
+- A refactor changes no tests. If one has to, it checked the implementation:
+  rewrite it to check behaviour, and say so in the PR.
+- Don't assert page copy, labels, recipe JSON or field lists, unless the text
+  is the behaviour (an error message). Don't add per-form recipe specs. A rule
+  every form must follow goes in the repo checks, once.
+- Delete tests with the feature they cover. Keep one test file for each
+  feature or route group.
+- Coverage gates track branches only. Don't write a test just to cover a
+  line.
+
 ### Targets live in package.json scripts
 
 Each project's commands are its package.json scripts. nx infers a target from
