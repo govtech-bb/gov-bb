@@ -809,6 +809,12 @@ importers:
       '@faker-js/faker':
         specifier: ^10.4.0
         version: 10.5.0
+      '@govtech-bb/recipe-converter':
+        specifier: workspace:*
+        version: link:../../packages/recipe-converter
+      '@govtech-bb/registry':
+        specifier: workspace:*
+        version: link:../../packages/registry
       '@playwright/test':
         specifier: ^1.60.0
         version: 1.61.0

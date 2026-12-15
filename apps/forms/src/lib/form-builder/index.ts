@@ -1,6 +1,7 @@
 export { parseDatePart } from "./validation-methods";
 export { fetchContract } from "./form-fetcher";
 export { buildForm } from "./build-form";
+export { answersV2 } from "./answers-v2";
 export {
   buildFormV2,
   savedValuesV2,
