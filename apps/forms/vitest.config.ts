@@ -41,6 +41,10 @@ export default defineConfig({
         replacement: r("../../packages/form-runtime/src/index.ts"),
       },
       {
+        find: "@govtech-bb/recipe-converter",
+        replacement: r("../../packages/recipe-converter/src/index.ts"),
+      },
+      {
         find: "@govtech-bb/registry",
         replacement: r("../../packages/registry/src/index.ts"),
       },
