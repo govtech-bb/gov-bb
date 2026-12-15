@@ -64,8 +64,8 @@ runbook makes. Its Environmental Health forms (every recipe with a
 `catchmentRouting` block, such as `apply-for-temporary-restaurant-permit` and
 `request-an-environmental-health-officer`) route by **polyclinic catchment**.
 So the `programme_code` a form sends is not fixed. The API chooses it for each
-submission from the event's catchment: the coordinates (point-in-polygon), or
-else the parish.
+submission from the catchment of the location in the form: the address
+coordinates (point-in-polygon), or else the parish.
 
 **These forms no longer send an MDA notification email — CaMS is the only route
 (#3962).** The per-polyclinic `catchment.mdaEmail` notification was removed from
@@ -173,7 +173,9 @@ curl -s -H "Authorization: Bearer $MONITORING_API_TOKEN" \
   https://<api-host>/monitoring/webhook-destinations
 ```
 
-The result is in `data.programmes`:
+The result is in `data.programmes`. It is separate from the destinations audit
+fields in `data` (see [Deploy-time audit](#deploy-time-audit)), so
+`data.programmes.ok` and `data.ok` are two different checks.
 
 ```jsonc
 {
