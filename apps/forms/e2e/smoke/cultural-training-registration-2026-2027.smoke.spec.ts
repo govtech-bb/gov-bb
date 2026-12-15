@@ -22,8 +22,9 @@
  *    neither.
  *  - `date-of-birth` has no age limit; the age it gives only picks the route
  *    (under 17 shows the parent steps).
- *  - On the "myself" route, `applicant-email` and `applicant-telephone` are
- *    required at 17 or over and optional under 17. The "someone-else" route
+ *  - On the "myself" route, `applicant-email` and `applicant-telephone` show
+ *    (required) at 17 or over, and optional `young-applicant-email` and
+ *    `young-applicant-telephone` show under 17. The "someone-else" route
  *    shows optional `young-person-email` and `young-person-telephone` instead.
  *  - `emergency-contact` comes straight after the contact details steps
  *    (after `parent-contact-details`, which may be hidden). It is skipped when
@@ -42,8 +43,8 @@
  * Test 1, a parent registering a 12-year-old, reveals the school name,
  * experience for 1 of its 2 areas, medical conditions "allergies" and "other",
  * a club, "Other" for how they found out, and a separate
- * emergency contact with their own address. The young person lives with the
- * parent, so their own address fields stay hidden.
+ * emergency contact with their own address. The young person doesn't live with
+ * the parent, so their own address fields show once that question is answered.
  * Test 2, a 16-year-old registering themselves, takes the parent route and
  * leaves their own email and telephone blank. The parent lives with them and
  * is their emergency contact, so that step is skipped. The experience,
@@ -156,7 +157,16 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
       page.locator(`[id="${step}_applicant-email"]`),
       "the self-registering email field must not show on this route",
     ).toHaveCount(0);
+    await expect(
+      page.locator(`[id="${step}_young-person-address-line-1"]`),
+      "the address must stay hidden until the same-address question is answered",
+    ).toHaveCount(0);
     await selectRadio(page, step, "applicant-same-address-as-guardian", "yes");
+    await expect(
+      page.locator(`[id="${step}_young-person-address-line-1"]`),
+    ).toHaveCount(0);
+    await selectRadio(page, step, "applicant-same-address-as-guardian", "no");
+    await fillAddress(page, step, "young-person");
     await advance(page, step);
 
     // ─── Their emergency contact (the guardian said they are not it) ─────────
@@ -260,6 +270,15 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
 
     // ─── Your contact details: email and telephone optional under 17 ─────────
     step = expectStep(page, "applicant-contact-details", { exact: true });
+    for (const id of ["young-applicant-email", "young-applicant-telephone"]) {
+      await expect(page.locator(`label[for="${step}_${id}"]`)).toContainText(
+        "(optional)",
+      );
+    }
+    await expect(
+      page.locator(`[id="${step}_applicant-email"]`),
+      "the 17-or-over email field must not show under 17",
+    ).toHaveCount(0);
     await fillAddress(page, step, "applicant");
     await advance(page, step);
 
@@ -334,6 +353,11 @@ test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
 
     // ─── Your contact details: email is required at 17 or over ───────────────
     step = expectStep(page, "applicant-contact-details", { exact: true });
+    for (const id of ["applicant-email", "applicant-telephone"]) {
+      await expect(
+        page.locator(`label[for="${step}_${id}"]`),
+      ).not.toContainText("(optional)");
+    }
     await fillField(page, step, "applicant-email", "smoke-test@example.com");
     await fillField(page, step, "applicant-telephone", "246-230-1234");
     await fillAddress(page, step, "applicant");

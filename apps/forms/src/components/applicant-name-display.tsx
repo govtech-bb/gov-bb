@@ -1,8 +1,13 @@
 import { useStore, type AnyFormApi } from "@tanstack/react-form";
-import type { FormValues } from "@forms/types";
+import type { DeclarantNameSource } from "@govtech-bb/form-types";
+import type { ClientFormStep, FormValues } from "@forms/types";
+import { getVisibleValues } from "@forms/lib";
 
 interface ApplicantNameDisplayProps {
   form: AnyFormApi;
+  steps: ClientFormStep[];
+  declarantName?: DeclarantNameSource[];
+  declarantLabel?: string;
 }
 
 /**
@@ -61,25 +66,82 @@ function findNamePart(
   return undefined;
 }
 
-/** The current local date formatted as DD/MM/YYYY. */
-function formatToday(date = new Date()): string {
-  const dd = String(date.getDate()).padStart(2, "0");
-  const mm = String(date.getMonth() + 1).padStart(2, "0");
-  const yyyy = date.getFullYear();
-  return `${dd}/${mm}/${yyyy}`;
+type NameParts = { first?: string; middle?: string; last?: string };
+
+const filled = (value: unknown) =>
+  typeof value === "string" && value.trim() !== "" ? value : undefined;
+
+/** The name parts of the first source on a visible step with a first or last
+ * name. Only visible answers count, so a route the user switched away from
+ * can't put its name on the declaration. */
+function findDeclarantName(
+  values: FormValues,
+  steps: ClientFormStep[],
+  sources: DeclarantNameSource[],
+): NameParts {
+  const visible = getVisibleValues(steps, values);
+  for (const source of sources) {
+    const answers = visible[source.stepId];
+    if (!answers || Array.isArray(answers)) continue;
+    const first = filled(answers[source.first]);
+    const last = filled(answers[source.last]);
+    if (!first && !last) continue;
+    const middle = source.middle ? filled(answers[source.middle]) : undefined;
+    return { first, middle, last };
+  }
+  return {};
+}
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+function ordinal(day: number): string {
+  if (day >= 11 && day <= 13) return `${day}th`;
+  const endings: Record<number, string> = { 1: "st", 2: "nd", 3: "rd" };
+  return `${day}${endings[day % 10] ?? "th"}`;
+}
+
+/** The current local date in the content style guide's written format, e.g.
+ * "December 11th, 2026". A numeric date like 11/12/2026 reads as 12 November
+ * to anyone used to US dates. */
+export function formatToday(date = new Date()): string {
+  return `${MONTHS[date.getMonth()]} ${ordinal(date.getDate())}, ${date.getFullYear()}`;
 }
 
 export default function ApplicantNameDisplay({
   form,
+  steps,
+  declarantName,
+  declarantLabel = "Applicant's name:",
 }: ApplicantNameDisplayProps) {
   const formValues = useStore(
     form.store,
     (state) => state.values as FormValues,
   );
 
-  const firstName = findNamePart(formValues, NAME_PART_IDS.first);
-  const middleName = findNamePart(formValues, NAME_PART_IDS.middle);
-  const lastName = findNamePart(formValues, NAME_PART_IDS.last);
+  const {
+    first: firstName,
+    middle: middleName,
+    last: lastName,
+  } = declarantName
+    ? findDeclarantName(formValues, steps, declarantName)
+    : {
+        first: findNamePart(formValues, NAME_PART_IDS.first),
+        middle: findNamePart(formValues, NAME_PART_IDS.middle),
+        last: findNamePart(formValues, NAME_PART_IDS.last),
+      };
 
   if (!firstName && !lastName) {
     return null;
@@ -90,7 +152,7 @@ export default function ApplicantNameDisplay({
   return (
     <div className="form-page__applicant">
       <p>
-        <strong>Applicant&apos;s name: </strong> {fullName}
+        <strong>{declarantLabel} </strong> {fullName}
       </p>
       <p>
         <strong>Date: </strong> {formatToday()}

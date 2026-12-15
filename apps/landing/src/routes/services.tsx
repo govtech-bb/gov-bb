@@ -11,7 +11,7 @@ import { deriveVisibilityOverlay } from '../lib/service-status'
 export const Route = createFileRoute('/services')({
   head: () =>
     pageHead(
-      'Alpha services',
+      'Government services',
       'Browse all digital government services available on alpha.gov.bb.',
       { path: '/services' },
     ),
@@ -68,7 +68,7 @@ function ServicesPage() {
       <section className="pt-4 pb-8">
         <div className="govbb-width-container">
           <Heading as="h1" className="mb-s">
-            Alpha services
+            Government services
           </Heading>
           <Text as="p" className="mb-s">
             These services are in alpha.
@@ -96,7 +96,7 @@ function ServicesPage() {
               ))}
             </ul>
           ) : (
-            <Text as="p">No alpha services yet.</Text>
+            <Text as="p">No government services yet.</Text>
           )}
         </div>
       </section>

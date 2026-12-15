@@ -126,7 +126,8 @@ export type SitePageSummary = z.infer<typeof SitePageSummary>;
 /**
  * Where a pending revision stands: an editor submits a `draft`, and an
  * approver rejects or publishes a `submitted` one (#3199). Taking the page
- * out of public view while it waits closes it as `discarded` (#3203).
+ * out of public view while it waits closes it as `discarded` (#3203), and so
+ * does its submitter or a contributor taking it back (#4160).
  */
 export const REVISION_STATUSES = [
   "draft",
@@ -171,7 +172,10 @@ export const PendingRevision = z.object({
   decided_by: z
     .string()
     .nullable()
-    .describe("The user id of the approver who rejected or published it."),
+    .describe(
+      "The user id of the approver who rejected or published it, or of " +
+        "whoever discarded it.",
+    ),
   decided_at: z.iso.datetime().nullable(),
   comment: z.string().nullable().describe("Why the approver rejected it."),
   created_at: z.iso.datetime(),
@@ -535,6 +539,15 @@ export class RevisionStateConflict extends Error {
     message: string,
   ) {
     super(message);
+  }
+}
+
+/** An editor tried to discard a revision they neither changed nor submitted (#4160). */
+export class NotRevisionAuthor extends Error {
+  /** Stable protocol-projection discriminator. */
+  readonly _tag = "NotRevisionAuthor" as const;
+  constructor() {
+    super("You can only discard a change you made or submitted.");
   }
 }
 

@@ -734,6 +734,20 @@ test("the menu names the editor's screens, folded to icons beside a service's ow
   await until(() => expect(document.body.textContent).toContain("No categories yet"));
 });
 
+test("Forms in the menu opens the Forms screen on its own", async () => {
+  const h = await mountWorkspace("/services");
+  await act(async () => menuLink("Forms")?.click());
+  await until(() => expect(document.querySelector("h1")?.textContent).toBe("Forms"));
+
+  expect(h.router.state.location.pathname).toBe("/forms");
+  expect([...document.querySelectorAll("h1")].map((heading) => heading.textContent)).toEqual([
+    "Forms",
+  ]);
+  expect(document.title).toBe("Forms – GovBB editor");
+  expect(menuLink("Forms")?.getAttribute("aria-current")).toBe("page");
+  expect(document.querySelector("header a")?.textContent).toBe("Forms");
+});
+
 test.each(sitePages)(
   "Site pages opens $url without a service or a category, and its saved change reopens",
   async (page) => {

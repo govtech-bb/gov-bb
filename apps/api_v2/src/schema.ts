@@ -489,7 +489,7 @@ export const pageRevisions = pgTable(
       withTimezone: true,
       precision: 3,
     }),
-    // Who rejected or published it, and when.
+    // Who rejected, published or discarded it, and when.
     decidedBy: text("decided_by"),
     decidedAt: timestamp("decided_at", { withTimezone: true, precision: 3 }),
     // Why it was rejected.

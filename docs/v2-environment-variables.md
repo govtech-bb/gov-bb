@@ -37,7 +37,7 @@ These are set on the ECS task definition and parsed by `apps/api_v2/src/config.t
 | `REVIEW_NOTIFICATIONS` | optional | `off` by default. `ses` also needs `SES_FROM_ADDRESS` and a task role allowed `ses:SendEmail`. Production refuses `log` |
 | `SES_FROM_ADDRESS`, `SES_REGION` | when `ses` | The same sender as `apps/api`. The region falls back to `AWS_DEFAULT_REGION`, then `us-east-1` |
 | `API_V2_EMAIL_MOVES` | sandbox only | The one-off GitHub to Workspace account move (#3418). Staging and prod have no users to move. Remove it once everyone has moved |
-| `SEED`, `AUTH_BYPASS` | **must be unset** | Production refuses `SEED`. `AUTH_BYPASS` is for local use only (#3342) |
+| `SEED` | **must be unset** | Production refuses it |
 
 ## editor_v2
 

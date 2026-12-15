@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { categoryLabel } from "../api/categories";
-import { ApiFailure, isText, type ApiRevision, type EditorApi } from "../api/client";
+import { ApiFailure, isText, type ApiPage, type ApiRevision, type EditorApi } from "../api/client";
 import type { Outcome } from "../api/write-attempt";
 import { writes } from "../api/writes";
 import { useWrite } from "./use-write";
@@ -14,6 +14,7 @@ import {
   reviewQueueQuery,
   revisionQuery,
   permissionsQuery,
+  servicesQuery,
 } from "../api/queries";
 import { Badge } from "../ui/badge";
 import { Banner } from "../ui/banner";
@@ -31,6 +32,8 @@ import { lineDiff } from "./line-diff";
 import { listLoadView } from "./list-load-view";
 import { LoadFailure } from "./load-failure";
 import { brokenLinks, linkConfirmation, linksInMarkdown } from "./broken-links";
+import { useDiscardChange } from "./discard-change";
+import { serviceOf } from "./service-pages";
 
 const when = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
@@ -45,7 +48,17 @@ const At = ({ value }: { value: string }) => (
 export function ReviewQueueScreen({ api }: { api: EditorApi }) {
   const queue = useQuery(reviewQueueQuery(api));
   const load = listLoadView(queue, "the review queue");
-  const approver = useQuery(permissionsQuery(api)).data?.includes("pages:publish") ?? false;
+  const permissions = useQuery(permissionsQuery(api)).data;
+  const approver = permissions?.includes("pages:publish") ?? false;
+  const editor = permissions?.includes("pages:edit") ?? false;
+  const me = useQuery(employeeIdQuery(api)).data;
+
+  // The row has gone, so the focus goes to the screen
+  const discard = useDiscardChange(
+    api,
+    () => toast("Change discarded", { description: "The page is back to its live content." }),
+    () => document.getElementById("workspace-content"),
+  );
 
   return (
     <>
@@ -82,10 +95,21 @@ export function ReviewQueueScreen({ api }: { api: EditorApi }) {
                 Submitted by {entry.submitted_by_name ?? "a former employee"} on{" "}
                 <At value={entry.submitted_at} />
               </span>
+              {/* A queue entry doesn't list who saved to it: they discard it from the change or the page */}
+              {editor && !!me && entry.submitted_by === me && (
+                <Button
+                  variant="secondary"
+                  className="mt-1 w-fit"
+                  onClick={() => discard.offer({ pageId: entry.page_id, submitted: true })}
+                >
+                  Discard change…<span className="sr-only"> {entry.title}</span>
+                </Button>
+              )}
             </li>
           ))}
         </ul>
       )}
+      {discard.dialog}
     </>
   );
 }
@@ -257,20 +281,13 @@ const MAX_COMMENT = 2000;
  * One page's change against its live page. An approver publishes or rejects it at the version shown; anyone else
  * reads it only.
  */
-export function ReviewScreen({
-  api,
-  pageId,
-  selfApproval = false,
-}: {
-  api: EditorApi;
-  pageId: string;
-  /** Whether the API lets someone decide on their own change, as it does for one local developer under the auth bypass. */
-  selfApproval?: boolean;
-}) {
+export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const revision = useQuery(revisionQuery(api, pageId));
-  const approver = useQuery(permissionsQuery(api)).data?.includes("pages:publish") ?? false;
+  const permissions = useQuery(permissionsQuery(api)).data;
+  const approver = permissions?.includes("pages:publish") ?? false;
+  const editor = permissions?.includes("pages:edit") ?? false;
   const me = useQuery(employeeIdQuery(api)).data;
 
   const submitter = useQuery(reviewQueueQuery(api)).data?.find(
@@ -379,6 +396,15 @@ export function ReviewScreen({
   };
 
   const gone = useRef<HTMLDivElement>(null);
+  // The live page the editor's discard left, for the way back to it
+  const [discarded, setDiscarded] = useState<ApiPage>();
+  const discard = useDiscardChange(api, setDiscarded, () => gone.current);
+
+  const services = useQuery({
+    ...servicesQuery(api),
+    enabled: discarded?.id === pageId,
+  }).data;
+
   const missing = revision.error instanceof ApiFailure && revision.error.status === 404;
   // A failed read keeps the last data, so with it the change was on screen and has gone since
   const vanished = missing && !!revision.data && !protectingDecision;
@@ -389,8 +415,14 @@ export function ReviewScreen({
     // Decided elsewhere while open: say so, rather than drop the dialog and the comment in it unexplained
     if (deciding && !decide.outcome)
       setScreenError(
-        "Another approver published or rejected this change while you were reviewing it.",
+        "This change was published, rejected or discarded while you were reviewing it.",
       );
+    // A decision refused as out of date, such as on a change its editor discarded, has nothing newer to review
+    else if (
+      !unanswered.current &&
+      (publish.outcome?.kind === "conflict" || reject.outcome?.kind === "conflict")
+    )
+      setScreenError(refusal({ kind: "missing" }, "publish").message);
     setDeciding(undefined);
     // Its controls have gone, so the focus goes to what says why
     gone.current?.focus();
@@ -440,16 +472,50 @@ export function ReviewScreen({
     </TextLink>
   );
 
-  if (missing && !protectingDecision)
+  if (discarded?.id === pageId) {
+    const service = serviceOf(services, discarded);
+
+    const page = service ? (
+      <Link
+        to="/services/$serviceId/$documentId"
+        params={{ serviceId: service.id, documentId: pageId }}
+      />
+    ) : discarded.parent_id === null && discarded.category_id === null ? (
+      <Link to="/site-pages/$pageId" params={{ pageId }} />
+    ) : undefined;
+
+    return (
+      <div ref={gone} tabIndex={-1} className="outline-none">
+        <EmptyState
+          title="Change discarded"
+          description="The page is back to its live content."
+          actions={
+            <>
+              {back}
+              {page && (
+                <TextLink render={page} className="text-14">
+                  Open the page
+                </TextLink>
+              )}
+            </>
+          }
+        />
+        {discard.dialog}
+      </div>
+    );
+  }
+
+  if (missing && !protectingDecision && !discard.busy)
     return (
       <div ref={gone} tabIndex={-1} className="outline-none">
         {screenError && <Banner tone="error">{screenError}</Banner>}
         <EmptyState
           kind="not-found"
           title="Nothing is waiting for review on this page"
-          description="It may have been published or rejected, or discarded when the page was taken out of public view."
+          description="It may have been published, rejected or discarded."
           actions={back}
         />
+        {discard.dialog}
       </div>
     );
 
@@ -468,11 +534,13 @@ export function ReviewScreen({
   const change = deciding?.snapshot ?? revision.data;
   const status = STATUS[change.status];
 
-  // The API refuses anyone who worked on the change, unless it allows self-approval
-  const own =
-    !selfApproval && !!me && (change.submitted_by === me || change.contributors.includes(me));
+  // The API refuses anyone who worked on the change
+  const own = !!me && (change.submitted_by === me || change.contributors.includes(me));
 
   const decidable = approver && !own && change.status === "submitted";
+
+  // The API discards only a draft or a change waiting for review, for whoever worked on it
+  const discardable = editor && own && (change.status === "draft" || change.status === "submitted");
 
   return (
     <>
@@ -531,6 +599,23 @@ export function ReviewScreen({
           </p>
         )
       )}
+      {discardable && (
+        <Button
+          size="md"
+          variant="secondary"
+          className="mt-4"
+          onClick={() =>
+            discard.offer({
+              pageId,
+              submitted: change.status === "submitted",
+              revision: revision.data,
+            })
+          }
+        >
+          Discard change…
+        </Button>
+      )}
+      {discard.dialog}
       <ConfirmDialog
         open={deciding?.decision === "publish"}
         onOpenChange={(next) => {

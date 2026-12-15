@@ -3,23 +3,26 @@ import { chromium } from "./playwright.mjs";
 
 // Opt-in, against a real api_v2 and its database: nothing here is intercepted. Set up as for categories-live.mjs,
 // but start api_v2 with SEED=true over a fresh disposable database, so it holds the estate's two site pages as
-// seeded. Every run leaves a pending revision on each of them, so run it once per database.
+// seeded. Every run leaves a pending revision on each of them, so run it once per database. An editor's session
+// will do: `pnpm dev-session` in api_v2.
 //
-//   node scripts/browser/site-pages-live.mjs http://localhost:43108/ [api-origin] [screenshot-dir]
+//   EDITOR_SESSION_COOKIE=... node scripts/browser/site-pages-live.mjs http://localhost:43108/ [api-origin] [screenshot-dir]
 
-const [baseURL, apiOrigin = "http://127.0.0.1:43107", shots = "/tmp/site-pages-live"] =
+const [baseURL, apiOrigin = "http://localhost:43107", shots = "/tmp/site-pages-live"] =
   process.argv.slice(2);
 
-if (!baseURL) {
+const session = process.env.EDITOR_SESSION_COOKIE ?? "";
+
+if (!baseURL || !session.includes("=")) {
   console.error(
-    "Usage: node scripts/browser/site-pages-live.mjs <editor-url> [api-origin] [screenshot-dir]",
+    "Usage: EDITOR_SESSION_COOKIE=<name=value> node scripts/browser/site-pages-live.mjs <editor-url> [api-origin] [screenshot-dir]",
   );
   process.exit(2);
 }
 
-/** A read straight from api_v2: as the bypass's developer for editor routes, as the public for the site's. */
+/** A read straight from api_v2, with the session: the editor's for editor routes, the public's for the site's. */
 const read = async (path) => {
-  const response = await fetch(new URL(path, apiOrigin));
+  const response = await fetch(new URL(path, apiOrigin), { headers: { cookie: session } });
   assert.equal(response.status, 200, path);
 
   return response.json();
@@ -61,6 +64,13 @@ const run = Date.now().toString(36);
 const browser = await chromium.launch();
 
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+
+// A cookie belongs to a host, not a port, so the editor's host sends it to the API too
+const [cookie, ...value] = session.split("=");
+
+await context.addCookies([
+  { name: cookie, value: value.join("="), url: baseURL, httpOnly: true, sameSite: "Lax" },
+]);
 
 const page = await context.newPage();
 

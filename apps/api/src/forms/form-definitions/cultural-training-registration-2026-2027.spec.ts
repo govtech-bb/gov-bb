@@ -8,10 +8,12 @@ import {
 import {
   classifyRecipientField,
   serviceContractRecipeSchema,
+  type Primitive,
   type ServiceContract,
   type SubmissionValues,
 } from "@govtech-bb/form-types";
 import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { validateField } from "@govtech-bb/form-validation";
 import { ExpressionsModule } from "@/expressions/expressions.module";
 import { ExpressionsService } from "@/expressions/expressions.service";
 
@@ -126,6 +128,32 @@ describe("cultural-training-registration-2026-2027 applicant email recipient", (
   });
 });
 
+describe("cultural-training-registration-2026-2027 declarant name", () => {
+  // The declaration shows the first source on a visible step, so every name
+  // field it names must exist or the guardian route falls back to the child.
+  it("names only fields that exist on their step", async () => {
+    const c = await contract();
+    const declaration = c.steps.find((s) => s.stepId === "declaration");
+    expect(declaration?.declarantName?.map((s) => s.stepId)).toEqual([
+      "guardian-details",
+      "applicant-details",
+    ]);
+    for (const { stepId, ...parts } of declaration?.declarantName ?? []) {
+      const fieldIds = c.steps
+        .find((s) => s.stepId === stepId)
+        ?.elements.map((e) => e.fieldId);
+      expect(fieldIds).toEqual(expect.arrayContaining(Object.values(parts)));
+    }
+  });
+
+  // "Your name:" fits every declarant: the guardian, or the young person.
+  it("labels the name for whoever is declaring", async () => {
+    const c = await contract();
+    const declaration = c.steps.find((s) => s.stepId === "declaration");
+    expect(declaration?.declarantLabel).toBe("Your name:");
+  });
+});
+
 describe("cultural-training-registration-2026-2027 ID or passport", () => {
   // Barbadians give their national ID; anyone else gives a passport number.
   it.each([
@@ -149,6 +177,45 @@ describe("cultural-training-registration-2026-2027 ID or passport", () => {
       (id) => step?.[id] !== undefined,
     );
     expect(ids).toEqual(kept);
+  });
+});
+
+describe("cultural-training-registration-2026-2027 young person's address", () => {
+  // Someone registering themselves always gives their address. A parent gives
+  // the young person's only after saying it differs from their own, so the
+  // fields must not show while the question is still unanswered. A "no" left
+  // over from the parent route must not show both sets. Each field carries its
+  // own copy of the condition, so every one is checked.
+  const APPLICANT_ADDRESS = [
+    "applicant-address-line-1",
+    "applicant-address-line-2",
+    "applicant-parish",
+  ];
+  const YOUNG_PERSON_ADDRESS = [
+    "young-person-address-line-1",
+    "young-person-address-line-2",
+    "young-person-parish",
+  ];
+  it.each([
+    ["myself", undefined, APPLICANT_ADDRESS],
+    ["myself", "no", APPLICANT_ADDRESS],
+    ["someone-else", undefined, []],
+    ["someone-else", "yes", []],
+    ["someone-else", "no", YOUNG_PERSON_ADDRESS],
+  ])("%s answering %j shows %j", async (who, sameAddress, shown) => {
+    const c = await contract();
+    const values = {
+      "who-are-you-registering": { "who-are-you-registering": who },
+      "applicant-contact-details": {
+        "applicant-same-address-as-guardian": sameAddress,
+      },
+    } as unknown as SubmissionValues;
+    const { activeFieldsByInstance } = evaluateFormConditions(c, values);
+    const active = activeFieldsByInstance.get("applicant-contact-details")?.[0];
+    const ids = [...APPLICANT_ADDRESS, ...YOUNG_PERSON_ADDRESS].filter((id) =>
+      active?.has(id),
+    );
+    expect(ids).toEqual(shown);
   });
 });
 
@@ -178,5 +245,214 @@ describe("cultural-training-registration-2026-2027 photo permission label", () =
       ?.elements?.find((e) => e.fieldId === "photo-permission");
     if (!field) throw new Error("photo-permission is missing");
     expect(resolveFieldLabel(field, values)).toBe(expected);
+  });
+});
+
+describe("cultural-training-registration-2026-2027 parent or guardian agreement", () => {
+  const AGREEMENT_FIELDS = ["guardian-confirmed", "parent-confirmed"];
+
+  it.each([
+    [
+      "a 16-year-old registering themselves",
+      answers("myself", 16),
+      ["parent-confirmed"],
+    ],
+    ["a 17-year-old registering themselves", answers("myself", 17), []],
+    [
+      "a parent registering a 16-year-old",
+      answers("someone-else", 16),
+      ["guardian-confirmed"],
+    ],
+    [
+      "a parent registering a 17-year-old",
+      answers("someone-else", 17),
+      ["guardian-confirmed"],
+    ],
+  ])("shows %s the right box", async (_, values, shown) => {
+    const c = await contract();
+    const { activeFieldsByInstance } = evaluateFormConditions(c, values);
+    const active = activeFieldsByInstance.get("declaration")?.[0];
+    if (!active) throw new Error("declaration step is missing");
+    expect(AGREEMENT_FIELDS.filter((id) => active.has(id))).toEqual(shown);
+  });
+
+  // The young person ticks this box themselves. The wording was agreed with
+  // DOYA (#4189), so a builder or AI edit that changes it should fail CI.
+  it("asks a 16-year-old to confirm they have consent, in the agreed wording", async () => {
+    const c = await contract();
+    const field = c.steps
+      .find((s) => s.stepId === "declaration")
+      ?.elements?.find((e) => e.fieldId === "parent-confirmed");
+    if (!field) throw new Error("parent-confirmed is missing");
+    expect(field.options?.map((o) => o.label)).toEqual([
+      "I confirm that I have the consent of my parent or guardian to complete this registration.",
+    ]);
+    expect(field.validations?.required?.error).toBe(
+      "Confirm that you have the consent of your parent or guardian to complete this registration.",
+    );
+  });
+});
+
+describe("cultural-training-registration-2026-2027 email and telephone", () => {
+  // "(optional)" comes from a field's static required rule, so whoever may
+  // leave email and telephone blank must get fields that are always optional.
+  const CONTACT_FIELDS = [
+    "applicant-email",
+    "applicant-telephone",
+    "young-applicant-email",
+    "young-applicant-telephone",
+    "young-person-email",
+    "young-person-telephone",
+  ];
+
+  it.each([
+    [
+      "a 16-year-old registering themselves",
+      answers("myself", 16),
+      { "young-applicant-email": false, "young-applicant-telephone": false },
+    ],
+    [
+      "a 17-year-old registering themselves",
+      answers("myself", 17),
+      { "applicant-email": true, "applicant-telephone": true },
+    ],
+    [
+      "a parent registering a 12-year-old",
+      answers("someone-else", 12),
+      { "young-person-email": false, "young-person-telephone": false },
+    ],
+  ])("shows %s the right fields", async (_, values, expected) => {
+    const c = await contract();
+    const { activeFieldsByInstance } = evaluateFormConditions(c, values);
+    const active = activeFieldsByInstance.get("applicant-contact-details")?.[0];
+    const elements = c.steps.find(
+      (s) => s.stepId === "applicant-contact-details",
+    )?.elements;
+    const shown = Object.fromEntries(
+      CONTACT_FIELDS.filter((id) => active?.has(id)).map((id) => {
+        const rule = elements?.find((e) => e.fieldId === id)?.validations
+          ?.required;
+        return [id, rule !== undefined && rule.value !== false];
+      }),
+    );
+    expect(shown).toEqual(expected);
+  });
+});
+
+describe("cultural-training-registration-2026-2027 which school", () => {
+  // DOYA asked which school, to see whether school outreach is reaching
+  // anyone. Only "School" asks it, and it is optional.
+  const OPTIONS = [
+    "community-outreach",
+    "radio",
+    "television",
+    "newspaper",
+    "social-media",
+    "friend-or-family",
+    "church-or-community-group",
+    "other",
+  ];
+  it.each<[string, boolean]>([
+    ["school", true],
+    ...OPTIONS.map((option): [string, boolean] => [option, false]),
+  ])("%s keeps the school answer: %s", async (option, kept) => {
+    const c = await contract();
+    const values = {
+      "how-did-you-find-out": {
+        "how-did-you-find-out": option,
+        "how-did-you-find-out-school": "Harrison College",
+      },
+    } as unknown as SubmissionValues;
+    const { visibleValues } = evaluateFormConditions(c, values);
+    const step = (visibleValues as Record<string, Record<string, unknown>>)[
+      "how-did-you-find-out"
+    ];
+    expect(step?.["how-did-you-find-out-school"] !== undefined).toBe(kept);
+  });
+
+  it("is optional", async () => {
+    const c = await contract();
+    const field = c.steps
+      .find((s) => s.stepId === "how-did-you-find-out")
+      ?.elements.find((e) => e.fieldId === "how-did-you-find-out-school");
+    expect(field, "how-did-you-find-out-school is missing").toBeDefined();
+    expect(field!.validations?.required?.value).toBe(false);
+  });
+});
+
+describe("cultural-training-registration-2026-2027 current status", () => {
+  const NOT_BOTH =
+    "Select 'Not working', or select 'Working full-time', 'Working part-time' or 'Self-employed', not both";
+
+  async function currentStatusErrors(selected: string[]) {
+    const c = await contract();
+    const field = c.steps
+      .find((s) => s.stepId === "school-or-work")
+      ?.elements?.find((e) => e.fieldId === "current-status");
+    if (!field) throw new Error("current-status is missing");
+    return validateField(field as unknown as Primitive, selected, {});
+  }
+
+  it("offers vocational training after the school options", async () => {
+    const c = await contract();
+    const field = c.steps
+      .find((s) => s.stepId === "school-or-work")
+      ?.elements?.find((e) => e.fieldId === "current-status") as unknown as {
+      options: { label: string; value: string }[];
+    };
+    expect(field.options.map((o) => o.value)).toEqual([
+      "working-full-time",
+      "working-part-time",
+      "self-employed",
+      "at-school-full-time",
+      "at-school-part-time",
+      "vocational-training",
+      "not-working",
+      "other",
+    ]);
+    expect(
+      field.options.find((o) => o.value === "vocational-training")?.label,
+    ).toBe(
+      "Doing vocational training or a course, for example City and Guilds or NVQ",
+    );
+  });
+
+  it.each(["working-full-time", "working-part-time", "self-employed"])(
+    "rejects not-working with %s",
+    async (working) => {
+      expect(await currentStatusErrors(["not-working", working])).toEqual([
+        NOT_BOTH,
+      ]);
+    },
+  );
+
+  it.each([
+    [["not-working", "at-school-full-time"]],
+    [["not-working", "at-school-part-time"]],
+    [["not-working", "other"]],
+    [["working-part-time", "at-school-part-time", "self-employed"]],
+    [["not-working", "vocational-training"]],
+    [["working-full-time", "vocational-training"]],
+  ])("accepts %j", async (selected) => {
+    expect(await currentStatusErrors(selected)).toEqual([]);
+  });
+
+  it.each<[string, boolean]>([
+    ["at-school-full-time", true],
+    ["at-school-part-time", true],
+    ["vocational-training", false],
+  ])("%s keeps the school name: %s", async (status, kept) => {
+    const c = await contract();
+    const values = {
+      "school-or-work": {
+        "current-status": [status],
+        "school-name": "Harrison College",
+      },
+    } as unknown as SubmissionValues;
+    const { visibleValues } = evaluateFormConditions(c, values);
+    const step = (visibleValues as Record<string, Record<string, unknown>>)[
+      "school-or-work"
+    ];
+    expect(step?.["school-name"] !== undefined).toBe(kept);
   });
 });

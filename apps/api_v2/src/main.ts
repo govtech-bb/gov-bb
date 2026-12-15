@@ -19,12 +19,10 @@ import {
   ping,
   type DatabaseFailure,
 } from "./db";
-import { storedFormRecipes } from "./form-recipes";
+import { storedFormRecipes, storedForms } from "./form-recipes";
 import { migrate } from "./migrate";
-import { authBypass, registerBypassEmployee } from "./adapters/auth-bypass";
-import type { AuthHandler } from "./routes/auth";
 import { People } from "./services/people";
-import { EditorAccess, type EmployeeGate } from "./services/editor-access";
+import { EditorAccess } from "./services/editor-access";
 import { EditorIndex } from "./services/editor-index";
 import { CategoryEditing } from "./services/category-editing";
 import { CollectionEditing } from "./services/collection-editing";
@@ -128,27 +126,8 @@ async function main(): Promise<void> {
     if (shutdown.signal.aborted) return;
     operation = "auth";
     const roles = new PostgresRoles(db);
-    let access: EmployeeGate;
-    let auth: AuthHandler;
-    if (config.authBypass) {
-      logger.warn(
-        "AUTH_BYPASS is on: every editor request runs as a local developer without signing in",
-      );
-      const registered = await registerBypassEmployee(db);
-      if (!registered.ok) {
-        logger.error(
-          { error: registered.error._tag, reason: registered.error.reason },
-          registered.error.message,
-        );
-        process.exitCode = 1;
-        return;
-      }
-      ({ access, auth } = authBypass);
-    } else {
-      const betterAuth = await createBetterAuth(db, config.auth, logger);
-      access = new EditorAccess(betterAuth, roles, config.adminEmails);
-      auth = betterAuth;
-    }
+    const auth = await createBetterAuth(db, config.auth, logger);
+    const access = new EditorAccess(auth, roles, config.adminEmails);
     operation = "http";
     const pages = new PostgresPages(db);
     const mailer = mailerFor(config.notifications, logger);
@@ -163,17 +142,18 @@ async function main(): Promise<void> {
     app = await buildApp({
       resolution: new PageResolution(pages),
       navigation: new SiteNavigation(pages),
-      // One local developer runs the whole review flow (ADR 0134).
+      // An approver never approves their own change (ADR 0134).
       editing: new PageEditing(
         pages,
         () => new Date(),
-        { allowSelfApproval: config.authBypass },
+        { allowSelfApproval: false },
         notifier,
       ),
       index: new EditorIndex(pages),
       categories: new CategoryEditing(pages),
       collections: new CollectionEditing(new PostgresCollections(db)),
       formRecipes: () => storedFormRecipes(db),
+      forms: () => storedForms(db),
       access,
       people: new People(roles, config.auth.allowedDomains),
       tour: new PostgresTour(db),
@@ -192,11 +172,7 @@ async function main(): Promise<void> {
       ready: () => ping(db),
     });
     if (shutdown.signal.aborted) return;
-    // A bypassed API admits any caller, so only this machine may reach it.
-    await app.listen({
-      port: config.port,
-      host: config.authBypass ? "127.0.0.1" : "0.0.0.0",
-    });
+    await app.listen({ port: config.port, host: "0.0.0.0" });
     if (!shutdown.signal.aborted) await once(shutdown.signal, "abort");
   } catch (error) {
     const code =

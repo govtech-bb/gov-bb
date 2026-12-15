@@ -43,7 +43,7 @@ const ACKNOWLEDGEMENTS: Record<string, string[]> = {
   ],
   "bssee-form-b-defer-examination": ["one-opportunity-acknowledged"],
   "camp-director-application": ["suitability-check-consent"],
-  // One per route; only one shows (parent registering, or under 18 alone).
+  // One per route; only one shows (parent registering, or 16 or under alone).
   "cultural-training-registration-2026-2027": [
     "guardian-confirmed",
     "parent-confirmed",

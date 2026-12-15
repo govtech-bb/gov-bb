@@ -27,9 +27,26 @@ export const retryContentRead = (failures: number, error: Error) =>
 export const servicesQuery = (api: EditorApi) =>
   queryOptions({ queryKey: ["content", "services"], queryFn: () => api.services() });
 
+/**
+ * Whether the public site lists About Barbados, from the `GET /categories` answer landing reads (ADR 0132): the site
+ * preview's header shows the link when the live site does (#3343).
+ */
+export const aboutBarbadosListedQuery = (api: EditorApi) =>
+  queryOptions({
+    queryKey: ["content", "site-categories"],
+    queryFn: async () =>
+      (await api.siteCategories()).categories.some(
+        (category) => category.url === "/about-barbados",
+      ),
+  });
+
 /** Existing standalone site pages, separate from the service index. */
 export const sitePagesQuery = (api: EditorApi) =>
   queryOptions({ queryKey: ["content", "site-pages"], queryFn: () => api.sitePages() });
+
+/** The forms api_v2 holds, by title. */
+export const formsQuery = (api: EditorApi) =>
+  queryOptions({ queryKey: ["content", "forms"], queryFn: () => api.forms() });
 
 export const serviceQuery = (api: EditorApi, id: string) =>
   queryOptions({ queryKey: ["content", "service", id], queryFn: () => api.service(id) });

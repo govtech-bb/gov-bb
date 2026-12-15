@@ -4,18 +4,14 @@ import type {
   ClientServiceContract,
   FormMeta,
   RepeatableStepSettings,
-  FormValidation,
   ClientFormStep,
 } from "@forms/types";
-import { buildValidation } from "./validation-builder";
+import { buildDefaultValues } from "./validation-builder";
 import { setupRepeatSteps } from "./helpers/repeatable-helper";
 import { v4 as uuidv4 } from "uuid";
 
 export const buildForm = (contract: ClientServiceContract): FormMeta => {
   markParishesFilledByAddressLookup(contract.steps);
-
-  // Build the per-field validation handlers and defaults.
-  const { defaults, properties }: FormValidation = buildValidation(contract);
 
   // Configure repeatable steps with their minimum and config state
   const repeatSettings: RepeatableStepSettings = {};
@@ -62,8 +58,7 @@ export const buildForm = (contract: ClientServiceContract): FormMeta => {
     steps,
     // Before setupRepeatSteps split them — what the printed confirmation reads.
     contractSteps: contract.steps,
-    defaultValues: defaults,
-    validationProperties: properties,
+    defaultValues: buildDefaultValues(contract),
     repeatSettings,
     idempotencyKey,
   };

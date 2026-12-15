@@ -1726,6 +1726,7 @@ describe("employee access", () => {
     ["GET", "/editor/page-paths"],
     ["GET", "/editor/site-pages"],
     ["HEAD", "/editor/site-pages"],
+    ["GET", "/editor/forms"],
     ["GET", "/services/not-a-uuid"],
     ["GET", "/editor/categories"],
     ["HEAD", "/editor/categories"],

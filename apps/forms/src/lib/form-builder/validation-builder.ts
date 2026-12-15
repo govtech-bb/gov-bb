@@ -3,11 +3,10 @@ import type {
   ClientServiceContract,
   ClientPrimitive,
   FieldValidationProperties,
-  FormValidation,
 } from "@forms/types";
 import type { AnyFieldApi, AnyFormApi } from "@tanstack/react-form";
 import { valueIsEmpty } from "./validation-methods";
-import { getVisibleFields } from "./helpers/behavior-helper";
+import { getVisibleFields, isFieldOptional } from "./helpers/behavior-helper";
 import { buildStepScopedValues } from "./helpers/value-tree";
 import { placeBeingLocated, ROUTING_COORDINATE } from "../api/geocode";
 import { uploadBlock, uploadBlockCode } from "../api/files";
@@ -16,35 +15,24 @@ import {
   validateField,
   validateFieldEntries,
 } from "@govtech-bb/form-validation";
-import { evaluateCondition } from "@govtech-bb/form-conditions";
 import type {
   FieldValue,
-  OptionalIfBehaviour,
   Primitive,
   SubmissionValues,
 } from "@govtech-bb/form-types";
 
-export const buildValidation = (
+export const buildDefaultValues = (
   contract: ClientServiceContract,
-): FormValidation => {
-  const fieldValidationProperties: Record<string, FieldValidationProperties> =
-    {};
+): Record<string, FieldValue> => {
   const defaults: Record<string, FieldValue> = {};
-
   for (const step of contract.steps) {
     for (const field of step.fields) {
-      fieldValidationProperties[field.id] =
-        buildFieldValidationProperties(field);
       if (field.htmlType !== "content" && field.defaultValue) {
         defaults[field.id] = field.defaultValue;
       }
     }
   }
-
-  return {
-    properties: fieldValidationProperties,
-    defaults,
-  };
+  return defaults;
 };
 
 const clientPrimitiveToPrimitive = (field: ClientPrimitive): Primitive => {
@@ -71,39 +59,17 @@ const stripRequired = (primitive: Primitive): Primitive => {
   return { ...primitive, validations };
 };
 
-// The field is optional when it carries at least one `optionalIf` behaviour and
-// *every* one matches (AND semantics, consistent with `fieldConditionalOn`).
-// Conditions are evaluated with the shared `@govtech-bb/form-conditions`
-// evaluator — the same one `apps/api` uses — so the client's optional verdict
-// matches the server's for the same values. A behaviour with no explicit
-// `targetStepId` resolves against the field's own step (the historical
-// fallback). Conditions inside a repeatable step resolve instance-locally
-// because `handleMissingTargetStepIds` has already rewritten their
-// `targetStepId` to the synthetic instance step.
-const isOptionalNow = (
-  behaviours: ClientPrimitive["behaviours"],
-  fieldStepId: string,
-  allValues: SubmissionValues,
-): boolean => {
-  const optionalIfs = (behaviours ?? []).filter(
-    (b): b is OptionalIfBehaviour => b.type === "optionalIf",
-  );
-  if (optionalIfs.length === 0) return false;
-  return optionalIfs.every((b) => {
-    const behaviour = b.targetStepId ? b : { ...b, targetStepId: fieldStepId };
-    // Always has a target step, so the flat, step-less lookup is never read.
-    return evaluateCondition(behaviour, allValues, {});
-  });
-};
-
 // The primitive to validate the field against: without its `required` rule
-// while its optionalIf conditions match.
+// while its optionalIf conditions match. `formValues` is the form state with the
+// field's live value in it.
 const primitiveForValues = (
   field: ClientPrimitive,
   primitive: Primitive,
-  allValues: SubmissionValues,
+  formValues: Record<string, unknown>,
+  steps: ClientFormStep[],
 ): Primitive =>
-  isOptionalNow(field.behaviours, field.stepId, allValues)
+  field.behaviours?.some((b) => b.type === "optionalIf") &&
+  isFieldOptional(field, formValues, steps)
     ? stripRequired(primitive)
     : primitive;
 
@@ -188,11 +154,13 @@ const addressNotLocated = (
   );
 };
 
-// This allows us to recalculate the methods after restoring from cache.
+// `getSteps` returns the live step list: "Add another" replaces it after the
+// validators are built, and optionalIf is judged against it.
 export const buildFieldValidationProperties = (
   field: ClientPrimitive,
+  getSteps: () => ClientFormStep[],
 ): FieldValidationProperties => {
-  const properties = buildRuleValidationProperties(field);
+  const properties = buildRuleValidationProperties(field, getSteps);
   if (field.htmlType === "file") {
     // A file still uploading, or refused, isn't a value yet: say why Continue
     // has to wait before judging the value itself (#2940).
@@ -241,6 +209,7 @@ export const buildFieldValidationProperties = (
 
 const buildRuleValidationProperties = (
   field: ClientPrimitive,
+  getSteps: () => ClientFormStep[],
 ): FieldValidationProperties => {
   // A parish filled from a located address is read-only: the address field
   // already refuses an address that is not located, so it has nothing to check.
@@ -277,6 +246,13 @@ const buildRuleValidationProperties = (
     >;
     return buildValueTrees(field, formValues, value);
   };
+  const primitiveFor = (fieldApi: AnyFieldApi | undefined, value: unknown) =>
+    primitiveForValues(
+      field,
+      primitive,
+      { ...fieldApi?.form?.state?.values, [field.id]: value },
+      getSteps(),
+    );
 
   return {
     onDynamic({ value, fieldApi }) {
@@ -288,7 +264,7 @@ const buildRuleValidationProperties = (
         // optionalIf applies here too: relax `required` when its condition
         // matches, exactly as the general path below does.
         const dateError = validateDateField(
-          primitiveForValues(field, primitive, allValues),
+          primitiveFor(fieldApi, value),
           value,
           allValues,
           stepValues,
@@ -305,7 +281,7 @@ const buildRuleValidationProperties = (
       // `optionalIf` relaxes `required` when its condition matches; the field
       // is never hidden, so only the required rule is dropped before validating.
       const errors = validateField(
-        primitiveForValues(field, primitive, allValues),
+        primitiveFor(fieldApi, value),
         stepValues[field.fieldId],
         allValues,
         stepValues,
@@ -322,10 +298,12 @@ const buildRuleValidationProperties = (
 // the shared `validateFieldEntries`), so the codes match what the user saw —
 // but returns codes instead of the user-facing message strings. Fields with no
 // failures are omitted. `formValues` is the live form state, keyed by the
-// composite field id (`stepId_fieldId`), as `form.state.values`.
+// composite field id (`stepId_fieldId`), as `form.state.values`; `steps` is the
+// live step list optionalIf is judged against.
 export const collectStepErrorCodes = (
   fields: ClientPrimitive[],
   formValues: Record<string, unknown>,
+  steps: ClientFormStep[],
 ): { fieldId: string; codes: string[] }[] => {
   const out: { fieldId: string; codes: string[] }[] = [];
   for (const field of fields) {
@@ -338,7 +316,7 @@ export const collectStepErrorCodes = (
     }
     if (field.htmlType === "show-hide" || field.htmlType === "content")
       continue;
-    const codes = field.validations ? ruleCodes(field, formValues) : [];
+    const codes = field.validations ? ruleCodes(field, formValues, steps) : [];
     // The address gate, judged as on screen: after the field's own rules, and
     // not while a picked place is still being located (#3400).
     if (
@@ -358,6 +336,7 @@ export const collectStepErrorCodes = (
 const ruleCodes = (
   field: ClientPrimitive,
   formValues: Record<string, unknown>,
+  steps: ClientFormStep[],
 ): string[] => {
   const { stepValues, allValues } = buildValueTrees(
     field,
@@ -365,7 +344,12 @@ const ruleCodes = (
     formValues[field.id],
   );
   return validateFieldEntries(
-    primitiveForValues(field, clientPrimitiveToPrimitive(field), allValues),
+    primitiveForValues(
+      field,
+      clientPrimitiveToPrimitive(field),
+      formValues,
+      steps,
+    ),
     stepValues[field.fieldId],
     allValues,
     stepValues,
@@ -388,6 +372,7 @@ export const stepPassesValidation = (
     collectStepErrorCodes(
       getVisibleFields(step, formApi, steps),
       formApi.state.values as Record<string, unknown>,
+      steps,
     ).length === 0
   );
 };

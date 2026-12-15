@@ -63,11 +63,6 @@ export interface AppConfig {
   readonly adminEmails: readonly string[];
   /** GitHub-era users to move to their Workspace address on boot (#3418). */
   readonly emailMoves: readonly EmailMove[];
-  /**
-   * Local development only: skip sign-in and run every editor request as a
-   * fixed developer. Refused in production and unless the editor is local.
-   */
-  readonly authBypass: boolean;
   /** Review emails to approvers and submitters; off unless an environment turns them on. */
   readonly notifications: NotificationsConfig;
 }
@@ -164,7 +159,6 @@ const environment = z
           )
           .min(1),
       ),
-    AUTH_BYPASS: z.enum(["true", "false"]).optional(),
     PREVIEW_SECRET: z.string().min(1).optional(),
     LANDING_SECRET: z.string().min(1).optional(),
     FORM_RECIPES_SECRET: z.string().min(1).optional(),
@@ -206,26 +200,12 @@ const environment = z
   })
   .superRefine((value, context) => {
     // Without an admin nobody can grant approver, so nobody can change what citizens see.
-    if (value.AUTH_BYPASS !== "true" && value.API_V2_ADMIN_EMAILS.length === 0)
+    if (value.API_V2_ADMIN_EMAILS.length === 0)
       context.addIssue({
         code: "custom",
         path: ["API_V2_ADMIN_EMAILS"],
         message:
           "Set API_V2_ADMIN_EMAILS to at least one admin's email: without an admin nobody can grant the approver role (ADR 0134)",
-      });
-    // A bypassed API admits any caller, so it is only for an editor on this machine.
-    if (
-      value.AUTH_BYPASS === "true" &&
-      (value.NODE_ENV === "production" ||
-        !["localhost", "127.0.0.1"].includes(
-          new URL(value.EDITOR_ORIGIN).hostname,
-        ))
-    )
-      context.addIssue({
-        code: "custom",
-        path: ["AUTH_BYPASS"],
-        message:
-          "Auth can only be bypassed for a local editor outside production",
       });
     if (value.REVIEW_NOTIFICATIONS === "ses" && !value.SES_FROM_ADDRESS)
       context.addIssue({
@@ -337,7 +317,6 @@ export function parseConfig(
     },
     adminEmails: env.API_V2_ADMIN_EMAILS,
     emailMoves: env.API_V2_EMAIL_MOVES,
-    authBypass: env.AUTH_BYPASS === "true",
     // The refinement above refuses ses without a sender.
     notifications:
       env.REVIEW_NOTIFICATIONS === "ses" && env.SES_FROM_ADDRESS

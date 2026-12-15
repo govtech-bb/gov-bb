@@ -27,7 +27,7 @@ import { PostgresRoles } from "./adapters/postgres-roles";
 import { PostgresTour } from "./adapters/postgres-tour";
 import { buildApp, type AppOptions } from "./app";
 import { ping, type Database } from "./db";
-import { storedFormRecipes } from "./form-recipes";
+import { storedFormRecipes, storedForms } from "./form-recipes";
 import { UserId, type Employee } from "./modules/auth";
 import {
   authorize,
@@ -128,9 +128,9 @@ export async function createEmptyDb(): Promise<TestDb> {
 }
 
 /**
- * Content services that let an approver make public what they wrote, as
- * AUTH_BYPASS does: for setting up fixtures, and for tests about something
- * other than review (ADR 0134).
+ * Content services that let an approver make public what they wrote, which
+ * the running API never does: for setting up fixtures, and for tests about
+ * something other than review (ADR 0134).
  */
 export const SELF_APPROVAL = { allowSelfApproval: true } as const;
 
@@ -151,6 +151,7 @@ export function createTestServices(
     categories: new CategoryEditing(pages),
     collections: new CollectionEditing(new PostgresCollections(db)),
     formRecipes: () => storedFormRecipes(db),
+    forms: () => storedForms(db),
   };
 }
 
@@ -247,7 +248,7 @@ export async function createTestApp(
     >
   > & {
     sessions?: SessionReader;
-    /** Let an approver make public what they changed, as AUTH_BYPASS does. */
+    /** Let an approver make public what they changed, as SELF_APPROVAL does. */
     allowSelfApproval?: boolean;
     /** Who hears of review steps; nobody by default, as with notifications off. */
     notifier?: ReviewNotifier;

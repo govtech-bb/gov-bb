@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-10T04:13:24.000Z",
+  "updatedAt": "2026-12-14T14:51:37.000Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -382,16 +382,6 @@
           "overrides": {
             "fieldId": "applicant-email",
             "hint": "We will email you to confirm your registration.",
-            "conditionalHint": [
-              {
-                "targetStepId": "applicant-details",
-                "targetFieldId": "date-of-birth",
-                "transform": "yearsSince",
-                "operator": "lt",
-                "value": 17,
-                "hint": "You can leave this blank if you are 16 or under. We will contact your parent or guardian."
-              }
-            ],
             "behaviours": [
               {
                 "type": "fieldConditionalOn",
@@ -401,7 +391,36 @@
                 "value": "myself"
               },
               {
-                "type": "optionalIf",
+                "type": "fieldConditionalOn",
+                "targetStepId": "applicant-details",
+                "targetFieldId": "date-of-birth",
+                "transform": "yearsSince",
+                "operator": "gte",
+                "value": 17
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/email",
+          "overrides": {
+            "fieldId": "young-applicant-email",
+            "hint": "We will contact your parent or guardian.",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "myself"
+              },
+              {
+                "type": "fieldConditionalOn",
                 "targetStepId": "applicant-details",
                 "targetFieldId": "date-of-birth",
                 "transform": "yearsSince",
@@ -436,16 +455,6 @@
           "ref": "components/telephone",
           "overrides": {
             "fieldId": "applicant-telephone",
-            "conditionalHint": [
-              {
-                "targetStepId": "applicant-details",
-                "targetFieldId": "date-of-birth",
-                "transform": "yearsSince",
-                "operator": "lt",
-                "value": 17,
-                "hint": "You can leave this blank if you are 16 or under. We will contact your parent or guardian."
-              }
-            ],
             "behaviours": [
               {
                 "type": "fieldConditionalOn",
@@ -455,7 +464,36 @@
                 "value": "myself"
               },
               {
-                "type": "optionalIf",
+                "type": "fieldConditionalOn",
+                "targetStepId": "applicant-details",
+                "targetFieldId": "date-of-birth",
+                "transform": "yearsSince",
+                "operator": "gte",
+                "value": 17
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/telephone",
+          "overrides": {
+            "fieldId": "young-applicant-telephone",
+            "hint": "We will contact your parent or guardian.",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "myself"
+              },
+              {
+                "type": "fieldConditionalOn",
                 "targetStepId": "applicant-details",
                 "targetFieldId": "date-of-birth",
                 "transform": "yearsSince",
@@ -542,9 +580,10 @@
             "behaviours": [
               {
                 "type": "fieldConditionalOn",
-                "targetFieldId": "applicant-same-address-as-guardian",
-                "operator": "notEqual",
-                "value": "yes"
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "myself"
               }
             ]
           }
@@ -562,9 +601,10 @@
             "behaviours": [
               {
                 "type": "fieldConditionalOn",
-                "targetFieldId": "applicant-same-address-as-guardian",
-                "operator": "notEqual",
-                "value": "yes"
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "myself"
               }
             ]
           }
@@ -576,9 +616,75 @@
             "behaviours": [
               {
                 "type": "fieldConditionalOn",
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "myself"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/address-lookup",
+          "overrides": {
+            "fieldId": "young-person-address-line-1",
+            "label": "Address line 1",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Enter their address"
+              }
+            },
+            "geocodeTargets": {
+              "line2FieldId": "young-person-address-line-2",
+              "parishFieldId": "young-person-parish"
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
                 "targetFieldId": "applicant-same-address-as-guardian",
-                "operator": "notEqual",
-                "value": "yes"
+                "operator": "equal",
+                "value": "no"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/address",
+          "overrides": {
+            "fieldId": "young-person-address-line-2",
+            "label": "Address line 2",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "applicant-same-address-as-guardian",
+                "operator": "equal",
+                "value": "no"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/parish",
+          "overrides": {
+            "fieldId": "young-person-parish",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select their parish"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "applicant-same-address-as-guardian",
+                "operator": "equal",
+                "value": "no"
               }
             ]
           }
@@ -1074,6 +1180,10 @@
                 "value": "at-school-part-time"
               },
               {
+                "label": "Doing vocational training or a course, for example City and Guilds or NVQ",
+                "value": "vocational-training"
+              },
+              {
                 "label": "Not working",
                 "value": "not-working"
               },
@@ -1086,6 +1196,19 @@
               "required": {
                 "value": true,
                 "error": "Select at least one current work or study option"
+              },
+              "exclusiveGroups": {
+                "value": [
+                  [
+                    "not-working"
+                  ],
+                  [
+                    "working-full-time",
+                    "working-part-time",
+                    "self-employed"
+                  ]
+                ],
+                "error": "Select 'Not working', or select 'Working full-time', 'Working part-time' or 'Self-employed', not both"
               }
             }
           }
@@ -3671,6 +3794,26 @@
               }
             ]
           }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "how-did-you-find-out-school",
+            "label": "Which school did you hear about it from?",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "how-did-you-find-out",
+                "operator": "equal",
+                "value": "school"
+              }
+            ]
+          }
         }
       ]
     },
@@ -3731,6 +3874,21 @@
     {
       "stepId": "declaration",
       "title": "Confirm and submit your application",
+      "declarantName": [
+        {
+          "stepId": "guardian-details",
+          "first": "guardian-first-name",
+          "middle": "guardian-middle-names",
+          "last": "guardian-last-name"
+        },
+        {
+          "stepId": "applicant-details",
+          "first": "applicant-first-name",
+          "middle": "applicant-middle-names",
+          "last": "applicant-last-name"
+        }
+      ],
+      "declarantLabel": "Your name:",
       "elements": [
         {
           "ref": "components/confirmation",
@@ -3792,14 +3950,14 @@
             },
             "options": [
               {
-                "label": "I am the parent or guardian of the person being registered, and I agree to this registration.",
+                "label": "I confirm that I have the consent of my parent or guardian to complete this registration.",
                 "value": "confirmed"
               }
             ],
             "validations": {
               "required": {
                 "value": true,
-                "error": "Your parent or guardian must confirm that they agree to this registration"
+                "error": "Confirm that you have the consent of your parent or guardian to complete this registration."
               }
             },
             "behaviours": [

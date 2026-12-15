@@ -18,6 +18,7 @@
     "import-forms": "tsx --env-file-if-exists=.env src/import-forms.ts",
     "reindex-search": "tsx --env-file-if-exists=.env src/reindex-search.ts",
     "redact-change-events": "tsx --env-file-if-exists=.env src/redact-change-events.ts",
+    "dev-session": "tsx --env-file-if-exists=.env scripts/dev-session.ts",
     "lint:fix": "oxlint --fix",
     "test:oxlint": "oxlint"
   },
