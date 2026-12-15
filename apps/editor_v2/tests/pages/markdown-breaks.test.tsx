@@ -135,7 +135,6 @@ test.each([false, true])(
       editor.update(
         () =>
           editor.dispatchCommand(
-            INSERT_PARAGRAPH_COMMAND,
             KEY_ENTER_COMMAND,
             new KeyboardEvent("keydown", { key: "Enter", shiftKey }),
           ),
