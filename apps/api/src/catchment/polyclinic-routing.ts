@@ -5,19 +5,19 @@ import { POLYCLINIC_CONTACTS } from "@govtech-bb/form-conditions";
  * shapes + names; the serving-catchment redirects, the programme codes and the
  * parish fallback map live here.
  *
- * The per-catchment MDA inboxes used to live here too. They are now rows in
- * `catchment_contact` (see `CatchmentContactService`), so an environment can
- * hold its own real addresses and rotating one needs no deploy. That does not
- * cover `CATCHMENT_CONTACT` below — a published citizen-facing contact line is
- * a different thing from a private notification inbox; see its own note.
+ * The per-catchment MDA notification inboxes used to live here, then moved to a
+ * `catchment_contact` table. That path is retired (#3967): no recipe routes an
+ * email to a catchment inbox any more, so this data now only drives the
+ * programme code and the `{polyclinic}` name. `CATCHMENT_CONTACT` below is
+ * unrelated — a published citizen-facing contact line, not a notification inbox.
  */
 
 /**
  * GeoJSON catchment → the polyclinic whose Environmental Health Department
  * actually serves it, for the catchments where those differ. Applied to the
- * **whole** resolution: the programme code, the MDA inbox, and the polyclinic
- * named in the `{polyclinic}` token on the confirmation page and in the
- * applicant email. A catchment absent from here serves itself.
+ * **whole** resolution: the programme code and the polyclinic named in the
+ * `{polyclinic}` token on the confirmation page and in the applicant email. A
+ * catchment absent from here serves itself.
  *
  * `Frederick Miller Polyclinic` has no Environmental Health Department of its
  * own; its area falls under St. Philip. It stays a real catchment in the
