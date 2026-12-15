@@ -23,6 +23,8 @@
 #                  (production). A missing token is then a warning too.
 #   WAIT_SECONDS   default 300
 #   POLL_SECONDS   default 15 (the endpoint allows 5 requests in 10 s)
+#   AUDIT_AFTER    an ISO time: keep asking until the audit ran after it,
+#                  so it judges the recipes api v1 has read since then
 #
 # A request through the load balancer reaches one api v1 task, so this checks
 # the task that answered. Never prints the token.
@@ -68,10 +70,15 @@ while :; do
 
   case "$HTTP_CODE" in
     200)
-      if jq -e '.data.programmes.checkedAt | type == "string"' "$BODY_FILE" > /dev/null 2>&1; then
+      # checkedAt may carry milliseconds, which fromdateiso8601 does not read.
+      if jq -e --arg after "${AUDIT_AFTER:-}" '
+        .data.programmes.checkedAt
+        | type == "string"
+          and ($after == "" or (sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) >= ($after | fromdateiso8601))
+      ' "$BODY_FILE" > /dev/null 2>&1; then
         break
       fi
-      waiting="api v1 answered without a programme audit yet (an older release, or the audit has not run)"
+      waiting="api v1 answered without a programme audit${AUDIT_AFTER:+ run after $AUDIT_AFTER} yet (an older release, or the audit has not run)"
       ;;
     401 | 403)
       give_up "api v1 refused the monitoring token (HTTP $HTTP_CODE). Check that the secret equals $ENV_LABEL api v1's MONITORING_API_TOKEN."
@@ -100,14 +107,14 @@ if ! jq -e '
 fi
 
 JQ_DEFS='
-  def text: tostring | gsub("[\r\n]+"; " ");
-  def cell: text | gsub("\\|"; "\\|");
+  def text: tostring | gsub("[\r\n]+"; " ") | if . == "" then "(none)" else . end;
+  def cell: text | gsub("\\\\"; "\\\\") | gsub("\\|"; "\\|");
   def cmd: text | gsub("%"; "%25");
   def kind_text:
     if . == "missing" then "is not a programme in its CaMS"
     elif . == "test_mismatch" then "has a test flag that does not match its code (E2E_ codes must be test programmes, other codes must not)"
     elif . == "team_archived" then "belongs to a programme whose team is archived"
-    else "is reported as \(.)" end;
+    else "is reported as \(. | cmd)" end;
 '
 
 PROGRAMMES=$(jq -c '.data.programmes' "$BODY_FILE")

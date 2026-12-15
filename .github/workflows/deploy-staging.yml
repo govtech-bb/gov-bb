@@ -786,8 +786,8 @@ jobs:
   # ministry's staging CaMS does not have, or has as the wrong test flag or
   # under an archived team (#3987). api v1 audits the codes at boot (#3986) and
   # reports them on GET /monitoring/webhook-destinations; this reads that
-  # report once api v1 serves this release (and, when the import runs, after
-  # it), writes it to the job summary and fails on any problem. A CaMS api v1
+  # report once api v1 serves this release (and an audit run after the import
+  # check), writes it to the job summary and fails on any problem. A CaMS api v1
   # cannot reach is a warning only.
   #
   # Runs when api v1 deployed or was unaffected: recipes and CaMS programmes
@@ -809,10 +809,16 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
+      # This job starts after the import check saw api v1 read the imported
+      # recipes, so an audit run since then judges them, not an older set.
+      - name: Note the start time
+        id: start
+        run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
       - name: Read api v1's CaMS programme audit
         env:
           API_V1_URL: https://api.staging.alpha.gov.bb
           ENV_LABEL: staging
+          AUDIT_AFTER: ${{ steps.start.outputs.at }}
           MONITORING_API_TOKEN: ${{ secrets.MONITORING_API_TOKEN_STAGING }}
         run: bash .github/scripts/check-cams-programmes.sh
 

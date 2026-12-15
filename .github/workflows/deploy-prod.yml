@@ -731,7 +731,7 @@ jobs:
   # Reports, never gates (#3987): reads api v1's CaMS programme audit (#3986)
   # from GET /monitoring/webhook-destinations and writes it to the job summary
   # as warnings. Sandbox and staging fail on the same problems; production
-  # only shows them. Nothing needs this job, and REPORT_ONLY plus
+  # only shows them. Only the summary needs this job, and REPORT_ONLY plus
   # continue-on-error keep it from failing the run.
   #
   # Reads the MONITORING_API_TOKEN_PROD secret, equal to production api v1's
@@ -770,11 +770,14 @@ jobs:
         amplify-landing,
         amplify-feature-flagging,
         amplify-analytics,
+        check-cams-programmes,
       ]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Summary
+        env:
+          CAMS_PROGRAMMES_RESULT: ${{ needs.check-cams-programmes.result }}
         run: |
           row() {
             local label="$1" result="$2"
@@ -805,6 +808,8 @@ jobs:
             # 2026-07-29 deploy reported success without ever showing that
             # analytics had been skipped. Unreported targets hide drift.
             row "Amplify analytics"   "${{ needs.amplify-analytics.result }}"
+            # Report only (#3987): its own summary section lists any problem.
+            row "CaMS programme codes (report only)" "$CAMS_PROGRAMMES_RESULT"
             echo ""
             echo "**URLs (ALB / amplifyapp.com until DNS lands):**"
             echo "- API: ${{ env.API_SMOKE_URL }}"
