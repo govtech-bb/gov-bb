@@ -116,6 +116,51 @@ live smokes.
 9. **One test file for each feature or route group.** Do not grow one file
    for a whole app. #4281 and #4282 split the two largest files.
 
+### How to write a test
+
+- **End-to-end tests only for the main journeys.** Each main journey keeps
+  one happy path through its real entry point: a person submits a form (the
+  deploy-gate smoke, rule 5), and an editor saves a page, submits it for
+  review and publishes it in editor_v2. Test all other behaviour at the
+  cheapest layer that can see it. If a PR cannot test a change at the layer
+  it needs, the PR says what it tested and what is not tested.
+- **Assert what can be observed.** Assert returned values and errors, stored
+  state, emitted events and sent emails, and rendered content, accessible
+  state and focus. After a rejected operation, also check that the stored
+  state did not change. For example, after a rejected save, reopen the draft
+  and check that the saved values are the same.
+- **Keep tests reliable.**
+  - Each test sets up its own state. It passes alone and in any order.
+  - Wait for the event or the visible state that shows that an operation is
+    complete. Do not use fixed delays, and do not poll call counts.
+  - Keep required assertions unconditional. If an operation must fail,
+    assert the failure directly, so that an unexpected success fails the
+    test.
+  - Do not hide a failure with retries, longer timeouts, skipped tests or
+    weaker assertions.
+- **Pass test implementations in.** Give a test implementation through a
+  constructor or a function parameter (in NestJS, a provider override), not
+  through a replaced module. Keep test-only branches, flags and exports out
+  of production code. The exceptions are the production features that the
+  live smokes need, such as the smoke submission token (ADR 0087) and the
+  preview-submission allowlist.
+- **A fake keeps the contract of the real implementation.** Run the same
+  contract tests against a shared fake and the real implementation, so that
+  the fake cannot drift. A one-off fake stays in its test file.
+- **Use a real local database when queries matter**, such as queries,
+  constraints, serialization and transactions. api_v2 does this. apps/api has
+  no harness for it yet (#4156).
+- **Use property-based tests where generated inputs can find failures that a
+  few examples miss**: parsing, serialization and round trips, state
+  transitions, ordering and idempotency, and complex validation rules.
+  Candidates are `packages/expressions`, `packages/form-conditions`, the
+  canonical recipe serialization (ADR 0119), and editor_v2's markdown and
+  `legacy-ssb` conversions. `packages/govbbmarkd` already uses fast-check.
+  When a generated case finds a bug, keep its smallest form as an example.
+- **When you replace an implementation that must keep its behaviour, run
+  the old and the new on the same inputs.** `RECIPE_SOURCE=shadow` (ADR 0142)
+  and landing's `api-v2-render-parity.test.tsx` do this.
+
 Existing tests that break these rules are fixed when a PR touches them, not
 in a separate rewrite. The form_builder apps are frozen (ADR 0143) and are
 left as they are until #3222 removes them.

@@ -245,6 +245,12 @@ layer that can see it, and it changes only when that behaviour changes
   feature or route group.
 - Coverage gates track branches only. Don't write a test just to cover a
   line.
+- Assert what can be observed. After a rejected operation, also check that
+  the stored state did not change.
+- Keep tests reliable: no fixed delays, no conditional assertions, and never
+  hide a failure with retries, longer timeouts or skips.
+- Pass test implementations in through a constructor or a parameter. Keep
+  test-only flags out of production code.
 
 ### Targets live in package.json scripts
 
