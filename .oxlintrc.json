@@ -287,6 +287,7 @@
         "apps/api_v2/src/import-forms.ts",
         "apps/api_v2/src/reindex-search.ts",
         "apps/api_v2/src/redact-change-events.ts",
+        "apps/api_v2/src/check-legacy-html.ts",
         "apps/api_v2/src/test-db.ts",
         "apps/api_v2/src/**/*.test.ts"
       ],
