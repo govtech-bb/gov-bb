@@ -14,10 +14,4 @@ export const Sex: RadioPrimitive = {
       value: "female",
     },
   ],
-  validations: {
-    radio: {
-      value: true,
-      error: "Please select an option",
-    },
-  },
 };
