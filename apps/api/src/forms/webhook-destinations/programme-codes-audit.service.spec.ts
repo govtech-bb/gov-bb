@@ -7,6 +7,7 @@ import { FormConfigService } from "@/forms/form-config/form-config.service";
 import { RecipeFileLoaderService } from "@/forms/form-definitions/recipe-file-loader.service";
 import { assertSafeUrl } from "@/forms/submissions/processors/url-safety";
 import {
+  type ProgrammeCodesAudit,
   ProgrammeCodesAuditService,
   programmeCodesOf,
   programmesUrl,
@@ -312,6 +313,60 @@ describe("ProgrammeCodesAuditService", () => {
     },
   );
 
+  describe("a ministry that stalls", () => {
+    const timedOut = [
+      {
+        ministryKey: "youth",
+        reason: "GET /api/programmes timed out after 5 s",
+      },
+    ];
+
+    /** The audit's result 5 s after it starts; undefined if it has not ended. */
+    async function resultAfter5s(service: ProgrammeCodesAuditService) {
+      let result: ProgrammeCodesAudit | undefined;
+      void service.audit().then((r) => (result = r));
+      await vi.advanceTimersByTimeAsync(5_000);
+      return result;
+    }
+
+    it("stops waiting for a host lookup that never ends", async () => {
+      vi.useFakeTimers();
+      vi.mocked(assertSafeUrl).mockImplementationOnce(
+        () => new Promise<void>(() => undefined),
+      );
+      const { service } = makeService();
+
+      expect((await resultAfter5s(service))?.unreachable).toEqual(timedOut);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("aborts a request that has not answered", async () => {
+      vi.useFakeTimers();
+      fetchMock.mockImplementation(
+        (_url: string, init: RequestInit) =>
+          new Promise<Response>((_resolve, reject) =>
+            init.signal?.addEventListener("abort", () =>
+              reject(init.signal?.reason),
+            ),
+          ),
+      );
+      const { service } = makeService();
+
+      expect((await resultAfter5s(service))?.unreachable).toEqual(timedOut);
+    });
+
+    it("leaves no timer behind when CaMS answers", async () => {
+      vi.useFakeTimers();
+      fetchMock.mockResolvedValue(
+        respond(200, { programmes: [programme("BYAC")] }),
+      );
+      const { service } = makeService();
+
+      expect((await service.audit()).ok).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
   it("reports a destination url that fails the SSRF guard as unreachable", async () => {
     vi.mocked(assertSafeUrl).mockRejectedValueOnce(new Error("internal"));
     const { service } = makeService();
@@ -580,6 +635,27 @@ describe("ProgrammeCodesAuditService", () => {
 
     expect((await pending).problems).toHaveLength(1);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("warns once when the ministries cannot be read, not again on each poll", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    fetchMock.mockResolvedValue(
+      respond(200, { programmes: [programme("BYAC")] }),
+    );
+    const { service, formConfig } = makeService();
+    const ministryKeys = new Map([["fixed-form", "youth"]]);
+    formConfig.listMinistryKeysByForm.mockRejectedValue(new Error("db down"));
+
+    await service.audit();
+    await service.audit();
+    expect(Logger.prototype.warn).toHaveBeenCalledTimes(1);
+
+    formConfig.listMinistryKeysByForm.mockResolvedValue(ministryKeys);
+    expect((await service.audit()).failedAt).toBeNull();
+    vi.advanceTimersByTime(61_000);
+    formConfig.listMinistryKeysByForm.mockRejectedValue(new Error("db down"));
+    await service.audit();
+    expect(Logger.prototype.warn).toHaveBeenCalledTimes(2);
   });
 
   it("never throws at boot when the ministries cannot be read, and keeps no result", async () => {

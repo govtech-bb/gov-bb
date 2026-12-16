@@ -15,6 +15,7 @@ import {
   isTestProgrammeCode,
   programmeCodeFromProcessors,
 } from "@/forms/submissions/processors/webhook-mapping";
+import type { WebhookDestination } from "./webhook-destinations.parser";
 import { WebhookDestinationsService } from "./webhook-destinations.service";
 
 /** A result younger than this is served as it is; an older one is redone. */
@@ -283,11 +284,14 @@ export class ProgrammeCodesAuditService implements OnApplicationBootstrap {
       };
       ministries = formsByMinistry.size;
     } catch (err) {
-      this.logger.warn(
-        `[programme-codes] audit skipped — could not read the forms' ministries: ${sanitizeForLog(
-          err instanceof Error ? err.message : String(err),
-        )}`,
-      );
+      // Once per failure, not again on each poll while it lasts.
+      if (this.result.failedAt === null) {
+        this.logger.warn(
+          `[programme-codes] audit skipped — could not read the forms' ministries: ${sanitizeForLog(
+            err instanceof Error ? err.message : String(err),
+          )}`,
+        );
+      }
     }
 
     // A new set was installed during this run, so this run may have read the
@@ -311,13 +315,45 @@ export class ProgrammeCodesAuditService implements OnApplicationBootstrap {
     if (!destination) {
       return { reason: "no destination in MDA_WEBHOOK_DESTINATIONS" };
     }
+    // One time limit for the host lookup, the request and the body, so a
+    // stalled ministry cannot hold up the whole run.
+    const controller = new AbortController();
+    const timer = setTimeout(
+      () =>
+        controller.abort(
+          new DOMException("The operation timed out.", "TimeoutError"),
+        ),
+      PROGRAMMES_TIMEOUT_MS,
+    );
+    try {
+      return await this.readProgrammes(destination, controller.signal);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async readProgrammes(
+    destination: WebhookDestination,
+    signal: AbortSignal,
+  ): Promise<CamsProgramme[] | { reason: string }> {
     let url: string;
     try {
       url = programmesUrl(destination.url);
       // The API key goes with the request, so the same guard as the webhook
-      // processor's: https only, no internal address.
-      await assertSafeUrl(url);
+      // processor's: https only, no internal address. Its host lookup has no
+      // time limit of its own.
+      await Promise.race([
+        assertSafeUrl(url),
+        new Promise<never>((_, reject) =>
+          signal.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          }),
+        ),
+      ]);
     } catch (err) {
+      if (err instanceof Error && err.name === "TimeoutError") {
+        return { reason: requestFailure(err) };
+      }
       const message = err instanceof Error ? err.message : "";
       return {
         reason: /^(Could not resolve host|Host did not resolve)/.test(message)
@@ -333,7 +369,7 @@ export class ProgrammeCodesAuditService implements OnApplicationBootstrap {
           "X-API-Key": destination.secret,
           accept: "application/json",
         },
-        signal: AbortSignal.timeout(PROGRAMMES_TIMEOUT_MS),
+        signal,
         // fetch would send the key on to wherever a redirect points.
         redirect: "error",
       });
