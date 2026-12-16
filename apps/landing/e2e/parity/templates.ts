@@ -5,8 +5,9 @@
  *
  * `source` is the `x-content-source` the api_v2 host must send: `api_v2`
  * for every template except the tool route, which renders itself and sends
- * none. An exact match also rules out a page api_v2 missed (served
- * `static`), which would otherwise compare static with static.
+ * none. An exact match also rules out a page served from the markdown
+ * (`static` or `static-fallback`), which would otherwise compare static with
+ * static. A page api_v2 has no copy of is a 404 on that host (#4325).
  */
 export const TEMPLATES = [
   {
