@@ -505,6 +505,31 @@ describe("ProgrammeCodesAuditService", () => {
     expect(await readerOfA).toMatchObject(missingInB);
   });
 
+  it("gives the new set's result to a run of the old set that ends after the new run", async () => {
+    const recipes = [FIXED];
+    let answerA!: (r: Response) => void;
+    fetchMock
+      .mockReturnValueOnce(new Promise<Response>((r) => (answerA = r)))
+      .mockResolvedValueOnce(respond(200, { programmes: [programme("BYAC")] }))
+      .mockResolvedValue(respond(503));
+    const { service } = makeService({ recipes });
+
+    const readerOfA = service.audit();
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    recipes[0] = FIXED_IN_SET_B;
+    await service.auditInstalledRecipes(); // B ends first
+    answerA(respond(200, { programmes: [programme("BYAC")] }));
+
+    const missingInB = {
+      ok: false,
+      unreachable: [],
+      problems: [expect.objectContaining({ code: "NOT_IN_CAMS" })],
+    };
+    expect(await readerOfA).toMatchObject(missingInB);
+    expect(await service.audit()).toMatchObject(missingInB);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("makes a read after an install wait for the new set, even with a result under a minute old", async () => {
     const recipes = [FIXED];
     let answerB!: (r: Response) => void;

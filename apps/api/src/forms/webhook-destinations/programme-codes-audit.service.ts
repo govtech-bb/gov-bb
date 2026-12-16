@@ -295,8 +295,9 @@ export class ProgrammeCodesAuditService implements OnApplicationBootstrap {
     }
 
     // A new set was installed during this run, so this run may have read the
-    // old one. It publishes nothing; its readers get the new set's result.
-    if (generation !== this.generation) return this.refresh();
+    // old one. It publishes nothing; its readers get the new set's result:
+    // the cached one if that run has ended, else they join that run.
+    if (generation !== this.generation) return this.audit();
     if (audit) {
       this.checkedAt = Date.now();
       this.result = audit;
