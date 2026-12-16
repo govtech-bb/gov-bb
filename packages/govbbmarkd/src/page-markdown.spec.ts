@@ -184,6 +184,14 @@ describe("GovBB Markdown", () => {
     ['::contact{record="bridgetown"}', "invalid-attributes"],
     ['::contact{collection="offices" colour="red"}', "invalid-attributes"],
     [':::contact{collection="offices"}\n:::', "unsupported-component"],
+    [':::highlight{title="Water"}\nStore water.\n:::', "invalid-nesting"],
+    ["::::highlights\nNot a highlight\n::::", "invalid-content"],
+    ["::::highlights\n::::", "invalid-content"],
+    [":::muted\nOne.\n\nTwo.\n:::", "invalid-content"],
+    [":::muted\n:::", "invalid-content"],
+    [":::muted[Note]\nGrey text.\n:::", "invalid-content"],
+    [':::muted{caption="small"}\nGrey text.\n:::', "invalid-attributes"],
+    [":::muted\n- A list\n:::", "invalid-content"],
   ])("reports a located diagnostic for %s", (source, code) => {
     const parsed = parseContentMarkdown(`Intro\n\n${source}`);
     expect(parsed.errors).toEqual(
@@ -191,6 +199,25 @@ describe("GovBB Markdown", () => {
         expect.objectContaining({ code, line: 3, column: 1 }),
       ]),
     );
+  });
+
+  it.each([
+    [":::highlight\nStore water.\n:::", "invalid-content"],
+    [':::highlight{title=" "}\nStore water.\n:::', "invalid-content"],
+    [':::highlight{title="Water"}\nStore **water**.\n:::', "invalid-content"],
+    [':::highlight{title="Water"}\nOne.\n\nTwo.\n:::', "invalid-content"],
+    [":::highlight[Water]\nStore water.\n:::", "invalid-content"],
+    [
+      ':::highlight{title="Water" colour="teal"}\nStore water.\n:::',
+      "invalid-attributes",
+    ],
+  ])("locates a diagnostic at the highlight for %s", (source, code) => {
+    const parsed = parseContentMarkdown(
+      `Intro\n\n::::highlights\n${source}\n::::`,
+    );
+    expect(parsed.errors).toEqual([
+      expect.objectContaining({ code, line: 4, column: 1 }),
+    ]);
   });
 
   it("reads a contact block's record reference, including one still to be chosen", () => {
@@ -210,6 +237,180 @@ describe("GovBB Markdown", () => {
       record: "",
       fields: [],
     });
+  });
+
+  it("reads highlights, each with its title and plain text", () => {
+    expect(
+      component(
+        '::::highlights\n:::highlight{title="Water"}\nStore water.\\\nFill baths.\n:::\n\n:::highlight{title="Documents"}\n:::\n::::',
+      ),
+    ).toMatchObject({
+      kind: "highlights",
+      highlights: [
+        {
+          title: "Water",
+          text: [
+            { type: "text", value: "Store water." },
+            { type: "break" },
+            { type: "text", value: "Fill baths." },
+          ],
+        },
+        { title: "Documents", text: [] },
+      ],
+    });
+  });
+
+  it("reads muted text and its caption flag", () => {
+    expect(component(":::muted\nTap a _number_ to call.\n:::")).toMatchObject({
+      kind: "muted",
+      caption: false,
+      text: [
+        { type: "text", value: "Tap a " },
+        { type: "emphasis" },
+        { type: "text", value: " to call." },
+      ],
+    });
+    expect(component(":::muted{caption}\nSmall print.\n:::")).toMatchObject({
+      kind: "muted",
+      caption: true,
+    });
+  });
+
+  it.each(["Visit https://gov.bb now", "See www.gov.bb", "Email info@gov.bb"])(
+    "keeps an address in a highlight's text as plain text through a save: %s",
+    (value) => {
+      const root: Root = {
+        type: "root",
+        children: [
+          {
+            type: "containerDirective",
+            name: "highlights",
+            attributes: {},
+            children: [
+              {
+                type: "containerDirective",
+                name: "highlight",
+                attributes: { title: "Help" },
+                children: [
+                  { type: "paragraph", children: [{ type: "text", value }] },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+      const parsed = component(stringifyContentMarkdown(root));
+      if (parsed.kind !== "highlights") throw new Error("Expected highlights");
+      const [highlight] = parsed.highlights;
+      expect(highlight?.text.every((node) => node.type === "text")).toBe(true);
+      expect(
+        highlight?.text
+          .map((node) => ("value" in node ? node.value : ""))
+          .join(""),
+      ).toBe(value);
+    },
+  );
+
+  it("round trips literal highlight titles and text through the directives", () => {
+    const characters = fc.array(
+      fc.constantFrom(
+        "A",
+        "&",
+        ";",
+        "#",
+        "<",
+        ">",
+        "*",
+        ":",
+        "\\",
+        "_",
+        '"',
+        "'",
+        "{",
+        "}",
+        "[",
+        "]",
+        " ",
+        " ",
+        "😀",
+        "é",
+        "中",
+        // Character references, which must stay literal text
+        "&copy;",
+        "&copy",
+        "&amp;",
+        "&#38;",
+        "&#x26;",
+      ),
+      { maxLength: 40 },
+    );
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.tuple(
+            characters.filter((title) => title.join("").trim() !== ""),
+            characters,
+          ),
+          { minLength: 1, maxLength: 4 },
+        ),
+        (items) => {
+          const highlights = items.map(([title, text]) => ({
+            title: title.join(""),
+            text: text.join(""),
+          }));
+          const parsed = component(
+            stringifyContentMarkdown({
+              type: "root",
+              children: [
+                {
+                  type: "containerDirective",
+                  name: "highlights",
+                  attributes: {},
+                  children: highlights.map(({ title, text }) => ({
+                    type: "containerDirective" as const,
+                    name: "highlight",
+                    attributes: { title },
+                    children: text
+                      ? [
+                          {
+                            type: "paragraph" as const,
+                            children: [{ type: "text" as const, value: text }],
+                          },
+                        ]
+                      : [],
+                  })),
+                },
+              ],
+            }),
+          );
+          if (parsed.kind !== "highlights")
+            throw new Error("Expected highlights");
+          expect(
+            parsed.highlights.map(({ title, text }) => ({
+              title,
+              text: text
+                .map((node) => ("value" in node ? node.value : ""))
+                .join(""),
+            })),
+          ).toEqual(
+            // A title is trimmed when it is read
+            highlights.map(({ title, text }) => ({
+              title: title.trim(),
+              text,
+            })),
+          );
+        },
+      ),
+      { numRuns: 500 },
+    );
+  });
+
+  it("writes highlights and muted text back as the directives it reads", () => {
+    const source =
+      '::::highlights\n:::highlight{title="Water"}\nStore water.\n:::\n::::\n\n:::muted{caption}\nSmall print.\n:::\n';
+    const parsed = parseContentMarkdown(source);
+    expect(parsed.errors).toEqual([]);
+    expect(stringifyContentMarkdown(parsed.root)).toBe(source);
   });
 
   it("validates complete action groups and rejects nested disclosures", () => {

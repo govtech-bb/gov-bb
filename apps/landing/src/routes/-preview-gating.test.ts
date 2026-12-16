@@ -58,12 +58,12 @@ const accessMocks = vi.hoisted(() => ({
 }))
 vi.mock('../lib/preview-form-access', () => accessMocks)
 
-// api_v2 is asked first (#2944); a miss falls back to the registry, so the
-// static-page tests above keep their behaviour.
+// api_v2 is asked first (#2944); any miss but its 404 falls back to the
+// registry (#4325), so the static-page tests above keep their behaviour.
 const v2Mocks = vi.hoisted(() => ({
   getApiV2Page: vi.fn(async (): Promise<unknown> => ({
     kind: 'miss',
-    reason: 'not_found',
+    reason: 'unconfigured',
   })),
 }))
 vi.mock('../lib/api-v2-page', async (importOriginal) => ({
@@ -109,7 +109,10 @@ beforeEach(() => {
   mocks.isUrlVisible.mockReturnValue(true)
   mocks.urlLevel.mockReturnValue('public')
   mocks.resolveBareSlugRedirect.mockReturnValue(undefined)
-  v2Mocks.getApiV2Page.mockResolvedValue({ kind: 'miss', reason: 'not_found' })
+  v2Mocks.getApiV2Page.mockResolvedValue({
+    kind: 'miss',
+    reason: 'unconfigured',
+  })
   categoryMocks.getApiV2CategoryListing.mockResolvedValue({
     kind: 'unavailable',
   })
@@ -620,7 +623,7 @@ describe('$ route api_v2 pages (#2944)', () => {
   })
 
   it.each([
-    ['not_found', 'static'],
+    ['unconfigured', 'static'],
     ['network', 'static-fallback'],
   ])(
     'marks a registry page served on a %s miss as %s',
@@ -669,6 +672,25 @@ describe('$ route api_v2 pages (#2944)', () => {
       expect((err as { isNotFound?: boolean }).isNotFound).toBe(true)
     },
   )
+
+  it('404s a page api_v2 has no page for, not its public markdown (#4325)', async () => {
+    // An approver withdrew it: api_v2 404s, the markdown still says public.
+    v2Mocks.getApiV2Page.mockResolvedValue({
+      kind: 'miss',
+      reason: 'not_found',
+    })
+    mocks.findPage.mockReturnValue({
+      ...fakePage,
+      frontmatter: { ...fakePage.frontmatter, visibility: 'public' },
+    })
+    mocks.isVisible.mockReturnValue(true)
+    const loader = Route.options.loader as (a: unknown) => Promise<unknown>
+    const err = await loader({
+      params: { _splat: fakePage.url },
+      context: { level: 'public', serviceStatuses: [], categoryTree: STATIC },
+    }).catch((e: unknown) => e)
+    expect((err as { isNotFound?: boolean }).isNotFound).toBe(true)
+  })
 
   it('still 301s a bare slug when api_v2 fails for it (#4044)', async () => {
     mocks.resolveBareSlugRedirect.mockReturnValue(

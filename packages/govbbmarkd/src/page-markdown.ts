@@ -87,6 +87,26 @@ export type PageMarkdownComponent =
       readonly body: RootContent[];
     }
   | {
+      readonly kind: "highlights";
+      readonly body: RootContent[];
+      readonly highlights: readonly {
+        readonly title: string;
+        readonly text: PhrasingContent[];
+      }[];
+    }
+  | {
+      readonly kind: "highlight";
+      readonly title: string;
+      /** Plain text and line breaks. */
+      readonly text: PhrasingContent[];
+    }
+  | {
+      readonly kind: "muted";
+      /** Smaller text, as under a call to action. */
+      readonly caption: boolean;
+      readonly text: PhrasingContent[];
+    }
+  | {
       readonly kind: "contact";
       readonly collection: string;
       /** Empty while the block's record is still to be chosen. */
@@ -198,6 +218,14 @@ export function actionLabel(nodes: PhrasingContent[]): boolean {
   );
 }
 
+// A body of at most one paragraph, as its inline content
+function inlineBody(body: RootContent[]): PhrasingContent[] | undefined {
+  const [paragraph, ...rest] = body;
+  if (!paragraph) return [];
+  if (paragraph.type !== "paragraph" || rest.length) return undefined;
+  return paragraph.children;
+}
+
 /** Parses an MDAST component at the editor/renderer boundary; unsupported forms are errors. */
 export function parsePageComponent(node: Directives): PageComponentResult {
   const attributes = node.attributes ?? {};
@@ -210,7 +238,11 @@ export function parsePageComponent(node: Directives): PageComponentResult {
           ? ["row-headers", "numeric-columns"]
           : node.name === "contact"
             ? ["collection", "record", "fields"]
-            : [];
+            : node.name === "highlight"
+              ? ["title"]
+              : node.name === "muted"
+                ? ["caption"]
+                : [];
   if (Object.keys(attributes).some((key) => !allowed.includes(key)))
     return failure(
       node,
@@ -470,6 +502,75 @@ export function parsePageComponent(node: Directives): PageComponentResult {
       }
       return { ok: true, value: { kind: "summary-list", body, rows } };
     }
+    case "highlights": {
+      if (labelParagraph(node) || !body.length)
+        return failure(
+          node,
+          "invalid-content",
+          "Highlights need highlights and have no label.",
+        );
+      const highlights: { title: string; text: PhrasingContent[] }[] = [];
+      for (const child of body) {
+        if (!isPageDirective(child) || child.name !== "highlight")
+          return failure(
+            node,
+            "invalid-content",
+            "Highlights can only contain highlight components.",
+          );
+        const highlight = parsePageComponent(child);
+        if (!highlight.ok) return highlight;
+        if (highlight.value.kind === "highlight")
+          highlights.push({
+            title: highlight.value.title,
+            text: highlight.value.text,
+          });
+      }
+      return { ok: true, value: { kind: "highlights", body, highlights } };
+    }
+    case "highlight": {
+      const title = attributes.title?.trim();
+      if (labelParagraph(node) || !title)
+        return failure(
+          node,
+          "invalid-content",
+          'A highlight needs a title attribute, such as {title="Water"}, and has no label.',
+        );
+      const text = inlineBody(body);
+      // Landing lays a highlight out as a column, which would put formatted words on lines of their own
+      if (
+        !text ||
+        !text.every((child) => child.type === "text" || child.type === "break")
+      )
+        return failure(
+          node,
+          "invalid-content",
+          "A highlight holds one paragraph of plain text, which can have line breaks.",
+        );
+      return { ok: true, value: { kind: "highlight", title, text } };
+    }
+    case "muted": {
+      if (attributes.caption !== undefined && attributes.caption !== "")
+        return failure(
+          node,
+          "invalid-attributes",
+          "Muted text's caption is a flag with no value.",
+        );
+      const text = inlineBody(body);
+      if (labelParagraph(node) || !text?.length)
+        return failure(
+          node,
+          "invalid-content",
+          "Muted text holds one paragraph and has no label.",
+        );
+      return {
+        ok: true,
+        value: {
+          kind: "muted",
+          caption: attributes.caption !== undefined,
+          text,
+        },
+      };
+    }
     default:
       return failure(
         node,
@@ -518,6 +619,7 @@ export function parseContentMarkdown(
         } else if (
           child.type === "link" &&
           (parents.includes("action") ||
+            parents.at(-1) === "highlight" ||
             (node.type === "paragraph" &&
               node.data?.directiveLabel === true)) &&
           (!child.position ||
@@ -527,7 +629,7 @@ export function parseContentMarkdown(
                 child.position.end.offset,
               ) === child.children.map((part) => part.value).join("")))
         ) {
-          // Automatic label links stay literal; authored link syntax remains invalid.
+          // Automatic label and highlight links stay literal; authored link syntax remains invalid.
           node.children.splice(index, 1, ...child.children);
         } else visit(child, parents);
       });
@@ -540,6 +642,14 @@ export function parseContentMarkdown(
           new PageMarkdownError(
             "invalid-nesting",
             "Summary items belong inside a summary list.",
+            node,
+          ),
+        );
+      if (node.name === "highlight" && ancestors.at(-1) !== "highlights")
+        errors.push(
+          new PageMarkdownError(
+            "invalid-nesting",
+            "A highlight belongs inside highlights.",
             node,
           ),
         );

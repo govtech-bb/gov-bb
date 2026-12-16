@@ -15,7 +15,8 @@ import { COOKIE_NAME, levelFromCookie } from './preview'
 /**
  * Pages from api_v2 (#2944). When `VITE_API_V2_URL` is set, the catch-all asks
  * api_v2 for a page first and falls back to the static markdown on any miss
- * (a failure with no copy is a 500); unset, landing serves static content
+ * but a 404, which is a 404 here too (#4325) (a failure with no copy is a
+ * 500); unset, landing serves static content
  * only. Unlike the forms API, a missing URL is not an error. A 301 is followed
  * only to a same-site path.
  *
@@ -23,8 +24,8 @@ import { COOKIE_NAME, levelFromCookie } from './preview'
  * that renders a page carries `x-content-source` (redirects and errors do not):
  * `api_v2` (served by api_v2: cached within its max-age, or just refetched),
  * `api_v2-stale` (a kept api_v2 copy, because api_v2 failed or the breaker is
- * open), `static` (static markdown, api_v2 unset, skipped or answered "no
- * page"), or `static-fallback` (static markdown because api_v2 failed or sent
+ * open), `static` (static markdown, api_v2 unset, skipped, or `rejected` the
+ * url), or `static-fallback` (static markdown because api_v2 failed or sent
  * bad content). Category listings send `api_v2` when api_v2 lists them
  * (ADR 0132) and `static` otherwise. Interactive tool routes send it too, for
  * their gate's read and their data's (tool-source.ts, #3211). Each failed

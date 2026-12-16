@@ -4,9 +4,10 @@
  * (.github/workflows/landing-v2-perf.yml, #3151) both use this list.
  *
  * `source` is the `x-content-source` the api_v2 host must send. An exact
- * match also rules out a page api_v2 missed (served `static`), which would
- * otherwise compare static with static. `baselineSources` is what the static
- * host may send instead of `static`.
+ * match also rules out a page served from the markdown (`static` or
+ * `static-fallback`), which would otherwise compare static with static. A
+ * page api_v2 has no copy of is a 404 on that host (#4325).
+ * `baselineSources` is what the static host may send instead of `static`.
  */
 export const TEMPLATES = [
   {

@@ -37,16 +37,22 @@ Get help
 Start now
 :::
 
-<highlights>
-<highlight title="Water">Store 3 gallons per person.</highlight>
-</highlights>
+::::highlights
+:::highlight{title="Water"}
+Store 3 gallons per person.
+:::
+::::
+
+:::muted{caption}
+Your progress is saved on this device.
+:::
 ```
 
 The single-line `::action[Label]{href="/next"}` form is also accepted; fenced actions are the canonical form.
 
-A Start marker can have an explicit `href`; without one it retains the page's form association. A marker with an `href` opens as `:::action{target="form" href="…"}` and saves in that form (#4150): a Start button to the page's own start page, hidden with it. A marker without an `href` saves as `:::action{target="form"}` after a body edit, as a new Start button is written (#4134). Three markers stay as written, because the action can't hold them: one that is a quotation's own line, which holds only inline content (it has no Block options; the card at the caret changes its address); one with an empty `href`; and one without a valid action label, such as an empty or blank one. Import does not invent a destination or change the linked form. Action labels and destinations remain editable. Notice and Details bodies can contain supported Markdown blocks. Highlights keep landing's HTML; see [Legacy highlights and muted text](#legacy-highlights-and-muted-text-3315).
+A Start marker can have an explicit `href`; without one it retains the page's form association. A marker with an `href` opens as `:::action{target="form" href="…"}` and saves in that form (#4150): a Start button to the page's own start page, hidden with it. A marker without an `href` saves as `:::action{target="form"}` after a body edit, as a new Start button is written (#4134). Three markers stay as written, because the action can't hold them: one that is a quotation's own line, which holds only inline content (it has no Block options; the card at the caret changes its address); one with an empty `href`; and one without a valid action label, such as an empty or blank one. Import does not invent a destination or change the linked form. Action labels and destinations remain editable. Notice and Details bodies can contain supported Markdown blocks. Highlights and muted text are directives; see [Highlights and muted text](#highlights-and-muted-text-3315-4151).
 
-A line break is saved as a Markdown hard break, a `\` at the end of the line, not `<br>`, except in Highlights and in a Start marker kept as HTML, which keep `<br>`. Markdown has no line break at the end of a block, so one there isn't saved. A table cell and a heading hold one line: Enter and Shift+Enter add no line in a table cell, and a line break already in a cell or heading is saved as a space (#4134). Removing one of these line breaks, or replacing it with a space, still counts as a body edit, though the Markdown alone can't show it.
+A line break is saved as a Markdown hard break, a `\` at the end of the line, not `<br>`, except in a Start marker kept as HTML, which keeps `<br>`. Markdown has no line break at the end of a block, so one there isn't saved. A table cell and a heading hold one line: Enter and Shift+Enter add no line in a table cell, and a line break already in a cell or heading is saved as a space (#4134). Removing one of these line breaks, or replacing it with a space, still counts as a body edit, though the Markdown alone can't show it.
 
 The original file is preserved exactly until a visual edit. Changes to page details preserve the original body Markdown, including whitespace, through Save and Publish. Export after a body edit may normalize Markdown formatting while retaining text, grouping, metadata and URLs. Unsupported raw HTML, comments, specialist components, images, code blocks and other unsupported syntax make the whole page source-only, as does invalid YAML. The CMS opens such a page read-only, saying it can't be edited there, and leaves its saved content unchanged; pages have no Markdown source editing. Source-only pages have no rendered preview.
 
@@ -90,13 +96,27 @@ Pension guidance and Crop Over permits must open visually and retain their conte
 
 Plain `<br>` tags import as hard breaks, and a body edit saves them as Markdown hard breaks (#4134). The frozen HTML fixtures still test source-only preservation; they are not rewritten to match current content. The generated API snapshot carries the conversions for future imports, not updates to an already-imported database.
 
-### Legacy highlights and muted text (#3315)
+### Highlights and muted text (#3315, #4151)
 
-StormReady uses both. They keep landing's HTML, which has no directive form, so highlights and muted text render as before, open visually and round-trip. Only the static page's legacy contacts keep that source read-only; the imported page uses the contact blocks above.
+StormReady uses both. They are directives that compile to the same `highlights`, `highlight` and `muted` elements landing has always drawn, so they look as before, in both `escape` and `legacy` HTML modes. They used to be landing's HTML (`<highlights>`, `<highlight title="…">`, `<muted>`, `<muted caption>`); StormReady's Markdown and `estate.json` now use the directives. The editor still reads that HTML, so a page saved before the change opens visually, and its next save writes the directives. StormReady's static Markdown still opens source-only because of its legacy contacts (#3220); the imported page uses the contact blocks above.
 
-**Highlights** is a block in the insert and `/` menus. It reads and writes `<highlights>` holding `<highlight title="…">` elements, and looks as landing draws it: teal cards, each a title over its text, two to a row on wider screens. A highlight's title and text are both written in place, and the block menu adds highlights. Enter goes from a title to its text, and from the text to a new highlight; on an empty last highlight it goes on writing below the block. Backspace and Delete stop at the edges of a title and its text rather than joining them, and Backspace in an empty highlight removes it. Titles and text are plain, and text can have line breaks: landing lays a highlight out as a column, which would put formatted words on lines of their own, so the selection toolbar offers no formatting there, and formatting or links typed or pasted in are removed. A line break in a title becomes a space, as landing shows it. Other HTML in a highlight keeps the page source-only.
+```md
+::::highlights
+:::highlight{title="Water"}
+Store at least 3 gallons of drinking water per person for 3 days.
+:::
+::::
 
-**Muted text is retained, not supported.** Landing's `<muted>` only turns a paragraph grey, and small with `caption`; it carries no meaning of its own, so new content should use ordinary paragraphs. The editor reads and writes paragraphs wrapped in `<muted>` or `<muted caption>` so that existing pages stay editable, and keeps `caption` without offering it. Muted text isn't a block: nothing inserts it. The selection toolbar's Text colour menu (Default or Muted) turns a page's own paragraphs grey or back. It also takes muted text off where it can't put it on, as in a list item or Notice, so this menu is how existing muted text is taken off anywhere. Enter within muted text keeps both halves muted; at its end, writing goes on in ordinary text. `<muted>` in any other form keeps the page source-only.
+:::muted{caption}
+The checklist saves your progress on this device.
+:::
+```
+
+A `highlights` block holds only `highlight` blocks, at least one, and has no label. A `highlight` belongs directly inside `highlights`. It needs a non-blank `title` and holds at most one paragraph of plain text, which can have line breaks. `muted` holds one paragraph and has no label. Its only attribute is the `caption` flag, which takes no value and makes the text smaller. Anything else is a located diagnostic, like the other components.
+
+**Highlights** is a block in the insert and `/` menus. It looks as landing draws it: teal cards, each a title over its text, two to a row on wider screens. A highlight's title and text are both written in place, and the block menu adds highlights. Enter goes from a title to its text, and from the text to a new highlight; on an empty last highlight it goes on writing below the block. Backspace and Delete stop at the edges of a title and its text rather than joining them, and Backspace in an empty highlight removes it. Titles and text are plain, and text can have line breaks: landing lays a highlight out as a column, which would put formatted words on lines of their own, so the selection toolbar offers no formatting there, and formatting or links typed or pasted in are removed. A line break in a title becomes a space, as landing shows it. A line break at either end of the text shows nothing and isn't saved. A new highlight's title starts empty, and the page doesn't save until it has one: the editor refuses to save a changed body it couldn't open again, with the same located message the content API gives, even for a Draft, which the API saves unchecked. Old highlights HTML in any other form keeps the page source-only.
+
+**Muted text is retained, not supported.** It only turns a paragraph grey, and small with `caption`; it carries no meaning of its own, so new content should use ordinary paragraphs. The editor reads `:::muted` and `:::muted{caption}`, and paragraphs wrapped in the old `<muted>` or `<muted caption>`, and writes the directive, except in a quotation: a quotation holds only paragraphs, headings, lists and quotations, so muted text there keeps its HTML. It keeps `caption` without offering it. Muted text isn't a block: nothing inserts it. The selection toolbar's Text colour menu (Default or Muted) turns a page's own paragraphs grey or back. It also takes muted text off where it can't put it on, as in a list item or Notice, so this menu is how existing muted text is taken off anywhere. Enter within muted text keeps both halves muted; at its end, writing goes on in ordinary text. `<muted>` in any other form keeps the page source-only.
 
 ## Form Markdown, version 2
 
