@@ -55,8 +55,10 @@ mistaken for a metadata block and hide body text.
 
 Raw HTML is **escaped by default**. Existing trusted pages can explicitly use
 `compileContentMarkdown(source, { html: "legacy" })`. That deprecated option
-preserves HTML and attributes; it is **not an HTML sanitizer**. Do not enable it
-for untrusted input. Forms are outside this integration and retain their existing
+keeps the HTML and attributes its sanitiser schema allows (#4296) and removes
+the rest, such as scripts and `on*` attributes. The URL check still blanks a
+`javascript:` `href` or `src`. It keeps authored ids, so it does not guard
+against DOM clobbering. Do not enable it for untrusted input. Forms are outside this integration and retain their existing
 React Markdown renderer and URL policy.
 
 ## Document text and headings
