@@ -3,22 +3,30 @@ import { defaultValidationMessage } from "./default-messages";
 import { requiredMessageDefect } from "./required-message";
 import type { FieldErrorEntry } from "./types";
 
+const CHOICE_HTML_TYPES = new Set([
+  "radio",
+  "select",
+  "checkbox",
+  "checkbox-accordion",
+]);
+
+/**
+ * Whether a field's answer must be one of its options. Such a field is
+ * validated even with no rules of its own, so a caller that skips rule-less
+ * fields must not skip these.
+ */
+export const isChoiceField = (htmlType: string): boolean =>
+  CHOICE_HTML_TYPES.has(htmlType);
+
 // The values a choice field accepts: its options as served, so the "Other" a
 // recipe adds with `includeOther` (#3949) is in the list only when the flag is
-// set. `null` means the field has no options to choose from.
-function listedValues(field: Primitive): Set<string> | null {
-  switch (field.htmlType) {
-    case "radio":
-    case "select":
-    case "checkbox":
-      return new Set((field.options ?? []).map((o) => o.value));
-    case "checkbox-accordion":
-      return new Set(
-        (field.groups ?? []).flatMap((g) => g.options.map((o) => o.value)),
-      );
-    default:
-      return null;
-  }
+// set. An accordion's options sit in its groups.
+function listedValues(field: Primitive): Set<string> {
+  const options =
+    field.htmlType === "checkbox-accordion"
+      ? (field.groups ?? []).flatMap((g) => g.options)
+      : (field.options ?? []);
+  return new Set(options.map((o) => o.value));
 }
 
 // `required` decides whether a blank answer is allowed. A cleared select and an
@@ -69,7 +77,7 @@ export function invalidOptionEntry(
   field: Primitive,
   value: unknown,
 ): FieldErrorEntry | null {
-  const listed = listedValues(field);
-  if (!listed || isBlank(value) || isListed(field, value, listed)) return null;
+  if (!isChoiceField(field.htmlType) || isBlank(value)) return null;
+  if (isListed(field, value, listedValues(field))) return null;
   return { code: "invalid_option", message: message(field) };
 }

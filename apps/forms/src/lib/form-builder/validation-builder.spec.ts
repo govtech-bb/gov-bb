@@ -258,6 +258,10 @@ describe("buildFieldValidationProperties", () => {
   describe("checkbox field onDynamic", () => {
     const checkboxField = makeField("tags", "step1", {
       htmlType: "checkbox",
+      options: [
+        { label: "A", value: "a" },
+        { label: "B", value: "b" },
+      ],
       validations: {
         required: { value: true, error: "Required." },
         minSelection: { value: 2, error: "Pick at least 2." },
@@ -281,6 +285,7 @@ describe("buildFieldValidationProperties", () => {
     it("treats a boolean-false checkbox as empty (required fires)", () => {
       const field = makeField("consent", "step1", {
         htmlType: "checkbox",
+        options: [{ label: "I consent", value: "yes" }],
         validations: { required: { value: true, error: "You must consent." } },
       });
       const { onDynamic } = buildOnOwnStep(field);
@@ -288,7 +293,12 @@ describe("buildFieldValidationProperties", () => {
       expect(onDynamic!({ value: false, fieldApi })).toEqual([
         "You must consent.",
       ]);
-      expect(onDynamic!({ value: true, fieldApi })).toBeUndefined();
+      // A one-option checkbox sends its option as a string. `true` is not one
+      // of its options, so it is refused (#3666).
+      expect(onDynamic!({ value: "yes", fieldApi })).toBeUndefined();
+      expect(onDynamic!({ value: true, fieldApi })).toEqual([
+        "You must consent.",
+      ]);
     });
 
     it("returns undefined when value is not a boolean or array", () => {
@@ -297,6 +307,64 @@ describe("buildFieldValidationProperties", () => {
       // Non-array, non-boolean value short-circuits as "unknown" → no error.
       const result = onDynamic!({ value: { some: "object" }, fieldApi });
       expect(result).toBeUndefined();
+    });
+  });
+
+  // --- answers that are not one of the options (#3666) ---
+
+  describe("choice field answers", () => {
+    const FALLBACK =
+      "Your earlier answer is no longer an option. Select an answer from the list.";
+    const frequency = makeField("frequency", "step1", {
+      htmlType: "radio",
+      options: [
+        { label: "Weekly", value: "weekly" },
+        { label: "Monthly", value: "monthly" },
+      ],
+    });
+
+    it("checks a choice field that has no validations", () => {
+      // e.g. a draft saved before "fortnightly" was removed from the list.
+      const { onDynamic } = buildOnOwnStep(frequency);
+      const fieldApi = makeFieldApi();
+      expect(onDynamic!({ value: "fortnightly", fieldApi })).toEqual([
+        FALLBACK,
+      ]);
+      expect(onDynamic!({ value: "weekly", fieldApi })).toBeUndefined();
+      expect(onDynamic!({ value: "", fieldApi })).toBeUndefined();
+    });
+
+    it("reports the code to analytics and fails the step", () => {
+      const values = { step1_frequency: "fortnightly" };
+      const steps = [{ stepId: "step1", title: "Step 1", fields: [frequency] }];
+      expect(collectStepErrorCodes([frequency], values, steps)).toEqual([
+        { fieldId: "frequency", codes: ["invalid_option"] },
+      ]);
+      const formApi = {
+        state: { values },
+        getFieldValue: (id: string) => (values as Record<string, unknown>)[id],
+      } as unknown as AnyFormApi;
+      expect(stepPassesValidation(steps[0]!, formApi, steps)).toBe(false);
+    });
+
+    it("judges a checkbox accordion against the options in its groups", () => {
+      const items = makeField("items", "step1", {
+        htmlType: "checkbox-accordion",
+        groups: [
+          { label: "Food", options: [{ label: "Fish", value: "fish" }] },
+          { label: "Drink", options: [{ label: "Juice", value: "juice" }] },
+        ],
+        validations: { required: { value: true, error: "Select an item" } },
+      });
+      const { onDynamic } = buildOnOwnStep(items);
+      const fieldApi = makeFieldApi();
+      expect(
+        onDynamic!({ value: ["fish", "juice"], fieldApi }),
+      ).toBeUndefined();
+      // Required, so the message is its own required message.
+      expect(onDynamic!({ value: ["fish", "rum"], fieldApi })).toEqual([
+        "Select an item",
+      ]);
     });
   });
 

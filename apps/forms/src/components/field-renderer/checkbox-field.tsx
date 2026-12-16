@@ -68,10 +68,14 @@ export function renderCheckboxField(ctx: FieldRenderContext): JSX.Element {
   const checkboxValues: string[] =
     (f.state.value as string[] | undefined) ?? [];
 
+  // A draft saved before an option was removed can hold a value with no box
+  // to untick, which keeps the field invalid (#3666), so a tick drops it.
+  const listed = new Set(field.options?.map((option) => option.value));
   const toggle = (item: string) => {
-    const next = checkboxValues.includes(item)
-      ? checkboxValues.filter((cv) => cv !== item)
-      : [...checkboxValues, item];
+    const kept = checkboxValues.filter((cv) => listed.has(cv));
+    const next = kept.includes(item)
+      ? kept.filter((cv) => cv !== item)
+      : [...kept, item];
     commitChange(next);
   };
 

@@ -310,6 +310,40 @@ describe("FieldRenderer", () => {
     expect(mockFieldApi.handleChange).toHaveBeenCalledWith(["beef", "chicken"]);
   });
 
+  // A draft saved before an option was removed holds a value with no box to
+  // untick; any tick drops it so the field can pass again (#3666).
+  it("checkbox → a tick drops a saved value that is no longer an option", async () => {
+    const user = userEvent.setup();
+    mockState = { value: ["a", "gone"], meta: { isValid: true, errors: [] } };
+    renderField(
+      primitive("checkbox", {
+        options: [
+          { value: "a", label: "A" },
+          { value: "b", label: "B" },
+        ],
+      }),
+    );
+    await user.click(screen.getByRole("checkbox", { name: "B" }));
+    expect(mockFieldApi.handleChange).toHaveBeenCalledExactlyOnceWith([
+      "a",
+      "b",
+    ]);
+  });
+
+  it("checkbox-accordion → a tick drops a saved value that is no longer an option", async () => {
+    const user = userEvent.setup();
+    mockState = {
+      value: ["beef", "gone"],
+      meta: { isValid: true, errors: [] },
+    };
+    renderField(primitive("checkbox-accordion", { groups: accordionGroups }));
+    await user.click(screen.getByLabelText("Chicken"));
+    expect(mockFieldApi.handleChange).toHaveBeenCalledExactlyOnceWith([
+      "beef",
+      "chicken",
+    ]);
+  });
+
   it("checkbox-accordion → closing and reopening a category preserves its selection", async () => {
     const user = userEvent.setup();
     mockState = { value: ["beef"], meta: { isValid: true, errors: [] } };

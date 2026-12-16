@@ -11,6 +11,7 @@ import { buildStepScopedValues } from "./helpers/value-tree";
 import { placeBeingLocated, ROUTING_COORDINATE } from "../api/geocode";
 import { uploadBlock, uploadBlockCode } from "../api/files";
 import {
+  isChoiceField,
   validateDateField,
   validateField,
   validateFieldEntries,
@@ -45,6 +46,9 @@ const clientPrimitiveToPrimitive = (field: ClientPrimitive): Primitive => {
     htmlType: field.htmlType,
     validations: field.validations,
     ...(field.options && { options: field.options }),
+    // An accordion's options sit in its groups: without them every answer
+    // would be refused as off the list (#3666).
+    ...(field.groups && { groups: field.groups }),
   } as Primitive;
 };
 
@@ -223,12 +227,13 @@ const buildRuleValidationProperties = (
 
   // The show-hide toggle stores a boolean (open/closed state) and never has its
   // own validation rules; a content element carries no submission value at
-  // all; fields without validations have nothing to check. Either way, return
-  // a pass-through handler so the pipeline ignores them.
+  // all; fields without validations have nothing to check, except a choice
+  // field, whose answer must still be one of its options (#3666). Either way,
+  // return a pass-through handler so the pipeline ignores them.
   if (
     field.htmlType === "show-hide" ||
     field.htmlType === "content" ||
-    !field.validations
+    (!field.validations && !isChoiceField(field.htmlType))
   ) {
     return {
       onDynamic(_input) {
@@ -316,7 +321,10 @@ export const collectStepErrorCodes = (
     }
     if (field.htmlType === "show-hide" || field.htmlType === "content")
       continue;
-    const codes = field.validations ? ruleCodes(field, formValues, steps) : [];
+    const codes =
+      field.validations || isChoiceField(field.htmlType)
+        ? ruleCodes(field, formValues, steps)
+        : [];
     // The address gate, judged as on screen: after the field's own rules, and
     // not while a picked place is still being located (#3400).
     if (
