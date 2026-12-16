@@ -8,8 +8,6 @@ const links = [
     href: '/terms-conditions',
     event: 'footer-terms',
   },
-  // Careers link removed: its Greenhouse board (govtechbarbados) was taken down
-  // and returns 404 (#3362). Re-add with a working URL when one exists.
 ]
 
 /** Public site footer; the CMS preview supplies an asset origin and no analytics callback. */
