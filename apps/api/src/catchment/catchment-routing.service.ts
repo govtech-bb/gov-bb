@@ -20,6 +20,30 @@ export interface CatchmentResolution {
   polyclinicContact?: string;
 }
 
+/**
+ * The CMS programme code a catchment-routed form sends for one serving
+ * catchment: the recipe's own `mapping.programmeCode` plus the catchment's
+ * suffix (`CATCHMENT_SUFFIX`).
+ */
+export function composeCatchmentProgrammeCode(
+  programmeCode: string,
+  suffix: string,
+): string {
+  return `${programmeCode}_${suffix}`;
+}
+
+/**
+ * Every code a catchment-routed form can send, one per serving catchment.
+ * `CATCHMENT_SUFFIX` is keyed by serving catchment (checked at boot), so its
+ * suffixes are the whole set. The programme-codes audit (#3986) checks these
+ * against the ministry's CaMS.
+ */
+export function catchmentProgrammeCodes(programmeCode: string): string[] {
+  return Object.values(CATCHMENT_SUFFIX).map((suffix) =>
+    composeCatchmentProgrammeCode(programmeCode, suffix),
+  );
+}
+
 interface CatchmentEntry {
   /** GeoJSON `properties.name` — the geographic catchment the polygons cover. */
   name: string;
@@ -211,7 +235,7 @@ export class CatchmentRoutingService implements OnModuleInit {
   ): string | null {
     const suffix = CATCHMENT_SUFFIX[servingCatchment];
     if (!programmeCode || !suffix) return null;
-    return `${programmeCode}_${suffix}`;
+    return composeCatchmentProgrammeCode(programmeCode, suffix);
   }
 
   private parishHit(parish?: string): CatchmentEntry | undefined {

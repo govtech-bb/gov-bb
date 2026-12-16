@@ -8,7 +8,12 @@ import {
   toMarkdown,
   type Options,
 } from "mdast-util-to-markdown";
-import type { Directives, ContainerDirective } from "mdast-util-directive";
+import {
+  directiveToMarkdown,
+  type Directives,
+  type ContainerDirective,
+} from "mdast-util-directive";
+import { decodeHTMLAttribute } from "entities";
 import type { Root, RootContent, PhrasingContent, Table } from "mdast";
 import { z } from "zod";
 import { isSafeContentUrl } from "@govtech-bb/govbbmarkd/content-url";
@@ -40,7 +45,11 @@ const contentFormId = z
 export type PageActionTarget =
   | { readonly kind: "url"; readonly href: z.infer<typeof contentUrl> }
   | { readonly kind: "form"; readonly formId: z.infer<typeof contentFormId> }
-  | { readonly kind: "linked-form" };
+  | {
+      readonly kind: "linked-form";
+      /** The page's own start page, which is hidden with the Start button. */
+      readonly href?: z.infer<typeof contentUrl>;
+    };
 
 /** Parsed content components contain only supported attributes and meaningful children. */
 export type PageMarkdownComponent =
@@ -165,7 +174,8 @@ function plainLabel(node: ContainerDirective): string | undefined {
   );
 }
 
-function actionLabel(nodes: PhrasingContent[]): boolean {
+/** Whether these can be an action's label: inline text, without links, images or HTML, that isn't blank. */
+export function actionLabel(nodes: PhrasingContent[]): boolean {
   return (
     nodes.every((node) => {
       if (
@@ -242,21 +252,28 @@ export function parsePageComponent(node: Directives): PageComponentResult {
         "invalid-attributes",
         "An action variant must be primary or secondary.",
       );
-    if (
-      ["href", "form", "target"].filter((key) => Object.hasOwn(attributes, key))
-        .length !== 1
-    )
+    const destinations = ["href", "form", "target"].filter((key) =>
+      Object.hasOwn(attributes, key),
+    );
+    // The page's Start button at its start page's address: target="form" with an href.
+    const startPage =
+      destinations.length === 2 &&
+      attributes.target === "form" &&
+      attributes.href !== undefined;
+    if (destinations.length !== 1 && !startPage)
       return failure(
         node,
         "invalid-attributes",
-        'An action needs exactly one of href, form or target="form".',
+        'An action needs exactly one of href, form or target="form", or target="form" with an href.',
       );
     let target: PageActionTarget;
     if (attributes.href !== undefined) {
       const parsed = contentUrl.safeParse(attributes.href);
       if (!parsed.success)
         return failure(node, "unsafe-url", "An action requires a safe href.");
-      target = { kind: "url", href: parsed.data };
+      target = startPage
+        ? { kind: "linked-form", href: parsed.data }
+        : { kind: "url", href: parsed.data };
     } else if (attributes.form !== undefined) {
       const parsed = contentFormId.safeParse(attributes.form);
       if (!parsed.success)
@@ -577,6 +594,22 @@ export function parseContentMarkdown(
   };
 }
 
+const directiveHandlers = directiveToMarkdown().handlers!;
+
+/** Attribute values decode character references, so `&copy` would read back as ©. */
+function literalAttributes<Node extends Directives>(node: Node): Node {
+  const attributes = Object.entries(node.attributes ?? {}).map(
+    ([key, value]) =>
+      [
+        key,
+        value && decodeHTMLAttribute(value) !== value
+          ? value.replace(/&(?=[#A-Za-z])/g, "&amp;")
+          : value,
+      ] as const,
+  );
+  return { ...node, attributes: Object.fromEntries(attributes) };
+}
+
 /** Serializes the parsed tree with standard escaping and nested directive fences. */
 export function stringifyContentMarkdown(root: Root): string {
   return toMarkdown(root, {
@@ -593,6 +626,12 @@ export function stringifyContentMarkdown(root: Root): string {
         exit();
         return value;
       },
+      containerDirective: (node: ContainerDirective, ...rest) =>
+        directiveHandlers.containerDirective!(literalAttributes(node), ...rest),
+      leafDirective: (node: Directives, ...rest) =>
+        directiveHandlers.leafDirective!(literalAttributes(node), ...rest),
+      textDirective: (node: Directives, ...rest) =>
+        directiveHandlers.textDirective!(literalAttributes(node), ...rest),
     },
     extensions: processor.data("toMarkdownExtensions") ?? [],
   });

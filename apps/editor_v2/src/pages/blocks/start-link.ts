@@ -1,11 +1,10 @@
+import { actionLabel } from "@govtech-bb/govbbmarkd";
 import {
   parseLegacyPageStartLink,
   serializeLegacyPageStartLink,
 } from "@govtech-bb/govbbmarkd/legacy";
-import { parsePageComponent } from "@govtech-bb/govbbmarkd";
 import { $isQuoteNode } from "@lexical/rich-text";
-import { $findMatchingParent, type LexicalNode } from "lexical";
-import type { MarkdownNode } from "../definition";
+import type { LexicalNode } from "lexical";
 import { phrasing, UnsupportedPageContent } from "../markdown";
 import { safePageUrl } from "../modules/text";
 import { decorateButton } from "./actions";
@@ -25,19 +24,11 @@ declare module "./node" {
 }
 
 /**
- * Whether a Start marker can be saved as this action. Otherwise it is kept as it was written: govbbmarkd refuses the
- * action's label (one with no text, or only spaces), or the marker is in a quote, which holds no actions.
- */
-export function $savesAsAction(
-  node: LexicalNode,
-  action: Extract<MarkdownNode, { type: "containerDirective" }>,
-) {
-  return !$findMatchingParent(node, $isQuoteNode) && parsePageComponent(action).ok;
-}
-
-/**
- * An existing `<a data-start-link>` marker: retained only for existing serialized editor states and HTML markers. One with
- * an href is kept as it was written. New Start buttons are actions taking readers to the linked form (see ./actions).
+ * An existing `<a data-start-link>` marker, kept as it was written: retained only for existing serialized editor states
+ * and HTML markers. New Start buttons are actions taking readers to the linked form (see ./actions). A marker with an
+ * `href` opens and saves as `:::action{target="form" href="…"}`, and one without saves as `:::action{target="form"}`, as a
+ * new Start button is (#4134), unless it can't be one: as a quotation's own line, which holds only inline content, or
+ * without a valid label. An empty `href` stays a marker too.
  */
 export const startLink = defineBlock({
   key: "page-start-link",
@@ -45,7 +36,13 @@ export const startLink = defineBlock({
   markdown: [
     {
       accepts: (node) => !!parseLegacyPageStartLink(node),
-      owns: (node) => node instanceof PageComponentNode && node.getKind() === "start",
+      // A Start button read from a quoted marker is written back as one (see ./index.ts: this comes before actions)
+      owns: (node) =>
+        node instanceof PageComponentNode &&
+        (node.getKind() === "start" ||
+          (node.getKind() === "action" &&
+            node.getAttributes().target === "form" &&
+            $isQuoted(node))),
       $import(node, context) {
         const start = parseLegacyPageStartLink(node);
 
@@ -54,33 +51,39 @@ export const startLink = defineBlock({
         if (start.href !== undefined && !safePageUrl(start.href))
           throw new UnsupportedPageContent(node, "This link destination needs source editing");
 
+        // A marker with an address and a label is the action form's Start button to that address. One with an empty
+        // address or no label can't be written as an action, so it stays a marker until it is corrected.
+        const action = !!start.href && actionLabel(start.label);
+
         return [
           new PageComponentNode(
-            "start",
-            start.href === undefined ? {} : { href: start.href },
+            action ? "action" : "start",
+            start.href === undefined ? {} : { ...(action && { target: "form" }), href: start.href },
           ).append(...start.label.flatMap((child) => context.$import(child))),
         ];
       },
       $export(node, context) {
         if (!(node instanceof PageComponentNode)) throw new Error("Expected a Start button");
+        const label = phrasing(node.getChildren().flatMap((child) => context.$export(child)));
+        const { href } = node.getAttributes();
 
-        const label = node.getChildren().flatMap((child) => context.$export(child));
+        if (href !== "" && !$isQuoted(node) && actionLabel(label))
+          return [
+            {
+              type: "containerDirective",
+              name: "action",
+              attributes: { target: "form", ...(href && { href }) },
+              children: [{ type: "paragraph", children: label }],
+            },
+          ];
 
-        const action = {
-          type: "containerDirective",
-          name: "action",
-          attributes: { target: "form" },
-          children: [{ type: "paragraph", children: phrasing(label) }],
-        } satisfies MarkdownNode;
-
-        // Without an href it goes to the linked form, and is saved as a new Start button is (see ./actions)
-        if (node.getAttributes().href === undefined && $savesAsAction(node, action))
-          return [action];
-
-        return [
-          { type: "html", value: serializeLegacyPageStartLink(label, node.getAttributes().href) },
-        ];
+        return [{ type: "html", value: serializeLegacyPageStartLink(label, href) }];
       },
     },
   ],
 });
+
+// Only a quotation's own lines are inline: a list or an action group in one holds blocks, so its buttons stay actions
+function $isQuoted(node: LexicalNode) {
+  return $isQuoteNode(node.getParent());
+}
