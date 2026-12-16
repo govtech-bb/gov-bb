@@ -20,7 +20,7 @@ describe("Header", () => {
     ]);
   });
 
-  it("links each item to the same host landing does", () => {
+  it("links each item to its configured URL", () => {
     expect(primaryNavLinks().map((link) => link.getAttribute("href"))).toEqual([
       `${LANDING_URL}/services`,
       TRACKER_URL,

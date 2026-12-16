@@ -43,9 +43,10 @@ export default function Header() {
         homeHref={LANDING_URL}
         logoAlt="Go to the alpha.gov.bb homepage"
         logoSrc={govBbLogoUrl}
-        nav={PRIMARY_NAV.map(({ target, label }) => (
-          <Fragment key={target}>{NAV_LINKS[target]?.(label)}</Fragment>
-        ))}
+        nav={PRIMARY_NAV.flatMap(({ target, label }) => {
+          const link = NAV_LINKS[target];
+          return link ? [<Fragment key={target}>{link(label)}</Fragment>] : [];
+        })}
         navAriaLabel="Primary navigation"
       />
       <StatusBanner variant="alpha" fullWidth>
