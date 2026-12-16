@@ -1105,10 +1105,12 @@ jobs:
 
   # Fails the deploy when a recipe sends a CaMS programme code that its
   # ministry's sandbox CaMS does not have, or has as the wrong test flag or
-  # under an archived team (#3987). api v1 audits the codes at boot (#3986) and
-  # reports them on GET /monitoring/webhook-destinations; this reads that
-  # report once api v1 serves this release, writes it to the job summary and
-  # fails on any problem. A CaMS api v1 cannot reach is a warning only.
+  # under an archived team (#3987). api v1 audits the codes (#3986) after boot,
+  # after each recipe install from api_v2, and on a request to GET
+  # /monitoring/webhook-destinations once the last result is a minute old.
+  # scripts/check-cams-programmes.ts reads that report once api v1 serves this
+  # release, writes it to the job summary and fails on any problem. A CaMS
+  # api v1 cannot reach is a warning only.
   #
   # Runs when api v1 deployed or was unaffected: recipes and CaMS programmes
   # also change without an api v1 deploy. In promote-to-staging's needs, so a
@@ -1121,7 +1123,7 @@ jobs:
     needs: [setup, deploy-api]
     if: ${{ !cancelled() && needs.setup.result == 'success' && (needs.deploy-api.result == 'success' || needs.deploy-api.result == 'skipped') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -1129,13 +1131,18 @@ jobs:
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
-          sparse-checkout: .github/scripts
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
       - name: Read api v1's CaMS programme audit
         env:
           API_V1_URL: https://forms.api.sandbox.alpha.gov.bb
           ENV_LABEL: sandbox
           MONITORING_API_TOKEN: ${{ secrets.MONITORING_API_TOKEN_SANDBOX }}
-        run: bash .github/scripts/check-cams-programmes.sh
+        run: pnpm tsx scripts/check-cams-programmes.ts
 
   summary:
     name: Deployment summary

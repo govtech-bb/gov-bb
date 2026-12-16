@@ -728,11 +728,11 @@ jobs:
           EXPECT_CODES: "200,302,307"
         run: bash .github/scripts/smoke-test-url.sh
 
-  # Reports, never gates (#3987): reads api v1's CaMS programme audit (#3986)
-  # from GET /monitoring/webhook-destinations and writes it to the job summary
-  # as warnings. Sandbox and staging fail on the same problems; production
-  # only shows them. Only the summary needs this job, and REPORT_ONLY plus
-  # continue-on-error keep it from failing the run.
+  # Reports, never gates (#3987): scripts/check-cams-programmes.ts reads api
+  # v1's CaMS programme audit (#3986) from GET /monitoring/webhook-destinations
+  # and writes it to the job summary as warnings. Sandbox and staging fail on
+  # the same problems; production only shows them. Only the summary needs this
+  # job, and REPORT_ONLY plus continue-on-error keep it from failing the run.
   #
   # Reads the MONITORING_API_TOKEN_PROD secret, equal to production api v1's
   # MONITORING_API_TOKEN. Without it the summary carries a warning.
@@ -741,7 +741,7 @@ jobs:
     needs: [setup, deploy-api]
     if: ${{ !cancelled() && needs.setup.result == 'success' && (needs.deploy-api.result == 'success' || needs.deploy-api.result == 'skipped') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     continue-on-error: true
     permissions:
       contents: read
@@ -750,14 +750,19 @@ jobs:
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
-          sparse-checkout: .github/scripts
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
       - name: Read api v1's CaMS programme audit
         env:
           API_V1_URL: https://api.ssb.alpha.gov.bb
           ENV_LABEL: production
           MONITORING_API_TOKEN: ${{ secrets.MONITORING_API_TOKEN_PROD }}
           REPORT_ONLY: "true"
-        run: bash .github/scripts/check-cams-programmes.sh
+        run: pnpm tsx scripts/check-cams-programmes.ts
 
   summary:
     name: Deployment summary

@@ -784,11 +784,13 @@ jobs:
 
   # Fails the deploy when a recipe sends a CaMS programme code that its
   # ministry's staging CaMS does not have, or has as the wrong test flag or
-  # under an archived team (#3987). api v1 audits the codes at boot (#3986) and
-  # reports them on GET /monitoring/webhook-destinations; this reads that
-  # report once api v1 serves this release (and an audit run after the import
-  # check), writes it to the job summary and fails on any problem. A CaMS api v1
-  # cannot reach is a warning only.
+  # under an archived team (#3987). api v1 audits the codes (#3986) after boot,
+  # after each recipe install from api_v2, and on a request to GET
+  # /monitoring/webhook-destinations once the last result is a minute old.
+  # scripts/check-cams-programmes.ts reads that report once api v1 serves this
+  # release and the audit ran after this job started (so after the import
+  # check), writes it to the job summary and fails on any problem. A CaMS api
+  # v1 cannot reach is a warning only.
   #
   # Runs when api v1 deployed or was unaffected: recipes and CaMS programmes
   # also change without an api v1 deploy.
@@ -800,7 +802,7 @@ jobs:
     needs: [setup, deploy-api, import-form-recipes]
     if: ${{ !cancelled() && needs.setup.result == 'success' && (needs.deploy-api.result == 'success' || needs.deploy-api.result == 'skipped') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -808,9 +810,16 @@ jobs:
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
-          sparse-checkout: .github/scripts
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
       # This job starts after the import check saw api v1 read the imported
       # recipes, so an audit run since then judges them, not an older set.
+      # api v1 redoes a result that is a minute old before it answers, so the
+      # check gets such an audit about a minute after this time at the latest.
       - name: Note the start time
         id: start
         run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
@@ -820,7 +829,7 @@ jobs:
           ENV_LABEL: staging
           AUDIT_AFTER: ${{ steps.start.outputs.at }}
           MONITORING_API_TOKEN: ${{ secrets.MONITORING_API_TOKEN_STAGING }}
-        run: bash .github/scripts/check-cams-programmes.sh
+        run: pnpm tsx scripts/check-cams-programmes.ts
 
   amplify-editor-v2:
     name: Amplify build (editor_v2)
