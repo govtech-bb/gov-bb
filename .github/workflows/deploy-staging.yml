@@ -1049,14 +1049,12 @@ jobs:
   # RUNS FOR REAL (provisioned in #3899/#4002): E2E_CAMS_API_KEY is set on the
   # staging-e2e environment, the CaMS read + removeTestCase endpoints are live
   # (case-management#821), and the isTest programme + MDA destination + DB rows
-  # exist. So the journey runs on each staging deploy; the run step keeps an
-  # `exit 0` fail-safe only for the case where the key is somehow unset.
+  # exist.
   #
-  # NOT A GATE YET. While the journey is stabilised (#4006) the job is
-  # `continue-on-error` (below), so a red J4 does not fail the deploy, and it is
-  # NOT in Deploy Production's gate. Re-arm per docs/e2e-j4-case-management.md:
-  # flip the key guard to `exit 1`, REMOVE `continue-on-error`, and add a
-  # Journey-4 guard to deploy-prod.yml (like the Journey 5 one).
+  # A REAL GATE (#4008, re-armed after the first green run on 2026-12-16): a red
+  # J4 fails the Deploy Staging run (no `continue-on-error`), the run-step key
+  # guard fails closed (`exit 1`), and deploy-prod.yml won't ship a commit whose
+  # staging J4 didn't pass. See docs/e2e-j4-case-management.md.
   journey-case-management:
     name: Journey 4 (submission → case management)
     # Deploy Staging runs only on workflow_dispatch (promoted from sandbox on
@@ -1070,14 +1068,10 @@ jobs:
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
-    # TEMPORARY (#4006): J4 now runs for real on staging but is still being
-    # stabilised. A failed job would otherwise mark the whole Deploy Staging run
-    # red (the deploy itself still succeeds) AND move the next deploy's affected
-    # base back, since `setup` picks it from the last *successful* run. Tolerate
-    # its failure for now. REMOVE this at re-arm — it is what makes a red J4 fail
-    # the run (the `summary` job has `if: always()` and never gates). See the
-    # "Re-arming the gate" checklist in docs/e2e-j4-case-management.md.
-    continue-on-error: true
+    # Re-armed (#4008): J4 is a real gate. A failed job now fails the whole
+    # Deploy Staging run (the `summary` job has `if: always()` and never gates,
+    # so the gate is this job's own result) and holds the next deploy's affected
+    # base back until it's green again — first proven green on staging 2026-12-16.
     # E2E_CAMS_API_KEY lives in this GitHub Environment, visible only to a job
     # that declares it. This job assumes no AWS role, so the environment adds no
     # OIDC behaviour.
@@ -1127,8 +1121,8 @@ jobs:
           E2E_CAMS_API_KEY: ${{ secrets.E2E_CAMS_API_KEY }}
         run: |
           if [ -z "$E2E_CAMS_API_KEY" ]; then
-            echo "::warning::E2E_CAMS_API_KEY not set — J4 not yet provisioned (see docs/e2e-j4-case-management.md); skipping."
-            exit 0
+            echo "::error::E2E_CAMS_API_KEY not set — J4 is a required gate (#4008) and cannot run. Restore it on the staging-e2e environment (see docs/e2e-j4-case-management.md)."
+            exit 1
           fi
           pnpm --filter @govtech-bb/forms exec playwright test \
             --config playwright.journey.config.ts \

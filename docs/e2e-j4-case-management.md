@@ -6,25 +6,25 @@ follows its webhook into a **non-prod** case-management system (CaMS), asserts a
 case was created (same reference code + the uploaded file copied), then removes
 the test case. Background: #3011, #3861, ADR 0087.
 
-**Status: runs on staging, not yet a gate.** The CaMS read + `removeTestCase`
-endpoints are live (case-management#821) and staging is provisioned (#3899/#4002:
-the `staging-e2e` key, the `isTest` programme, `MDA_WEBHOOK_DESTINATIONS["E2E"]`,
-the DB rows). So `E2E_CAMS_API_KEY` is set and the journey **runs for real** on
-each staging deploy — it no longer soft-skips.
+**Status: a real gate (re-armed #4008, first green run 2026-12-16).** The CaMS
+read + `removeTestCase` endpoints are live (case-management#821) and staging is
+provisioned (#3899/#4002: the `staging-e2e` key, the `isTest` programme,
+`MDA_WEBHOOK_DESTINATIONS["E2E"]`, the DB rows, and `e2e-j4-case-check` in
+staging's `PREVIEW_SUBMISSION_FORM_IDS` — provisioning step 5). So
+`E2E_CAMS_API_KEY` is set and the journey submits for real, follows the webhook
+into CaMS, and a red J4 now **fails the Deploy Staging run** and **blocks the
+prod deploy** (deploy-prod.yml's Journey-4 guard).
 
 A non-public form is **view-only unless its id is in staging's
 `PREVIEW_SUBMISSION_FORM_IDS`** (ADR 0114): the `?preview=` token opens the form
 but does **not** authorise its submit — the forms app drops the token from the
 URL once the form unlocks, and the submit path does not read the preview cookie
-(#1682). Until `e2e-j4-case-check` is added there (provisioning step 5), the
-submit returns `400 "This recipe is an unpublished preview and cannot be
-submitted"` and the journey is red — harmless today only because the job is
-`continue-on-error`. (The #4027 diagnostic is what surfaced this body.)
+(#1682). Until `e2e-j4-case-check` was added there (provisioning step 5), the
+submit returned `400 "This recipe is an unpublished preview and cannot be
+submitted"` (the #4027 diagnostic surfaced this body); that is now provisioned.
 
-It is **not yet a gate**: while it
-is being stabilised (#4006) the job is `continue-on-error`, so a red J4 does not
-fail the deploy. See [Re-arming the gate](#re-arming-the-gate). The run step keeps
-an `exit 0` fail-safe only for the case where the key is somehow unset.
+The run step **fails closed** (`exit 1`) if `E2E_CAMS_API_KEY` is ever unset —
+the gate can't silently pass by skipping.
 
 ## Required environment
 
