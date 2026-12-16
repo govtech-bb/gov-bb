@@ -64,9 +64,12 @@ sandbox. A second approver publishes each recipe change.**
    a field's validation rules in key order. In #3973, 14 of the 95 recipes
    would have validated in a different order. `recipe_sha256` is the hash of
    the stored text, and a check constraint refuses a row whose hash does not
-   match its text. Every writer produces the text with `serializeRecipe()`
-   from `@govtech-bb/form-types`, as ADR 0119 requires of the files today.
-   So a recipe has one byte form wherever it is stored.
+   match its text. The import stores each file's text as it is written.
+   That text is often not what `serializeRecipe()` from
+   `@govtech-bb/form-types` returns: on 2026-12-16, 90 of the 97 files
+   were not. editor_v2 stores what `serializeRecipe()` returns, as ADR 0119
+   requires of a file's writers today. The nightly copy copies prod's text
+   as it is.
 2. **Each environment has one writer at a time.** Until editors can save
    recipes in an environment (#3215), the files are the only way to change a
    recipe. So `import-forms` makes the table match the files after each
@@ -100,9 +103,25 @@ sandbox. A second approver publishes each recipe change.**
 6. **The record of a change is `change_events`, not a pull request diff.**
 7. **A second approver publishes a recipe change.** An editor's save goes
    into a draft revision of the form, in a `form_revisions` table, and the
-   live `forms` row does not change. The editor submits the revision. An
-   approver who did not save to it publishes it, or rejects it, as for a
-   page (ADR 0134). An approver who saved to a revision cannot publish it.
+   live `forms` row does not change. The editor submits the revision.
+   Another approver publishes it, or rejects it, with the rules that ADR
+   0134 sets for a page:
+   - The approver is neither the person who submitted the revision nor
+     anyone who saved to it. A save to a submitted revision updates it in
+     place and adds the saver to its contributors.
+   - Each save moves the revision's version. The approver names the
+     version they reviewed, and a publish of any other version gets a 409.
+     The preview link names the same version (Decision 9), so the approver
+     publishes the recipe that they previewed. After a save, the approver
+     previews and reviews the revision again.
+   - Before api_v2 publishes a revision, it checks the recipe against the
+     environment's form config (ADR 0059). It refuses a recipe that no
+     longer has a question that the config names, for example a payment's
+     `customerEmailPath` or `customerNamePath`. The payment processor
+     throws on a submission to such a recipe, and a preview cannot find
+     the problem, because a preview runs no processors. A restore
+     (Decision 8) gets the same check.
+
    A form has at most one open revision. Rejected and published revisions
    are kept. A revision stores its recipe as `json` with its
    `recipe_sha256`, as `forms` does (Decision 1). A recipe change can
@@ -110,26 +129,44 @@ sandbox. A second approver publishes each recipe change.**
    page change gets. The import and the nightly copy (Decision 2) do not go
    through review: the import writes what a reviewed pull request merged,
    and the copy writes what prod already published.
-8. **A recipe is restored from its history.** The `forms` history trigger
-   stores the recipe in the snapshot as a JSON string, not as an object,
-   with `snapshot_version` 2. `jsonb` keeps a string exactly, so the
-   snapshot keeps the text and its key order. The snapshot also has
-   `recipe_sha256`. A restore copies that text, and the check constraint
-   refuses a text that does not match the hash. A restore follows ADR 0135:
-   it is a new change, it goes into a draft revision as any save does, and
-   another approver publishes it. An entry with an older snapshot gets 409
-   `not_restorable`. The new trigger is in place before `import-forms`
-   first runs in prod, so every prod entry can be restored.
+
+8. **A recipe is restored from its history, as the exact text it had.**
+   The `forms` history trigger stores the recipe in the snapshot as a JSON
+   string, not as an object, with `snapshot_version` 2. `jsonb` keeps a
+   string exactly, so the snapshot keeps the text and its key order. The
+   snapshot also has `recipe_sha256`, and a restore refuses a snapshot
+   whose text does not match it. So the restored text is the text that
+   was live, byte for byte, and api v1 runs its rules in the same order. A
+   restore follows ADR 0135: it is a new change, it goes into a draft
+   revision as any save does, and another approver publishes it
+   (Decision 7).
+   - **A restore keeps the form's current visibility**, as for a page.
+     `meta.visibility` is in the recipe text, so the restore sets it to
+     the form's current value and computes `recipe_sha256` for the new
+     text. Parsing the text keeps its key order, so the restore changes
+     only that value. A restore cannot reopen a form that is in
+     maintenance.
+   - Only an entry that holds a version of the form can be restored. As
+     ADR 0135 sets for a page, a review step, a deletion, a redacted entry
+     or an entry with an older snapshot gets 409 `not_restorable`. The new
+     trigger is in place before `import-forms` first runs in prod, so in
+     prod every entry that holds a version of the form has a version 2
+     snapshot.
 9. **A draft recipe is previewed in the forms app.** editor_v2 asks api_v2
    for a preview link to one revision. The link carries a short-lived token
-   that api_v2 signs and that names that revision only. api v1 checks the
-   token on each request, and reads the revision from api_v2 with the token
+   that api_v2 signs and that names that revision at its current version
+   only. A save moves the version, and the link then stops working, so a
+   link never shows a recipe other than the one it was made for. api v1
+   checks the token on each request, and reads the revision from api_v2
+   with the token
    and `FORM_RECIPES_SECRET`. It then does to the draft what it does to a
    live recipe (Decision 5), so the preview shows what citizens will get.
    The preview keeps the rules of ADR 0026: an unset secret turns preview
    off, the compare is constant-time, the response is `no-store`, and the
    preview writes nothing. A submission from a preview runs no processors,
-   so nobody is emailed and no case is made. A preview inside editor_v2 can
+   so nobody is emailed and no case is made. For the same reason, a preview
+   does not show whether the recipe still matches the form config: the
+   publish check does that (Decision 7). A preview inside editor_v2 can
    help while an editor works, but an approver checks the forms app
    preview before publishing.
 
@@ -154,9 +191,14 @@ sandbox. A second approver publishes each recipe change.**
   one person could then change where submissions are emailed with nobody
   else seeing it. Pages already refuse this (ADR 0134).
 - **Restore by running the `jsonb` snapshot through `serializeRecipe()`.**
-  It puts keys the schema names back in schema order, but not the keys an
-  author chooses, such as a field's `validations`. Their order is the order
-  api v1 runs the rules in, and `jsonb` has lost it.
+  It puts back the order of the keys that the schema orders, a field's
+  `validations` included. But a stored recipe is often not its output: the
+  import stores each file's text as it is written (Decision 1). On
+  2026-12-16, this would change the bytes of 90 of the 97 recipes, and in
+  22 of them the order of a field's validation rules, which is the order
+  api v1 runs them in. The hash would then not match the stored one, so
+  nothing would show that the restore is exact. A snapshot of the text
+  (Decision 8) restores it exactly, and the hash shows that it does.
 - **Make key order not matter, then store `jsonb` everywhere.** api v1 would
   run validations in a fixed order, or `validations` would become a list.
   This changes which error 14 forms show, and it changes the recipe schema.
@@ -179,9 +221,15 @@ sandbox. A second approver publishes each recipe change.**
   file in CI (`validate-recipes`, ADRs 0043 and 0128) must run when
   editor_v2 saves a recipe, before api_v2 stores it.
 - api_v2 needs a `form_revisions` table, a submit, publish and reject flow
-  for forms, a new `forms` history trigger (Decision 8), a restore endpoint,
-  a preview link and a draft read for api v1 (Decision 9). All of these come
-  before the switch in prod (#3217).
+  for forms, a check against form config before a publish (Decision 7), a
+  new `forms` history trigger (Decision 8), a restore endpoint, a preview
+  link and a draft read for api v1 (Decision 9). All of these come before
+  the switch in prod (#3217).
+- editor_v2 stores what `serializeRecipe()` returns (Decision 1), so an
+  editor's first save of an imported form can reorder its keys. On
+  2026-12-16 this would reorder the validation rules of 22 forms, which can
+  change the error a citizen sees first. The forms app preview shows the
+  change before an approver publishes it.
 - A recipe change made in prod reaches staging and sandbox the next night,
   not before. A change cannot be tried in staging before it goes to prod.
   The forms app preview (Decision 9) takes that place.
@@ -212,4 +260,5 @@ before the copy first runs:
   arrives with no form config row there. Today a form with no processors
   takes no payment, so a paid form would be free.
 - **Where does form config live?** `form_config` is in api v1's database,
-  but editor_v2 talks to api_v2.
+  but editor_v2 talks to api_v2. The publish check (Decision 7) reads form
+  config too, so it needs this answer before editors publish in prod.
