@@ -9,6 +9,7 @@ import {
   $createTextNode,
   $getRoot,
   $isElementNode,
+  $isParagraphNode,
   $isTextNode,
   $nodesOfType,
   HISTORY_PUSH_TAG,
@@ -22,7 +23,7 @@ import {
   $generateNodesFromSerializedNodes,
   $insertGeneratedNodes,
 } from "@lexical/clipboard";
-import { parseContentMarkdown } from "@govtech-bb/govbbmarkd";
+import { compileContentMarkdown, parseContentMarkdown } from "@govtech-bb/govbbmarkd";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { govbbPageCodec, govbbPageEditor } from "../../src/presets/govbb-page";
 import { $pageMetadata, $setPageMetadata } from "../../src/pages/metadata";
@@ -314,6 +315,99 @@ test.each([
     }
   },
 );
+
+test.each([
+  "> <muted>Note</muted>\n",
+  "> Quoted\n>\n> <muted caption>Small print</muted>\n",
+  "> - <muted>Note</muted>\n> - Plain\n",
+])(
+  "muted text in a quotation keeps its HTML, which a quotation can hold, through an edit elsewhere: %j",
+  (quote) => {
+    const editor = createHeadlessEditor(govbbPageEditor, visual(`Intro\n\n${quote}`));
+
+    try {
+      editor.update(
+        () => {
+          const intro = $getRoot().getChildren().find($isParagraphNode);
+
+          if (!intro) throw new Error("Expected the intro");
+          intro.append($createTextNode(" edited"));
+        },
+        { discrete: true },
+      );
+      const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
+
+      expect(saved).toBe(`Intro edited\n\n${quote}`);
+      expect(visual(saved).root.children.slice(1)).toEqual(
+        editor.getEditorState().toJSON().root.children.slice(1),
+      );
+    } finally {
+      editor.dispose();
+    }
+  },
+);
+
+// Enable once #4298 merges: its Markdown writer writes an ambiguous `&` in a directive attribute as `&amp;`. Without it
+// the title is saved as `Terms &copy;`, which reopens as `Terms ©`.
+test.skip("a highlight title holding a character reference keeps it as text after save and reopen", () => {
+  const source =
+    'Intro\n\n::::highlights\n:::highlight{title="Terms &amp;copy;"}\nRead them.\n:::\n::::\n';
+
+  const editor = createHeadlessEditor(govbbPageEditor, visual(source));
+
+  try {
+    editor.update(
+      () => {
+        const intro = $getRoot().getChildren().find($isParagraphNode);
+
+        if (!intro) throw new Error("Expected the intro");
+        intro.append($createTextNode(" edited"));
+      },
+      { discrete: true },
+    );
+    const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
+
+    expect(saved).toBe(source.replace("Intro", "Intro edited"));
+    expect(visual(saved).root.children.slice(1)).toEqual(
+      editor.getEditorState().toJSON().root.children.slice(1),
+    );
+    expect(JSON.stringify(visual(saved))).toContain('"text":"Terms &copy;"');
+  } finally {
+    editor.dispose();
+  }
+});
+
+// Enable once #4299 merges: it writes the editor's line breaks as Markdown hard breaks. Until then every line break
+// outside a button is saved as `<br>`, which a page compiled in escape mode shows as text.
+test.skip("a line break in muted text is a Markdown hard break, not `<br>` shown as text", () => {
+  const editor = createHeadlessEditor(govbbPageEditor, visual("Intro\n"));
+
+  try {
+    editor.update(
+      () =>
+        $getRoot().append(
+          new PageMutedNode().append(
+            $createTextNode("Line one"),
+            $createLineBreakNode(),
+            $createTextNode("Line two"),
+          ),
+        ),
+      { discrete: true },
+    );
+    const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
+    const compiled = compileContentMarkdown(saved);
+
+    expect(saved).toContain(":::muted\nLine one\\\nLine two\n:::");
+
+    if (!compiled.ok) throw compiled.errors[0];
+    expect(JSON.stringify(compiled.value.hast)).not.toContain("<br");
+    expect(visual(saved).root.children.slice(1)).toEqual(
+      editor.getEditorState().toJSON().root.children.slice(1),
+    );
+  } finally {
+    editor.dispose();
+  }
+});
 
 test("highlights added after a list item's text are a block of the item, as “/” adds them", () => {
   const editor = createHeadlessEditor(govbbPageEditor, visual("- Prepare\n"));

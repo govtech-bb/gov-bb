@@ -365,6 +365,32 @@ describe("analyzeContentMarkdown", () => {
     );
   });
 
+  it("keeps a space between adjacent highlights and muted paragraphs, whose text has no paragraph of its own", () => {
+    const result = analyzeContentMarkdown(
+      [
+        "::::highlights",
+        ':::highlight{title="Before"}',
+        "Prepare for the storm.",
+        ":::",
+        ':::highlight{title="During"}',
+        "Keep indoors.",
+        ":::",
+        "::::",
+        "",
+        ":::muted",
+        "Updated in June.",
+        ":::",
+        "",
+        ":::muted{caption}",
+        "Ask the DEM.",
+        ":::",
+      ].join("\n"),
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.text).toContain("storm. Keep");
+    expect(result.text).toContain("June. Ask");
+  });
+
   it("understands setext headings, references, entities and footnotes without indexing code examples", () => {
     const result = analyzeContentMarkdown(
       [

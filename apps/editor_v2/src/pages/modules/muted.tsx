@@ -11,6 +11,7 @@ import {
   type RangeSelection,
   type SerializedParagraphNode,
 } from "lexical";
+import { $isQuoteNode } from "@lexical/rich-text";
 import { isPageDirective } from "@govtech-bb/govbbmarkd";
 import { isHtmlBreak } from "@govtech-bb/govbbmarkd/legacy";
 import type { Paragraph } from "mdast";
@@ -117,6 +118,19 @@ const muted: PageHandler = {
     // An empty line, or one of only line breaks, which show nothing, has nothing to grey out
     if (children.every((child) => child.type === "break" || isHtmlBreak(child)))
       return [{ type: "paragraph", children: [] }];
+
+    // A quotation holds only paragraphs, headings, lists and quotations, so muted text in one keeps its HTML
+    if ($findMatchingParent(node, $isQuoteNode))
+      return [
+        {
+          type: "paragraph",
+          children: [
+            { type: "html", value: node.isCaption() ? "<muted caption>" : "<muted>" },
+            ...children,
+            { type: "html", value: "</muted>" },
+          ],
+        },
+      ];
 
     return [
       {
