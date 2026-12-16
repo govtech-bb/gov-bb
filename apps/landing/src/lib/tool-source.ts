@@ -8,7 +8,9 @@ import type { ApiV2Read } from './api-v2-reader'
  * the post-deploy smoke can tell a tool served from api_v2 from one that fell
  * back to its in-code data (ADR 0140). A tool reads its parent page through
  * its gate (`gateOnContentUrl`) and its data from collections; it is `api_v2`
- * only when every one of those reads is.
+ * only when every one of those reads is. The header reports the reads, not
+ * the data: a collection that answers with some records or none, so the tool
+ * fills the gaps with its in-code values, still counts as `api_v2`.
  */
 
 /** A tool's data and the source of the reads behind it. */

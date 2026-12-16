@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   PINNED_PAGES,
   TOOL_PAGES,
@@ -141,18 +141,25 @@ describe('routeFileUrl', () => {
 
 describe('toolUrl', () => {
   const records = (keys: string[]) =>
-    Response.json({ records: keys.map((record_key) => ({ record_key })) })
+    Response.json({
+      collection: { key: 'x', schema: { fields: [] } },
+      records: keys.map((record_key) => ({ record_key, data: {} })),
+    })
+  const things = {
+    url: '/x/$slug',
+    page: '/x',
+    slugFrom: {
+      collection: 'things',
+      slugs: (list: { record_key: string }[]) => list.map((r) => r.record_key),
+    },
+  }
 
-  it('fills a $slug with the collection’s first record key', async () => {
+  it('fills a $slug with the first slug landing renders a page for', async () => {
     const fetched: string[] = []
-    const url = await toolUrl(
-      { url: '/x/$slug', page: '/x', slugFrom: 'things' },
-      API,
-      async (input) => {
-        fetched.push(input)
-        return records(['first one', 'second'])
-      },
-    )
+    const url = await toolUrl(things, API, async (input) => {
+      fetched.push(input)
+      return records(['first one', 'second'])
+    })
     expect(url).toBe('/x/first%20one')
     expect(fetched).toEqual([`${API}/collections/things/records`])
   })
@@ -165,13 +172,83 @@ describe('toolUrl', () => {
   })
 
   it('throws when the collection has no record, or can’t be read', async () => {
-    const tool = { url: '/x/$slug', page: '/x', slugFrom: 'things' }
-    await expect(toolUrl(tool, API, async () => records([]))).rejects.toThrow(
+    await expect(toolUrl(things, API, async () => records([]))).rejects.toThrow(
       'no record',
     )
     await expect(
-      toolUrl(tool, API, async () => new Response(null, { status: 404 })),
+      toolUrl(things, API, async () => new Response(null, { status: 404 })),
     ).rejects.toThrow('returned 404')
+    await expect(
+      toolUrl(things, API, async () => Response.json({ records: [{}] })),
+    ).rejects.toThrow('not a records list')
+  })
+
+  describe('the pharmacy detail page', () => {
+    const pharmacy = TOOL_PAGES.find((tool) => tool.slugFrom)!
+    const valid = {
+      name: 'A Pharmacy',
+      address: '1 Bay Street',
+      type: 'private',
+      'ppp-status': 'participating',
+      parish: 'St. Michael',
+    }
+    const answer =
+      (...list: { record_key: string; data: object }[]) =>
+      async () =>
+        Response.json({
+          collection: { key: 'pharmacies', schema: { fields: [] } },
+          records: list,
+        })
+
+    beforeEach(() => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+    })
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('skips a record landing has no page for', async () => {
+      const url = await toolUrl(
+        pharmacy,
+        API,
+        answer(
+          { record_key: 'no-address', data: { ...valid, address: '' } },
+          { record_key: 'good', data: valid },
+        ),
+      )
+      expect(url).toBe(
+        '/health-and-emergency-services/find-an-open-pharmacy/good',
+      )
+    })
+
+    it('skips a pharmacy keyed `find`: that url opens the finder', async () => {
+      const url = await toolUrl(
+        pharmacy,
+        API,
+        answer(
+          { record_key: 'find', data: valid },
+          { record_key: 'good', data: valid },
+        ),
+      )
+      expect(url).toBe(
+        '/health-and-emergency-services/find-an-open-pharmacy/good',
+      )
+    })
+
+    it('fails, naming the cause, when no record has a page', async () => {
+      await expect(
+        toolUrl(
+          pharmacy,
+          API,
+          answer(
+            { record_key: 'no-address', data: { ...valid, address: '' } },
+            { record_key: 'find', data: valid },
+          ),
+        ),
+      ).rejects.toThrow(
+        'GET /collections/pharmacies/records: no record landing renders a page for',
+      )
+    })
   })
 })
 

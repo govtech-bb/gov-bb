@@ -11,6 +11,10 @@
  * nothing.
  */
 
+import type { z } from 'zod'
+import { CollectionRecords } from '@/lib/api-v2-collections'
+import { pharmacyList } from '@/routes/health-and-emergency-services/find-an-open-pharmacy/-lib/pharmacy-records'
+
 export interface SmokeEnv {
   /** Landing origin under test, e.g. the `v2-rewrite` Amplify preview. */
   landing: string
@@ -105,14 +109,24 @@ export function featureRouteUrls(routeFiles: string[]): string[] {
  * Landing's interactive tool pages (#3211, ADR 0140), each with the api_v2
  * page its gate reads. Landing renders a tool from its own route, which sends
  * `x-content-source` for its gate's read and its data's
- * (src/lib/tool-source.ts). `slugFrom` names the collection whose first
- * record key fills a `$slug`. api-v2-smoke.test.ts checks the list against
- * the routes that send the header, so a new tool can't be left out.
+ * (src/lib/tool-source.ts). `slugFrom` says how a `$slug` is filled.
+ * api-v2-smoke.test.ts checks the list against the routes that send the
+ * header, so a new tool can't be left out.
  */
 export interface ToolPage {
   url: string
   page: string
-  slugFrom?: string
+  slugFrom?: SlugSource
+}
+
+/**
+ * Where a `$slug` tool's slug comes from: the collection whose records name
+ * its pages, and the keys of the records landing renders a page for, in
+ * order. Landing's own mapper picks them, so a record it skips is never used.
+ */
+export interface SlugSource {
+  collection: string
+  slugs: (records: z.infer<typeof CollectionRecords>['records']) => string[]
 }
 
 const SHELTER = '/health-and-emergency-services/find-an-emergency-shelter'
@@ -128,7 +142,14 @@ export const TOOL_PAGES: ToolPage[] = [
   { url: `${SHELTER}/find`, page: SHELTER },
   { url: `${SHELTER}/guidance`, page: SHELTER },
   { url: `${PHARMACY}/find`, page: PHARMACY },
-  { url: `${PHARMACY}/$slug`, page: PHARMACY, slugFrom: 'pharmacies' },
+  {
+    url: `${PHARMACY}/$slug`,
+    page: PHARMACY,
+    slugFrom: {
+      collection: 'pharmacies',
+      slugs: (records) => pharmacyList(records).pharmacies.map((p) => p.slug),
+    },
+  },
   {
     url: '/health-and-emergency-services/stormready/checklist',
     page: '/health-and-emergency-services/stormready/checklist',
@@ -163,22 +184,29 @@ export function routeFileUrl(file: string): string {
   return `/${path}`.replace(/\/$/, '') || '/'
 }
 
-/** The url to open for a tool: a `$slug` takes its collection's first record key. */
+/**
+ * The url to open for a tool. A `$slug` takes the first slug landing renders a
+ * page for, less one a sibling tool route owns: `find` opens the pharmacy
+ * finder, not a pharmacy.
+ */
 export async function toolUrl(
   tool: ToolPage,
   apiV2: string,
   fetchImpl: Fetch = fetch,
 ): Promise<string> {
   if (!tool.slugFrom) return tool.url
-  const path = `/collections/${tool.slugFrom}/records`
+  const path = `/collections/${tool.slugFrom.collection}/records`
   const response = await fetchImpl(`${apiV2}${path}`)
   if (!response.ok) throw new Error(`GET ${path} returned ${response.status}`)
-  const body = (await response.json()) as {
-    records?: { record_key?: unknown }[]
-  }
-  const key = body.records?.[0]?.record_key
-  if (typeof key !== 'string') throw new Error(`GET ${path}: no record`)
-  return tool.url.replace('$slug', encodeURIComponent(key))
+  const body = CollectionRecords.safeParse(await response.json())
+  if (!body.success) throw new Error(`GET ${path}: not a records list`)
+  const routes = new Set(TOOL_PAGES.map(({ url }) => url))
+  const slug = tool.slugFrom
+    .slugs(body.data.records)
+    .find((key) => !routes.has(tool.url.replace('$slug', key)))
+  if (slug === undefined)
+    throw new Error(`GET ${path}: no record landing renders a page for`)
+  return tool.url.replace('$slug', encodeURIComponent(slug))
 }
 
 /**
