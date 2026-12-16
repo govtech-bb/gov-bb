@@ -686,8 +686,10 @@ jobs:
     # import, as Deploy Staging's do. A job's `if` waits for its needs, so even
     # with the import off the smoke tests start only once deploy-api and
     # deploy-api-v2 have finished; its skip is not a failure, so they still run.
+    # A successful import also runs them when neither app was built, so a
+    # re-run after a RECIPE_SOURCE switch tests the forms (#4293).
     needs: [amplify-forms, amplify-landing, import-form-recipes]
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.amplify-forms.result == 'success' || needs.amplify-landing.result == 'success') }}
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.amplify-forms.result == 'success' || needs.amplify-landing.result == 'success' || needs.import-form-recipes.result == 'success') }}
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -1139,9 +1141,11 @@ jobs:
       ECS_SERVICE: api-v2-sandbox
     steps:
       # Fail, not skip: a skipped import would let the smoke tests pass while
-      # api v1 reads the last release's recipes from api_v2.
+      # api v1 reads the last release's recipes from api_v2. When
+      # advance-sandbox fails, setup and both API deploys are skipped, not
+      # failed, so check setup too: else the import runs on the last release.
       - name: Stop if api v1 or api_v2 did not deploy
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        if: needs.setup.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: |
           echo "::error::api v1 or api_v2 did not deploy, so this release's form recipes were not imported."
           exit 1

@@ -73,7 +73,7 @@ These belong to other apps but change at a v2 cutover.
 | GitHub repository variable | `FORM_RECIPES_IMPORT_STAGING` | `true` turns on Deploy Staging's form recipes import and the check after it (#3217). Set `MONITORING_API_TOKEN_STAGING` first: the check fails without it |
 | GitHub secret | `MONITORING_API_TOKEN_STAGING` | Equal to staging api v1's `MONITORING_API_TOKEN`. Deploy Staging's import job and `check-form-recipes.yml` send it to `GET /monitoring/recipes` |
 | GitHub repository variable | `FORM_RECIPES_IMPORT_SANDBOX` | `true` turns on Deploy Sandbox's form recipes import and the check after it (#4322). Set `MONITORING_API_TOKEN_SANDBOX` first, and have alpha-infra let `api-v2-github-actions-sandbox` call `ecs:RunTask` on the `api-v2-sandbox` task definition: the job fails without either |
-| GitHub secret | `MONITORING_API_TOKEN_SANDBOX` | Equal to sandbox api v1's `MONITORING_API_TOKEN`. Deploy Sandbox's import job sends it to `GET /monitoring/recipes` |
+| GitHub secret | `MONITORING_API_TOKEN_SANDBOX` | Equal to sandbox api v1's `MONITORING_API_TOKEN`. Deploy Sandbox's import job and `check-form-recipes.yml` (with `sandbox`) send it to `GET /monitoring/recipes` |
 | GitHub repository variable | `CONTENT_FREEZE` | `true` at step 0 of the prod import. CI then refuses landing markdown edits (`content-freeze.yml`) |
 
 ## Values that must match
