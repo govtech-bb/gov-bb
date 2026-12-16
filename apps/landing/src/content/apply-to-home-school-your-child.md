@@ -31,7 +31,9 @@ You will also need documents ready to upload, including a timetable that covers 
 
 It takes about 20 minutes to apply online.
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## What the form asks for
 

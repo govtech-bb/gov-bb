@@ -106,6 +106,7 @@ export function ProsePage({
           navAriaLabel="Primary navigation"
           nav={
             <>
+              {page.showAboutBarbados && <Link href="/about-barbados">About Barbados</Link>}
               <Link href="/services">Services</Link>
               <Link href="#">Track my application</Link>
               <LinkButton href="#">Ask Assistant</LinkButton>
@@ -196,7 +197,6 @@ export function ProsePage({
       >
         <FooterLink href="/">Home</FooterLink>
         <FooterLink href="/terms-conditions">Terms &amp; Conditions</FooterLink>
-        <FooterLink href="https://job-boards.greenhouse.io/govtechbarbados">Careers</FooterLink>
       </Footer>
     </div>
   );

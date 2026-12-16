@@ -27,7 +27,9 @@ The form takes about 10 minutes to complete.
 
 ## How to apply
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## What the form asks for
 

@@ -29,7 +29,7 @@ export const SERVICE_PAGE: PageResponse = {
   body_markdown: [
     'This service can be used to get a copy of a birth certificate for anyone whose birth was registered in Barbados.',
     '## How to apply',
-    `<a data-start-link href="${SERVICE_URL}/start">Complete the online form</a>`,
+    `:::action{target="form" href="${SERVICE_URL}/start"}\nComplete the online form\n:::`,
   ].join('\n\n'),
   form_id: 'get-birth-certificate',
   hide_start_links: false,
@@ -48,7 +48,7 @@ export const START_PAGE: PageResponse = {
   frontmatter: { title: TITLE, stage: 'alpha' },
   body_markdown: [
     'You should complete your application in one go.',
-    '<a data-start-link>Start now</a>',
+    ':::action{target="form"}\nStart now\n:::',
   ].join('\n\n'),
   breadcrumbs: [
     CATEGORY_CRUMB,

@@ -30,7 +30,7 @@ const ACTIONS: Record<PageHistoryEntry["action"], string> = {
   submitted: "Submitted for review",
   approved: "Approved and published",
   rejected: "Rejected",
-  discarded: "Review closed when the page was taken out of public view",
+  discarded: "Change discarded",
 };
 
 /**
@@ -42,6 +42,17 @@ const appliesApproval = (entry: PageHistoryEntry, older: PageHistoryEntry | unde
   older?.action === "approved" &&
   older.actor === entry.actor &&
   older.occurred_at === entry.occurred_at;
+
+/**
+ * Whether a discard is the review an approver closed by taking the page out of public view: the API writes it in the
+ * unpublish's transaction, so straight before it, by the same approver, at the same `occurred_at`. An editor's own
+ * discard has no unpublish after it. `newer` is the entry after it.
+ */
+const closedByUnpublish = (entry: PageHistoryEntry, newer: PageHistoryEntry | undefined) =>
+  entry.action === "discarded" &&
+  newer?.action === "unpublished" &&
+  newer.actor === entry.actor &&
+  newer.occurred_at === entry.occurred_at;
 
 /** Who did it: the system for imports and seeding, though it has a user row named "System", or their name. */
 const byWhom = (entry: PageHistoryEntry) =>
@@ -145,8 +156,10 @@ export function HistoryScreen({
                 <span className="font-semibold">
                   {appliesApproval(entry, entries[index + 1])
                     ? "Approved change published"
-                    : (entry.action === "reverted" && restoredWhen(entry)) ||
-                      ACTIONS[entry.action]}{" "}
+                    : closedByUnpublish(entry, entries[index - 1])
+                      ? "Review closed when the page was taken out of public view"
+                      : (entry.action === "reverted" && restoredWhen(entry)) ||
+                        ACTIONS[entry.action]}{" "}
                   by {byWhom(entry)}
                 </span>
                 <time dateTime={entry.occurred_at} className="text-14 text-muted tabular-nums">

@@ -21,7 +21,9 @@ const linkText = (node: PageLinkNode): string =>
 
 /**
  * The site pathname a link goes to, or undefined when it needs no page lookup, as fragments and external destinations
- * don't. A bare `#`, which a new button starts with, goes nowhere: its target is no page at all.
+ * don't. A bare `#`, which a new button starts with, goes nowhere: its target is no page at all. Nor do document and
+ * media files, such as a PDF, because the page list never has a file (#4124). A page's address can contain a dot, so
+ * only these known file extensions are skipped.
  */
 function internalTarget(url: string, base: URL) {
   if (url === "#") return "";
@@ -32,7 +34,10 @@ function internalTarget(url: string, base: URL) {
   return target &&
     (target.protocol === "https:" || target.protocol === "http:") &&
     (target.hostname === "www.gov.bb" || target.hostname === "gov.bb") &&
-    !target.port
+    !target.port &&
+    !/\.(pdf|docx?|xlsx?|csv|pptx?|odt|ods|rtf|txt|zip|jpe?g|png|gif|svg|mp3|mp4)$/i.test(
+      target.pathname,
+    )
     ? target.pathname.replace(/\/+$/, "") || "/"
     : undefined;
 }

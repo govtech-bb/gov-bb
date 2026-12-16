@@ -53,33 +53,46 @@ function serializeInsetEntry(entry: MockInsetEntry) {
   };
 }
 
+// The validators each field was last rendered with, by field id, so a test can
+// run them and read the message the applicant would see.
+const renderedValidators = vi.hoisted(
+  () => new Map<string, { onDynamic?: (input: any) => unknown }>(),
+);
+
 vi.mock("./field-renderer", () => ({
   __esModule: true,
   default: (props: {
     field: { id: string; label?: string; hint?: string };
+    validationProperties?: { onDynamic?: (input: any) => unknown };
     children?: ReactNode;
     formVersion?: string;
     insetFieldsByOption?: Map<string, MockInsetEntry[]>;
-  }) => (
-    <div
-      data-testid="field-renderer"
-      data-field-id={props.field.id}
-      data-label={props.field.label}
-      data-hint={props.field.hint}
-      data-form-version={props.formVersion}
-      data-inset-options={
-        props.insetFieldsByOption
-          ? JSON.stringify(
-              Array.from(props.insetFieldsByOption.entries()).map(
-                ([value, entries]) => [value, entries.map(serializeInsetEntry)],
-              ),
-            )
-          : ""
-      }
-    >
-      {props.children}
-    </div>
-  ),
+  }) => {
+    renderedValidators.set(props.field.id, props.validationProperties ?? {});
+    return (
+      <div
+        data-testid="field-renderer"
+        data-field-id={props.field.id}
+        data-label={props.field.label}
+        data-hint={props.field.hint}
+        data-form-version={props.formVersion}
+        data-inset-options={
+          props.insetFieldsByOption
+            ? JSON.stringify(
+                Array.from(props.insetFieldsByOption.entries()).map(
+                  ([value, entries]) => [
+                    value,
+                    entries.map(serializeInsetEntry),
+                  ],
+                ),
+              )
+            : ""
+        }
+      >
+        {props.children}
+      </div>
+    );
+  },
 }));
 
 vi.mock("./error-summary", () => ({
@@ -110,7 +123,18 @@ vi.mock("./submission-confirmation", () => ({
 
 vi.mock("./applicant-name-display", () => ({
   __esModule: true,
-  default: () => <div data-testid="applicant-name-display" />,
+  default: (props: {
+    steps: unknown[];
+    declarantName?: unknown;
+    declarantLabel?: string;
+  }) => (
+    <div
+      data-testid="applicant-name-display"
+      data-steps={props.steps.length}
+      data-declarant-name={JSON.stringify(props.declarantName)}
+      data-declarant-label={props.declarantLabel}
+    />
+  ),
 }));
 
 vi.mock("../lib/analytics", () => ({ trackEvent: vi.fn() }));
@@ -118,9 +142,12 @@ import { trackEvent } from "../lib/analytics";
 const mockTrackEvent = trackEvent as Mock;
 
 import * as formsLibMock from "@forms/lib";
-// The real collector, past the @forms/lib mock below, for the
-// form-validation-error payload tests (#3929).
-import { collectStepErrorCodes as realCollectStepErrorCodes } from "../lib/form-builder/validation-builder";
+// The real collector and builder, past the @forms/lib mock below, for the
+// form-validation-error payload tests (#3929) and the date-label test.
+import {
+  buildFieldValidationProperties as realBuildFieldValidationProperties,
+  collectStepErrorCodes as realCollectStepErrorCodes,
+} from "../lib/form-builder/validation-builder";
 
 vi.mock("@forms/lib", async () => ({
   // The real one, so per-answer titles, labels and hints resolve from the
@@ -158,7 +185,6 @@ function makeMeta(overrides: Record<string, unknown> = {}) {
     formId: "test-form",
     formTitle: "Test Form",
     steps: [],
-    validationProperties: {},
     contactDetails: undefined,
     defaultValues: {},
     repeatSettings: {},
@@ -644,6 +670,39 @@ describe("FormRenderer", () => {
     expect(screen.getByTestId("applicant-name-display")).toBeInTheDocument();
   });
 
+  it("passes the form's steps and the declaration's declarantName and declarantLabel to ApplicantNameDisplay", () => {
+    const declarantName = [
+      {
+        stepId: "guardian-details",
+        first: "guardian-first-name",
+        last: "guardian-last-name",
+      },
+    ];
+    const guardianStep = makeStep("guardian-details");
+    const step = {
+      ...makeStep("declaration"),
+      declarantName,
+      declarantLabel: "Your name:",
+    };
+    render(
+      <FormRenderer
+        form={mockForm}
+        formMeta={makeMeta({ steps: [guardianStep, step] }) as any}
+        stepId="declaration"
+        visibleSteps={[step]}
+        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
+        submissionState={mockSubmissionState as any}
+      />,
+    );
+    const display = screen.getByTestId("applicant-name-display");
+    expect(display).toHaveAttribute("data-steps", "2");
+    expect(display).toHaveAttribute(
+      "data-declarant-name",
+      JSON.stringify(declarantName),
+    );
+    expect(display).toHaveAttribute("data-declarant-label", "Your name:");
+  });
+
   it("renders SubmissionConfirmation on submission-confirmation step", () => {
     const step = makeStep("submission-confirmation");
     render(
@@ -916,40 +975,107 @@ describe("FormRenderer", () => {
     expect(renderers).toHaveLength(2);
   });
 
-  it("builds validators from the field when it is missing from validationProperties (repeat instances, #432)", () => {
+  // A repeat-instance field (step~N_*, #432) exists only after "Add another"
+  // replaces the step list, and optionalIf is judged against that list (#3999).
+  it("builds each field's validators once, reading the live step list", () => {
     const { buildFieldValidationProperties } = vi.mocked(formsLibMock);
-    // A repeat-instance field (step~N_*) that buildValidation never saw, so it
-    // has no entry in formMeta.validationProperties. Before the fix it would be
-    // rendered with no validators and silently bypass validation.
-    const repeatField = makePlainField("step-1~1_name", "name", "step-1~1");
-    const presentField = makePlainField("step-1~1_age", "age", "step-1~1");
-    const step = makeStep("step-1~1", [repeatField, presentField]);
-
-    render(
+    const nameField = makePlainField("step-1~1_name", "name", "step-1~1");
+    const ageField = makePlainField("step-1~1_age", "age", "step-1~1");
+    const step = makeStep("step-1~1", [nameField, ageField]);
+    const formMeta = makeMeta({ steps: [step] }) as { steps: unknown[] };
+    const renderStep = () => (
       <FormRenderer
         form={mockForm}
-        formMeta={
-          makeMeta({
-            steps: [step],
-            // Only `age` has a pre-built validator entry; `name` does not.
-            validationProperties: {
-              "step-1~1_age": { onDynamic: vi.fn(), onBlur: vi.fn() },
-            },
-          }) as any
-        }
+        formMeta={formMeta as any}
+        stepId="step-1~1"
+        visibleSteps={[step]}
+        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
+        submissionState={mockSubmissionState as any}
+      />
+    );
+
+    const { rerender } = render(renderStep());
+    const addedStep = makeStep("step-1~2", []);
+    formMeta.steps = [step, addedStep];
+    rerender(renderStep());
+
+    const calls = buildFieldValidationProperties.mock.calls;
+    expect(calls.map(([field]) => field)).toEqual([nameField, ageField]);
+    for (const [, getSteps] of calls) {
+      expect(getSteps()).toEqual([step, addedStep]);
+    }
+
+    // A refetched contract gives a new formMeta, whose rules may differ.
+    const refetched = makeMeta({ steps: [step] });
+    rerender(
+      <FormRenderer
+        form={mockForm}
+        formMeta={refetched as any}
         stepId="step-1~1"
         visibleSteps={[step]}
         repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
+    expect(calls).toHaveLength(4);
+  });
 
-    // The missing field falls back to building validators from the field; the
-    // present field uses its pre-built entry and is not rebuilt.
-    expect(buildFieldValidationProperties).toHaveBeenCalledWith(repeatField);
-    expect(buildFieldValidationProperties).not.toHaveBeenCalledWith(
-      presentField,
+  // A date field's default messages read its label, so they must follow
+  // conditionalLabel when the answer that drives it changes.
+  it("rebuilds a field's validators when its resolved label changes", () => {
+    vi.mocked(formsLibMock.buildFieldValidationProperties).mockImplementation(
+      realBuildFieldValidationProperties,
     );
+    let values: Record<string, unknown> = {
+      "applying-with_applying-with": "on-my-own",
+    };
+    mockUseStore.mockImplementation(
+      (_store: unknown, selector: (state: any) => any) =>
+        selector({ values, fieldMeta: {} }),
+    );
+    const step = makeStep("property", [
+      {
+        ...makePlainField("property_bought", "bought", "property"),
+        htmlType: "date",
+        label: "Date you bought the land",
+        conditionalLabel: [
+          {
+            targetStepId: "applying-with",
+            targetFieldId: "applying-with",
+            operator: "equal",
+            value: "with-another-person",
+            label: "Date you bought the land together",
+          },
+        ],
+        validations: { required: { value: true } },
+      },
+    ]);
+    const props = {
+      form: mockForm,
+      formMeta: makeMeta() as any,
+      stepId: "property",
+      visibleSteps: [step],
+      repeatableStepSettingsRef: mockRepeatableStepSettingsRef as any,
+      submissionState: mockSubmissionState as any,
+    };
+    const errorFor = () =>
+      renderedValidators.get("property_bought")?.onDynamic?.({
+        value: undefined,
+        fieldApi: { form: { state: { values } } },
+      });
+
+    const { rerender } = render(<FormRenderer {...props} />);
+    expect(errorFor()).toEqual([
+      expect.objectContaining({ message: "Enter date you bought the land" }),
+    ]);
+
+    values = { "applying-with_applying-with": "with-another-person" };
+    rerender(<FormRenderer {...props} />);
+    expect(errorFor()).toEqual([
+      expect.objectContaining({
+        message: "Enter date you bought the land together",
+      }),
+    ]);
   });
 
   it("show-hide group: nests controlled fields inside its toggle renderer", () => {

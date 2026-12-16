@@ -7,9 +7,10 @@ import type { ValidationConfig } from "@govtech-bb/form-types";
 // produced by the same code path — no drift. When a recipe author sets an
 // explicit `error` string, that always wins and this is never consulted.
 //
-// `required` and the string rules (minLength/maxLength/pattern/email/contains)
-// read from here directly (see rules/required.ts, rules/string.ts). Number,
-// array, file and date rules still carry their own inline defaults; the entries
+// `required`, the string rules (minLength/maxLength/pattern/email/contains) and
+// `exclusiveGroups` read from here directly (see rules/required.ts,
+// rules/string.ts, rules/array.ts). Number, file, date and the other array
+// rules still carry their own inline defaults; the entries
 // for them below are the dashboard-side fallback wording used only when a
 // recipe leaves those rules without an authored `error` (rare) — keep them in
 // step with those runners if you touch them.
@@ -43,6 +44,8 @@ export function defaultValidationMessage(
     case "maxItems":
     case "maxSelection":
       return `Select at most ${value}`;
+    case "exclusiveGroups":
+      return "Select options from one group only";
     // Synthetic date codes emitted by validateDateField (dates have no single
     // rule type for "the value entered isn't a real/complete date").
     case "invalid_date":

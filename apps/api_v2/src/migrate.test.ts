@@ -2,12 +2,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { sql } from "drizzle-orm";
 import { generateDrizzleJson, generateMigration } from "drizzle-kit/api";
+import type { Pool } from "pg";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { Database } from "./db";
 import { migrate, MIGRATIONS_FOLDER, readJournal } from "./migrate";
 import * as schema from "./schema";
-import { createEmptyDb } from "./test-db";
+import { createEmptyDb, createTestDb } from "./test-db";
 
 const JOURNAL = readJournal();
 const ALL = JOURNAL.map((entry) => entry.tag);
@@ -78,6 +79,45 @@ const ledger = async (exec: (script: string) => Promise<{ rows: unknown[] }>) =>
       ).rows,
     )
     .map((row) => row.created_at);
+
+/**
+ * What Postgres reports for the current schema, a line per fact. Triggers and
+ * functions exist only in custom SQL, so the behaviour tests cover them.
+ */
+const catalog = async (pool: Pool) => {
+  const { rows } = await pool.query<{ fact: string }>(`
+    select 'table ' || tablename as fact
+      from pg_tables where schemaname = current_schema()
+    union all
+    select format('column %s.%s %s%s%s', c.relname, a.attname,
+             format_type(a.atttypid, a.atttypmod),
+             case when a.attnotnull then ' not null' end,
+             case a.attgenerated when 's' then ' generated as ' else ' default ' end
+               || pg_get_expr(d.adbin, d.adrelid))
+      from pg_attribute a
+      join pg_class c on c.oid = a.attrelid
+      left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+     where c.relnamespace = current_schema()::regnamespace
+       and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped
+    union all
+    select format('constraint %s.%s %s', conrelid::regclass, conname,
+             pg_get_constraintdef(oid))
+      from pg_constraint where connamespace = current_schema()::regnamespace
+    union all
+    select indexdef from pg_indexes where schemaname = current_schema()
+    union all
+    select format('enum %s (%s)', t.typname,
+             string_agg(quote_literal(e.enumlabel), ', ' order by e.enumsortorder))
+      from pg_enum e join pg_type t on t.oid = e.enumtypid
+     where t.typnamespace = current_schema()::regnamespace
+     group by t.typname
+    union all
+    select format('sequence %s as %s start %s increment %s min %s max %s cache %s%s',
+             sequencename, data_type, start_value, increment_by, min_value,
+             max_value, cache_size, case when cycle then ' cycle' end)
+      from pg_sequences where schemaname = current_schema()`);
+  return rows.map((row) => row.fact).sort();
+};
 
 describe("migrate", () => {
   it("creates the content and authentication tables, and the system user", async () => {
@@ -272,6 +312,39 @@ describe("migrate", () => {
       throw new Error(instruction, { cause });
     });
     expect(migration, instruction).toEqual([]);
+  });
+
+  it("builds the same tables, columns, constraints, indexes, enums and sequences as schema.ts", async () => {
+    // Custom SQL that changes what schema.ts describes shows up here, as
+    // well as a schema.ts change with no migration.
+    const migrated = await createTestDb();
+    const declared = await createEmptyDb();
+    try {
+      // The runner's ledger, which schema.ts does not describe.
+      await migrated.pool.query("drop table schema_migrations");
+      // From nothing, so no rename prompt can come up.
+      for (const statement of await generateMigration(
+        generateDrizzleJson({}),
+        generateDrizzleJson(schema),
+      ))
+        await declared.pool.query(statement);
+      const [fromMigrations, fromSchema] = await Promise.all([
+        catalog(migrated.pool),
+        catalog(declared.pool),
+      ]);
+
+      expect({
+        onlyFromMigrations: fromMigrations.filter(
+          (fact) => !fromSchema.includes(fact),
+        ),
+        onlyFromSchema: fromSchema.filter(
+          (fact) => !fromMigrations.includes(fact),
+        ),
+      }).toEqual({ onlyFromMigrations: [], onlyFromSchema: [] });
+    } finally {
+      await migrated.close();
+      await declared.close();
+    }
   });
 
   it("adds auth_user.tour_completed_at, and runs again over a column a revert left behind (#4076)", async () => {

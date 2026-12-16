@@ -90,7 +90,6 @@ function makeFormMeta(steps: ClientFormStep[]): FormMeta {
     schema: z.object({}),
     steps,
     defaultValues: {},
-    validationProperties: {},
     repeatSettings: {},
     idempotencyKey: "key",
   };

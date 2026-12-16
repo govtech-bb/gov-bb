@@ -198,8 +198,8 @@ export const Route = createFileRoute('/$')({
     }
 
     // api_v2 first (#2944): it serves public pages, and preview pages to a
-    // reviewer with the grant (#2961), so a miss (or no api_v2 configured)
-    // falls back to the static registry page. A known
+    // reviewer with the grant (#2961), so any miss but its 404 (or no api_v2
+    // configured) falls back to the static registry page. A known
     // subcategory listing is never an api_v2 page, so it skips the round
     // trip (#2950); `findPage` still runs first, keeping today's precedence.
     // Unset VITE_API_V2_URL skips it too (#3127), so client navigations make
@@ -222,7 +222,13 @@ export const Route = createFileRoute('/$')({
       })
     }
     const v2Page = v2.kind === 'page' ? v2.page : undefined
-    const page = v2Page ?? findPage(splat)
+    // api_v2's 404 is its answer, not a gap to fill (#4325): it also sends one
+    // for a page an approver withdrew, which the markdown would bring back.
+    const page =
+      v2Page ??
+      (v2.kind === 'miss' && v2.reason === 'not_found'
+        ? undefined
+        : findPage(splat))
     if (page) {
       // api_v2 already enforced visibility. A service_status row never changes
       // an api_v2 page's: content_pages.visibility is the only page-level switch

@@ -1,11 +1,6 @@
-import {
-  decodeHTMLAttribute,
-  decodeHTMLStrict,
-  escapeAttribute,
-  escapeText,
-} from "entities";
+import { decodeHTMLAttribute, decodeHTMLStrict } from "entities";
 import type { PhrasingContent, RootContent } from "mdast";
-import { HTML_BREAK, isHtmlBreak } from "#govbbmarkd/html-break";
+import { HTML_BREAK } from "#govbbmarkd/html-break";
 
 /** A retained highlight: its title, and its text with any line breaks. */
 export interface LegacyHighlight {
@@ -30,7 +25,7 @@ function highlightText(body: string): PhrasingContent[] {
   });
 }
 
-/** @deprecated Reads retained highlights HTML so its pages stay editable; no replacement directive is approved. */
+/** @deprecated Reads highlights HTML so pages not yet rewritten stay editable; write `::::highlights` instead. */
 export function parseLegacyHighlights(
   node: RootContent,
 ): LegacyHighlight[] | undefined {
@@ -53,29 +48,4 @@ export function parseLegacyHighlights(
   );
 
   return highlights.length ? highlights : undefined;
-}
-
-function highlightHtml(node: RootContent): string {
-  if (node.type === "text") return escapeText(collapse(node.value));
-
-  if (node.type === "break" || isHtmlBreak(node)) return "<br>";
-
-  throw new Error("A highlight can only hold plain text and line breaks");
-}
-
-/** @deprecated Writes retained highlights back as the HTML landing renders; no replacement directive is approved. */
-export function serializeLegacyHighlights(
-  highlights: readonly {
-    readonly title: string;
-    readonly text: readonly RootContent[];
-  }[],
-): string {
-  return [
-    "<highlights>",
-    ...highlights.map(
-      ({ title, text }) =>
-        `<highlight title="${escapeAttribute(title)}">${text.map(highlightHtml).join("")}</highlight>`,
-    ),
-    "</highlights>",
-  ].join("\n");
 }

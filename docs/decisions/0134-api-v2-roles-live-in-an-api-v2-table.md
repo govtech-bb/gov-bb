@@ -7,7 +7,10 @@ and a new user gets no role, see the amendments under Decision;
 a hidden `start` sub-page of a public page is an approver's;
 [#3618](https://github.com/govtech-bb/gov-bb/pull/3618). Amended 2026-11-26:
 every signed-in user holds a Reader role, implied and not stored;
-[#3697](https://github.com/govtech-bb/gov-bb/issues/3697))
+[#3697](https://github.com/govtech-bb/gov-bb/issues/3697). Amended 2026-12-10:
+local development signs in with a real session from `pnpm dev-session`, under
+the same rules as everywhere else;
+[#3342](https://github.com/govtech-bb/gov-bb/issues/3342))
 
 ## Context
 
@@ -85,7 +88,7 @@ user with no role can read the editor but can't write anything.
 > Reader and nothing else until an admin grants a role, every user who
 > already exists holds it without a migration, and nobody can grant or
 > revoke it: the role routes refuse `reader`. `modules/permissions.ts` lists
-> what each role lets a person do. Under `AUTH_BYPASS` the local user holds
+> what each role lets a person do. A local `pnpm dev-session` user holds
 > Reader too.
 
 **Admins manage roles through admin-only api_v2 routes.** There is no admin
@@ -136,9 +139,19 @@ disables what a user's roles don't allow, but the API answers 403 and leaves
 the database unchanged. The route sign-in test (#3075) is extended so a write
 route can't be added without the role it needs.
 
-**Local development under `AUTH_BYPASS`** runs as one user who holds all
-three roles. The self-approval rule is relaxed there only, so one developer
-can try the whole flow.
+**Local development signs in with a real session.** `pnpm dev-session`
+inserts or reuses a verified local user, gives them the roles its `--as`
+option names, as an admin would, and has BetterAuth store a session, which
+api_v2 checks as it does any other. Local roles follow these rules: an admin
+is someone `API_V2_ADMIN_EMAILS` lists, and an approver can't approve their
+own change, so one developer tries review as two users, an editor and an
+approver, in two browser profiles. The script refuses to run in production.
+
+> **Amended 2026-12-10 ([#3342](https://github.com/govtech-bb/gov-bb/issues/3342)).**
+> This replaces `AUTH_BYPASS`, under which every editor request ran as one
+> local user who held every role, the self-approval rule was relaxed, and
+> `API_V2_ADMIN_EMAILS` could be empty. The bypass was a second sign-in path
+> whose guards checked configuration rather than the caller.
 
 ## Alternatives considered
 
@@ -159,8 +172,8 @@ can try the whole flow.
 
 - An environment with no `API_V2_ADMIN_EMAILS` would have no admin, so
   nobody could grant `approver`. api_v2 therefore refuses to start when the
-  list is empty, unless it runs under `AUTH_BYPASS` for local development
-  (fail closed at boot, as ADR 0098 and ADR 0126 do for other settings).
+  list is empty, locally too (fail closed at boot, as ADR 0098 and ADR 0126
+  do for other settings).
 - An approver's own changes need a second approver to publish them. An
   environment with only one approver can publish only changes that other
   people submitted.

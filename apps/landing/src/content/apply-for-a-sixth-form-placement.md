@@ -33,7 +33,9 @@ Apply by the deadline announced by the Ministry — usually within 4 weeks of CS
 
 It takes about 15 minutes to apply online.
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## What the form asks for
 

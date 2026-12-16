@@ -145,7 +145,6 @@ const mockFormMeta = {
   contractSteps: [
     { stepId: "step1", title: "Step 1", fields: [], behaviours: [] },
   ],
-  validationProperties: {},
   contactDetails: undefined,
   defaultValues: {},
   repeatSettings: {},

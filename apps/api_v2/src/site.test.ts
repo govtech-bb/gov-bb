@@ -468,3 +468,100 @@ describe("the preview token", () => {
     await bare.close();
   });
 });
+
+/**
+ * Whether the site lists a category is the answer the header's About Barbados
+ * link and the editor's site preview take from `GET /categories` (#3343): a
+ * category is listed when a page at its root is visible to the viewer.
+ */
+describe("which categories GET /categories lists for each viewer", () => {
+  let own: TestDb;
+  let site: FastifyInstance;
+
+  const listed = async (token?: string) => {
+    const response = await site.inject({
+      url: "/categories",
+      headers: token === undefined ? {} : { "x-preview-token": token },
+    });
+    expect(response.statusCode).toBe(200);
+    return response
+      .json<{ categories: Array<{ url: string }> }>()
+      .categories.map((category) => category.url);
+  };
+
+  beforeAll(async () => {
+    own = await createTestDb();
+    const { editing } = createTestServices(own.db, SELF_APPROVAL);
+    const page = async (overrides: Record<string, unknown>) =>
+      expectOk(await editing.create(aPage(overrides), TEST_EMPLOYEE));
+
+    const [open, parked, drafts] = await own.db
+      .insert(categories)
+      .values([
+        { slug: "open", title: "Open", position: 0 },
+        { slug: "parked", title: "Parked", position: 1 },
+        { slug: "drafts", title: "Drafts", position: 2 },
+      ])
+      .returning();
+    if (!open || !parked || !drafts)
+      throw new Error("The categories were not inserted");
+
+    // One public page among others is enough.
+    await page({ url: "/open/guide", title: "Guide", category_id: open.id });
+    await page({
+      url: "/open/soon",
+      title: "Soon",
+      category_id: open.id,
+      visibility: "preview",
+    });
+    await page({
+      url: "/open/idea",
+      title: "Idea",
+      category_id: open.id,
+      visibility: "draft",
+    });
+    // No public page at its root: a public sub-page doesn't count.
+    const flag = await page({
+      url: "/parked/flag",
+      title: "Flag",
+      category_id: parked.id,
+      visibility: "preview",
+    });
+    await page({
+      url: "/parked/flag/history",
+      title: "History",
+      category_id: parked.id,
+      parent_id: flag.id,
+    });
+    // Draft is editor-only: no viewer level reaches it (ADR 0099, #3247).
+    await page({
+      url: "/drafts/plan",
+      title: "Plan",
+      category_id: drafts.id,
+      visibility: "draft",
+    });
+
+    site = await createTestApp(own.db, {
+      previewSecret: new Redacted(SECRET),
+    });
+    await site.ready();
+  });
+
+  afterAll(async () => {
+    await site?.close();
+    await own?.close();
+  });
+
+  it("lists a category with a public page to the public, and hides one without", async () => {
+    expect(await listed()).toEqual(["/open"]);
+  });
+
+  it("adds a category whose root pages are preview for a reviewer", async () => {
+    expect(await listed(SECRET)).toEqual(["/open", "/parked"]);
+  });
+
+  it("lists a category with only draft pages to no viewer", async () => {
+    expect(await listed()).not.toContain("/drafts");
+    expect(await listed(SECRET)).not.toContain("/drafts");
+  });
+});

@@ -13,6 +13,9 @@ Content components use named colon fences. Close every component. When nesting c
 | `summary-list` | `SummaryList`                                                     |
 | `summary-item` | A summary row: label is the key, body is the value                |
 | `contact`      | A collection record's selected details, read by the host          |
+| `highlights`   | Teal cards, two to a row on wider screens                         |
+| `highlight`    | A card: its `title` over its text                                 |
+| `muted`        | A grey paragraph; smaller with the `caption` flag                 |
 
 These mappings use `@govtech-bb/react@1.0.0-alpha.29`. Accordion authoring is not enabled: that package does not export the documented accordion components. There are no `start`, `service-list`, `service` or `faq` directives. Service listings belong to the application, not the page body.
 
@@ -45,6 +48,14 @@ Choose exactly one destination:
 ```md
 :::action{target="form"}
 Start now
+:::
+```
+
+The one pair allowed is `target="form"` with an `href`: the page's Start button, going to that address, usually the page's own `/start` page. It renders as the same Start link as `target="form"`, so it is hidden whenever the `/start` page or the form is.
+
+```md
+:::action{target="form" href="/family-birth-relationships/get-birth-certificate/start"}
+Complete the online form
 :::
 ```
 
@@ -118,6 +129,22 @@ Call :fact[the Barbados Drug Service]{collection="contacts" record="barbados-dru
 
 A fact is one value from a record in a data collection, such as a department's phone number, in a line of text. Change the record and every page that shows it changes, with no page edit. Use a fact in inline Markdown, except in an action's label. The text in its brackets is optional: it shows in place of the value if the record or field has gone, and without it nothing shows. Phone numbers, email addresses and websites are links, except inside link text. If a collection, record or field has surrounding spaces, edit that fact in Markdown source so the spaces are preserved.
 
+## Highlights and muted text
+
+```md
+::::highlights
+:::highlight{title="Water"}
+Store at least 3 gallons of drinking water per person for 3 days.
+:::
+::::
+
+:::muted{caption}
+The checklist saves your progress on this device.
+:::
+```
+
+Highlights contain only highlight blocks. Each highlight belongs directly inside highlights, needs a `title`, and holds at most one paragraph of plain text, which can have line breaks. Muted text holds one paragraph; its only attribute is the `caption` flag, which takes no value. Neither takes a label. Muted text is retained for StormReady; new content should use ordinary paragraphs.
+
 ## Validation and editing
 
 Unknown components, unsupported attributes, unsafe action URLs, invalid nesting and unclosed fences produce diagnostics with a code, line and column. Attributes are not arbitrary React props: authors cannot set classes, styles or event handlers through these directives.
@@ -132,11 +159,11 @@ Invalid or unsupported content stays in source mode without being discarded. Dra
 - `:::details{summary="Help"}` remains readable. Do not combine it with a bracketed summary.
 - Existing `<a data-start-link>` markers retain their resolution, availability and analytics behaviour.
 - Existing `notice` blocks retain the local notice renderer. They are not mapped to `StatusBanner`.
-- Static legacy HTML, contact tiles, highlights and muted text are retained. StormReady's contacts are converted to record-backed blocks in the v2 import snapshot (#3261), not in the static page. See [the import decision](../apps/editor_v2/docs/MARKDOWN.md#contact-details-and-the-stormready-import-3185-3261).
+- Static legacy HTML and contact tiles are retained. Old `<highlights>` and `<muted>` HTML still renders, and the editor writes it back as the directives above (#4151), except muted text in a quotation, which keeps its HTML. StormReady's contacts are converted to record-backed blocks in the v2 import snapshot (#3261), not in the static page. See [the import decision](../apps/editor_v2/docs/MARKDOWN.md#contact-details-and-the-stormready-import-3185-3261).
 
 `compileContentMarkdown` escapes raw HTML by default. Landing explicitly selects the deprecated `{ html: "legacy" }` policy for existing trusted pages. The visual editor uses that policy only after its supported-node checks pass. Forms are outside this integration and retain their existing React Markdown renderer and URL policy.
 
-This dialect validator is **not an HTML sanitizer**. Legacy mode retains HTML attributes as well as elements; it does not make arbitrary untrusted HTML safe to publish.
+Legacy mode sanitises raw HTML (#4296) with `rehype-sanitize`'s default schema, extended with the elements and attributes the components compile to and the legacy tags above. It removes `<script>`, `<style>`, `<iframe>`, `on*` and `style` attributes. As before, the URL check blanks a `javascript:` `href` or `src`. It keeps authored ids as they are, so it does not guard against DOM clobbering, and it does not stop links to other sites. It is a stopgap: escaping raw HTML (#3609) is the fix. Do not use legacy mode for untrusted input.
 
 ## Compiler ownership
 

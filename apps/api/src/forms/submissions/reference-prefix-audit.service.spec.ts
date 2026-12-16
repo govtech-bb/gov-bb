@@ -1,8 +1,11 @@
+import { EventEmitter2, EventEmitterModule } from "@nestjs/event-emitter";
+import { Test } from "@nestjs/testing";
 import { ReferencePrefixAuditService } from "./reference-prefix-audit.service";
-import type { FormConfigService } from "@/forms/form-config/form-config.service";
-import type { RecipeFileLoaderService } from "@/forms/form-definitions/recipe-file-loader.service";
+import { FormConfigService } from "@/forms/form-config/form-config.service";
+import { RecipeFileLoaderService } from "@/forms/form-definitions/recipe-file-loader.service";
 
-function makeService(
+/** A loader over `recipes` (form id → its mdaCode) and the form config stand-in. */
+function makeDependencies(
   recipes: Record<string, string | undefined>,
   ministryKeys: Record<string, string>,
   formConfigOverride?: Partial<FormConfigService>,
@@ -31,6 +34,19 @@ function makeService(
     ...formConfigOverride,
   } as unknown as FormConfigService;
 
+  return { loader, formConfig };
+}
+
+function makeService(
+  recipes: Record<string, string | undefined>,
+  ministryKeys: Record<string, string>,
+  formConfigOverride?: Partial<FormConfigService>,
+) {
+  const { loader, formConfig } = makeDependencies(
+    recipes,
+    ministryKeys,
+    formConfigOverride,
+  );
   return new ReferencePrefixAuditService(loader, formConfig);
 }
 
@@ -67,5 +83,33 @@ describe("ReferencePrefixAuditService", () => {
 
     await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
     expect(service.issues).toEqual([]);
+  });
+
+  it("audits again when api v1 installs a set of recipes from api_v2", async () => {
+    const recipes: Record<string, string> = {
+      "temp-licence": "MOH",
+      "eho-request": "MOH",
+    };
+    const { loader, formConfig } = makeDependencies(recipes, {
+      "temp-licence": "health",
+      "eho-request": "health",
+    });
+    const moduleRef = await Test.createTestingModule({
+      imports: [EventEmitterModule.forRoot()],
+      providers: [
+        ReferencePrefixAuditService,
+        { provide: RecipeFileLoaderService, useValue: loader },
+        { provide: FormConfigService, useValue: formConfig },
+      ],
+    }).compile();
+    await moduleRef.init();
+    const service = moduleRef.get(ReferencePrefixAuditService);
+
+    // The installed set gives one of the health forms another MDA code.
+    recipes["eho-request"] = "MHO";
+    moduleRef.get(EventEmitter2).emit("form-recipes.installed");
+
+    await vi.waitFor(() => expect(service.issues).toHaveLength(1));
+    await moduleRef.close();
   });
 });

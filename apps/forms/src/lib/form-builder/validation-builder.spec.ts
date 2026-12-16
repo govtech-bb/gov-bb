@@ -6,7 +6,7 @@
  * Field rule-checking is delegated to `@govtech-bb/form-validation` (the single
  * source of truth, also used by `apps/api`). These tests cover the builder's
  * own responsibilities:
- *  - buildValidation: defaults + per-field validation properties
+ *  - buildDefaultValues: defaults
  *  - buildFieldValidationProperties: show-hide / no-validation pass-through,
  *    onDynamic delegating to the shared validator (structured date errors),
  *    and cross-field rule resolution.
@@ -14,7 +14,7 @@
  */
 
 import {
-  buildValidation,
+  buildDefaultValues,
   buildFieldValidationProperties,
   collectStepErrorCodes,
   stepPassesValidation,
@@ -69,6 +69,13 @@ function makeContract(
   };
 }
 
+// A field's validators with only its own step in the form.
+function buildOnOwnStep(field: ClientPrimitive) {
+  return buildFieldValidationProperties(field, () => [
+    { stepId: field.stepId, title: field.stepId, fields: [field] },
+  ]);
+}
+
 // The live form keys its value map by the composite `field.id`
 // (`stepId_fieldId`); `form.state.values` is what the onDynamic handler reads to
 // assemble the cross-field value tree.
@@ -87,10 +94,10 @@ function makeFieldApi(
 }
 
 // ---------------------------------------------------------------------------
-// buildValidation
+// buildDefaultValues
 // ---------------------------------------------------------------------------
 
-describe("buildValidation", () => {
+describe("buildDefaultValues", () => {
   it("populates defaults for fields with defaultValue", () => {
     const contract = makeContract([
       {
@@ -103,7 +110,7 @@ describe("buildValidation", () => {
       },
     ]);
 
-    const { defaults } = buildValidation(contract);
+    const defaults = buildDefaultValues(contract);
 
     expect(defaults["step1_country"]).toBe("Barbados");
     expect(defaults["step1_city"]).toBeUndefined();
@@ -118,35 +125,12 @@ describe("buildValidation", () => {
       },
     ]);
 
-    const { defaults } = buildValidation(contract);
+    const defaults = buildDefaultValues(contract);
     expect(Object.keys(defaults)).toHaveLength(0);
-  });
-
-  it("returns a properties map with a key for each field", () => {
-    const contract = makeContract([
-      {
-        stepId: "step1",
-        title: "Step 1",
-        fields: [makeField("name", "step1"), makeField("email", "step1")],
-      },
-      {
-        stepId: "step2",
-        title: "Step 2",
-        fields: [makeField("phone", "step2")],
-      },
-    ]);
-
-    const { properties } = buildValidation(contract);
-    expect(properties["step1_name"]).toBeDefined();
-    expect(properties["step1_email"]).toBeDefined();
-    expect(properties["step2_phone"]).toBeDefined();
-    expect(typeof properties["step1_name"].onDynamic).toBe("function");
   });
 
   it("handles an empty contract with no steps", () => {
-    const { defaults, properties } = buildValidation(makeContract([]));
-    expect(Object.keys(defaults)).toHaveLength(0);
-    expect(Object.keys(properties)).toHaveLength(0);
+    expect(buildDefaultValues(makeContract([]))).toEqual({});
   });
 });
 
@@ -163,7 +147,7 @@ describe("buildFieldValidationProperties", () => {
         htmlType: "show-hide",
         validations: { required: { value: true, error: "Required." } },
       });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
 
       expect(typeof onDynamic).toBe("function");
       const fieldApi = makeFieldApi();
@@ -176,7 +160,7 @@ describe("buildFieldValidationProperties", () => {
   describe("when field has no validations", () => {
     it("returns a no-op onDynamic", () => {
       const field = makeField("name", "step1");
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
 
       expect(typeof onDynamic).toBe("function");
 
@@ -194,7 +178,7 @@ describe("buildFieldValidationProperties", () => {
     });
 
     it("returns a structured error when date is undefined and field is required", () => {
-      const { onDynamic } = buildFieldValidationProperties(dateField);
+      const { onDynamic } = buildOnOwnStep(dateField);
       const fieldApi = makeFieldApi();
       const result = onDynamic!({ value: undefined, fieldApi });
       // undefined is treated as empty → required field returns errors
@@ -208,14 +192,14 @@ describe("buildFieldValidationProperties", () => {
     });
 
     it("returns errors when value is empty and field is required", () => {
-      const { onDynamic } = buildFieldValidationProperties(dateField);
+      const { onDynamic } = buildOnOwnStep(dateField);
       const fieldApi = makeFieldApi();
       const result = onDynamic!({ value: "", fieldApi });
       expect(Array.isArray(result)).toBe(true);
     });
 
     it("flags an incomplete date with the missing part highlighted", () => {
-      const { onDynamic } = buildFieldValidationProperties(dateField);
+      const { onDynamic } = buildOnOwnStep(dateField);
       const fieldApi = makeFieldApi();
       const result = onDynamic!({ value: { day: "15", month: "6" }, fieldApi });
       expect(result).toEqual([
@@ -228,7 +212,7 @@ describe("buildFieldValidationProperties", () => {
     });
 
     it("returns undefined when onDynamic is called with a complete DateValue and no constraints", () => {
-      const { onDynamic } = buildFieldValidationProperties(dateField);
+      const { onDynamic } = buildOnOwnStep(dateField);
       const fieldApi = makeFieldApi();
       const result = onDynamic!({
         value: { day: "15", month: "6", year: "2024" },
@@ -245,7 +229,7 @@ describe("buildFieldValidationProperties", () => {
           past: { value: true, error: "Date must be in the past." },
         },
       });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
       const fieldApi = makeFieldApi();
       // Compute a future date dynamically so the test does not become a
       // time bomb (e.g. a hardcoded year that ages out into the past).
@@ -281,14 +265,14 @@ describe("buildFieldValidationProperties", () => {
     });
 
     it("returns errors when an array value has fewer than minSelection", () => {
-      const { onDynamic } = buildFieldValidationProperties(checkboxField);
+      const { onDynamic } = buildOnOwnStep(checkboxField);
       const fieldApi = makeFieldApi();
       const result = onDynamic!({ value: ["a"], fieldApi });
       expect(result).toEqual(["Pick at least 2."]);
     });
 
     it("returns undefined when selection meets minSelection", () => {
-      const { onDynamic } = buildFieldValidationProperties(checkboxField);
+      const { onDynamic } = buildOnOwnStep(checkboxField);
       const fieldApi = makeFieldApi();
       const result = onDynamic!({ value: ["a", "b"], fieldApi });
       expect(result).toBeUndefined();
@@ -299,7 +283,7 @@ describe("buildFieldValidationProperties", () => {
         htmlType: "checkbox",
         validations: { required: { value: true, error: "You must consent." } },
       });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
       const fieldApi = makeFieldApi();
       expect(onDynamic!({ value: false, fieldApi })).toEqual([
         "You must consent.",
@@ -308,7 +292,7 @@ describe("buildFieldValidationProperties", () => {
     });
 
     it("returns undefined when value is not a boolean or array", () => {
-      const { onDynamic } = buildFieldValidationProperties(checkboxField);
+      const { onDynamic } = buildOnOwnStep(checkboxField);
       const fieldApi = makeFieldApi();
       // Non-array, non-boolean value short-circuits as "unknown" → no error.
       const result = onDynamic!({ value: { some: "object" }, fieldApi });
@@ -323,7 +307,7 @@ describe("buildFieldValidationProperties", () => {
       const field = makeField("name", "step1", {
         validations: { required: { value: true, error: "Name is required." } },
       });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
       const fieldApi = makeFieldApi();
       const result = onDynamic!({ value: "", fieldApi });
       expect(Array.isArray(result)).toBe(true);
@@ -334,7 +318,7 @@ describe("buildFieldValidationProperties", () => {
 
     it("returns undefined when optional string field is empty", () => {
       const field = makeField("name", "step1", { validations: {} });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
       const fieldApi = makeFieldApi();
       const result = onDynamic!({ value: "", fieldApi });
       expect(result).toBeUndefined();
@@ -347,7 +331,7 @@ describe("buildFieldValidationProperties", () => {
           maxLength: { value: 5, error: "Too long." },
         },
       });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
       const fieldApi = makeFieldApi();
       const result = onDynamic!({ value: "hello world", fieldApi });
       expect(result).toEqual(["Too long."]);
@@ -360,7 +344,7 @@ describe("buildFieldValidationProperties", () => {
           pattern: { value: "^BB\\d{5}$", error: "Enter a valid postcode." },
         },
       });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
       const fieldApi = makeFieldApi();
       const result = onDynamic!({ value: "nope", fieldApi });
       expect(result).toEqual(["Enter a valid postcode."]);
@@ -373,7 +357,7 @@ describe("buildFieldValidationProperties", () => {
           maxLength: { value: 100 },
         },
       });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
       const fieldApi = makeFieldApi();
       const result = onDynamic!({ value: "Hello", fieldApi });
       expect(result).toBeUndefined();
@@ -400,7 +384,7 @@ describe("buildFieldValidationProperties", () => {
           maxSize: { value: 100, error: "File too large." },
         },
       });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
       const fieldApi = makeFieldApi();
       const files = [makeFile("big.pdf", 500)];
       const result = onDynamic!({ value: files, fieldApi });
@@ -412,7 +396,7 @@ describe("buildFieldValidationProperties", () => {
         htmlType: "file",
         validations: { required: { value: true, error: "Upload a file." } },
       });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
       const fieldApi = makeFieldApi();
       const result = onDynamic!({ value: [], fieldApi });
       expect(result).toEqual(["Upload a file."]);
@@ -423,7 +407,7 @@ describe("buildFieldValidationProperties", () => {
         htmlType: "file",
         validations: { required: { value: true, error: "Upload a file." } },
       });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
       const fieldApi = makeFieldApi();
       const result = onDynamic!({ value: null, fieldApi });
       expect(result).toEqual(["Upload a file."]);
@@ -437,7 +421,7 @@ describe("buildFieldValidationProperties", () => {
           maxSize: { value: 10000 },
         },
       });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
       const fieldApi = makeFieldApi();
       const files = [makeFile("small.pdf", 100)];
       const result = onDynamic!({ value: files, fieldApi });
@@ -460,7 +444,7 @@ describe("buildFieldValidationProperties", () => {
           },
         },
       });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
       const fieldApi = makeFieldApi({ step1_minQty: 5 }, "step1_quantity");
 
       expect(onDynamic!({ value: 3, fieldApi })).toEqual([
@@ -480,7 +464,7 @@ describe("buildFieldValidationProperties", () => {
           },
         },
       });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
       const fieldApi = makeFieldApi(
         { step1_email: "me@example.com" },
         "step1_confirmEmail",
@@ -503,7 +487,7 @@ describe("buildFieldValidationProperties", () => {
           },
         },
       });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
       const fieldApi = makeFieldApi(
         { step1_startDate: { day: "10", month: "6", year: "2024" } },
         "step1_endDate",
@@ -539,7 +523,7 @@ describe("buildFieldValidationProperties", () => {
           },
         },
       });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
       const fieldApi = makeFieldApi(
         { step1_minQty: 5, loose: "stray" },
         "step1_quantity",
@@ -560,7 +544,7 @@ describe("buildFieldValidationProperties", () => {
           },
         },
       });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
       const fieldApi = makeFieldApi({ step1_minQty: 100 }, "step2_quantity");
 
       expect(onDynamic!({ value: 50, fieldApi })).toEqual([
@@ -580,7 +564,7 @@ describe("buildFieldValidationProperties", () => {
           maxLength: { value: 3, error: "Too long." },
         },
       });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
       const fieldApi = makeFieldApi();
       // "toolong" (7) exceeds maxLength 3 while "ok" (2) is fine — per-element.
       expect(onDynamic!({ value: ["ok", "toolong"], fieldApi })).toEqual([
@@ -595,7 +579,7 @@ describe("buildFieldValidationProperties", () => {
           maxLength: { value: 3, error: "Too long." },
         },
       });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
       const fieldApi = makeFieldApi();
       // Joining would make "ab,cd" (len 5) and fail; per-element each is len 2.
       expect(onDynamic!({ value: ["ab", "cd"], fieldApi })).toBeUndefined();
@@ -608,7 +592,7 @@ describe("buildFieldValidationProperties", () => {
           maxLength: { value: 3, error: "Too long." },
         },
       });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
       const fieldApi = makeFieldApi();
       const result = onDynamic!({ value: ["", ""], fieldApi });
       expect(result).toBeUndefined();
@@ -626,7 +610,7 @@ describe("buildFieldValidationProperties", () => {
           pattern: { value: "^[0-9]+$", error: "Email format wrong" },
         },
       });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
       const fieldApi = makeFieldApi();
       // "ab": fails minLength (<5) and pattern (non-numeric). The first error
       // is verbatim; the field name is stripped from subsequent ones.
@@ -643,7 +627,7 @@ describe("buildFieldValidationProperties", () => {
           contains: { value: "ZZZ", error: "Bad" },
         },
       });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
       const fieldApi = makeFieldApi();
       expect(onDynamic!({ value: "ab", fieldApi })).toEqual(["Bad"]);
     });
@@ -672,7 +656,7 @@ describe("buildFieldValidationProperties", () => {
       });
 
     it("skips required when the optionalIf condition matches and the field is empty", () => {
-      const { onDynamic } = buildFieldValidationProperties(optionalIfField());
+      const { onDynamic } = buildOnOwnStep(optionalIfField());
       const fieldApi = makeFieldApi(
         { "step1_has-middle-name": "no" },
         "step1_middle-name",
@@ -681,7 +665,7 @@ describe("buildFieldValidationProperties", () => {
     });
 
     it("still enforces required when the optionalIf condition does not match", () => {
-      const { onDynamic } = buildFieldValidationProperties(optionalIfField());
+      const { onDynamic } = buildOnOwnStep(optionalIfField());
       const fieldApi = makeFieldApi(
         { "step1_has-middle-name": "yes" },
         "step1_middle-name",
@@ -692,7 +676,7 @@ describe("buildFieldValidationProperties", () => {
     });
 
     it("still applies format rules when filled even though optionalIf matches", () => {
-      const { onDynamic } = buildFieldValidationProperties(
+      const { onDynamic } = buildOnOwnStep(
         optionalIfField({ minLength: { value: 3, error: "Too short." } }),
       );
       const fieldApi = makeFieldApi(
@@ -718,7 +702,7 @@ describe("buildFieldValidationProperties", () => {
           },
         ],
       });
-      const { onDynamic } = buildFieldValidationProperties(field);
+      const { onDynamic } = buildOnOwnStep(field);
       const fieldApi = makeFieldApi(
         { "step1_has-middle-name": "no" },
         "step1_middle-name",
@@ -757,9 +741,7 @@ describe("buildFieldValidationProperties", () => {
     };
 
     it("enforces required on instance 1 when only instance 2 is skipped", () => {
-      const { onDynamic } = buildFieldValidationProperties(
-        repeatableOptionalIfField("reason"),
-      );
+      const { onDynamic } = buildOnOwnStep(repeatableOptionalIfField("reason"));
       const fieldApi = makeFieldApi(repeatableState, "reason_reason");
       // instance 1's `skip` is "no" → condition fails → required still enforced.
       expect(onDynamic!({ value: "", fieldApi })).toEqual([
@@ -768,13 +750,180 @@ describe("buildFieldValidationProperties", () => {
     });
 
     it("relaxes required on instance 2 because it resolves against its OWN skip value", () => {
-      const { onDynamic } = buildFieldValidationProperties(
+      const { onDynamic } = buildOnOwnStep(
         repeatableOptionalIfField("reason~1"),
       );
       const fieldApi = makeFieldApi(repeatableState, "reason~1_reason");
       // instance 2's `skip` is "yes" → condition matches → required relaxed,
       // independently of instance 1's value.
       expect(onDynamic!({ value: "", fieldApi })).toBeUndefined();
+    });
+  });
+
+  // --- #3999: an answer the applicant can't see counts as empty, as on the API ---
+
+  describe("optionalIf whose target is hidden", () => {
+    const qualification = makeField("qualification", "documents", {
+      validations: {
+        required: { value: true, error: "Upload your qualification" },
+      },
+      behaviours: [
+        {
+          type: "optionalIf",
+          targetStepId: "letter",
+          targetFieldId: "use-letter",
+          operator: "equal",
+          value: true,
+        },
+      ],
+    });
+    const steps: ClientFormStep[] = [
+      {
+        stepId: "licence",
+        title: "Licence",
+        fields: [makeField("type", "licence")],
+      },
+      {
+        stepId: "letter",
+        title: "Reference letter",
+        behaviours: [
+          {
+            type: "stepConditionalOn",
+            targetStepId: "licence",
+            targetFieldId: "type",
+            operator: "equal",
+            value: "new",
+          },
+        ],
+        fields: [makeField("use-letter", "letter")],
+      },
+      { stepId: "documents", title: "Documents", fields: [qualification] },
+    ];
+    const ticked = { "letter_use-letter": true };
+
+    it("requires the field when the target's step is hidden", () => {
+      const { onDynamic } = buildFieldValidationProperties(
+        qualification,
+        () => steps,
+      );
+      const fieldApi = makeFieldApi(
+        { licence_type: "renewal", ...ticked },
+        qualification.id,
+      );
+      expect(onDynamic!({ value: null, fieldApi })).toEqual([
+        "Upload your qualification",
+      ]);
+    });
+
+    it("keeps the hidden answer, so the field is optional again once it shows", () => {
+      const values = { licence_type: "renewal", ...ticked };
+      const { onDynamic } = buildFieldValidationProperties(
+        qualification,
+        () => steps,
+      );
+      expect(
+        onDynamic!({ value: null, fieldApi: makeFieldApi(values) }),
+      ).toEqual(["Upload your qualification"]);
+      expect(values).toEqual({ licence_type: "renewal", ...ticked });
+
+      values.licence_type = "new";
+      expect(
+        onDynamic!({ value: null, fieldApi: makeFieldApi(values) }),
+      ).toBeUndefined();
+    });
+
+    // The API judges each optionalIf at its field's turn in the walk, before a
+    // later step is dropped, so a later hidden answer still counts there.
+    it("reads a later hidden step's answer, as the API does", () => {
+      const summary = makeField("summary", "documents", {
+        validations: { required: { value: true, error: "Add a summary" } },
+        behaviours: [
+          {
+            type: "optionalIf",
+            targetStepId: "letter",
+            targetFieldId: "use-letter",
+            operator: "equal",
+            value: true,
+          },
+        ],
+      });
+      const laterSteps: ClientFormStep[] = [
+        steps[0]!,
+        { stepId: "documents", title: "Documents", fields: [summary] },
+        steps[1]!,
+      ];
+      const values = { licence_type: "renewal", ...ticked };
+      const { onDynamic } = buildFieldValidationProperties(
+        summary,
+        () => laterSteps,
+      );
+      expect(
+        onDynamic!({ value: "", fieldApi: makeFieldApi(values, summary.id) }),
+      ).toBeUndefined();
+      expect(collectStepErrorCodes([summary], values, laterSteps)).toEqual([]);
+    });
+
+    it("reports the required code to analytics and fails the step", () => {
+      const values = { licence_type: "renewal", ...ticked };
+      expect(collectStepErrorCodes([qualification], values, steps)).toEqual([
+        { fieldId: "qualification", codes: ["required"] },
+      ]);
+      const formApi = {
+        state: { values },
+        getFieldValue: (id: string) => (values as Record<string, unknown>)[id],
+      } as unknown as AnyFormApi;
+      expect(stepPassesValidation(steps[2]!, formApi, steps)).toBe(false);
+    });
+
+    // "Add another" swaps in a new step list after the validator is built, so
+    // the validator must read the list as it is when it runs.
+    it("judges a repeat instance added later against the current steps", () => {
+      const reason = makeField("reason", "item~1", {
+        validations: { required: { value: true, error: "Give a reason" } },
+        behaviours: [
+          {
+            type: "optionalIf",
+            targetStepId: "item~1",
+            targetFieldId: "skip",
+            operator: "equal",
+            value: "yes",
+          },
+        ],
+      });
+      const instance: ClientFormStep = {
+        stepId: "item~1",
+        title: "Item 2",
+        fields: [
+          makeField("kind", "item~1"),
+          makeField("skip", "item~1", {
+            behaviours: [
+              {
+                type: "fieldConditionalOn",
+                targetStepId: "item~1",
+                targetFieldId: "kind",
+                operator: "equal",
+                value: "other",
+              },
+            ],
+          }),
+          reason,
+        ],
+      };
+      let liveSteps: ClientFormStep[] = [];
+      const { onDynamic } = buildFieldValidationProperties(
+        reason,
+        () => liveSteps,
+      );
+      liveSteps = [instance];
+
+      const fieldApi = (kind: string) =>
+        makeFieldApi({ "item~1_kind": kind, "item~1_skip": "yes" }, reason.id);
+      expect(onDynamic!({ value: "", fieldApi: fieldApi("other") })).toBe(
+        undefined,
+      );
+      expect(onDynamic!({ value: "", fieldApi: fieldApi("car") })).toEqual([
+        "Give a reason",
+      ]);
     });
   });
 });
@@ -794,7 +943,7 @@ describe("address-lookup field that writes a routing coordinate", () => {
     });
 
   it("refuses an address that was typed but not located", () => {
-    const { onDynamic } = buildFieldValidationProperties(addressField());
+    const { onDynamic } = buildOnOwnStep(addressField());
     const fieldApi = makeFieldApi({
       "event_event-address": "Water Hall Tenantry Road",
       "event_event-coordinates": "",
@@ -805,7 +954,7 @@ describe("address-lookup field that writes a routing coordinate", () => {
   });
 
   it("accepts a located address", () => {
-    const { onDynamic } = buildFieldValidationProperties(addressField());
+    const { onDynamic } = buildOnOwnStep(addressField());
     const fieldApi = makeFieldApi({
       "event_event-coordinates": "13.104995,-59.622524",
     });
@@ -815,8 +964,7 @@ describe("address-lookup field that writes a routing coordinate", () => {
   // Continue pressed while a picked place's coordinate is still on its way
   // waits for it, rather than refusing the pick as not located.
   it("judges a pick once its coordinate arrives", async () => {
-    const { onDynamic, onDynamicAsync } =
-      buildFieldValidationProperties(addressField());
+    const { onDynamic, onDynamicAsync } = buildOnOwnStep(addressField());
     const values: Record<string, unknown> = { "event_event-coordinates": "" };
     const fieldApi = makeFieldApi(values);
     let arrive: () => void = () => {};
@@ -833,7 +981,7 @@ describe("address-lookup field that writes a routing coordinate", () => {
   });
 
   it("refuses a pick whose coordinate could not be found", async () => {
-    const { onDynamicAsync } = buildFieldValidationProperties(addressField());
+    const { onDynamicAsync } = buildOnOwnStep(addressField());
     const fieldApi = makeFieldApi({ "event_event-coordinates": "" });
     locatingPlace("event_event-address", Promise.reject(new Error("503")));
 
@@ -843,14 +991,14 @@ describe("address-lookup field that writes a routing coordinate", () => {
   });
 
   it("keeps the required message for an empty address", () => {
-    const { onDynamic } = buildFieldValidationProperties(addressField());
+    const { onDynamic } = buildOnOwnStep(addressField());
     expect(onDynamic!({ value: "", fieldApi: makeFieldApi() })).toEqual([
       "Enter the address",
     ]);
   });
 
   it("lets a typed address through when the field writes no coordinate", () => {
-    const { onDynamic } = buildFieldValidationProperties(
+    const { onDynamic } = buildOnOwnStep(
       addressField({ line2FieldId: "event-line-2" }),
     );
     expect(
@@ -878,31 +1026,39 @@ describe("collectStepErrorCodes for an address that writes a routing coordinate"
   };
 
   it("reports an address that was typed but not located", () => {
-    expect(collectStepErrorCodes([address(required)], typed)).toEqual([
+    expect(collectStepErrorCodes([address(required)], typed, [])).toEqual([
       { fieldId: "event-address", codes: ["addressNotLocated"] },
     ]);
   });
 
   it("reports it on an address field with no rules of its own", () => {
-    expect(collectStepErrorCodes([address()], typed)).toEqual([
+    expect(collectStepErrorCodes([address()], typed, [])).toEqual([
       { fieldId: "event-address", codes: ["addressNotLocated"] },
     ]);
   });
 
   it("reports nothing for a located address", () => {
     expect(
-      collectStepErrorCodes([address(required)], {
-        "event_event-address": "Kensington Oval",
-        "event_event-coordinates": "13.104995,-59.622524",
-      }),
+      collectStepErrorCodes(
+        [address(required)],
+        {
+          "event_event-address": "Kensington Oval",
+          "event_event-coordinates": "13.104995,-59.622524",
+        },
+        [],
+      ),
     ).toEqual([]);
   });
 
   it("reports the field's own rule first, as on screen", () => {
     expect(
-      collectStepErrorCodes([address(required)], {
-        "event_event-address": "",
-      }),
+      collectStepErrorCodes(
+        [address(required)],
+        {
+          "event_event-address": "",
+        },
+        [],
+      ),
     ).toEqual([{ fieldId: "event-address", codes: ["required"] }]);
   });
 
@@ -911,7 +1067,7 @@ describe("collectStepErrorCodes for an address that writes a routing coordinate"
     const lookup = new Promise<void>((resolve) => (arrive = resolve));
     locatingPlace("event_event-address", lookup);
 
-    expect(collectStepErrorCodes([address(required)], typed)).toEqual([]);
+    expect(collectStepErrorCodes([address(required)], typed, [])).toEqual([]);
     arrive();
     // Await the registry's own promise, not `lookup`: it settles only after
     // the entry is removed, so the next test starts with nothing pending.
@@ -935,7 +1091,7 @@ describe("collectStepErrorCodes for an address that writes a routing coordinate"
 
 describe("parish filled by a located address", () => {
   it("is not validated on its own", () => {
-    const { onDynamic } = buildFieldValidationProperties(
+    const { onDynamic } = buildOnOwnStep(
       makeField("event-parish", "event", {
         htmlType: "select",
         filledByAddressLookup: true,
@@ -1042,7 +1198,7 @@ describe("file field with an upload that is not added yet", () => {
   ] as const;
 
   it.each(blocks)("fails an optional field for %s with %j", (code, message) => {
-    const { onDynamic } = buildFieldValidationProperties(fileField());
+    const { onDynamic } = buildOnOwnStep(fileField());
     setUploadBlock("docs_proof", code);
 
     expect(onDynamic!({ value: null, fieldApi: makeFieldApi() })).toEqual([
@@ -1053,7 +1209,7 @@ describe("file field with an upload that is not added yet", () => {
   // "Wait for it" is more useful than "this field is required" while the file
   // the person picked is still on its way.
   it("puts the upload reason before the field's own rules", () => {
-    const { onDynamic } = buildFieldValidationProperties(
+    const { onDynamic } = buildOnOwnStep(
       fileField({ required: { value: true, error: "Upload the proof" } }),
     );
     setUploadBlock("docs_proof", "uploadInProgress");
@@ -1069,17 +1225,17 @@ describe("file field with an upload that is not added yet", () => {
   it.each(blocks)("reports %s to analytics", (code) => {
     setUploadBlock("docs_proof", code);
 
-    expect(collectStepErrorCodes([noRules], {})).toEqual([
+    expect(collectStepErrorCodes([noRules], {}, [])).toEqual([
       { fieldId: "proof", codes: [code] },
     ]);
   });
 
   it("reports nothing to analytics once nothing is blocking", () => {
-    expect(collectStepErrorCodes([noRules], {})).toEqual([]);
+    expect(collectStepErrorCodes([noRules], {}, [])).toEqual([]);
   });
 
   it("falls back to the field's own rules once nothing is blocking", () => {
-    const { onDynamic } = buildFieldValidationProperties(
+    const { onDynamic } = buildOnOwnStep(
       fileField({ required: { value: true, error: "Upload the proof" } }),
     );
     setUploadBlock("docs_proof", "uploadInProgress");

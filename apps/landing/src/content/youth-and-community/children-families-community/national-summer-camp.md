@@ -25,7 +25,9 @@ Summer camps across 46 locations island-wide. Hosted by the Ministry of Youth, S
 
 Complete the short application form to register your interest. Your progress is saved automatically.
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## More information
 

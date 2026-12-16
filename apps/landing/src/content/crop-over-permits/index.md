@@ -24,4 +24,6 @@ About 5 minutes. Your checklist is based on the type of event you are organising
 **Indicative guidance only.** Always confirm requirements directly with each agency before applying.
 :::
 
-<a data-start-link href="/business-trade/crop-over-permits/form">Start now</a>
+:::action{href="/business-trade/crop-over-permits/form"}
+Start now
+:::

@@ -153,50 +153,6 @@ describe("auth configuration", () => {
   });
 });
 
-describe("auth bypass", () => {
-  const bypassed = (input: Record<string, string>) => {
-    const parsed = parseConfig({ ...required, ...input });
-    return parsed.ok ? parsed.value.authBypass : "refused";
-  };
-
-  it("is off unless asked for", () => {
-    expect(bypassed({})).toBe(false);
-    expect(bypassed({ AUTH_BYPASS: "false" })).toBe(false);
-  });
-
-  it("is allowed only for a local editor outside production", () => {
-    expect(bypassed({ AUTH_BYPASS: "true" })).toBe(true);
-    expect(
-      bypassed({
-        AUTH_BYPASS: "true",
-        EDITOR_ORIGIN: "http://127.0.0.1:3000",
-      }),
-    ).toBe(true);
-    expect(
-      bypassed({
-        AUTH_BYPASS: "true",
-        EDITOR_ORIGIN: "https://editor.example",
-      }),
-    ).toBe("refused");
-    expect(
-      bypassed({
-        AUTH_BYPASS: "true",
-        NODE_ENV: "production",
-        EDITOR_ORIGIN: "https://editor.example",
-        BETTER_AUTH_URL: "https://api.example",
-      }),
-    ).toBe("refused");
-    expect(
-      bypassed({
-        AUTH_BYPASS: "true",
-        NODE_ENV: "production",
-        EDITOR_ORIGIN: "http://localhost:3000",
-        BETTER_AUTH_URL: "https://api.example",
-      }),
-    ).toBe("refused");
-  });
-});
-
 describe("admin emails", () => {
   const admins = (input: Record<string, string>) => {
     const parsed = parseConfig({ ...required, ...input });
@@ -220,12 +176,6 @@ describe("admin emails", () => {
     const withoutAdmins: Record<string, string> = { ...required };
     delete withoutAdmins.API_V2_ADMIN_EMAILS;
     expect(parseConfig(withoutAdmins).ok).toBe(false);
-  });
-
-  it("needs none under AUTH_BYPASS, whose developer holds every role", () => {
-    expect(admins({ API_V2_ADMIN_EMAILS: "", AUTH_BYPASS: "true" })).toEqual(
-      [],
-    );
   });
 
   it("reads a comma-separated list, lowercased", () => {

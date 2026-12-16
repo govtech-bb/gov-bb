@@ -7,7 +7,7 @@ export type SitePreviewDocument = ProsePageDocument;
 
 export type SitePreviewContext = Pick<
   SitePreviewDocument,
-  "breadcrumbs" | "formStatus" | "startSubPageVisible"
+  "breadcrumbs" | "formStatus" | "startSubPageVisible" | "showAboutBarbados"
 > & {
   publishedAt?: string | null;
 };
@@ -46,5 +46,6 @@ export function sitePreviewDocument(
     breadcrumbs: context?.breadcrumbs ?? [{ label: "Home", href: "/" }],
     formStatus: context?.formStatus,
     startSubPageVisible: context?.startSubPageVisible,
+    showAboutBarbados: context?.showAboutBarbados,
   };
 }

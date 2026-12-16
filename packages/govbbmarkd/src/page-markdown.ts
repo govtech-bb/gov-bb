@@ -8,7 +8,12 @@ import {
   toMarkdown,
   type Options,
 } from "mdast-util-to-markdown";
-import type { Directives, ContainerDirective } from "mdast-util-directive";
+import {
+  directiveToMarkdown,
+  type Directives,
+  type ContainerDirective,
+} from "mdast-util-directive";
+import { decodeHTMLAttribute } from "entities";
 import type { Root, RootContent, PhrasingContent, Table } from "mdast";
 import { z } from "zod";
 import { isSafeContentUrl } from "@govtech-bb/govbbmarkd/content-url";
@@ -40,7 +45,11 @@ const contentFormId = z
 export type PageActionTarget =
   | { readonly kind: "url"; readonly href: z.infer<typeof contentUrl> }
   | { readonly kind: "form"; readonly formId: z.infer<typeof contentFormId> }
-  | { readonly kind: "linked-form" };
+  | {
+      readonly kind: "linked-form";
+      /** The page's own start page, which is hidden with the Start button. */
+      readonly href?: z.infer<typeof contentUrl>;
+    };
 
 /** Parsed content components contain only supported attributes and meaningful children. */
 export type PageMarkdownComponent =
@@ -76,6 +85,26 @@ export type PageMarkdownComponent =
       readonly kind: "summary-item";
       readonly key: string;
       readonly body: RootContent[];
+    }
+  | {
+      readonly kind: "highlights";
+      readonly body: RootContent[];
+      readonly highlights: readonly {
+        readonly title: string;
+        readonly text: PhrasingContent[];
+      }[];
+    }
+  | {
+      readonly kind: "highlight";
+      readonly title: string;
+      /** Plain text and line breaks. */
+      readonly text: PhrasingContent[];
+    }
+  | {
+      readonly kind: "muted";
+      /** Smaller text, as under a call to action. */
+      readonly caption: boolean;
+      readonly text: PhrasingContent[];
     }
   | {
       readonly kind: "contact";
@@ -174,7 +203,8 @@ function plainLabel(node: ContainerDirective): string | undefined {
   );
 }
 
-function actionLabel(nodes: PhrasingContent[]): boolean {
+/** Whether these can be an action's label: inline text, without links, images or HTML, that isn't blank. */
+export function actionLabel(nodes: PhrasingContent[]): boolean {
   return (
     nodes.every((node) => {
       if (
@@ -197,6 +227,14 @@ function actionLabel(nodes: PhrasingContent[]): boolean {
   );
 }
 
+// A body of at most one paragraph, as its inline content
+function inlineBody(body: RootContent[]): PhrasingContent[] | undefined {
+  const [paragraph, ...rest] = body;
+  if (!paragraph) return [];
+  if (paragraph.type !== "paragraph" || rest.length) return undefined;
+  return paragraph.children;
+}
+
 /** Parses an MDAST component at the editor/renderer boundary; unsupported forms are errors. */
 export function parsePageComponent(node: Directives): PageComponentResult {
   const attributes = node.attributes ?? {};
@@ -211,7 +249,11 @@ export function parsePageComponent(node: Directives): PageComponentResult {
             ? ["collection", "record", "fields"]
             : node.name === "fact"
               ? ["collection", "record", "field"]
-              : [];
+              : node.name === "highlight"
+                ? ["title"]
+                : node.name === "muted"
+                  ? ["caption"]
+                  : [];
   if (Object.keys(attributes).some((key) => !allowed.includes(key)))
     return failure(
       node,
@@ -253,21 +295,28 @@ export function parsePageComponent(node: Directives): PageComponentResult {
         "invalid-attributes",
         "An action variant must be primary or secondary.",
       );
-    if (
-      ["href", "form", "target"].filter((key) => Object.hasOwn(attributes, key))
-        .length !== 1
-    )
+    const destinations = ["href", "form", "target"].filter((key) =>
+      Object.hasOwn(attributes, key),
+    );
+    // The page's Start button at its start page's address: target="form" with an href.
+    const startPage =
+      destinations.length === 2 &&
+      attributes.target === "form" &&
+      attributes.href !== undefined;
+    if (destinations.length !== 1 && !startPage)
       return failure(
         node,
         "invalid-attributes",
-        'An action needs exactly one of href, form or target="form".',
+        'An action needs exactly one of href, form or target="form", or target="form" with an href.',
       );
     let target: PageActionTarget;
     if (attributes.href !== undefined) {
       const parsed = contentUrl.safeParse(attributes.href);
       if (!parsed.success)
         return failure(node, "unsafe-url", "An action requires a safe href.");
-      target = { kind: "url", href: parsed.data };
+      target = startPage
+        ? { kind: "linked-form", href: parsed.data }
+        : { kind: "url", href: parsed.data };
     } else if (attributes.form !== undefined) {
       const parsed = contentFormId.safeParse(attributes.form);
       if (!parsed.success)
@@ -490,6 +539,75 @@ export function parsePageComponent(node: Directives): PageComponentResult {
       }
       return { ok: true, value: { kind: "summary-list", body, rows } };
     }
+    case "highlights": {
+      if (labelParagraph(node) || !body.length)
+        return failure(
+          node,
+          "invalid-content",
+          "Highlights need highlights and have no label.",
+        );
+      const highlights: { title: string; text: PhrasingContent[] }[] = [];
+      for (const child of body) {
+        if (!isPageDirective(child) || child.name !== "highlight")
+          return failure(
+            node,
+            "invalid-content",
+            "Highlights can only contain highlight components.",
+          );
+        const highlight = parsePageComponent(child);
+        if (!highlight.ok) return highlight;
+        if (highlight.value.kind === "highlight")
+          highlights.push({
+            title: highlight.value.title,
+            text: highlight.value.text,
+          });
+      }
+      return { ok: true, value: { kind: "highlights", body, highlights } };
+    }
+    case "highlight": {
+      const title = attributes.title?.trim();
+      if (labelParagraph(node) || !title)
+        return failure(
+          node,
+          "invalid-content",
+          'A highlight needs a title attribute, such as {title="Water"}, and has no label.',
+        );
+      const text = inlineBody(body);
+      // Landing lays a highlight out as a column, which would put formatted words on lines of their own
+      if (
+        !text ||
+        !text.every((child) => child.type === "text" || child.type === "break")
+      )
+        return failure(
+          node,
+          "invalid-content",
+          "A highlight holds one paragraph of plain text, which can have line breaks.",
+        );
+      return { ok: true, value: { kind: "highlight", title, text } };
+    }
+    case "muted": {
+      if (attributes.caption !== undefined && attributes.caption !== "")
+        return failure(
+          node,
+          "invalid-attributes",
+          "Muted text's caption is a flag with no value.",
+        );
+      const text = inlineBody(body);
+      if (labelParagraph(node) || !text?.length)
+        return failure(
+          node,
+          "invalid-content",
+          "Muted text holds one paragraph and has no label.",
+        );
+      return {
+        ok: true,
+        value: {
+          kind: "muted",
+          caption: attributes.caption !== undefined,
+          text,
+        },
+      };
+    }
     default:
       return failure(
         node,
@@ -538,6 +656,7 @@ export function parseContentMarkdown(
         } else if (
           child.type === "link" &&
           (parents.includes("action") ||
+            parents.at(-1) === "highlight" ||
             (node.type === "paragraph" &&
               node.data?.directiveLabel === true)) &&
           (!child.position ||
@@ -547,7 +666,7 @@ export function parseContentMarkdown(
                 child.position.end.offset,
               ) === child.children.map((part) => part.value).join("")))
         ) {
-          // Automatic label links stay literal; authored link syntax remains invalid.
+          // Automatic label and highlight links stay literal; authored link syntax remains invalid.
           node.children.splice(index, 1, ...child.children);
         } else visit(child, parents);
       });
@@ -560,6 +679,14 @@ export function parseContentMarkdown(
           new PageMarkdownError(
             "invalid-nesting",
             "Summary items belong inside a summary list.",
+            node,
+          ),
+        );
+      if (node.name === "highlight" && ancestors.at(-1) !== "highlights")
+        errors.push(
+          new PageMarkdownError(
+            "invalid-nesting",
+            "A highlight belongs inside highlights.",
             node,
           ),
         );
@@ -614,6 +741,22 @@ export function parseContentMarkdown(
   };
 }
 
+const directiveHandlers = directiveToMarkdown().handlers!;
+
+/** Attribute values decode character references, so `&copy` would read back as ©. */
+function literalAttributes<Node extends Directives>(node: Node): Node {
+  const attributes = Object.entries(node.attributes ?? {}).map(
+    ([key, value]) =>
+      [
+        key,
+        value && decodeHTMLAttribute(value) !== value
+          ? value.replace(/&(?=[#A-Za-z])/g, "&amp;")
+          : value,
+      ] as const,
+  );
+  return { ...node, attributes: Object.fromEntries(attributes) };
+}
+
 /** Serializes the parsed tree with standard escaping and nested directive fences. */
 export function stringifyContentMarkdown(root: Root): string {
   return toMarkdown(root, {
@@ -630,6 +773,12 @@ export function stringifyContentMarkdown(root: Root): string {
         exit();
         return value;
       },
+      containerDirective: (node: ContainerDirective, ...rest) =>
+        directiveHandlers.containerDirective!(literalAttributes(node), ...rest),
+      leafDirective: (node: Directives, ...rest) =>
+        directiveHandlers.leafDirective!(literalAttributes(node), ...rest),
+      textDirective: (node: Directives, ...rest) =>
+        directiveHandlers.textDirective!(literalAttributes(node), ...rest),
     },
     extensions: processor.data("toMarkdownExtensions") ?? [],
   });

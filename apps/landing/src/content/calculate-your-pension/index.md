@@ -17,7 +17,9 @@ The tool will show you:
 
 This is an estimate only. Your actual pension depends on records held by the People Resourcing and Compliance Directorate (PRC) and your last employer.
 
-<a data-start-link href="/pensions-and-gratuities/calculate-your-pension/form">Start now</a>
+:::action{href="/pensions-and-gratuities/calculate-your-pension/form"}
+Start now
+:::
 
 ## What you'll need
 

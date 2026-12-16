@@ -25,4 +25,6 @@ The form asks for:
 - the full name, date of birth, place of birth and place of baptism of the person named on the certificate
 - the full name(s) of the parent(s) of the person named on the certificate
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::

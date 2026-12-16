@@ -54,7 +54,9 @@ Applying takes about `[PLACEHOLDER: 15 minutes — CONFIRM]`.
 
 > _MDA note: Confirm how long the application takes and how long it takes the National Assistance Board to process it._
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## What happens after you apply
 

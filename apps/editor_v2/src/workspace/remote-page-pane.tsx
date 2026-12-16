@@ -21,9 +21,12 @@ import {
   collectionRecordsQuery,
   collectionsQuery,
   PRELOAD_FRESH,
+  aboutBarbadosListedQuery,
   categoriesQuery,
+  employeeIdQuery,
   permissionsQuery,
   pageQuery,
+  revisionQuery,
   serviceQuery,
   servicesQuery,
 } from "../api/queries";
@@ -59,6 +62,8 @@ import {
   useUnsavedWork,
 } from "./unsaved-work";
 import { UnsavedWorkOffer } from "./unsaved-work-offer";
+import { DiscardChangeDialog } from "./discard-change";
+import { serviceOf } from "./service-pages";
 
 type SessionListener = (id: string, session: PageSession | undefined) => void;
 
@@ -207,10 +212,25 @@ function RemotePageEditor({
   const unchecked = !permissions && permissionsRead.errorUpdateCount > 0;
   // Someone who can't edit pages can't save; the workspace says why
   const readOnly = !!permissions && !permissions.includes("pages:edit");
+  const me = useQuery(employeeIdQuery(api)).data;
 
-  const service = services?.find(
-    (item) => server.id === item.id || server.url.startsWith(`${item.url}/`),
-  );
+  const changeOpen =
+    server.pending_revision?.status === "draft" || server.pending_revision?.status === "submitted";
+
+  const revision = useQuery({
+    ...revisionQuery(api, server.id),
+    enabled: changeOpen && !!me && !!permissions?.includes("pages:edit"),
+  }).data;
+
+  // Only whoever submitted the change or saved to it may take it back; the API refuses anyone else
+  const discardable =
+    changeOpen &&
+    !readOnly &&
+    !!me &&
+    !!revision &&
+    (revision.submitted_by === me || revision.contributors.includes(me));
+
+  const service = serviceOf(services, server);
 
   const servicePages = useQuery({
     ...serviceQuery(api, service?.id ?? ""),
@@ -218,6 +238,8 @@ function RemotePageEditor({
   }).data;
 
   const metadata = useMemo(() => draftPageMetadata(draft), [draft]);
+  // Until it's read, or when it can't be, the link stays out, as landing leaves out a category it can't read
+  const showAboutBarbados = useQuery(aboutBarbadosListedQuery(api)).data ?? false;
 
   const previewContext = useMemo(() => {
     const path = metadata.url ?? server.url;
@@ -241,8 +263,16 @@ function RemotePageEditor({
       if (label) breadcrumbs.push({ label, href });
     }
 
-    return { breadcrumbs, publishedAt: server.published_at };
-  }, [metadata.url, server.url, server.published_at, categories, service, servicePages]);
+    return { breadcrumbs, publishedAt: server.published_at, showAboutBarbados };
+  }, [
+    metadata.url,
+    server.url,
+    server.published_at,
+    categories,
+    service,
+    servicePages,
+    showAboutBarbados,
+  ]);
 
   // Contact blocks and facts show their records' current values, and open a record on the collection's screen (#3184)
   const collections = useMemo<PageCollections>(
@@ -298,8 +328,12 @@ function RemotePageEditor({
   const savedSnapshot = useRef<DraftSnapshot>(undefined);
   const save = useWrite(api, writes.savePage);
   const submit = useWrite(api, writes.submitRevision);
+  const discard = useWrite(api, writes.discardRevision);
   const savePending = save.state === "sending" || save.state === "checking";
   const submitPending = submit.state === "sending" || submit.state === "checking";
+  const discardPending = discard.state === "sending" || discard.state === "checking";
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  const discardSnapshot = useRef<DraftSnapshot>(undefined);
 
   const saved = useEffectEvent((outcome: Outcome<PageSaveAnswer>) => {
     if (outcome.kind === "landed") {
@@ -365,13 +399,80 @@ function RemotePageEditor({
     void submit.press(() => ({ base: session.getBaseline(), categories }));
   };
 
+  const discarded = useEffectEvent((outcome: Outcome<ServerPageBaseline>) => {
+    if (outcome.kind === "landed") {
+      const typed = store.getSnapshot() !== discardSnapshot.current;
+
+      if (!typed)
+        store.replacePrepared(
+          govbbPageCodec.prepare(outcome.answer.markdown),
+          store.captureReplacementToken(),
+        );
+      rebase(outcome.answer);
+      client.setQueryData(pageQuery(api, server.id).queryKey, outcome.answer.page);
+      setConfirmingDiscard(false);
+      toast("Change discarded", {
+        description: typed
+          ? "The page is back to its live content, but your open copy still has what you typed. Check it before you save."
+          : "The page is back to its live content.",
+      });
+    } else if (outcome.kind !== "unknown") {
+      // The dialog says why; the page and who may discard its change are read again
+      void client.invalidateQueries({ queryKey: pageQuery(api, server.id).queryKey });
+      void client.invalidateQueries({ queryKey: revisionQuery(api, server.id).queryKey });
+    }
+
+    saving.current = false;
+  });
+
+  useLayoutEffect(() => {
+    if (discard.outcome) discarded(discard.outcome);
+  }, [discard.outcome]);
+
+  const discardChange = () => {
+    if (saving.current || !revision) return;
+    saving.current = true;
+    discardSnapshot.current = store.getSnapshot();
+    void discard.press(() => ({ base: session.getBaseline(), categories, revision }));
+  };
+
+  const discardAction = () =>
+    discardable && (
+      <Button
+        variant="secondary"
+        pending={discardPending}
+        disabled={
+          unsaved ||
+          stale ||
+          blocked ||
+          savePending ||
+          submitPending ||
+          checking ||
+          reloading ||
+          unsettled
+        }
+        onClick={() => {
+          discard.forget();
+          setConfirmingDiscard(true);
+        }}
+      >
+        Discard change…
+      </Button>
+    );
+
   const submitAction = (label: string) =>
     !readOnly && (
       <Button
         variant="secondary"
         pending={submitPending}
         disabled={
-          unsaved || stale || blocked || savePending || checking || save.state === "unsettled"
+          unsaved ||
+          stale ||
+          blocked ||
+          savePending ||
+          discardPending ||
+          checking ||
+          save.state === "unsettled"
         }
         onClick={submitPage}
       >
@@ -411,19 +512,27 @@ function RemotePageEditor({
   const submittedVersion =
     submit.outcome?.kind === "landed" ? submit.outcome.answer.page.version : undefined;
 
-  const unsettled = save.state === "unsettled" || submit.state === "unsettled";
+  const discardedVersion =
+    discard.outcome?.kind === "landed" ? discard.outcome.answer.page.version : undefined;
+
+  const unsettled =
+    save.state === "unsettled" || submit.state === "unsettled" || discard.state === "unsettled";
 
   // A page's version only rises, so a read older than the baseline is a lagging read, not someone else's change.
   const stale =
     (!savePending &&
       !submitPending &&
+      !discardPending &&
       !unsettled &&
       server.version > base.page.version &&
       // A recovered older version is never this editor's own write
       (base !== savedBase ||
-        (server.version !== savedVersion && server.version !== submittedVersion))) ||
+        (server.version !== savedVersion &&
+          server.version !== submittedVersion &&
+          server.version !== discardedVersion))) ||
     outcome?.kind === "conflict" ||
-    submit.outcome?.kind === "conflict";
+    submit.outcome?.kind === "conflict" ||
+    discard.outcome?.kind === "conflict";
 
   const blocked = !draft.valid || draft.dirty || draft.status === "error";
 
@@ -554,6 +663,7 @@ function RemotePageEditor({
       client.setQueryData(pageQuery(api, server.id).queryKey, latest);
       save.forget();
       submit.forget();
+      discard.forget();
 
       // Edits typed over an unanswered recovery offer replaced it in storage; put it back to be offered again.
       if (keptWork) keepUnsavedWork(server.id, keptWork);
@@ -572,7 +682,7 @@ function RemotePageEditor({
   };
 
   const restoreBlocked =
-    savePending || submitPending || checking || reloading
+    savePending || submitPending || discardPending || checking || reloading
       ? "Wait for the current request to finish before restoring."
       : unsettled
         ? "Retry the last request before restoring these changes."
@@ -716,7 +826,10 @@ function RemotePageEditor({
   );
 
   // Read out by its alert as it arrives, so the notice itself isn't
-  const newer = (stale || outcome?.kind === "unknown" || submit.outcome?.kind === "unknown") && (
+  const newer = (stale ||
+    outcome?.kind === "unknown" ||
+    submit.outcome?.kind === "unknown" ||
+    discard.outcome?.kind === "unknown") && (
     <Banner
       tone="warning"
       layout="strip"
@@ -733,10 +846,18 @@ function RemotePageEditor({
               Retry same submission
             </Button>
           )}
+          {discard.outcome?.kind === "unknown" && (
+            <Button
+              disabled={savePending || submitPending || discardPending || reloading}
+              onClick={discardChange}
+            >
+              Retry same discard
+            </Button>
+          )}
           <Button
             variant="danger"
             pending={reloading}
-            disabled={savePending || submitPending}
+            disabled={savePending || submitPending || discardPending}
             onClick={() => void loadSaved()}
           >
             Discard my changes and reload
@@ -798,10 +919,15 @@ function RemotePageEditor({
       tone="info"
       layout="strip"
       actions={
-        approver && (
-          <TextLink render={<Link to="/reviews/$pageId" params={{ pageId: server.id }} />}>
-            Review this change
-          </TextLink>
+        (approver || discardable) && (
+          <>
+            {approver && (
+              <TextLink render={<Link to="/reviews/$pageId" params={{ pageId: server.id }} />}>
+                Review this change
+              </TextLink>
+            )}
+            {discardAction()}
+          </>
         )
       }
     >
@@ -822,7 +948,18 @@ function RemotePageEditor({
       {!readOnly && " Save your edits to start a new change, or submit it again as it is."}
     </Banner>
   ) : server.pending_revision ? (
-    <Banner tone="info" layout="strip" actions={submitAction("Submit for review")}>
+    <Banner
+      tone="info"
+      layout="strip"
+      actions={
+        !readOnly && (
+          <>
+            {submitAction("Submit for review")}
+            {discardAction()}
+          </>
+        )
+      }
+    >
       Your changes are saved but not live. Submit them for review when they’re ready.
     </Banner>
   ) : undefined;
@@ -870,7 +1007,7 @@ function RemotePageEditor({
             // Keep focus when a completed save leaves nothing to save, or a newer version blocks editing.
             <Button
               variant="accent"
-              pending={savePending || checking || submitPending || reloading}
+              pending={savePending || checking || submitPending || discardPending || reloading}
               aria-disabled={
                 !unsaved || stale || blocked || readOnly || outcome?.kind === "missing" || undefined
               }
@@ -943,6 +1080,22 @@ function RemotePageEditor({
           setDiscardingKeptWork(false);
           answerKeptWork();
         }}
+      />
+      <DiscardChangeDialog
+        open={confirmingDiscard}
+        onOpenChange={setConfirmingDiscard}
+        submitted={server.pending_revision?.status === "submitted"}
+        outcome={discard.outcome}
+        unsettled={discard.state === "unsettled"}
+        pending={discardPending}
+        // Once the change has gone, or a newer version turned its button off, the focus goes to the page
+        finalFocus={() => {
+          if (discardable && !stale && discard.outcome?.kind !== "landed") return true;
+          restorePageFocus();
+
+          return false;
+        }}
+        onConfirm={discardChange}
       />
       <ConfirmDialog
         open={!!confirming}

@@ -57,6 +57,9 @@ export type SitePageSummary = Json<
   paths["/editor/site-pages"]["get"]["responses"][200]
 >["pages"][number];
 
+/** A form in the editor's list: its id and its recipe's title. */
+export type FormSummary = Json<paths["/editor/forms"]["get"]["responses"][200]>["forms"][number];
+
 /** A service opened in the editor: its summary and every page in it. */
 export type ServiceDetail = Json<paths["/services/{id}"]["get"]["responses"][200]>;
 
@@ -628,9 +631,12 @@ export function createEditorApi(apiOrigin: string, landingOrigin?: string) {
   return {
     services,
     sitePages: async () => (await read<{ pages: SitePageSummary[] }>("/editor/site-pages")).pages,
+    forms: async () => (await read<{ forms: FormSummary[] }>("/editor/forms")).forms,
     pagePaths: () =>
       read<Json<paths["/editor/page-paths"]["get"]["responses"][200]>>("/editor/page-paths"),
     service: (id: string) => read<ServiceDetail>(`/services/${id}`),
+    /** The categories the public site lists, from the site's own read: no preview token, so the public's view. */
+    siteCategories: () => read<Json<paths["/categories"]["get"]["responses"][200]>>("/categories"),
     /** The one shared category list: each top-level category, then its subcategories, in their order. */
     categories: async (): Promise<
       CategoryResult<
@@ -823,6 +829,12 @@ export function createEditorApi(apiOrigin: string, landingOrigin?: string) {
           expected_version: expectedVersion,
         }),
         isRevision,
+      ),
+    /** Takes back the page's open change at the version the editor holds; the live page stays as it is. */
+    discardRevision: async (id: string, expectedVersion: number) =>
+      checkedReply(
+        await send("POST", `/pages/${id}/revision/discard`, { expected_version: expectedVersion }),
+        isPage,
       ),
     deletePage: async (id: string, expectedVersion: number) => {
       await send("DELETE", `/pages/${id}?expected_version=${expectedVersion}`);

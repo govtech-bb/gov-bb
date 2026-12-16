@@ -37,8 +37,7 @@ beforeEach(() => {
 
 const body = (editor: LexicalEditor) => govbbPageCodec.encode(editor.getEditorState().toJSON());
 
-const water =
-  '<highlights>\n<highlight title="Water">Store 3 gallons.</highlight>\n</highlights>\n';
+const water = '::::highlights\n:::highlight{title="Water"}\nStore 3 gallons.\n:::\n::::\n';
 
 const run = (editor: LexicalEditor, $change: () => void) =>
   act(async () => {
@@ -107,8 +106,29 @@ test("Highlights from the insert menu is a highlight to write its title and then
   await enter(editor);
   await type(editor, "Bring ID.");
   expect(body(editor)).toBe(
-    'Intro\n\n<highlights>\n<highlight title="Water">Bring ID.</highlight>\n</highlights>\n',
+    'Intro\n\n::::highlights\n:::highlight{title="Water"}\nBring ID.\n:::\n::::\n',
   );
+});
+
+test("highlights saved as HTML open, and an edit writes them as directives", async () => {
+  const editor = await renderPageEditor(
+    '<highlights>\n<highlight title="Water">Store 3 gallons<br>per person.</highlight>\n</highlights>\n',
+  );
+
+  await caret(editor, "Water", "end");
+  await type(editor, " and food");
+  expect(body(editor)).toBe(
+    '::::highlights\n:::highlight{title="Water and food"}\nStore 3 gallons\\\nper person.\n:::\n::::\n',
+  );
+});
+
+test("a line break at either end of a highlight's text, which shows nothing, isn't written", async () => {
+  const editor = await renderPageEditor(water);
+  await caret(editor, "Store 3 gallons.", "end");
+  await run(editor, () => editor.dispatchCommand(INSERT_LINE_BREAK_COMMAND, false));
+  await caret(editor, "Store 3 gallons.", "start");
+  await run(editor, () => editor.dispatchCommand(INSERT_LINE_BREAK_COMMAND, false));
+  expect(body(editor)).toBe(water);
 });
 
 test("a highlight's title is written in place", async () => {
@@ -134,7 +154,7 @@ test("Add highlight in the block menu adds one after the highlight at the caret"
   await act(async () => add!.click());
   await type(editor, "Documents");
   expect(body(editor)).toBe(
-    '<highlights>\n<highlight title="Water">Store 3 gallons.</highlight>\n<highlight title="Documents"></highlight>\n</highlights>\n',
+    '::::highlights\n:::highlight{title="Water"}\nStore 3 gallons.\n:::\n\n:::highlight{title="Documents"}\n:::\n::::\n',
   );
 });
 
@@ -158,7 +178,7 @@ test("Enter goes from the title to the text, then to a new highlight, and from a
 
 test("Backspace and Delete keep a highlight's title and text apart, and take an empty highlight away", async () => {
   const editor = await renderPageEditor(
-    '<highlights>\n<highlight title="Water">Store 3 gallons.</highlight>\n<highlight title="Food">Keep tins.</highlight>\n</highlights>\n',
+    '::::highlights\n:::highlight{title="Water"}\nStore 3 gallons.\n:::\n\n:::highlight{title="Food"}\nKeep tins.\n:::\n::::\n',
   );
 
   await caret(editor, "Store 3 gallons.", "start");
@@ -170,7 +190,7 @@ test("Backspace and Delete keep a highlight's title and text apart, and take an 
   await caret(editor, "Store 3 gallons.", "end");
   await press(editor, "Delete");
   expect(body(editor)).toBe(
-    '<highlights>\n<highlight title="Water">Store 3 gallons.</highlight>\n<highlight title="Food">Keep tins.</highlight>\n</highlights>\n',
+    '::::highlights\n:::highlight{title="Water"}\nStore 3 gallons.\n:::\n\n:::highlight{title="Food"}\nKeep tins.\n:::\n::::\n',
   );
 
   // Emptied, the second highlight goes with one more Backspace

@@ -45,9 +45,11 @@ There are 2 ways to apply for a funeral director’s licence. You can:
 
     Allow about 5-10 minutes to complete the form.
 
-    <a data-start-link>Start now</a>
+    :::action{target="form"}
+    Start now
+    :::
 
-2.  **Get a paper application from the polyclinic**<br />
+2.  **Get a paper application from the polyclinic**\
     You must complete it by hand and submit the application to the polyclinic associated with the district where your personal address is located. If you require further information or assistance, contact a polyclinic - information can be found at the bottom of this page.
 
 ## Cost

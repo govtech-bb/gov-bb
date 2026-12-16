@@ -1,5 +1,7 @@
 import { Plus, SquaresFour } from "@phosphor-icons/react";
-import { parseLegacyHighlights, serializeLegacyHighlights } from "@govtech-bb/govbbmarkd/legacy";
+import { isPageDirective } from "@govtech-bb/govbbmarkd";
+import { isHtmlBreak, parseLegacyHighlights } from "@govtech-bb/govbbmarkd/legacy";
+import type { BlockContent, PhrasingContent } from "mdast";
 import {
   $createTextNode,
   $isDecoratorNode,
@@ -17,9 +19,10 @@ import {
 } from "lexical";
 import { $atEdge, $caretBlock } from "@/editor";
 import { $lineAfter } from "../block-exit";
+import type { MarkdownNode } from "../definition";
 import { pageInsertAction } from "../insertion";
 import { BlockMenuItem, type BlockOptionsProps } from "./block-options";
-import { defineBlock } from "./define-block";
+import { $parseDirective, defineBlock } from "./define-block";
 import { PageComponentNode } from "./node";
 import "./highlights.css";
 
@@ -199,9 +202,37 @@ function AddHighlight({ change }: BlockOptionsProps) {
 
 const part = { shadowRoot: false, canBeEmpty: true } as const;
 
+// The highlights a directive or, on pages not yet saved since, landing's old HTML holds
+function readHighlights(node: MarkdownNode) {
+  return isPageDirective(node)
+    ? $parseDirective(node, "highlights").highlights
+    : parseLegacyHighlights(node);
+}
+
 /**
- * `<highlights>` of `<highlight title="…">` cards: landing's HTML, which has no directive. Each highlight holds its
- * title and its text, both written in place.
+ * A highlight's text as Markdown: plain text and line breaks. A line break at either end shows nothing, and Markdown
+ * would write one at the end as a backslash.
+ */
+function highlightText(nodes: readonly MarkdownNode[]): PhrasingContent[] {
+  const text = nodes.map((node): PhrasingContent => {
+    if (node.type === "text") return node;
+
+    if (node.type === "break" || isHtmlBreak(node)) return { type: "break" };
+
+    throw new Error("A highlight can only hold plain text and line breaks");
+  });
+
+  while (text[0]?.type === "break") text.shift();
+
+  while (text.at(-1)?.type === "break") text.pop();
+
+  return text;
+}
+
+/**
+ * `::::highlights` of `:::highlight{title="…"}` cards, which landing draws as teal cards. Each highlight holds its
+ * title and its text, both written in place. Pages saved before the directives keep landing's old `<highlights>` HTML
+ * until their next save.
  */
 export const highlights = defineBlock({
   key: "page-highlights",
@@ -213,12 +244,13 @@ export const highlights = defineBlock({
   ],
   markdown: [
     {
-      accepts: (node) => !!parseLegacyHighlights(node),
+      accepts: (node) =>
+        isPageDirective(node) ? node.name === "highlights" : !!parseLegacyHighlights(node),
       owns: (node) => node instanceof PageComponentNode && node.getKind() === "highlights",
       $import(node, context) {
         return [
           new PageComponentNode("highlights").append(
-            ...(parseLegacyHighlights(node) ?? []).map(({ title, text }) =>
+            ...(readHighlights(node) ?? []).map(({ title, text }) =>
               new PageComponentNode("highlight").append(
                 new PageComponentNode("highlight-title").append(
                   ...(title ? [$createTextNode(title)] : []),
@@ -236,17 +268,23 @@ export const highlights = defineBlock({
 
         return [
           {
-            type: "html",
-            value: serializeLegacyHighlights(
-              node.getChildren().map((highlight) => {
-                const { title, text } = $highlightParts(highlight);
+            type: "containerDirective",
+            name: "highlights",
+            attributes: {},
+            children: node.getChildren().map((highlight): BlockContent => {
+              const { title, text } = $highlightParts(highlight);
 
-                return {
-                  title: title.getTextContent(),
-                  text: text.getChildren().flatMap((child) => context.$export(child)),
-                };
-              }),
-            ),
+              const children = highlightText(
+                text.getChildren().flatMap((child) => context.$export(child)),
+              );
+
+              return {
+                type: "containerDirective",
+                name: "highlight",
+                attributes: { title: title.getTextContent() },
+                children: children.length ? [{ type: "paragraph", children }] : [],
+              };
+            }),
           },
         ];
       },

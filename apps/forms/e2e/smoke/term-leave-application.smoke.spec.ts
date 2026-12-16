@@ -113,12 +113,14 @@ test.describe("Term Leave Application — Live Smoke", () => {
     await advance(page, step);
 
     // ─── Declaration ─────────────────────────────────────────────────────────
-    // The applicant's name and today's date (DD/MM/YYYY) auto-render read-only,
+    // The applicant's name and today's date ("December 11th, 2026") auto-render read-only,
     // and Submit is gated behind the confirmation checkbox.
     expectStep(page, "declaration");
     const applicant = page.locator(".form-page__applicant");
     await expect(applicant).toContainText(`${firstName} ${lastName}`);
-    await expect(applicant).toContainText(/\b\d{2}\/\d{2}\/\d{4}\b/);
+    await expect(applicant).toContainText(
+      /\b[A-Z][a-z]+ \d{1,2}(st|nd|rd|th), \d{4}\b/,
+    );
     await page
       .locator(`fieldset[id="declaration_declaration-confirmed"]`)
       .getByRole("checkbox")

@@ -25,7 +25,9 @@ Educational project under the Youth Development Programme.
 
 Complete the short application form to register your interest. Your progress is saved automatically.
 
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 
 ## More information
 

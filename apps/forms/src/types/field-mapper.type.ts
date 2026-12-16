@@ -5,6 +5,7 @@ import type {
   ConditionalTitle,
   ContactDetails,
   DateTimeFormat,
+  DeclarantNameSource,
   GeocodeTargets,
   HtmlTypes,
   Option,
@@ -74,6 +75,8 @@ export interface ClientFormStep {
   markdownContent?: string;
   /** Suppress the "Submission ID" on the confirmation page (anonymous forms). */
   hideReferenceNumber?: boolean;
+  declarantName?: DeclarantNameSource[];
+  declarantLabel?: string;
 }
 
 export interface ClientServiceContract {

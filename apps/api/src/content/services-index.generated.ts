@@ -324,6 +324,13 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
     visibility: "draft",
   },
   {
+    slug: "e2e-j3-publish-check",
+    title: "E2E publish check (services flow)",
+    category: "business-trade",
+    formId: "e2e-j3-publish-check",
+    visibility: "draft",
+  },
+  {
     slug: "e2e-j4-case-check",
     title: "E2E case-management check (test service)",
     category: "business-trade",
@@ -633,6 +640,13 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
     title: "Community Canvas",
     category: "youth-and-community",
     formId: "youth-opportunity-community-canvas",
+    visibility: "preview",
+  },
+  {
+    slug: "youth-and-community/arts-culture/national-community-cultural-training-programme",
+    title: "Register for the National Community Cultural Training Programme",
+    category: "youth-and-community",
+    formId: "cultural-training-registration-2026-2027",
     visibility: "preview",
   },
   {

@@ -61,6 +61,8 @@ export function prepareFormDraft(
       ...step,
       ...(markdownContent !== undefined ? { markdownContent } : {}),
       conditionalMarkdown: existing?.conditionalMarkdown,
+      declarantName: existing?.declarantName,
+      declarantLabel: existing?.declarantLabel,
     };
   });
   const counts = new Map<string, number>();
