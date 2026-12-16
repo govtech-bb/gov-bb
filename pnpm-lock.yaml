@@ -952,6 +952,9 @@ importers:
       '@govtech-bb/analytics':
         specifier: workspace:*
         version: link:../../packages/analytics
+      '@govtech-bb/content':
+        specifier: workspace:*
+        version: link:../../packages/content
       '@govtech-bb/form-conditions':
         specifier: workspace:*
         version: link:../../packages/form-conditions

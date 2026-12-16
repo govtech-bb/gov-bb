@@ -12,6 +12,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./categories": "./src/categories.ts",
+    "./primary-nav": "./src/primary-nav.ts",
     "./schemas": "./src/schemas.ts",
     "./load": "./src/load.ts",
     "./markdown-authoring": "./src/markdown-authoring.ts",

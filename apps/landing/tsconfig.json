@@ -11,6 +11,9 @@
       "@govtech-bb/content/categories": [
         "../../packages/content/src/categories.ts"
       ],
+      "@govtech-bb/content/primary-nav": [
+        "../../packages/content/src/primary-nav.ts"
+      ],
       "@api-v2-seed/*": ["../api_v2/src/seed-data/*"]
     },
     "resolveJsonModule": true,
