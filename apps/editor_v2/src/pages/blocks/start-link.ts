@@ -2,6 +2,10 @@ import {
   parseLegacyPageStartLink,
   serializeLegacyPageStartLink,
 } from "@govtech-bb/govbbmarkd/legacy";
+import { parsePageComponent } from "@govtech-bb/govbbmarkd";
+import { $isQuoteNode } from "@lexical/rich-text";
+import { $findMatchingParent, type LexicalNode } from "lexical";
+import type { MarkdownNode } from "../definition";
 import { phrasing, UnsupportedPageContent } from "../markdown";
 import { safePageUrl } from "../modules/text";
 import { decorateButton } from "./actions";
@@ -18,6 +22,17 @@ declare module "./node" {
   interface PageComponentAttributes {
     href?: string;
   }
+}
+
+/**
+ * Whether a Start marker can be saved as this action. Otherwise it is kept as it was written: govbbmarkd refuses the
+ * action's label (one with no text, or only spaces), or the marker is in a quote, which holds no actions.
+ */
+export function $savesAsAction(
+  node: LexicalNode,
+  action: Extract<MarkdownNode, { type: "containerDirective" }>,
+) {
+  return !$findMatchingParent(node, $isQuoteNode) && parsePageComponent(action).ok;
 }
 
 /**
@@ -49,28 +64,21 @@ export const startLink = defineBlock({
       $export(node, context) {
         if (!(node instanceof PageComponentNode)) throw new Error("Expected a Start button");
 
-        const label = phrasing(node.getChildren().flatMap((child) => context.$export(child)));
+        const label = node.getChildren().flatMap((child) => context.$export(child));
 
-        // Without an href it goes to the linked form, and is saved as a new Start button is (see ./actions). An action
-        // needs a label, so a marker without one is kept as it was written
-        if (node.getAttributes().href === undefined && label.length)
-          return [
-            {
-              type: "containerDirective",
-              name: "action",
-              attributes: { target: "form" },
-              children: [{ type: "paragraph", children: label }],
-            },
-          ];
+        const action = {
+          type: "containerDirective",
+          name: "action",
+          attributes: { target: "form" },
+          children: [{ type: "paragraph", children: phrasing(label) }],
+        } satisfies MarkdownNode;
+
+        // Without an href it goes to the linked form, and is saved as a new Start button is (see ./actions)
+        if (node.getAttributes().href === undefined && $savesAsAction(node, action))
+          return [action];
 
         return [
-          {
-            type: "html",
-            value: serializeLegacyPageStartLink(
-              node.getChildren().flatMap((child) => context.$export(child)),
-              node.getAttributes().href,
-            ),
-          },
+          { type: "html", value: serializeLegacyPageStartLink(label, node.getAttributes().href) },
         ];
       },
     },
