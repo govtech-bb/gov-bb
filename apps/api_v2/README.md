@@ -869,6 +869,23 @@ Staging's deploy runs it once the repository variable `FORM_RECIPES_IMPORT_STAGI
 
 - **The way back** is on api v1, not here: set its `RECIPE_SOURCE` to `files` and roll the service. api v1 then makes no request to api_v2 and serves its files. The table can stay as it is, and the import can stay on: in `files` mode the check has nothing to check. `docs/form-recipes.md` has the steps.
 
+## Checking for raw HTML in page bodies (#4312)
+
+Landing will escape raw HTML in page bodies (#3609), so the tags would show as text. Before that switch, each environment's database must hold none. This command lists what is left. It only reads: the pages are fixed by re-saving them in the editor (ADR 0129; #4313 has the steps). It is compiled into the image beside `import-estate.js`:
+
+```sh
+node dist/src/check-legacy-html.js [--json]
+```
+
+Locally, from this directory, run `pnpm check-legacy-html`; it reads `.env` like `pnpm dev`.
+
+- It reads every page's live body, at every visibility, and the body of every open revision (`draft` or `submitted`), since publishing one would bring its HTML back. It reads in one read-only transaction and does not migrate.
+- It parses each body with govbbmarkd and lists each raw HTML node: opening and closing tags, and HTML comments. `<` in text, inline code and fenced code are not HTML.
+- It prints `database: <name> host: <addr>` to stderr, then one line per node, `<url> (<visibility>, live|draft revision <id>|submitted revision <id>) line N: <first line of the HTML>`, then `N raw HTML nodes in M pages`. `--json` prints `{"pages":M,"found":[{url,visibility,source,revision_id,line,column,html},…]}` instead.
+- Exit code 0 when there is none, 1 when there is some, 2 when it can't read (configuration or database).
+
+To run it in an environment, open a shell in the running task as in "Importing collections", "Running it in an environment", steps 1 and 2, then run `node dist/src/check-legacy-html.js`. Paste its output on the environment's re-save issue.
+
 ## History protection
 
 `change_events_no_mutate` rejects ordinary updates and all deletes. The
