@@ -182,19 +182,52 @@ const OLD = new Date("2026-01-01T00:00:00.000Z");
       expect(deletedKeys()).toEqual([]);
     });
 
-    it("uses the GIN index for the reference query (so an expression drift fails CI)", async () => {
-      await insert("form_submissions", nestedValues(uploadKey("x.pdf")));
+    it("keeps a key referenced by a submission created AFTER the oldest stale upload", async () => {
+      // The submissions branch bounds on `created_at >= oldestStale`. Every other
+      // row here sits exactly on OLD, so this is the only test that distinguishes
+      // `>=` from `<=` / no bound: a submission made after the oldest stale upload
+      // must still spare its file. Flipping the bound to `<=` would delete the
+      // attachments of every recent citizen submission.
+      const key = uploadKey("recent-submission.pdf");
+      listStale([key]);
+      await insert(
+        "form_submissions",
+        nestedValues(key),
+        new Date("2026-01-05T00:00:00.000Z"), // after OLD (2026-01-01)
+      );
+
+      const counts = await makeService().run();
+
+      expect(counts.kept).toBe(1);
+      expect(deletedKeys()).toEqual([]);
+    });
+
+    it("the service's OWN reference query uses both GIN indexes (catches expression drift)", async () => {
+      // Capture the SQL + params the service actually sends and EXPLAIN those, so
+      // an edit to the expression in referencedKeys (e.g. 'strict' → 'lax') that
+      // drops the service off the index fails here — a hand-copied query would not.
+      const key = uploadKey("x.pdf");
+      listStale([key]);
+      await insert("form_submissions", nestedValues(key));
+      await insert("form_drafts", nestedValues(key));
       await db.query(`ANALYZE "form_submissions"`);
+      await db.query(`ANALYZE "form_drafts"`);
+
+      const spy = vi.spyOn(db, "query");
+      await makeService().run();
+      const call = spy.mock.calls.find(([q]) => String(q).includes("?|"));
+      spy.mockRestore();
+      expect(call, "the service issued its ?| reference query").toBeDefined();
+      const [sql, params] = call!;
+
       const qr = db.createQueryRunner();
       await qr.startTransaction();
-      // Scoped to this transaction; forces the planner off a seq scan so the
-      // EXPLAIN proves the index is usable for this exact query shape.
+      // Force the planner off a seq scan so the EXPLAIN proves the index is
+      // usable for the service's exact query shape.
       await qr.query(`SET LOCAL enable_seqscan = off`);
       const plan: { "QUERY PLAN": string }[] = await qr.query(
-        `EXPLAIN SELECT "values" FROM "form_submissions"
-           WHERE created_at >= $1
-             AND jsonb_path_query_array("values", 'strict $.**.key') ?| $2::text[]`,
-        [OLD, [uploadKey("x.pdf")]],
+        `EXPLAIN ${sql}`,
+        params,
       );
       await qr.rollbackTransaction();
       await qr.release();
@@ -203,6 +236,7 @@ const OLD = new Date("2026-01-01T00:00:00.000Z");
       expect(text).toContain(
         "Bitmap Index Scan on ix_form_submissions_upload_keys",
       );
+      expect(text).toContain("Bitmap Index Scan on ix_form_drafts_upload_keys");
     });
   },
 );
