@@ -125,8 +125,12 @@ These files hold the parts:
   joins the parts (`programmeCodeFor`).
 
 There is no longer a table of codes for each form. It was removed in #2336
-(#2329). A new catchment form needs no code change: its recipe's
-`programmeCode` is enough. Codes must keep the `<FORM>_<CATCHMENT>` shape:
+(#2329). A new catchment form needs no routing change: its recipe's
+`programmeCode` is enough. But a checked-in catchment recipe must also have its
+seven expected codes in `EXPECTED` in
+[`apps/api/src/catchment/catchment-routing.service.spec.ts`](../apps/api/src/catchment/catchment-routing.service.spec.ts).
+A test there fails until every catchment recipe is in that table. Codes must
+keep the `<FORM>_<CATCHMENT>` shape:
 CaMS reads the form and the polyclinic from the code to move a case to the same
 form at another polyclinic. It kept that when it closed
 govtech-bb/case-management#826 as not planned.
@@ -158,12 +162,24 @@ The boot checks do not ask CaMS. For that, use the programme audit below.
 
 ### Checking that an environment's CaMS has every code
 
-The programme audit (#3986) compares every code a recipe can send with the
-programmes in its ministry's CaMS. For a fixed form that is its
-`mapping.programmeCode`. For a catchment form it is the seven composed codes.
-It reads CaMS's `GET /api/programmes` at the destination the ministry key
-resolves to. It covers the recipes api v1 is serving (from files or from
-api_v2), and it refreshes at most once a minute.
+The programme audit (#3986) compares the codes that the served recipes can send
+with the programmes in each ministry's CaMS. It reads CaMS's
+`GET /api/programmes` at the destination that the ministry key resolves to. It
+checks the recipes that api v1 serves now (from files or from api_v2).
+
+It checks these codes:
+
+- **A fixed form:** each mapped webhook's `mapping.programmeCode`.
+- **A catchment form:** the seven composed codes, one for each serving
+  catchment. If the API finds no catchment for a submission, the webhook sends
+  the bare `mapping.programmeCode` (`programmeCodeOverride ?? mapping.programmeCode`
+  in `apps/api/src/forms/submissions/processors/webhook-mapping.ts`). The audit
+  does not check that bare code.
+
+The audit runs after boot, after api v1 installs a new recipe set from api_v2,
+and on a monitoring request when the last result is one minute old or older.
+After a new set is installed, a monitoring request waits for the audit of that
+set. It does not get the result for the old set.
 
 Call the monitoring endpoint with the monitoring admin token
 (`MONITORING_API_TOKEN`):
@@ -180,6 +196,7 @@ fields in `data` (see [Deploy-time audit](#deploy-time-audit)), so
 ```jsonc
 {
   "checkedAt": "2026-12-15T12:00:00.000Z",
+  "failedAt": null,
   "ok": false,
   "problems": [
     {
@@ -190,10 +207,42 @@ fields in `data` (see [Deploy-time audit](#deploy-time-audit)), so
     }
   ],
   "unreachable": [
-    { "ministryKey": "youth", "reason": "…" }
+    { "ministryKey": "youth", "reason": "GET /api/programmes not deployed" }
   ]
 }
 ```
+
+Read the fields in this order:
+
+1. **`checkedAt`** is the time the last successful audit read the recipes. It
+   must not be `null`, and it must be after the change you want to check.
+   `null` means that no audit has completed yet.
+2. **`failedAt`** must be `null`. A time means that the latest audit failed
+   (api v1 could not read the forms' ministries). The other fields are then
+   from an earlier audit, maybe of an earlier recipe set, so they are not
+   current. Ask again after one minute.
+3. **`unreachable`** lists what the audit could not check, with a `ministryKey`
+   and a `reason`. The codes of those forms are not checked, so they are not in
+   `problems`. Not every entry is a CaMS failure:
+   - `no destination in MDA_WEBHOOK_DESTINATIONS`: the ministry has no entry in
+     the secret. For example, production has no `health` entry yet (#2211), so
+     no `health` code is checked there.
+   - `form "<id>" has no ministry key (form_config → mda_contact)`, with
+     `ministryKey: ""`: the form has no `form_config` row or no `mda_contact`
+     link.
+   - A destination URL that is not https, points to an internal address or
+     does not resolve.
+   - A CaMS that did not answer, timed out after 5 s, refused the key or sent
+     an unexpected answer. `GET /api/programmes not deployed` (a `404`) means
+     that CaMS does not have that endpoint yet
+     (govtech-bb/case-management#851).
+4. **`ok`** is `true` when `problems` is empty. It does not mean that every
+   code was checked.
+
+The audit is a full pass only when `checkedAt` is recent, `failedAt` is `null`,
+and both `problems` and `unreachable` are empty. With entries in `unreachable`,
+`ok: true` means only that the audit found no problems among the codes it could
+check.
 
 What to do for each `kind`:
 
@@ -206,14 +255,28 @@ What to do for each `kind`:
 - **`team_archived`**: the programme belongs to an archived team in CaMS. Move
   the programme to an active team, or move the form to another programme.
 
-`unreachable` lists a ministry whose CaMS the audit could not read. Its codes
-are not checked, so they do not appear in `problems`. A `404` from CaMS means
-that CaMS does not have `GET /api/programmes` deployed yet
-(govtech-bb/case-management#851).
+**Changing the code fixes new submissions only.** A queued submission keeps
+the code it was sent with: the queue message holds the recipe's processors and
+the resolved catchment code from the time of submission
+(`SqsProducerService.enqueue`), and a retry or redrive uses them again
+(`SqsConsumerService.toEvent`). So before you redrive the DLQ, make sure CaMS
+accepts the old code (for example, it has an active programme with that code
+and the right test flag). If it does not, the messages need a corrected replay.
 
 Sandbox and staging deploys fail when `problems` is not empty (#3987). An
-unreachable CaMS does not fail them. Production deploys only report the
-results in the job summary.
+unreachable CaMS does not fail them. They also fail, as "not checked", when
+they get no usable audit:
+
+- the monitoring token secret is not set, or api v1 refuses it (`401` or
+  `403`);
+- the audit is not in the expected shape;
+- no current audit comes within the wait (300 s by default). An audit is
+  current when `checkedAt` is a time after the check started and `failedAt`
+  is `null`. Until then the check asks again, also through an older api v1
+  release, another HTTP error or no answer.
+
+Staging skips the check when its recipe import failed. Production deploys only
+report the results, as warnings in the job summary, and never fail.
 
 ### Environment status
 
@@ -270,6 +333,9 @@ secret values.)
 - Once fixed (and redeployed, if the secret changed), **redrive the DLQ** — the
   case `code` is the submission reference and delivery is idempotent
   (`X-Idempotency-Key`), so replays are safe.
+- If the cause was a programme code, a redrive sends the old code again. See
+  [Checking that an environment's CaMS has every code](#checking-that-an-environments-cams-has-every-code)
+  before you redrive.
 
 ## Related
 
