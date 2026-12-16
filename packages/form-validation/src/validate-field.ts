@@ -4,6 +4,7 @@ import type {
   ValidationType,
 } from "@govtech-bb/form-types";
 import type { FieldErrorEntry } from "./types";
+import { invalidOptionEntry } from "./invalid-option";
 import { RULE_REGISTRY } from "./rules";
 import { runRule } from "./rules/run-rule";
 import { validateDateField } from "./validate-date";
@@ -39,7 +40,10 @@ export function validateFieldEntries(
   stepValues: Record<string, unknown> = {},
 ): FieldErrorEntry[] {
   const { validations, htmlType } = field;
-  if (!validations) return [];
+  // A choice field's answer must be one of its options, whatever rules the
+  // recipe sets, so this is checked even with no validations block (#3666).
+  const invalidOption = invalidOptionEntry(field, value);
+  if (!validations) return invalidOption ? [invalidOption] : [];
 
   // Date fields follow the GOV.UK date input error guidance: a single
   // highest-priority message (missing/incomplete > impossible > other rules).
@@ -64,6 +68,9 @@ export function validateFieldEntries(
   }
 
   if (isEmpty(value, htmlType)) return [];
+  // The only error, as `required` is: no other rule runs on a value that is
+  // not an answer to this question.
+  if (invalidOption) return [invalidOption];
 
   for (const [type, config] of Object.entries(validations) as [
     ValidationType,
