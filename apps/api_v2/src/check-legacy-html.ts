@@ -3,7 +3,7 @@
  *
  * Runs inside the deployed image with the API's own configuration, as
  * `import-estate` does, and only reads. It lists every live page body and
- * open revision that still holds raw HTML, so the pages can be re-saved in
+ * revision that can still be published that holds raw HTML, so the pages can be re-saved in
  * the editor (#4313) before landing escapes HTML (#3609).
  *
  * Exit code: 0 when there is none, 1 when there is some, 2 when it can't read.
@@ -44,7 +44,7 @@ async function main(): Promise<void> {
     }
     const db = connected.value;
     const target = await db.execute(
-      sql`select current_database() as database, inet_server_addr()::text as host`,
+      sql`select current_database() as database, host(inet_server_addr()) as host`,
     );
     const { database, host } = z
       .object({ database: z.string(), host: z.string().nullable() })
@@ -62,8 +62,12 @@ async function main(): Promise<void> {
           item.source === "live"
             ? "live"
             : `${item.source} revision ${item.revision_id}`;
+        const lines =
+          item.end_line > item.line
+            ? `lines ${item.line}-${item.end_line}`
+            : `line ${item.line}`;
         console.log(
-          `${item.url} (${item.visibility}, ${source}) line ${item.line}: ${item.html}`,
+          `${item.url} (${item.visibility}, ${source}) ${lines}: ${item.html}`,
         );
       }
       console.log(`${found.length} raw HTML nodes in ${pages} pages`);

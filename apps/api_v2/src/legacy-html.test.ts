@@ -18,11 +18,16 @@ describe("findRawHtml", () => {
       "<!-- note -->",
     ].join("\n");
     expect(findRawHtml(body)).toEqual([
-      { line: 1, column: 4, html: "<br>" },
-      { line: 3, column: 1, html: '<a data-start-link href="/x/start">' },
-      { line: 3, column: 45, html: "</a>" },
-      { line: 5, column: 1, html: "<highlights>" },
-      { line: 9, column: 1, html: "<!-- note -->" },
+      { line: 1, column: 4, end_line: 1, html: "<br>" },
+      {
+        line: 3,
+        column: 1,
+        end_line: 3,
+        html: '<a data-start-link href="/x/start">',
+      },
+      { line: 3, column: 45, end_line: 3, html: "</a>" },
+      { line: 5, column: 1, end_line: 7, html: "<highlights>" },
+      { line: 9, column: 1, end_line: 9, html: "<!-- note -->" },
     ]);
   });
 
@@ -45,62 +50,65 @@ describe("findRawHtml", () => {
   });
 });
 
-const PAGE_A = "aaaaaaaa-0000-4000-8000-000000000001";
-const PAGE_B = "aaaaaaaa-0000-4000-8000-000000000002";
-const PAGE_C = "aaaaaaaa-0000-4000-8000-000000000003";
-const REVISION = "bbbbbbbb-0000-4000-8000-000000000001";
-const CLOSED = "bbbbbbbb-0000-4000-8000-000000000002";
+const pageId = (n: number) => `aaaaaaaa-0000-4000-8000-00000000000${n}`;
+const revisionId = (n: number) => `bbbbbbbb-0000-4000-8000-00000000000${n}`;
 
-const page = (id: string, url: string, visibility: string, body: string) =>
+const page = (n: number, visibility: string, body: string) =>
   sql`insert into content_pages (id, url, slug, title, visibility, body_markdown)
-    values (${id}, ${url}, ${url.slice(1)}, 'Title', ${visibility}, ${body})`;
+    values (${pageId(n)}, ${`/p${n}`}, ${`p${n}`}, 'Title', ${visibility}, ${body})`;
 
-const revision = (id: string, pageId: string, status: string, body: string) =>
+/** A revision saved over its page's current version, or over an older one when `stale`. */
+const revision = (n: number, status: string, body: string, stale = false) =>
   sql`insert into page_revisions (id, page_id, status, fields, live_updated_at, created_by, contributors)
-    values (${id}, ${pageId}, ${status},
-      ${JSON.stringify({ body_markdown: body })}::jsonb, now(), 'editor-test', array['editor-test'])`;
+    select ${revisionId(n)}, id, ${status}, ${JSON.stringify({ body_markdown: body })}::jsonb,
+      ${stale ? sql`updated_at - interval '1 day'` : sql`updated_at`},
+      'editor-test', array['editor-test']
+    from content_pages where id = ${pageId(n)}`;
+
+const CLEAN = "Clean\\\nbody";
 
 async function estate(db: Database) {
-  await db.execute(page(PAGE_A, "/a", "public", "Clean\\\nbody"));
-  await db.execute(page(PAGE_B, "/b", "preview", "Old<br>break"));
-  await db.execute(page(PAGE_C, "/c", "draft", "<!-- todo -->"));
-  await db.execute(revision(REVISION, PAGE_A, "submitted", "New<br>break"));
-  await db.execute(revision(CLOSED, PAGE_B, "published", "Was<br>here"));
+  await db.execute(page(1, "public", "Live<br>break"));
+  await db.execute(page(2, "preview", "<!-- todo -->"));
+  await db.execute(page(3, "draft", "Draft<br>page"));
+  // One revision per page: a page has at most one open revision.
+  for (const n of [4, 5, 6, 7, 8]) await db.execute(page(n, "public", CLEAN));
+  await db.execute(revision(4, "draft", "Draft<br>revision"));
+  await db.execute(revision(5, "submitted", "Submitted<br>revision"));
+  await db.execute(revision(6, "rejected", "Rejected<br>revision"));
+  await db.execute(revision(7, "rejected", "Stale<br>rejection", true));
+  await db.execute(revision(8, "published", "Published<br>revision"));
 }
 
+const found = (
+  n: number,
+  visibility: string,
+  source: string,
+  revision: boolean,
+  html = "<br>",
+) => ({
+  url: `/p${n}`,
+  visibility,
+  source,
+  revision_id: revision ? revisionId(n) : null,
+  line: 1,
+  end_line: 1,
+  html,
+});
+
 describe("listLegacyHtml", () => {
-  it("lists raw HTML in every live body and every open revision", async () => {
+  it("lists live bodies, open revisions and a rejection the editor still offers", async () => {
     const { db, close } = await createTestDb();
     try {
       await estate(db);
-      expect(await listLegacyHtml(db)).toEqual([
-        {
-          url: "/a",
-          visibility: "public",
-          source: "submitted",
-          revision_id: REVISION,
-          line: 1,
-          column: 4,
-          html: "<br>",
-        },
-        {
-          url: "/b",
-          visibility: "preview",
-          source: "live",
-          revision_id: null,
-          line: 1,
-          column: 4,
-          html: "<br>",
-        },
-        {
-          url: "/c",
-          visibility: "draft",
-          source: "live",
-          revision_id: null,
-          line: 1,
-          column: 1,
-          html: "<!-- todo -->",
-        },
+      const listed = await listLegacyHtml(db);
+      expect(listed.map(({ column: _, ...rest }) => rest)).toEqual([
+        found(1, "public", "live", false),
+        found(2, "preview", "live", false, "<!-- todo -->"),
+        found(3, "draft", "live", false),
+        found(4, "public", "draft", true),
+        found(5, "public", "submitted", true),
+        found(6, "public", "rejected", true),
       ]);
     } finally {
       await close();
@@ -110,7 +118,7 @@ describe("listLegacyHtml", () => {
   it("finds nothing in a clean database", async () => {
     const { db, close } = await createTestDb();
     try {
-      await db.execute(page(PAGE_A, "/a", "public", "Clean\\\nbody"));
+      await db.execute(page(1, "public", CLEAN));
       expect(await listLegacyHtml(db)).toEqual([]);
     } finally {
       await close();

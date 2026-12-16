@@ -8,10 +8,11 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "./db";
 
-/** One raw HTML node: where it starts, and its first line. */
+/** One raw HTML node, which may be a whole block of lines: where it starts and ends, and its first line. */
 export interface RawHtml {
   readonly line: number;
   readonly column: number;
+  readonly end_line: number;
   readonly html: string;
 }
 
@@ -27,6 +28,7 @@ export function findRawHtml(body: string): RawHtml[] {
       found.push({
         line: node.position?.start.line ?? 0,
         column: node.position?.start.column ?? 0,
+        end_line: node.position?.end.line ?? 0,
         html: (node.value.split("\n")[0] ?? "").slice(0, 120),
       });
     }
@@ -36,23 +38,28 @@ export function findRawHtml(body: string): RawHtml[] {
   return found;
 }
 
-/** A raw HTML node in a live body (`live`) or an open revision's body. */
+/** A raw HTML node in a live body (`live`) or a revision that can still be published. */
 export interface LegacyHtml extends RawHtml {
   readonly url: string;
   readonly visibility: string;
-  readonly source: "live" | "draft" | "submitted";
+  readonly source: "live" | "draft" | "submitted" | "rejected";
   readonly revision_id: string | null;
 }
 
 const Row = z.object({
   url: z.string(),
   visibility: z.string(),
-  source: z.enum(["live", "draft", "submitted"]),
+  source: z.enum(["live", "draft", "submitted", "rejected"]),
   revision_id: z.string().nullable(),
   body: z.string(),
 });
 
-/** Every live body and open revision holding raw HTML, read in one read-only transaction. */
+/**
+ * Every live body and revision holding raw HTML, read in one read-only
+ * transaction. Revisions are the open ones, and a rejected one the editor
+ * still offers (the rule in `PostgresPages.editorSnapshot`), since it can be
+ * submitted again as it is.
+ */
 export async function listLegacyHtml(db: Database): Promise<LegacyHtml[]> {
   const rows = await db.transaction(
     async (tx) =>
@@ -66,6 +73,10 @@ export async function listLegacyHtml(db: Database): Promise<LegacyHtml[]> {
             coalesce(r.fields->>'body_markdown', '')
           from page_revisions r join content_pages p on p.id = r.page_id
           where r.status in ('draft', 'submitted')
+            or (r.status = 'rejected'
+              and r.live_updated_at = p.updated_at
+              and not exists (select 1 from page_revisions newer
+                where newer.page_id = p.id and newer.created_at > r.created_at))
           order by url, source`)
       ).rows,
     { accessMode: "read only" },
