@@ -36,8 +36,17 @@ export interface UnreachableMinistry {
 
 /** The `programmes` part of `GET /monitoring/webhook-destinations` (#3986). */
 export interface ProgrammeCodesAudit {
-  /** When the last audit completed; null before the first. */
+  /**
+   * When the last successful audit read the recipes it checked; null before
+   * the first.
+   */
   checkedAt: string | null;
+  /**
+   * When the latest audit failed (it could not read the forms' ministries);
+   * null when the latest audit succeeded. When set, the other fields are from
+   * an earlier audit, maybe of an earlier recipe set, so they are not current.
+   */
+  failedAt: string | null;
   /** True when `problems` is empty. An unreachable ministry does not make it false. */
   ok: boolean;
   problems: ProgrammeCodeProblem[];
@@ -130,22 +139,31 @@ const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
  * It reads the recipes api v1 is serving now (files, or api_v2's set), runs
  * once after boot without holding boot up, again when api v1 installs a new
  * set from api_v2, and again on a monitoring request once the last result is a
- * minute old. Concurrent requests share one run. It never throws: a run that
- * cannot read the ministry keys keeps the previous result. It logs only when
- * the result changes, so polling repeats no error. Neither the response nor
- * the logs carry a secret, a URL or a host.
+ * minute old. Concurrent requests share one run. A result describes only the
+ * set it read: when a new set is installed, a run of the old set publishes
+ * nothing and every reader waits for the run of the new set. It never throws:
+ * a run that cannot read the ministry keys keeps the previous result and sets
+ * `failedAt`. It logs only when the result changes, so polling repeats no
+ * error. Neither the response nor the logs carry a secret, a URL or a host.
  */
 @Injectable()
 export class ProgrammeCodesAuditService implements OnApplicationBootstrap {
   private readonly logger = new Logger(ProgrammeCodesAuditService.name);
   private result: ProgrammeCodesAudit = {
     checkedAt: null,
+    failedAt: null,
     ok: true,
     problems: [],
     unreachable: [],
   };
+  /** The served recipe set: one more each time a new set is installed. */
+  private generation = 0;
+  /** When the result's run ended, if it is a successful audit of the served set. */
   private checkedAt?: number;
-  private running?: Promise<ProgrammeCodesAudit>;
+  private running?: {
+    generation: number;
+    promise: Promise<ProgrammeCodesAudit>;
+  };
   private logged?: string;
 
   constructor(
@@ -161,15 +179,22 @@ export class ProgrammeCodesAuditService implements OnApplicationBootstrap {
   /**
    * In `RECIPE_SOURCE=api_v2` the boot run reads the files, because api_v2's
    * set is installed after boot. Check each set once it is served.
+   *
+   * Not `async: true`: the listener runs inside the install's `emit`, so no
+   * read between the install and this listener gets the old set's result.
    */
-  @OnEvent("form-recipes.installed", { async: true })
+  @OnEvent("form-recipes.installed")
   async auditInstalledRecipes(): Promise<void> {
-    // A run already going read the set before this one.
-    await this.running;
+    // The result and any run already going are for the old set.
+    this.generation += 1;
+    this.checkedAt = undefined;
     await this.refresh();
   }
 
-  /** The last result, redone first when it is a minute old or there is none. */
+  /**
+   * The last result, redone first when it is a minute old, is for an older
+   * recipe set, or there is none.
+   */
   async audit(): Promise<ProgrammeCodesAudit> {
     if (
       this.checkedAt !== undefined &&
@@ -180,16 +205,25 @@ export class ProgrammeCodesAuditService implements OnApplicationBootstrap {
     return this.refresh();
   }
 
+  /** Joins the run of the served set, or starts one. */
   private refresh(): Promise<ProgrammeCodesAudit> {
-    this.running ??= this.run().finally(() => {
-      this.running = undefined;
-    });
-    return this.running;
+    const { generation } = this;
+    if (this.running?.generation !== generation) {
+      const promise = this.run(generation).finally(() => {
+        if (this.running?.promise === promise) this.running = undefined;
+      });
+      this.running = { generation, promise };
+    }
+    return this.running.promise;
   }
 
-  private async run(): Promise<ProgrammeCodesAudit> {
+  private async run(generation: number): Promise<ProgrammeCodesAudit> {
+    let audit: ProgrammeCodesAudit | undefined;
+    let ministries = 0;
     try {
       const ministryKeys = await this.formConfig.listMinistryKeysByForm();
+      // The recipes are read now, so the result describes the set served now.
+      const readAt = new Date();
       const unreachable: UnreachableMinistry[] = [];
       const formsByMinistry = new Map<
         string,
@@ -240,20 +274,31 @@ export class ProgrammeCodesAuditService implements OnApplicationBootstrap {
         (a, b) =>
           compare(a.ministryKey, b.ministryKey) || compare(a.reason, b.reason),
       );
-      this.checkedAt = Date.now();
-      this.result = {
-        checkedAt: new Date(this.checkedAt).toISOString(),
+      audit = {
+        checkedAt: readAt.toISOString(),
+        failedAt: null,
         ok: problems.length === 0,
         problems,
         unreachable,
       };
-      this.log(formsByMinistry.size);
+      ministries = formsByMinistry.size;
     } catch (err) {
       this.logger.warn(
         `[programme-codes] audit skipped — could not read the forms' ministries: ${sanitizeForLog(
           err instanceof Error ? err.message : String(err),
         )}`,
       );
+    }
+
+    // A new set was installed during this run, so this run may have read the
+    // old one. It publishes nothing; its readers get the new set's result.
+    if (generation !== this.generation) return this.refresh();
+    if (audit) {
+      this.checkedAt = Date.now();
+      this.result = audit;
+      this.log(ministries);
+    } else {
+      this.result = { ...this.result, failedAt: new Date().toISOString() };
     }
     return this.result;
   }

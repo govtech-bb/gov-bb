@@ -1,6 +1,10 @@
 import { Logger } from "@nestjs/common";
+import { EventEmitter2, EventEmitterModule } from "@nestjs/event-emitter";
+import { Test } from "@nestjs/testing";
 import type { ServiceContractRecipe } from "@govtech-bb/form-types";
 import { catchmentProgrammeCodes } from "@/catchment/catchment-routing.service";
+import { FormConfigService } from "@/forms/form-config/form-config.service";
+import { RecipeFileLoaderService } from "@/forms/form-definitions/recipe-file-loader.service";
 import { assertSafeUrl } from "@/forms/submissions/processors/url-safety";
 import {
   ProgrammeCodesAuditService,
@@ -8,6 +12,7 @@ import {
   programmesUrl,
 } from "./programme-codes-audit.service";
 import type { WebhookDestination } from "./webhook-destinations.parser";
+import { WebhookDestinationsService } from "./webhook-destinations.service";
 
 vi.mock("@/forms/submissions/processors/url-safety", () => ({
   assertSafeUrl: vi.fn().mockResolvedValue(undefined),
@@ -26,6 +31,12 @@ function mapped(programmeCode: string) {
 const FIXED = {
   formId: "fixed-form",
   processors: [mapped("BYAC")],
+} as unknown as ServiceContractRecipe;
+
+/** FIXED after a new set gives it a code CaMS does not have. */
+const FIXED_IN_SET_B = {
+  formId: "fixed-form",
+  processors: [mapped("NOT_IN_CAMS")],
 } as unknown as ServiceContractRecipe;
 
 const CATCHMENT = {
@@ -91,7 +102,7 @@ function makeService({
     formConfig as never,
     webhookDestinations as never,
   );
-  return { service, formConfig };
+  return { service, formConfig, recipeLoader, webhookDestinations };
 }
 
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -155,6 +166,7 @@ describe("ProgrammeCodesAuditService", () => {
 
     expect(audit).toEqual({
       checkedAt: expect.any(String),
+      failedAt: null,
       ok: true,
       problems: [],
       unreachable: [],
@@ -396,6 +408,136 @@ describe("ProgrammeCodesAuditService", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("never serves the result of a set after a new set is installed", async () => {
+    // Set A has a code CaMS has; set B, installed while A is checked, does not.
+    const recipes = [FIXED];
+    let answerA!: (r: Response) => void;
+    let answerB!: (r: Response) => void;
+    fetchMock
+      .mockReturnValueOnce(new Promise<Response>((r) => (answerA = r)))
+      .mockReturnValueOnce(new Promise<Response>((r) => (answerB = r)));
+    const { service } = makeService({ recipes });
+
+    const readerOfA = service.audit();
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    recipes[0] = FIXED_IN_SET_B;
+    const installed = service.auditInstalledRecipes();
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    // A ends after B is installed, while B is still being checked.
+    answerA(respond(200, { programmes: [programme("BYAC")] }));
+    await new Promise((r) => setTimeout(r, 20));
+
+    let readDuringB: unknown;
+    const reader = service.audit().then((r) => (readDuringB = r));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(readDuringB).toBeUndefined(); // waits for B
+
+    answerB(respond(200, { programmes: [programme("BYAC")] }));
+    await installed;
+    const missingInB = {
+      ok: false,
+      failedAt: null,
+      problems: [
+        {
+          formId: "fixed-form",
+          ministryKey: "youth",
+          code: "NOT_IN_CAMS",
+          kind: "missing",
+        },
+      ],
+    };
+    expect(await reader).toMatchObject(missingInB);
+    expect(await readerOfA).toMatchObject(missingInB);
+  });
+
+  it("makes a read after an install wait for the new set, even with a result under a minute old", async () => {
+    const recipes = [FIXED];
+    let answerB!: (r: Response) => void;
+    fetchMock
+      .mockResolvedValueOnce(respond(200, { programmes: [programme("BYAC")] }))
+      .mockReturnValueOnce(new Promise<Response>((r) => (answerB = r)));
+    const { service } = makeService({ recipes });
+    expect((await service.audit()).ok).toBe(true); // set A
+
+    recipes[0] = FIXED_IN_SET_B;
+    const installed = service.auditInstalledRecipes();
+    const reader = service.audit();
+    answerB(respond(200, { programmes: [programme("BYAC")] }));
+    await installed;
+
+    expect((await reader).problems).toEqual([
+      expect.objectContaining({ code: "NOT_IN_CAMS", kind: "missing" }),
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops the old set's result as soon as the install event is emitted", async () => {
+    fetchMock.mockImplementation(async () =>
+      respond(200, { programmes: [programme("BYAC")] }),
+    );
+    const recipes = [FIXED];
+    const { recipeLoader, formConfig, webhookDestinations } = makeService({
+      recipes,
+    });
+    const moduleRef = await Test.createTestingModule({
+      imports: [EventEmitterModule.forRoot()],
+      providers: [
+        ProgrammeCodesAuditService,
+        { provide: RecipeFileLoaderService, useValue: recipeLoader },
+        { provide: FormConfigService, useValue: formConfig },
+        { provide: WebhookDestinationsService, useValue: webhookDestinations },
+      ],
+    }).compile();
+    await moduleRef.init();
+    const service = moduleRef.get(ProgrammeCodesAuditService);
+    expect((await service.audit()).ok).toBe(true);
+
+    recipes[0] = FIXED_IN_SET_B;
+    moduleRef.get(EventEmitter2).emit("form-recipes.installed");
+
+    expect((await service.audit()).ok).toBe(false); // read in the same tick
+    await moduleRef.close();
+  });
+
+  it("dates a result from when it read the recipes, not when it ended", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-16T12:00:00.000Z"));
+    fetchMock.mockImplementation(async () => {
+      vi.advanceTimersByTime(3_000);
+      return respond(200, { programmes: [programme("BYAC")] });
+    });
+    const { service } = makeService();
+
+    expect((await service.audit()).checkedAt).toBe("2026-12-16T12:00:00.000Z");
+  });
+
+  it("shows a failed refresh as failed, with the last successful result", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-16T12:00:00.000Z"));
+    fetchMock.mockImplementation(async () => respond(200, { programmes: [] }));
+    const { service, formConfig } = makeService();
+    const first = await service.audit();
+    expect(first).toMatchObject({
+      checkedAt: "2026-12-16T12:00:00.000Z",
+      failedAt: null,
+    });
+
+    vi.setSystemTime(new Date("2026-12-16T12:05:00.000Z"));
+    formConfig.listMinistryKeysByForm.mockRejectedValueOnce(
+      new Error("db down"),
+    );
+    expect(await service.audit()).toEqual({
+      ...first,
+      failedAt: "2026-12-16T12:05:00.000Z",
+    });
+
+    // The next read tries again, and a success clears failedAt.
+    expect(await service.audit()).toMatchObject({
+      checkedAt: "2026-12-16T12:05:00.000Z",
+      failedAt: null,
+    });
+  });
+
   it("serves a result under a minute old, and redoes it after", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     fetchMock.mockImplementation(async () =>
@@ -447,6 +589,7 @@ describe("ProgrammeCodesAuditService", () => {
     expect(() => service.onApplicationBootstrap()).not.toThrow();
     await expect(service.audit()).resolves.toEqual({
       checkedAt: null,
+      failedAt: expect.any(String),
       ok: true,
       problems: [],
       unreachable: [],
