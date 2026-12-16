@@ -756,10 +756,16 @@ jobs:
           node-version-file: ".nvmrc"
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
+      # As in sandbox and staging: report only an audit that read the recipes
+      # after this job started, not an older result.
+      - name: Note the start time
+        id: start
+        run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
       - name: Read api v1's CaMS programme audit
         env:
           API_V1_URL: https://api.ssb.alpha.gov.bb
           ENV_LABEL: production
+          AUDIT_AFTER: ${{ steps.start.outputs.at }}
           MONITORING_API_TOKEN: ${{ secrets.MONITORING_API_TOKEN_PROD }}
           REPORT_ONLY: "true"
         run: pnpm tsx scripts/check-cams-programmes.ts

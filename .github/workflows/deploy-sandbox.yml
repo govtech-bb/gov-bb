@@ -1109,8 +1109,9 @@ jobs:
   # after each recipe install from api_v2, and on a request to GET
   # /monitoring/webhook-destinations once the last result is a minute old.
   # scripts/check-cams-programmes.ts reads that report once api v1 serves this
-  # release, writes it to the job summary and fails on any problem. A CaMS
-  # api v1 cannot reach is a warning only.
+  # release and the audit read the recipes after this job started, writes it
+  # to the job summary and fails on any problem. A CaMS api v1 cannot reach is
+  # a warning only.
   #
   # Runs when api v1 deployed or was unaffected: recipes and CaMS programmes
   # also change without an api v1 deploy. In promote-to-staging's needs, so a
@@ -1137,10 +1138,18 @@ jobs:
           node-version-file: ".nvmrc"
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
+      # An audit from before this job may judge an older release or recipe
+      # set, or be an old result api v1 kept after a failed refresh. api v1
+      # redoes a result that is a minute old before it answers, so the check
+      # gets an audit after this time about a minute later at the latest.
+      - name: Note the start time
+        id: start
+        run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
       - name: Read api v1's CaMS programme audit
         env:
           API_V1_URL: https://forms.api.sandbox.alpha.gov.bb
           ENV_LABEL: sandbox
+          AUDIT_AFTER: ${{ steps.start.outputs.at }}
           MONITORING_API_TOKEN: ${{ secrets.MONITORING_API_TOKEN_SANDBOX }}
         run: pnpm tsx scripts/check-cams-programmes.ts
 

@@ -788,19 +788,20 @@ jobs:
   # after each recipe install from api_v2, and on a request to GET
   # /monitoring/webhook-destinations once the last result is a minute old.
   # scripts/check-cams-programmes.ts reads that report once api v1 serves this
-  # release and the audit ran after this job started (so after the import
-  # check), writes it to the job summary and fails on any problem. A CaMS api
-  # v1 cannot reach is a warning only.
+  # release and the audit read the recipes after this job started (so after
+  # the import check), writes it to the job summary and fails on any problem.
+  # A CaMS api v1 cannot reach is a warning only.
   #
   # Runs when api v1 deployed or was unaffected: recipes and CaMS programmes
-  # also change without an api v1 deploy.
+  # also change without an api v1 deploy. Skipped when the recipe import
+  # failed: api v1 then serves the old set, and the run is red anyway.
   #
   # Needs the MONITORING_API_TOKEN_STAGING secret, equal to staging api v1's
   # MONITORING_API_TOKEN. Without it this job fails.
   check-cams-programmes:
     name: Check CaMS programme codes
     needs: [setup, deploy-api, import-form-recipes]
-    if: ${{ !cancelled() && needs.setup.result == 'success' && (needs.deploy-api.result == 'success' || needs.deploy-api.result == 'skipped') }}
+    if: ${{ !cancelled() && needs.setup.result == 'success' && (needs.deploy-api.result == 'success' || needs.deploy-api.result == 'skipped') && (needs.import-form-recipes.result == 'success' || needs.import-form-recipes.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

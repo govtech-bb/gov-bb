@@ -4,7 +4,10 @@
  * programme code its CaMS cannot take (#3987).
  *
  * api v1's `GET /monitoring/webhook-destinations` carries `data.programmes`:
- *   checkedAt    when the audit last ran, or null before its first run
+ *   checkedAt    when the last successful audit read the recipes, or null
+ *                before the first
+ *   failedAt     when the latest audit failed, or null when it succeeded.
+ *                When set, the rest is from an earlier audit.
  *   problems     [{formId, ministryKey, code, kind}], kind one of missing,
  *                test_mismatch or team_archived
  *   unreachable  [{ministryKey, reason}]: a CaMS the audit could not ask
@@ -13,10 +16,11 @@
  * api_v2, and on this request when the last result is a minute old or more.
  *
  * This writes the audit to the job summary. Each problem is an error and fails
- * the job; an unreachable CaMS is a warning and never fails it. Until the new
- * release answers (no `programmes`, or `checkedAt` null or before AUDIT_AFTER,
- * or an error while tasks change behind the load balancer) it asks again, for
- * WAIT_SECONDS.
+ * the job; an unreachable CaMS is a warning and never fails it. Until api v1
+ * serves a current audit it asks again, for WAIT_SECONDS: while there is no
+ * `programmes` or `failedAt` (an older release), `failedAt` is set,
+ * `checkedAt` is not a time or is before AUDIT_AFTER, or there is an error
+ * while tasks change behind the load balancer.
  *
  * Inputs (env vars set by deploy-sandbox.yml, deploy-staging.yml and
  * deploy-prod.yml):
@@ -29,9 +33,10 @@
  *   WAIT_SECONDS          optional, default 300
  *   POLL_SECONDS          optional, default 15 (the endpoint allows 5
  *                         requests in 10 s)
- *   AUDIT_AFTER           optional ISO time: keep asking until the audit ran
- *                         after it, so it judges the recipes api v1 has read
- *                         since then
+ *   AUDIT_AFTER           optional ISO time: keep asking until the audit read
+ *                         the recipes after it, so it judges the recipes api
+ *                         v1 serves since then. Every deploy workflow sets it
+ *                         to the job's start.
  *   GITHUB_STEP_SUMMARY   the job summary file; stdout without it
  *
  * A request through the load balancer reaches one api v1 task, so this checks
@@ -122,12 +127,23 @@ export function nextStep(
     const programmes = (
       body as { data?: { programmes?: Record<string, unknown> } } | null
     )?.data?.programmes;
+    // An audit after a failed one is a new attempt: wait for it.
+    if (typeof programmes?.failedAt === "string")
+      return {
+        kind: "wait",
+        reason:
+          "api v1's latest programme audit failed, so the result it holds is from an earlier audit",
+      };
+    const checkedAt =
+      typeof programmes?.checkedAt === "string"
+        ? Date.parse(programmes.checkedAt)
+        : Number.NaN;
     if (
-      programmes &&
-      typeof programmes.checkedAt === "string" &&
+      programmes?.failedAt === null &&
+      !Number.isNaN(checkedAt) &&
       // Whole seconds (AUDIT_AFTER) against milliseconds: an audit in the
       // same second as AUDIT_AFTER counts as after it.
-      (!auditAfter || Date.parse(programmes.checkedAt) >= auditAfter.getTime())
+      (!auditAfter || checkedAt >= auditAfter.getTime())
     )
       return { kind: "done", programmes };
     const after = auditAfter ? ` run after ${auditAfter.toISOString()}` : "";
@@ -172,7 +188,11 @@ export function auditReport(
     "",
   ];
   if (problems.length === 0) {
-    lines.push("✅ Every recipe's programme code is in its CaMS.");
+    lines.push(
+      unreachable.length === 0
+        ? "✅ Every recipe's programme code is in its CaMS."
+        : "No problems found among the programme codes checked. Some ministries could not be checked.",
+    );
   } else {
     lines.push(
       `❌ ${problems.length} programme code problem(s):`,

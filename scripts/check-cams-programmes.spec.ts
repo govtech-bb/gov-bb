@@ -27,6 +27,7 @@ const UNREACHABLE = {
 /** `data.programmes` as #3986's api v1 reports it. */
 const programmes = (fields: Record<string, unknown> = {}) => ({
   checkedAt: CHECKED_AT,
+  failedAt: null,
   ok: true,
   problems: [],
   unreachable: [],
@@ -54,7 +55,12 @@ describe("nextStep", () => {
   });
 
   it("waits for a release that has no programme audit, or has not run it", () => {
-    for (const body of [answer(), answer(programmes({ checkedAt: null }))])
+    for (const body of [
+      answer(),
+      answer(programmes({ checkedAt: null })),
+      // A release before failedAt: it cannot say whether its result is current.
+      answer(programmes({ failedAt: undefined })),
+    ])
       expect(nextStep(200, body, STAGING)).toEqual({
         kind: "wait",
         reason:
@@ -62,6 +68,27 @@ describe("nextStep", () => {
       });
     // A 200 whose body is not JSON.
     expect(nextStep(200, undefined, STAGING).kind).toBe("wait");
+  });
+
+  it("waits when checkedAt is not a time, with no AUDIT_AFTER", () => {
+    for (const checkedAt of ["", "yesterday", 1_765_886_405_000])
+      expect(nextStep(200, answer(programmes({ checkedAt })), STAGING)).toEqual(
+        {
+          kind: "wait",
+          reason:
+            "api v1 answered without a programme audit yet (an older release, or the audit has not run)",
+        },
+      );
+  });
+
+  it("waits while api v1's latest audit has failed, however recent its result", () => {
+    const failed = answer(programmes({ failedAt: "2026-12-16T12:01:00.000Z" }));
+    for (const auditAfter of [undefined, new Date("2026-12-16T12:00:00Z")])
+      expect(nextStep(200, failed, STAGING, auditAfter)).toEqual({
+        kind: "wait",
+        reason:
+          "api v1's latest programme audit failed, so the result it holds is from an earlier audit",
+      });
   });
 
   it("stops at once when api v1 refuses the token", () => {
@@ -171,6 +198,10 @@ describe("auditReport", () => {
       STAGING,
     );
     expect(outcome.fail).toBe(false);
+    expect(outcome.summary).toContain(
+      "No problems found among the programme codes checked. Some ministries could not be checked.",
+    );
+    expect(outcome.summary).not.toContain("Every recipe's programme code");
     expect(outcome.summary).toContain(
       "⚠️ CaMS not reached (reported, does not fail the deploy):\n\n| Ministry | Reason |\n|----------|--------|\n| health | GET /api/programmes not deployed |\n",
     );
@@ -307,6 +338,10 @@ describe("runCheck", () => {
     answer(programmes({ ok: false, problems: [PROBLEM] })),
   ];
   const notRun: Reply = [200, answer(programmes({ checkedAt: null }))];
+  const failedRefresh: Reply = [
+    200,
+    answer(programmes({ failedAt: "2026-12-16T12:01:00.000Z" })),
+  ];
 
   it("passes a clean audit, masking the token and sending it only in the header", async () => {
     const { code, lines, summary, fetch } = await run(ENV, [clean]);
@@ -413,6 +448,7 @@ describe("runCheck", () => {
       ["a missing token", { MONITORING_API_TOKEN: "" }, [clean]],
       ["no audit within the wait", { WAIT_SECONDS: "30" }, [notRun]],
       ["a refused token", {}, [[403, {}]]],
+      ["only failed refreshes", { WAIT_SECONDS: "30" }, [failedRefresh]],
     ])("exits 0 with warnings on %s", async (_, env, replies) => {
       const { code, lines } = await run({ ...PROD_ENV, ...env }, replies);
       expect(code).toBe(0);
@@ -421,7 +457,25 @@ describe("runCheck", () => {
     });
   });
 
-  describe("with AUDIT_AFTER (staging)", () => {
+  it("fails when every answer is an old result kept after a failed refresh", async () => {
+    const { code, fetch, lines } = await run(
+      { ...ENV, WAIT_SECONDS: "30", POLL_SECONDS: "10" },
+      [failedRefresh],
+    );
+    expect(code).toBe(1);
+    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(lines.at(-1)).toBe(
+      "::error title=CaMS programme check::no programme audit from api v1 within 30s. Last: api v1's latest programme audit failed, so the result it holds is from an earlier audit.",
+    );
+  });
+
+  it("asks again past a failed refresh and passes on the next success", async () => {
+    const { code, fetch } = await run(ENV, [failedRefresh, clean]);
+    expect(code).toBe(0);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  describe("with AUDIT_AFTER (every deploy workflow)", () => {
     const AFTER_ENV = { ...ENV, AUDIT_AFTER: "2026-12-16T12:00:05Z" };
     const auditAt = (checkedAt: string): Reply => [
       200,
@@ -437,11 +491,13 @@ describe("runCheck", () => {
       expect(fetch).toHaveBeenCalledTimes(2);
     });
 
-    it("fails when no audit runs after it", async () => {
-      const { code, lines } = await run({ ...AFTER_ENV, WAIT_SECONDS: "30" }, [
-        auditAt("2026-12-16T11:59:30.000Z"),
-      ]);
+    it("fails when every answer is an old clean audit", async () => {
+      const { code, fetch, lines } = await run(
+        { ...AFTER_ENV, WAIT_SECONDS: "30" },
+        [auditAt("2026-12-16T11:59:30.000Z")],
+      );
       expect(code).toBe(1);
+      expect(fetch).toHaveBeenCalledTimes(3); // at 0, 15 and 30 s
       expect(lines.at(-1)).toBe(
         "::error title=CaMS programme check::no programme audit from api v1 within 30s. Last: api v1 answered without a programme audit run after 2026-12-16T12:00:05.000Z yet (an older release, or the audit has not run).",
       );
