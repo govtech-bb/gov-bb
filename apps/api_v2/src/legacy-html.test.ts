@@ -120,6 +120,59 @@ describe("listLegacyHtml", () => {
     }
   });
 
+  it("reads only the revision the editor offers for each page, even when revisions tie", async () => {
+    const { db, close } = await createTestDb();
+    const tied = (
+      id: string,
+      n: number,
+      status: string,
+      body: string,
+      decided: string | null,
+    ) =>
+      sql`insert into page_revisions (id, page_id, status, fields, live_updated_at,
+          created_by, contributors, created_at, decided_at)
+        select ${id}, id, ${status}, ${JSON.stringify({ body_markdown: body })}::jsonb,
+          updated_at, 'editor-test', array['editor-test'],
+          '2026-12-01T00:00:00Z', ${decided}::timestamptz
+        from content_pages where id = ${pageId(n)}`;
+    try {
+      for (const n of [1, 2]) await db.execute(page(n, "public", CLEAN));
+      // An open draft wins over a rejection made at the same moment.
+      await db.execute(tied(revisionId(1), 1, "draft", "Clean draft", null));
+      await db.execute(
+        tied(
+          revisionId(2),
+          1,
+          "rejected",
+          "Old<br>rejection",
+          "2026-12-02T00:00:00Z",
+        ),
+      );
+      // Of two rejections made at the same moment, the last decided wins.
+      await db.execute(
+        tied(
+          revisionId(3),
+          2,
+          "rejected",
+          "Earlier<br>decision",
+          "2026-12-02T00:00:00Z",
+        ),
+      );
+      await db.execute(
+        tied(
+          revisionId(4),
+          2,
+          "rejected",
+          "Later decision",
+          "2026-12-03T00:00:00Z",
+        ),
+      );
+      expect(await listLegacyHtml(db)).toEqual([]);
+    } finally {
+      await close();
+    }
+  });
+
   it("finds nothing in a clean database", async () => {
     const { db, close } = await createTestDb();
     try {

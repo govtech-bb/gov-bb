@@ -70,14 +70,19 @@ export async function listLegacyHtml(db: Database): Promise<LegacyHtml[]> {
             body_markdown as body
           from content_pages
           union all
-          select p.url, p.visibility::text, r.status, r.id::text,
-            coalesce(r.fields->>'body_markdown', '')
-          from page_revisions r join content_pages p on p.id = r.page_id
-          where r.status in ${OPEN_REVISION_STATUSES}
-            or (r.status = 'rejected'
-              and r.live_updated_at = p.updated_at
-              and not exists (select 1 from page_revisions newer
-                where newer.page_id = p.id and newer.created_at > r.created_at))
+          select * from (
+            -- One revision per page, chosen as the editor chooses it: an open
+            -- one first, then the last decided rejection.
+            select distinct on (r.page_id) p.url, p.visibility::text, r.status,
+              r.id::text, coalesce(r.fields->>'body_markdown', '')
+            from page_revisions r join content_pages p on p.id = r.page_id
+            where r.status in ${OPEN_REVISION_STATUSES}
+              or (r.status = 'rejected'
+                and r.live_updated_at = p.updated_at
+                and not exists (select 1 from page_revisions newer
+                  where newer.page_id = p.id and newer.created_at > r.created_at))
+            order by r.page_id, r.status = 'rejected', r.decided_at desc
+          ) as offered
           order by url, source`)
       ).rows,
     { accessMode: "read only" },
