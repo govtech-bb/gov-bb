@@ -1,6 +1,7 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { PageShell } from '../../../components/PageShell'
 import { gateOnContentUrl } from '@/lib/content-gate'
+import { toolHeaders } from '@/lib/tool-source'
 import { pageHead } from '../../../lib/page-head'
 import { SITE_URL } from '../../../lib/site-url'
 import { ldJsonScriptText } from '../../../lib/structured-data'
@@ -20,11 +21,16 @@ export const Route = createFileRoute(
   // a failed read uses the in-code list.
   beforeLoad: ({ context }) => gateOnContentUrl(CONTENT_URL, context),
   loader: async ({ params }) => {
-    const { pharmacies, lastUpdated } = await getPharmacies()
+    const {
+      data: { pharmacies, lastUpdated },
+      source,
+    } = await getPharmacies()
     const pharmacy = findPharmacyBySlug(pharmacies, params.slug)
     if (!pharmacy) throw notFound()
-    return { pharmacy, pharmacies, lastUpdated }
+    return { pharmacy, pharmacies, lastUpdated, source }
   },
+  headers: ({ match, loaderData }) =>
+    toolHeaders(match.context.contentSource, loaderData?.source),
   head: ({ params, loaderData, match }) => {
     const pharmacy = loaderData?.pharmacy
     const isPublic = match.context.serviceLevel === 'public'

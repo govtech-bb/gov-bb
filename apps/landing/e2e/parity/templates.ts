@@ -3,11 +3,11 @@
  * (templates.visual.ts, #3142) and the Lighthouse check
  * (.github/workflows/landing-v2-perf.yml, #3151) both use this list.
  *
- * `source` is the `x-content-source` the api_v2 host must send: `api_v2`
- * for every template except the tool route, which renders itself and sends
- * none. An exact match also rules out a page served from the markdown
- * (`static` or `static-fallback`), which would otherwise compare static with
- * static. A page api_v2 has no copy of is a 404 on that host (#4325).
+ * `source` is the `x-content-source` the api_v2 host must send. An exact
+ * match also rules out a page served from the markdown (`static` or
+ * `static-fallback`), which would otherwise compare static with static. A
+ * page api_v2 has no copy of is a 404 on that host (#4325).
+ * `baselineSources` is what the static host may send instead of `static`.
  */
 export const TEMPLATES = [
   {
@@ -34,9 +34,12 @@ export const TEMPLATES = [
     source: 'api_v2',
   },
   {
-    // A tool with its own route (#4080): no x-content-source.
+    // A tool with its own route (#4080). It sends x-content-source since
+    // #3211; a baseline released before that sends none. Drop `null` once
+    // #3211 is on prod.
     name: 'tool-route',
     path: '/health-and-emergency-services/stormready/checklist',
-    source: null,
+    source: 'api_v2',
+    baselineSources: ['static', null],
   },
 ]

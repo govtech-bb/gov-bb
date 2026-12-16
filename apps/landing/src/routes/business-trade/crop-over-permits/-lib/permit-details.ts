@@ -3,6 +3,8 @@ import { CollectionRecords } from '@/lib/api-v2-collections'
 import type { RecordValue } from '@/lib/api-v2-collections'
 import { apiV2Base, landingToken } from '@/lib/api-v2-page'
 import { readPublic } from '@/lib/api-v2-reader'
+import { readSource } from '@/lib/tool-source'
+import type { Sourced } from '@/lib/tool-source'
 import { PERMITS } from './permits'
 import type { Permit } from './permits'
 
@@ -127,13 +129,13 @@ export function permitsFromRecords(
   return permits
 }
 
-/** The permits with api_v2's details; see the top of this file for each case. */
+/** The permits with api_v2's details, and the read's source; see the top of this file for each case. */
 export async function resolveCropOverPermits(
   base: string | null,
   fetchImpl: typeof fetch = fetch,
   token?: string,
-): Promise<Array<Permit>> {
-  if (!base) return PERMITS
+): Promise<Sourced<Array<Permit>>> {
+  if (!base) return { data: PERMITS, source: 'static' }
   const result = await readPublic(
     base,
     PATH,
@@ -141,9 +143,10 @@ export async function resolveCropOverPermits(
     fetchImpl,
     token,
   )
-  if (result.kind === 'ok') return permitsFromRecords(result.value.records)
+  if (result.kind === 'ok')
+    return { data: permitsFromRecords(result.value.records), source: 'api_v2' }
   if (result.reason === 'not_found') warn('not_found')
-  return PERMITS
+  return { data: PERMITS, source: readSource(result) }
 }
 
 /** Server function: `resolveCropOverPermits` against the configured api_v2. */
