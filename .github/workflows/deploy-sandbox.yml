@@ -649,7 +649,8 @@ jobs:
   # screen. Each spec enters its form the way a citizen does: from the landing
   # start page, through "Start now" — so a Start link to the wrong host or form
   # fails the run (#3008). Runs once forms OR landing has deployed (either one
-  # can break that journey) and neither failed; `!cancelled()` stops a skipped
+  # can break that journey), or the form recipes import succeeded, and none
+  # failed; `!cancelled()` stops a skipped
   # dependency from skipping the smoke, and listing amplify-landing makes the
   # smoke wait for an in-flight landing deploy. No AWS creds: the reusable
   # workflow drives a headless browser against the public deployed URL, and
