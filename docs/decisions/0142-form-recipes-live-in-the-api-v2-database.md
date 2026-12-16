@@ -7,7 +7,8 @@ epic), [#3233](https://github.com/govtech-bb/gov-bb/issues/3233) (submissions,
 out of scope), [ADR 0129](./0129-deployed-content-databases-are-loaded-once-then-written-only-by-the-editor.md)
 (the same rule for pages), [ADR 0134](./0134-api-v2-roles-live-in-an-api-v2-table.md)
 (approvers), [ADR 0135](./0135-page-history-returns-and-a-restore-is-a-new-change.md)
-(restore), [ADR 0143](./0143-editor-v2-replaces-the-form-builder-apps-which-are-frozen-now.md)
+(restore), [ADR 0075](./0075-preview-is-view-only-submissions-require-a-published-version.md)
+(preview submissions), [ADR 0143](./0143-editor-v2-replaces-the-form-builder-apps-which-are-frozen-now.md)
 (the form builder apps)
 **Will supersede**, when recipes switch in every environment (#3217) and the
 recipe files are removed (#3221):
@@ -162,9 +163,15 @@ sandbox. A second approver publishes each recipe change.**
    and `FORM_RECIPES_SECRET`. It then does to the draft what it does to a
    live recipe (Decision 5), so the preview shows what citizens will get.
    The preview keeps the rules of ADR 0026: an unset secret turns preview
-   off, the compare is constant-time, the response is `no-store`, and the
-   preview writes nothing. A submission from a preview runs no processors,
-   so nobody is emailed and no case is made. For the same reason, a preview
+   off, the compare is constant-time, the response is `no-store`, and
+   reading a draft writes nothing. A preview also follows ADR 0075: it is
+   view-only until the test-submission harness that ADR 0075 asks for
+   exists, with its own ADR. Until then, the forms app disables Submit on a
+   preview, and api v1 refuses a preview submission with a 400. With the
+   harness, a preview submission can make a submission record. The record
+   is marked as a test, and the submission runs no processors, as a smoke
+   submission does (ADR 0087). So nobody is emailed, nothing is paid and no
+   case is made. Because a preview runs no processors, it also
    does not show whether the recipe still matches the form config: the
    publish check does that (Decision 7). A preview inside editor_v2 can
    help while an editor works, but an approver checks the forms app
