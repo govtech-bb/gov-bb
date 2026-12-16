@@ -33,6 +33,8 @@ const componentDirectives: Plugin<[handlers?: Handlers | undefined], Root> =
               node.data.hProperties = { dataStartLink: "" };
               if (component.target.kind === "form")
                 node.data.hProperties.dataFormId = component.target.formId;
+              else if (component.target.href !== undefined)
+                node.data.hProperties.href = component.target.href;
             }
             if (component.variant === "secondary")
               node.data.hProperties.variant = "secondary";
