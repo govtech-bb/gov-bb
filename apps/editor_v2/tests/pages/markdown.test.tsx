@@ -30,6 +30,7 @@ import { createEmptyPage } from "../../src/pages/converters";
 import { parsePageMarkdown } from "../../src/pages/markdown";
 import manifest from "../fixtures/pages/manifest.json";
 import { estatePages } from "../helpers/estate-pages";
+import { asSavedStart } from "../helpers/saved-start";
 
 const frozenSourceOnly = new Set([
   "apply-to-use-state-land.md",
@@ -101,7 +102,7 @@ function checkPagePreservation(path: string, source: string, expectsSourceOnly: 
     );
     const edited = editor.getEditorState().toJSON();
     const saved = visual(govbbPageCodec.encode(edited));
-    expect(saved.root.children.slice(1)).toEqual(edited.root.children.slice(1));
+    expect(saved.root.children.slice(1)).toEqual(asSavedStart(edited.root.children.slice(1)));
   } finally {
     editor.dispose();
   }
@@ -600,7 +601,7 @@ test("start-page form association and intentionally absent description remain di
     const source = govbbPageCodec.encode(editor.getEditorState().toJSON());
     expect(source).toContain("form_id: get-birth-certificate");
     expect(source).not.toContain("description:");
-    expect(source).toContain("<a data-start-link>Start</a>");
+    expect(source).toContain(':::action{target="form"}\nStart\n:::');
   } finally {
     editor.dispose();
   }

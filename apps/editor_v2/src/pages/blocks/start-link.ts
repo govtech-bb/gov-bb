@@ -26,8 +26,9 @@ declare module "./node" {
 /**
  * An existing `<a data-start-link>` marker, kept as it was written: retained only for existing serialized editor states
  * and HTML markers. New Start buttons are actions taking readers to the linked form (see ./actions). A marker with an
- * `href` opens and saves as `:::action{target="form" href="…"}`, unless it can't be one: as a quotation's own line, which
- * holds only inline content, or without a valid label. An empty `href` stays a marker too.
+ * `href` opens and saves as `:::action{target="form" href="…"}`, and one without saves as `:::action{target="form"}`, as a
+ * new Start button is (#4134), unless it can't be one: as a quotation's own line, which holds only inline content, or
+ * without a valid label. An empty `href` stays a marker too.
  */
 export const startLink = defineBlock({
   key: "page-start-link",
@@ -66,12 +67,12 @@ export const startLink = defineBlock({
         const label = phrasing(node.getChildren().flatMap((child) => context.$export(child)));
         const { href } = node.getAttributes();
 
-        if (href && !$isQuoted(node) && actionLabel(label))
+        if (href !== "" && !$isQuoted(node) && actionLabel(label))
           return [
             {
               type: "containerDirective",
               name: "action",
-              attributes: { target: "form", href },
+              attributes: { target: "form", ...(href && { href }) },
               children: [{ type: "paragraph", children: label }],
             },
           ];

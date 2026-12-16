@@ -106,6 +106,22 @@ test.each([
   },
 );
 
+// The saved `:::action{target="form"}` reopens as an action, which must stay a Start button when it is given an address
+test("a Start button sent to the linked form, saved and reopened, keeps its Start button form when given an address", async () => {
+  const first = await renderPageEditor('<a data-start-link href="/apply">Start now</a>\n');
+  await caretIn(first, "Start now");
+  await act(async () => button("Use linked form")!.click());
+  const saved = page(first);
+  expect(saved).toBe(':::action{target="form"}\nStart now\n:::\n');
+
+  await renderInPage(null);
+  const reopened = await renderPageEditor(saved);
+  await caretIn(reopened, "Start now");
+  await pressLink();
+  await apply("/service/start");
+  expect(page(reopened)).toBe(':::action{target="form" href="/service/start"}\nStart now\n:::\n');
+});
+
 test("a Start marker without an address that is given one saves as the action form", async () => {
   const editor = await renderPageEditor("<a data-start-link>Start now</a>\n");
   await caretIn(editor, "Start now");
