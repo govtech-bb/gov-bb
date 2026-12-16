@@ -10,6 +10,11 @@ export type PageConversion = {
   $export(node: LexicalNode): MarkdownNode[];
   /** @deprecated Retained for custom page modules; new preview adapters use govbbmarkd/react component overrides. */
   render(node: MarkdownNode, key: string): ReactNode;
+  /**
+   * Exporting the fingerprint that tells an unchanged body from an edited one: it keeps the line breaks that Markdown
+   * can't, as `<br>`, so removing one, or replacing it with a space, still counts as an edit.
+   */
+  readonly exact?: boolean;
 };
 
 export type PageHandler = {

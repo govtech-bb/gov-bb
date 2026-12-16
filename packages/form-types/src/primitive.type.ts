@@ -297,5 +297,15 @@ export const fieldOverridesSchema = basePrimitiveSchema
     variant: true,
     summary: true,
   })
-  .partial();
+  .partial()
+  .extend({
+    // Not a field property: it tells `applyFieldOverrides` to add
+    // { label: "Other", value: "other" } after the field's options, so a
+    // recipe can offer "Other" on a shared list such as
+    // components/primary-school without copying the list, and still gets
+    // every later registry change (#3949). The recipe still authors its own
+    // "Other" text field, shown with a fieldConditionalOn on "other".
+    // On a field routed by school email, "other" goes to the fallback inbox.
+    includeOther: z.boolean().optional(),
+  });
 export type FieldOverrides = z.infer<typeof fieldOverridesSchema>;

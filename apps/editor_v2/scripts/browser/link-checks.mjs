@@ -69,7 +69,7 @@ try {
 
       return (
         document.activeElement?.getAttribute("aria-label") === "Page content" &&
-        selected?.closest("a, [data-page-component='start']")?.textContent === expected
+        selected?.closest("a, [data-page-component='action']")?.textContent === expected
       );
     }, label);
   }
@@ -83,7 +83,7 @@ try {
 
     return (
       document.activeElement?.getAttribute("aria-label") === "Page content" &&
-      selected?.closest("[data-page-component='start']")?.textContent === "Start application"
+      selected?.closest("[data-page-component='action']")?.textContent === "Start application"
     );
   });
   assert.equal(await button("Close preview").count(), 0);

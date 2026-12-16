@@ -55,8 +55,10 @@ mistaken for a metadata block and hide body text.
 
 Raw HTML is **escaped by default**. Existing trusted pages can explicitly use
 `compileContentMarkdown(source, { html: "legacy" })`. That deprecated option
-preserves HTML and attributes; it is **not an HTML sanitizer**. Do not enable it
-for untrusted input. Forms are outside this integration and retain their existing
+keeps the HTML and attributes its sanitiser schema allows (#4296) and removes
+the rest, such as scripts and `on*` attributes. The URL check still blanks a
+`javascript:` `href` or `src`. It keeps authored ids, so it does not guard
+against DOM clobbering. Do not enable it for untrusted input. Forms are outside this integration and retain their existing
 React Markdown renderer and URL policy.
 
 ## Document text and headings
@@ -89,7 +91,7 @@ ranking, indexing jobs and embeddings.
 `renderMarkdownNodes(hast.children, components?)` renders the validated tree
 with `ButtonGroup`, `LinkButton`, `ShowHide`, `SummaryList` and table components.
 Host overrides apply recursively, including links inside tables and summary
-values. The renderer includes retained GovBB contacts, highlights and muted HTML.
+values. The renderer draws highlights and muted text, and retains GovBB contacts HTML.
 The host supplies routing, form availability, analytics and any other
 application-specific HTML components. Import `bakeStartLinkFormId` and
 `hideStartLinks` from `@govtech-bb/govbbmarkd/form-links` for the shared form-link

@@ -693,9 +693,11 @@ jobs:
       ECS_SERVICE: api-v2-staging
     steps:
       # Fail, not skip: a skipped import would let the smoke tests pass while
-      # api v1 reads the last release's recipes from api_v2.
+      # api v1 reads the last release's recipes from api_v2. When
+      # advance-staging fails, setup and both API deploys are skipped, not
+      # failed, so check setup too: else the import runs on the last release.
       - name: Stop if api v1 or api_v2 did not deploy
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        if: needs.setup.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: |
           echo "::error::api v1 or api_v2 did not deploy, so this release's form recipes were not imported."
           exit 1

@@ -59,7 +59,9 @@ There are 2 ways to register. You can:
 
 1. **Register online**
 
-   <a data-start-link>Start now</a>
+   :::action{target="form"}
+   Start now
+   :::
 
 2. **Fill in a paper registration form**
 

@@ -10,6 +10,10 @@ import {
   type WebhookDestinationsAudit,
 } from "@/forms/webhook-destinations/webhook-destinations.service";
 import {
+  ProgrammeCodesAuditService,
+  type ProgrammeCodesAudit,
+} from "@/forms/webhook-destinations/programme-codes-audit.service";
+import {
   ApiV2RecipesService,
   type ApiV2RecipesStatus,
 } from "@/forms/form-definitions/api-v2-recipes.service";
@@ -57,6 +61,7 @@ export class MonitoringController {
     private readonly webhookDestinations: WebhookDestinationsService,
     private readonly mission6: Mission6Service,
     private readonly apiV2Recipes: ApiV2RecipesService,
+    private readonly programmeCodes: ProgrammeCodesAuditService,
   ) {}
 
   @Get("recipes")
@@ -85,13 +90,24 @@ export class MonitoringController {
   @Get("webhook-destinations")
   @ApiBearerAuth()
   @UseGuards(new AdminTokenGuard("MONITORING_API_TOKEN"))
-  webhookDestinationsAudit(): ApiResponseShape<WebhookDestinationsAudit> {
+  async webhookDestinationsAudit(): Promise<
+    ApiResponseShape<
+      WebhookDestinationsAudit & { programmes: ProgrammeCodesAudit }
+    >
+  > {
     // The deploy-time per-MDA destinations audit (#1920/#2020): JSON parse
     // issues + ministries a form points at that have no entry in the secret.
-    // Carries no secret values — only ministry keys and structural messages.
-    return ApiResponse.success(this.webhookDestinations.getAudit(), {
-      message: "Webhook destinations audit retrieved",
-    });
+    // `programmes` (#3986): the served recipes' CaMS programme codes that each
+    // ministry's CaMS does not have, or has as the wrong kind; redone when a
+    // minute old. Carries no secret values or URLs — only form ids, ministry
+    // keys, codes and structural messages.
+    return ApiResponse.success(
+      {
+        ...this.webhookDestinations.getAudit(),
+        programmes: await this.programmeCodes.audit(),
+      },
+      { message: "Webhook destinations audit retrieved" },
+    );
   }
 
   @Get("notification-log")

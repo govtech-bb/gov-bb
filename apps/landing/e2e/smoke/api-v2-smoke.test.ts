@@ -248,6 +248,14 @@ describe('startChain', () => {
     expect(startLinks(body)).toEqual([{}])
   })
 
+  it('reads a Start button written as an action (#4150)', () => {
+    expect(
+      startLinks(
+        '1. Online\n\n   :::action{target="form" href="/a/start"}\n   Go\n   :::\n\n2. Post\n\n:::action{target="form"}\nStart\n:::\n\n:::action{href="/plain"}\nRead\n:::',
+      ),
+    ).toEqual([{ href: '/a/start' }, {}])
+  })
+
   it('ignores an authored off-site link', () => {
     const pages = new Map([
       [
