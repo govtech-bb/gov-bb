@@ -551,6 +551,34 @@ test.each([
   },
 );
 
+// Only a quotation's own lines are inline: a list in it holds blocks, so its Start buttons are actions.
+test.each([
+  [
+    "in an action group in a quoted list",
+    '> - :::actions\n>   ::action[Start]{target="form"}\n>   :::\n',
+    '> - ::::actions\n>   :::action{target="form"}\n>   Start\n>   :::\n>   ::::\n',
+  ],
+  [
+    "with an address in a quoted list",
+    '> - <a data-start-link href="/x/start">Start</a>\n',
+    '> - :::action{target="form" href="/x/start"}\n>   Start\n>   :::\n',
+  ],
+])("a Start button %s saves as an action and reopens", (_, button, written) => {
+  const editor = createHeadlessEditor(govbbPageEditor, visual(`Intro\n\n${button}`));
+
+  try {
+    editor.update(() => $getRoot().getAllTextNodes()[0]!.setTextContent("Intro."), {
+      discrete: true,
+    });
+    const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
+
+    expect(saved).toBe(`Intro.\n\n${written}`);
+    expect(govbbPageCodec.encode(visual(saved))).toBe(saved);
+  } finally {
+    editor.dispose();
+  }
+});
+
 test("start-page form association and intentionally absent description remain distinct", () => {
   const editor = createHeadlessEditor(
     govbbPageEditor,

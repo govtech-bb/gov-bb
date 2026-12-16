@@ -1,7 +1,9 @@
 import { ArrowSquareRight, CursorClick, Plus } from "@phosphor-icons/react";
 import { isPageDirective } from "@govtech-bb/govbbmarkd";
-import { $createTextNode } from "lexical";
-import { useState } from "react";
+import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import { $isQuoteNode } from "@lexical/rich-text";
+import { $createTextNode, $getNodeByKey } from "lexical";
+import { useState, type ComponentType } from "react";
 import { useLinkPages, defineSlot } from "@/editor/react";
 import { linkAddress } from "@/editor/modules";
 import { Button } from "../../ui/button";
@@ -165,6 +167,22 @@ function AddButton({ change }: BlockOptionsProps) {
   );
 }
 
+/**
+ * A button that is a quotation's own line is saved as its HTML Start marker (see ./start-link), which keeps only its
+ * address and label: it has none of these options, and the card at the caret changes its address.
+ */
+function unquoted(Options: ComponentType<BlockOptionsProps>) {
+  return function UnquotedOptions(props: BlockOptionsProps) {
+    const [editor] = useLexicalComposerContext();
+
+    const quoted = editor
+      .getEditorState()
+      .read(() => $isQuoteNode($getNodeByKey(props.component.key)?.getParent()));
+
+    return quoted ? null : <Options {...props} />;
+  };
+}
+
 /** `::::actions` of `:::action` buttons, and a button on its own, such as Start now linking the page's form. */
 export const actions = defineBlock({
   key: "page-actions",
@@ -254,8 +272,8 @@ export const actions = defineBlock({
     ),
   ],
   options: [
-    { kinds: ["action"], Options: ButtonSettings },
-    { kinds: ["actions", "action"], Options: AddButton },
+    { kinds: ["action"], Options: unquoted(ButtonSettings) },
+    { kinds: ["actions", "action"], Options: unquoted(AddButton) },
   ],
   slots: [defineSlot("page-button-link", "editor.overlay", () => <PageButtonLink />)],
 });

@@ -26,8 +26,8 @@ declare module "./node" {
 /**
  * An existing `<a data-start-link>` marker, kept as it was written: retained only for existing serialized editor states
  * and HTML markers. New Start buttons are actions taking readers to the linked form (see ./actions). A marker with an
- * `href` opens and saves as `:::action{target="form" href="…"}`, unless it can't be one: in a quotation, which holds only
- * inline content, or without a label.
+ * `href` opens and saves as `:::action{target="form" href="…"}`, unless it can't be one: as a quotation's own line, which
+ * holds only inline content, or without a valid label. An empty `href` stays a marker too.
  */
 export const startLink = defineBlock({
   key: "page-start-link",
@@ -82,6 +82,7 @@ export const startLink = defineBlock({
   ],
 });
 
+// Only a quotation's own lines are inline: a list or an action group in one holds blocks, so its buttons stay actions
 function $isQuoted(node: LexicalNode) {
-  return node.getParents().some($isQuoteNode);
+  return $isQuoteNode(node.getParent());
 }

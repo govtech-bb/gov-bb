@@ -132,6 +132,21 @@ test("a Start button to the page's start page keeps its address through its sett
   );
 });
 
+// A quoted Start button is saved as its HTML marker, which keeps only its address and label: the card at the caret
+// still changes the address.
+test("a quoted Start button offers no button settings and stays saveable", async () => {
+  const source = 'Intro\n\n> <a data-start-link href="/x/start">Start now</a>\n';
+  const editor = await renderPageEditor(source);
+
+  await hoverPageMenu(pageControl<HTMLElement>('[data-page-component="action"]'));
+  const menu = pageControl(".page-block-menu");
+
+  expect(menu.textContent).toContain("Delete block");
+  expect(menu.querySelector(".page-component-settings")).toBeNull();
+  expect(menu.textContent).not.toContain("Add another button");
+  expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(source);
+});
+
 test.each([
   { kind: "details", source: ":::details[More]\nBody\n:::\n" },
   {
