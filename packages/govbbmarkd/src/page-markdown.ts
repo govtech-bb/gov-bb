@@ -174,7 +174,8 @@ function plainLabel(node: ContainerDirective): string | undefined {
   );
 }
 
-function actionLabel(nodes: PhrasingContent[]): boolean {
+/** Whether these can be an action's label: inline text, without links, images or HTML, that isn't blank. */
+export function actionLabel(nodes: PhrasingContent[]): boolean {
   return (
     nodes.every((node) => {
       if (

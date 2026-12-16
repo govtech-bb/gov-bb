@@ -1,7 +1,10 @@
+import { actionLabel } from "@govtech-bb/govbbmarkd";
 import {
   parseLegacyPageStartLink,
   serializeLegacyPageStartLink,
 } from "@govtech-bb/govbbmarkd/legacy";
+import { $isQuoteNode } from "@lexical/rich-text";
+import type { LexicalNode } from "lexical";
 import { phrasing, UnsupportedPageContent } from "../markdown";
 import { safePageUrl } from "../modules/text";
 import { decorateButton } from "./actions";
@@ -23,7 +26,8 @@ declare module "./node" {
 /**
  * An existing `<a data-start-link>` marker, kept as it was written: retained only for existing serialized editor states
  * and HTML markers. New Start buttons are actions taking readers to the linked form (see ./actions). A marker with an
- * `href` opens and saves as `:::action{target="form" href="…"}`.
+ * `href` opens and saves as `:::action{target="form" href="…"}`, unless it can't be one: in a quotation, which holds only
+ * inline content, or without a label.
  */
 export const startLink = defineBlock({
   key: "page-start-link",
@@ -31,7 +35,13 @@ export const startLink = defineBlock({
   markdown: [
     {
       accepts: (node) => !!parseLegacyPageStartLink(node),
-      owns: (node) => node instanceof PageComponentNode && node.getKind() === "start",
+      // A Start button read from a quoted marker is written back as one (see ./index.ts: this comes before actions)
+      owns: (node) =>
+        node instanceof PageComponentNode &&
+        (node.getKind() === "start" ||
+          (node.getKind() === "action" &&
+            node.getAttributes().target === "form" &&
+            $isQuoted(node))),
       $import(node, context) {
         const start = parseLegacyPageStartLink(node);
 
@@ -40,31 +50,29 @@ export const startLink = defineBlock({
         if (start.href !== undefined && !safePageUrl(start.href))
           throw new UnsupportedPageContent(node, "This link destination needs source editing");
 
-        // A marker with an address is the action form's Start button to that address. An empty
-        // address can't be written as an action, so it stays a marker until it is corrected.
+        // A marker with an address and a label is the action form's Start button to that address. One with an empty
+        // address or no label can't be written as an action, so it stays a marker until it is corrected.
+        const action = !!start.href && actionLabel(start.label);
+
         return [
           new PageComponentNode(
-            start.href ? "action" : "start",
-            start.href
-              ? { target: "form", href: start.href }
-              : start.href === ""
-                ? { href: "" }
-                : {},
+            action ? "action" : "start",
+            start.href === undefined ? {} : { ...(action && { target: "form" }), href: start.href },
           ).append(...start.label.flatMap((child) => context.$import(child))),
         ];
       },
       $export(node, context) {
         if (!(node instanceof PageComponentNode)) throw new Error("Expected a Start button");
-        const label = node.getChildren().flatMap((child) => context.$export(child));
+        const label = phrasing(node.getChildren().flatMap((child) => context.$export(child)));
         const { href } = node.getAttributes();
 
-        if (href)
+        if (href && !$isQuoted(node) && actionLabel(label))
           return [
             {
               type: "containerDirective",
               name: "action",
               attributes: { target: "form", href },
-              children: [{ type: "paragraph", children: phrasing(label) }],
+              children: [{ type: "paragraph", children: label }],
             },
           ];
 
@@ -73,3 +81,7 @@ export const startLink = defineBlock({
     },
   ],
 });
+
+function $isQuoted(node: LexicalNode) {
+  return node.getParents().some($isQuoteNode);
+}

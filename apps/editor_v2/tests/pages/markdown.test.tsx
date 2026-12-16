@@ -521,6 +521,36 @@ test("an HTML Start marker with an empty address keeps it until it is corrected"
   }
 });
 
+// A quotation holds only inline content, and an action needs a label: either way the marker is kept as written.
+test.each([
+  ["in a quotation", '> <a data-start-link href="/x/start">Start now</a>\n'],
+  ["with an empty label", '<a data-start-link href="/x/start"></a>\n'],
+  ["with a blank label", '<a data-start-link href="/x/start">   </a>\n'],
+  ["with a blank bold label", '<a data-start-link href="/x/start"><strong> </strong></a>\n'],
+  [
+    "with a no-break space label",
+    '<a data-start-link href="/x/start">&nbsp;</a>\n',
+    '<a data-start-link href="/x/start">&#xa0;</a>\n',
+  ],
+])(
+  "an HTML Start marker with an address %s stays a marker through save and reopen",
+  (_, marker, written = marker) => {
+    const editor = createHeadlessEditor(govbbPageEditor, visual(`Apply online.\n\n${marker}`));
+
+    try {
+      editor.update(() => $getRoot().getAllTextNodes()[0]!.setTextContent("Apply."), {
+        discrete: true,
+      });
+      const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
+
+      expect(saved).toBe(`Apply.\n\n${written}`);
+      expect(govbbPageCodec.encode(visual(saved))).toBe(saved);
+    } finally {
+      editor.dispose();
+    }
+  },
+);
+
 test("start-page form association and intentionally absent description remain distinct", () => {
   const editor = createHeadlessEditor(
     govbbPageEditor,
