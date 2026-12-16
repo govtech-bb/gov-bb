@@ -1,6 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
+import { StrictMode } from 'react'
 import type { ComponentType } from 'react'
 import { cleanup, render, screen } from '@testing-library/react'
 import {
@@ -58,7 +59,13 @@ function renderResults(
     categoryTree,
   } as never)
   vi.spyOn(Route, 'useLoaderData').mockReturnValue([] as never)
-  render(<Page />)
+  // StrictMode runs each effect twice, so a page that sends an event on every
+  // mount fails even a single-render test.
+  render(
+    <StrictMode>
+      <Page />
+    </StrictMode>,
+  )
 }
 
 describe('search results: categories (#3965)', () => {
@@ -133,7 +140,7 @@ describe('search results: search events (#3844)', () => {
   const sentEvents = () => vi.mocked(trackEvent).mock.calls
 
   beforeEach(() => {
-    // Calls recorded by the tests above would count as sent events here.
+    // Calls from earlier tests in this block would count as sent events here.
     vi.mocked(trackEvent).mockClear()
     // trackSearchOnce sends nothing while analytics is off.
     window.umami = { track: vi.fn() }
