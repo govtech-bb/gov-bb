@@ -1376,6 +1376,9 @@ importers:
       rehype-raw:
         specifier: ^7.0.0
         version: 7.0.0
+      rehype-sanitize:
+        specifier: ^6.0.0
+        version: 6.0.0
       rehype-slug:
         specifier: ^6.0.0
         version: 6.0.0
@@ -1419,6 +1422,9 @@ importers:
       fast-check:
         specifier: ^4.10.2
         version: 4.10.2
+      hast-util-to-html:
+        specifier: ^9.0.5
+        version: 9.0.5
       react:
         specifier: 'catalog:'
         version: 19.2.7
