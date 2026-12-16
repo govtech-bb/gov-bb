@@ -149,7 +149,7 @@ describe("design-system prose page template", () => {
     expect(JSON.stringify(hast)).not.toContain("alert(1)");
   });
 
-  it("refuses a form", () => {
+  it("still refuses a form input", () => {
     expect(() =>
       prepareProsePage({ ...document, body: '<form><input name="password"></form>' }),
     ).toThrow("Site preview");

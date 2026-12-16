@@ -135,6 +135,11 @@ describe("legacy HTML sanitiser (#4296)", () => {
       '<contacts>\n<contact label="Police" number="211"></contact>\n</contacts>',
     ],
     [
+      "contact number that links to another site",
+      '<contact label="Police" number="211" tel="//example.com/x"></contact>',
+      '<p><contact label="Police" number="211"></contact></p>',
+    ],
+    [
       "form action",
       '<form action="javascript:alert(1)"><button>Go</button></form>',
       "Go",

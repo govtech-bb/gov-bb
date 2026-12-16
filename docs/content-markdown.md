@@ -128,7 +128,7 @@ Invalid or unsupported content stays in source mode without being discarded. Dra
 
 `compileContentMarkdown` escapes raw HTML by default. Landing explicitly selects the deprecated `{ html: "legacy" }` policy for existing trusted pages. The visual editor uses that policy only after its supported-node checks pass. Forms are outside this integration and retain their existing React Markdown renderer and URL policy.
 
-Legacy mode sanitises raw HTML (#4296) with `rehype-sanitize`'s default schema, extended with the elements and attributes the components compile to and the legacy tags above. It removes `<script>`, `<style>`, `<iframe>`, `on*` and `style` attributes, and `javascript:` URLs. It keeps authored ids as they are, so it does not guard against DOM clobbering. It is a stopgap: escaping raw HTML (#3609) is the fix.
+Legacy mode sanitises raw HTML (#4296) with `rehype-sanitize`'s default schema, extended with the elements and attributes the components compile to and the legacy tags above. It removes `<script>`, `<style>`, `<iframe>`, `on*` and `style` attributes. As before, the URL check blanks a `javascript:` `href` or `src`. It keeps authored ids as they are, so it does not guard against DOM clobbering, and it does not stop links to other sites. It is a stopgap: escaping raw HTML (#3609) is the fix. Do not use legacy mode for untrusted input.
 
 ## Compiler ownership
 

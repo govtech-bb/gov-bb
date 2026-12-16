@@ -65,11 +65,12 @@ function escapeHtml() {
  * before the plugins that add ids, classes and ARIA of their own. `label`,
  * `summary` and `title` are allowed on every element by the default schema.
  */
-const legacyHtmlSchema = {
+const legacyHtmlSchema: Schema = {
   ...defaultSchema,
   // Ids stay as authored, as before: footnotes, the outline and in-page links
   // depend on them. Prefixing them is GitHub's guard against DOM clobbering,
-  // and #3609's `escape` is the real fix.
+  // and #3609's `escape` is the real fix. `name` is still prefixed, because a
+  // named `img` can override `document` properties.
   clobber: ["name"],
   tagNames: [
     ...(defaultSchema.tagNames ?? []),
@@ -96,7 +97,8 @@ const legacyHtmlSchema = {
       "dataFormId",
       "variant",
     ],
-    contact: ["number", "tel", "emergency"],
+    // A legacy contact draws its `tel` as a link
+    contact: ["number", ["tel", /^tel:/i], "emergency"],
     "contact-record": ["collection", "record", "fields"],
     "link-button": ["href", "variant"],
     muted: ["caption"],
@@ -109,23 +111,25 @@ const legacyHtmlSchema = {
     ],
   },
   // `href` and `src` are left to contentUrls, which blanks unsafe ones as it
-  // always has. A legacy contact draws its `tel` as a link.
+  // always has.
   protocols: {
     cite: defaultSchema.protocols?.cite ?? [],
     longDesc: defaultSchema.protocols?.longDesc ?? [],
-    tel: ["tel"],
   },
   strip: [...(defaultSchema.strip ?? []), "style"],
-} satisfies Schema;
+};
 
 /** The editor's legacy preview marks the elements its own renderers replace. */
-const legacyPreviewSchema = {
+const legacyPreviewSchema: Schema = {
   ...legacyHtmlSchema,
   attributes: {
     ...legacyHtmlSchema.attributes,
-    "*": [...(defaultSchema.attributes?.["*"] ?? []), "dataGovbbmarkdRenderer"],
+    "*": [
+      ...(legacyHtmlSchema.attributes?.["*"] ?? []),
+      "dataGovbbmarkdRenderer",
+    ],
   },
-} satisfies Schema;
+};
 
 function markdownCompiler(
   html: "escape" | "legacy",
