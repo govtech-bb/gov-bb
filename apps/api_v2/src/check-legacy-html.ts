@@ -13,7 +13,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { parseConfig } from "./config";
 import { connect, createPool } from "./db";
-import { listLegacyHtml } from "./legacy-html";
+import { listLegacyHtml, report } from "./legacy-html";
 
 async function main(): Promise<void> {
   const { values } = parseArgs({
@@ -52,27 +52,9 @@ async function main(): Promise<void> {
     // stderr, so `--json` leaves stdout parseable.
     console.error(`database: ${database} host: ${host ?? "local socket"}`);
 
-    const found = await listLegacyHtml(db);
-    const pages = new Set(found.map((item) => item.url)).size;
-    if (values.json) {
-      console.log(JSON.stringify({ pages, found }));
-    } else {
-      for (const item of found) {
-        const source =
-          item.source === "live"
-            ? "live"
-            : `${item.source} revision ${item.revision_id}`;
-        const lines =
-          item.end_line > item.line
-            ? `lines ${item.line}-${item.end_line}`
-            : `line ${item.line}`;
-        console.log(
-          `${item.url} (${item.visibility}, ${source}) ${lines}: ${item.html}`,
-        );
-      }
-      console.log(`${found.length} raw HTML nodes in ${pages} pages`);
-    }
-    process.exitCode = found.length ? 1 : 0;
+    const { out, code } = report(await listLegacyHtml(db), values);
+    for (const line of out) console.log(line);
+    process.exitCode = code;
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 2;

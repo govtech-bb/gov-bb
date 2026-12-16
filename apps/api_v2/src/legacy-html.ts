@@ -7,6 +7,7 @@ import { parseContentMarkdown } from "@govtech-bb/govbbmarkd";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "./db";
+import { OPEN_REVISION_STATUSES } from "./modules/page";
 
 /** One raw HTML node, which may be a whole block of lines: where it starts and ends, and its first line. */
 export interface RawHtml {
@@ -72,7 +73,7 @@ export async function listLegacyHtml(db: Database): Promise<LegacyHtml[]> {
           select p.url, p.visibility::text, r.status, r.id::text,
             coalesce(r.fields->>'body_markdown', '')
           from page_revisions r join content_pages p on p.id = r.page_id
-          where r.status in ('draft', 'submitted')
+          where r.status in ${OPEN_REVISION_STATUSES}
             or (r.status = 'rejected'
               and r.live_updated_at = p.updated_at
               and not exists (select 1 from page_revisions newer
@@ -87,4 +88,27 @@ export async function listLegacyHtml(db: Database): Promise<LegacyHtml[]> {
     .flatMap(({ body, ...where }) =>
       findRawHtml(body).map((html) => ({ ...where, ...html })),
     );
+}
+
+/** What the command prints, one string per line, and its exit code: 0 when nothing is found, 1 when something is. */
+export function report(
+  found: readonly LegacyHtml[],
+  { json }: { readonly json: boolean },
+): { out: string[]; code: 0 | 1 } {
+  const pages = new Set(found.map((item) => item.url)).size;
+  const code = found.length ? 1 : 0;
+  if (json) return { out: [JSON.stringify({ pages, found })], code };
+  const out = found.map((item) => {
+    const source =
+      item.source === "live"
+        ? "live"
+        : `${item.source} revision ${item.revision_id}`;
+    const lines =
+      item.end_line > item.line
+        ? `lines ${item.line}-${item.end_line}`
+        : `line ${item.line}`;
+    return `${item.url} (${item.visibility}, ${source}) ${lines}: ${item.html}`;
+  });
+  out.push(`${found.length} raw HTML nodes in ${pages} pages`);
+  return { out, code };
 }

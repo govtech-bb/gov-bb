@@ -1037,6 +1037,7 @@ export class PostgresPages
         .where(
           and(
             eq(pageRevisions.pageId, contentPages.id),
+            // `listLegacyHtml` (legacy-html.ts) copies this rule in raw SQL: change both together.
             or(
               isOpen,
               and(

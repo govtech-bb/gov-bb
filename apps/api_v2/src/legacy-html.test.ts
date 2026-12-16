@@ -1,7 +1,12 @@
 import { sql } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Database } from "./db";
-import { findRawHtml, listLegacyHtml } from "./legacy-html";
+import {
+  findRawHtml,
+  listLegacyHtml,
+  report,
+  type LegacyHtml,
+} from "./legacy-html";
 import { createTestDb } from "./test-db";
 
 describe("findRawHtml", () => {
@@ -142,5 +147,87 @@ describe("listLegacyHtml", () => {
     } finally {
       await close();
     }
+  });
+
+  it("reads in a transaction that refuses writes", async () => {
+    const { db, close } = await createTestDb();
+    try {
+      await estate(db);
+      const transaction = db.transaction.bind(db);
+      let refused: unknown;
+      // Writes inside listLegacyHtml's own transaction, after its read.
+      vi.spyOn(db, "transaction").mockImplementation((read, config) =>
+        transaction(async (tx) => {
+          const rows = await read(tx);
+          refused = await tx
+            .execute(sql`update content_pages set title = 'Changed'`)
+            .then(
+              () => null,
+              (error: unknown) => error,
+            );
+          return rows;
+        }, config),
+      );
+      await listLegacyHtml(db);
+      expect(refused).toMatchObject({ cause: { code: "25006" } });
+    } finally {
+      await close();
+    }
+  });
+});
+
+const item = (
+  url: string,
+  overrides: Partial<LegacyHtml> = {},
+): LegacyHtml => ({
+  url,
+  visibility: "public",
+  source: "live",
+  revision_id: null,
+  line: 1,
+  column: 1,
+  end_line: 1,
+  html: "<br>",
+  ...overrides,
+});
+
+describe("report", () => {
+  it("exits 0 when nothing is found", () => {
+    expect(report([], { json: false })).toEqual({
+      out: ["0 raw HTML nodes in 0 pages"],
+      code: 0,
+    });
+    expect(report([], { json: true }).code).toBe(0);
+  });
+
+  it("lists each node and exits 1 when something is found", () => {
+    const found = [
+      item("/a"),
+      item("/a", { line: 5, end_line: 9, html: "<highlights>" }),
+      item("/b", {
+        visibility: "preview",
+        source: "rejected",
+        revision_id: "r1",
+        line: 3,
+        end_line: 3,
+      }),
+    ];
+    expect(report(found, { json: false })).toEqual({
+      out: [
+        "/a (public, live) line 1: <br>",
+        "/a (public, live) lines 5-9: <highlights>",
+        "/b (preview, rejected revision r1) line 3: <br>",
+        "3 raw HTML nodes in 2 pages",
+      ],
+      code: 1,
+    });
+  });
+
+  it("prints one JSON line with the page count and every node", () => {
+    const found = [item("/a"), item("/a", { line: 2, end_line: 2 })];
+    const { out, code } = report(found, { json: true });
+    expect(code).toBe(1);
+    expect(out).toHaveLength(1);
+    expect(JSON.parse(out[0] ?? "")).toEqual({ pages: 1, found });
   });
 });
