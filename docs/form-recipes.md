@@ -144,6 +144,21 @@ image. Run "Check staging api v1's form recipes" with `files`, then re-run
 Deploy Staging for the smoke tests. The import can stay on: in `files` mode it
 changes nothing api v1 serves.
 
+### Switching sandbox to `api_v2` (#4293)
+
+Deploy Sandbox has the same "Import form recipes into api_v2" job (#4322),
+off until the repository variable `FORM_RECIPES_IMPORT_SANDBOX` is `true`.
+It runs with the api_v2 deploy role, `api-v2-github-actions-sandbox`, so
+alpha-infra must first let that role call `ecs:RunTask` on the
+`api-v2-sandbox` task definition. Roll the services with
+`aws ecs update-service --cluster modular-forms-sandbox --service modular-forms-api-sandbox --task-definition modular-forms-api-sandbox`
+for api v1, and the same with `api-v2-sandbox` for api_v2.
+
+Then follow the staging steps above, with the sandbox names: the secret
+`MONITORING_API_TOKEN_SANDBOX`, the variable `FORM_RECIPES_IMPORT_SANDBOX`,
+and Deploy Sandbox in place of Deploy Staging. The first import also fills
+editor_v2's Forms screen, which lists what the `forms` table holds.
+
 ### `NODE_ENV`
 
 Treated normally for everything else. The only recipe-specific behavior is
