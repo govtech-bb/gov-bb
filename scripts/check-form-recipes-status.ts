@@ -6,7 +6,8 @@
  * shadow mode, which forms' stored recipes differ from its files. This fails
  * when any of that is wrong.
  *
- * Inputs (env vars set by deploy-staging.yml and check-form-recipes.yml):
+ * Inputs (env vars set by deploy-staging.yml, deploy-sandbox.yml and
+ * check-form-recipes.yml):
  *   API_V1_URL            api v1 base, e.g. https://api.staging.alpha.gov.bb
  *   MONITORING_API_TOKEN  the environment's monitoring token
  *   IMPORTED_AT           optional: when import-forms finished, as an ISO

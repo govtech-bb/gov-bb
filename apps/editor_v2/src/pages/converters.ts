@@ -43,8 +43,8 @@ export function draftPageMetadata(draft: Pick<DraftSnapshot, "state" | "committe
   );
 }
 
-function $encode(definition: PageEditorDefinition) {
-  const context = pageConversion(definition);
+function $encode(definition: PageEditorDefinition, exact = false) {
+  const context = pageConversion(definition, exact);
   const metadata = $pageMetadataNode();
 
   const content = $getRoot()
@@ -129,9 +129,10 @@ export function pageMarkdownToLexical(
       { discrete: true },
     );
     // Adjacent text nodes are normalized when the import update commits.
-    editor.update(() => $pageMetadataNode().setOriginal(source, $encode(definition).canonical), {
-      discrete: true,
-    });
+    editor.update(
+      () => $pageMetadataNode().setOriginal(source, $encode(definition, true).canonical),
+      { discrete: true },
+    );
 
     return { mode: "visual", state: editor.getEditorState().toJSON(), source, diagnostics: [] };
   } catch (error) {
@@ -164,14 +165,14 @@ export function lexicalToPageMarkdown(
   try {
     return editor.getEditorState().read(
       () => {
-        const { metadata, canonical, frontmatter, body } = $encode(definition);
+        const { metadata, canonical, frontmatter, body } = $encode(definition, true);
 
         if (canonical === metadata.__fingerprint) return metadata.__original;
 
         if (body === splitPageMarkdown(metadata.__fingerprint).body)
           return frontmatter + splitPageMarkdown(metadata.__original).body;
 
-        return canonical;
+        return $encode(definition).canonical;
       },
       { editor },
     );

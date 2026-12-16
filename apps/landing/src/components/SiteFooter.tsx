@@ -8,11 +8,6 @@ const links = [
     href: '/terms-conditions',
     event: 'footer-terms',
   },
-  {
-    label: 'Careers',
-    href: 'https://job-boards.greenhouse.io/govtechbarbados',
-    event: 'footer-careers',
-  },
 ]
 
 /** Public site footer; the CMS preview supplies an asset origin and no analytics callback. */

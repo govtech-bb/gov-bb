@@ -11,6 +11,10 @@
  * nothing.
  */
 
+import { compileContentMarkdown } from '@govtech-bb/govbbmarkd'
+import { isDataStartLink } from '@govtech-bb/govbbmarkd/form-links'
+import type { ElementContent } from 'hast'
+
 export interface SmokeEnv {
   /** Landing origin under test, e.g. the `v2-rewrite` Amplify preview. */
   landing: string
@@ -156,29 +160,40 @@ export function contentSourceProblem(
   return null
 }
 
-/** A `<a data-start-link …>` in a page body: its href and data-form-id, if any. */
+/** A Start link in a page body: its href and data-form-id, if any. */
 interface StartLink {
   href?: string
   formId?: string
 }
 
-const START_LINK = /<a\b[^>]*\bdata-start-link\b[^>]*>/gi
-// Leading whitespace so `href` never matches `data-href`.
-const attr = (tag: string, name: string) =>
-  new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(tag)
-// Text landing never renders as links: HTML comments and fenced code.
-const UNRENDERED = /<!--[\s\S]*?-->|^(```|~~~)[\s\S]*?^\1/gm
-
+/**
+ * The Start links landing renders from a body, whether written as
+ * `:::action{target="form" …}` or as an `<a data-start-link …>` marker:
+ * compiled as landing compiles it (utils/markdown/processor.ts), so comments
+ * and code are skipped. A body that doesn't compile has none.
+ */
 export function startLinks(markdown: string): StartLink[] {
-  const rendered = markdown.replace(UNRENDERED, '')
-  return [...rendered.matchAll(START_LINK)].map(([tag]) => {
-    const href = attr(tag, 'href')
-    const formId = attr(tag, 'data-form-id')
-    return {
-      ...(href && { href: href[1] ?? href[2] }),
-      ...(formId && { formId: formId[1] ?? formId[2] }),
-    }
+  const result = compileContentMarkdown(markdown, {
+    html: 'legacy',
+    frontmatter: false,
   })
+  if (!result.ok) return []
+  const links: StartLink[] = []
+  const visit = (node: ElementContent) => {
+    if (node.type !== 'element') return
+    if (isDataStartLink(node)) {
+      const { href, dataFormId } = node.properties
+      links.push({
+        ...(typeof href === 'string' && { href }),
+        ...(typeof dataFormId === 'string' && { formId: dataFormId }),
+      })
+    }
+    node.children.forEach(visit)
+  }
+  result.value.hast.children.forEach((node) => {
+    if (node.type !== 'doctype') visit(node)
+  })
+  return links
 }
 
 /**

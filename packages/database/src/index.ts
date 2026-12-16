@@ -10,7 +10,6 @@ import { PaymentTransactionEntity } from "./entities/payment-transaction.entity"
 import { CustomComponent } from "./entities/custom-component.entity";
 import { MdaContactEntity } from "./entities/mda-contact.entity";
 import { FormConfigEntity } from "./entities/form-config.entity";
-import { CatchmentContactEntity } from "./entities/catchment-contact.entity";
 import { FormDisabledOverrideEntity } from "./entities/form-disabled-override.entity";
 import { FormEditingSessionEntity } from "./entities/form-editing-session.entity";
 import { ServiceStatusEntity } from "./entities/service-status.entity";
@@ -52,6 +51,7 @@ import { AddCamsDeliveredAtToFormSubmissions1796400240000 } from "./migrations/1
 import { CreateWaterAlertsTables1785917644000 } from "./migrations/1785917644000-CreateWaterAlertsTables";
 import { DeleteByacServiceStatusRow1796142059129 } from "./migrations/1796142059129-DeleteByacServiceStatusRow";
 import { AddUploadKeyGinIndexes1796486400000 } from "./migrations/1796486400000-AddUploadKeyGinIndexes";
+import { DropCatchmentContact1796572800000 } from "./migrations/1796572800000-DropCatchmentContact";
 
 export const entities = [
   FormComponentEntity,
@@ -63,7 +63,6 @@ export const entities = [
   CustomComponent,
   MdaContactEntity,
   FormConfigEntity,
-  CatchmentContactEntity,
   FormDisabledOverrideEntity,
   FormEditingSessionEntity,
   ServiceStatusEntity,
@@ -106,6 +105,7 @@ export const migrations = [
   DeleteByacServiceStatusRow1796142059129,
   AddCamsDeliveredAtToFormSubmissions1796400240000,
   AddUploadKeyGinIndexes1796486400000,
+  DropCatchmentContact1796572800000,
 ];
 
 /**
