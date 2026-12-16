@@ -95,8 +95,10 @@ export async function fetchCatalogUrls(
 /**
  * Landing's feature-route pages, one per `src/routes/<url>/-meta.ts` (the same
  * files build-seed-data.ts reads). api_v2 lists them (#3256) so search and
- * listings find them, but landing renders them from their own routes, so they
- * never carry `x-content-source` (#3759). Takes paths relative to `src/routes`.
+ * listings find them, but landing renders them from their own routes, not the
+ * catch-all (#3759). Their `x-content-source` reports the tool's own reads,
+ * which tools.live.pw.ts checks (#3211), so the catch-all checks leave them
+ * out. Takes paths relative to `src/routes`.
  */
 export function featureRouteUrls(routeFiles: string[]): string[] {
   return routeFiles
@@ -106,8 +108,9 @@ export function featureRouteUrls(routeFiles: string[]): string[] {
 }
 
 /**
- * Landing's interactive tool pages (#3211, ADR 0140), each with the api_v2
- * page its gate reads. Landing renders a tool from its own route, which sends
+ * Landing's interactive tool pages (#3211, ADR 0140), each with its api_v2
+ * page: the page its gate reads, so the tool is public only when that page
+ * is. Landing renders a tool from its own route, which sends
  * `x-content-source` for its gate's read and its data's
  * (src/lib/tool-source.ts). `slugFrom` says how a `$slug` is filled.
  * api-v2-smoke.test.ts checks the list against the routes that send the
@@ -133,6 +136,9 @@ const SHELTER = '/health-and-emergency-services/find-an-emergency-shelter'
 const PHARMACY = '/health-and-emergency-services/find-an-open-pharmacy'
 
 export const TOOL_PAGES: ToolPage[] = [
+  // No gate: landing never reads this page, and the header is the holidays
+  // read's alone. The page record is still required, because it puts the
+  // calendar in listings and search.
   { url: '/bank-holiday-calendar', page: '/bank-holiday-calendar' },
   {
     url: '/business-trade/crop-over-permits/form',

@@ -112,19 +112,76 @@ describe('featureRouteUrls', () => {
   })
 })
 
+const ROUTES = fileURLToPath(new URL('../../src/routes', import.meta.url))
+
+/** The route files, relative to `src/routes`, that send a tool's x-content-source. */
+const toolRouteFiles = () =>
+  readdirSync(ROUTES, { recursive: true, encoding: 'utf8' })
+    .filter((file) => /\.tsx$/.test(file) && !/(^|\/)-/.test(file))
+    .filter((file) =>
+      readFileSync(`${ROUTES}/${file}`, 'utf8').includes('toolHeaders('),
+    )
+
 describe('TOOL_PAGES', () => {
   // #3211: a route that sends a tool's x-content-source must be smoked.
   it('lists every route that sends a tool’s x-content-source', () => {
-    const routes = fileURLToPath(new URL('../../src/routes', import.meta.url))
-    const sending = readdirSync(routes, { recursive: true, encoding: 'utf8' })
-      .filter((file) => /\.tsx$/.test(file) && !/(^|\/)-/.test(file))
-      .filter((file) =>
-        readFileSync(`${routes}/${file}`, 'utf8').includes('toolHeaders('),
-      )
-      .map(routeFileUrl)
+    const sending = toolRouteFiles().map(routeFileUrl)
     expect(sending.length).toBeGreaterThan(0)
     expect([...sending].sort()).toEqual(TOOL_PAGES.map((t) => t.url).sort())
   })
+})
+
+describe('tool route headers', () => {
+  // A tool sends the weakest of its gate's read and its data's. These send
+  // one read only; every other tool route, a new one too, must send both.
+  const ONE_READ: Record<string, 'gate' | 'data'> = {
+    // The layout: its find and guidance pages send the shelters' read.
+    '/health-and-emergency-services/find-an-emergency-shelter': 'gate',
+    // Its feed stays on api v1.
+    '/health-and-emergency-services/water-outages': 'gate',
+    // No gate: landing never reads its page.
+    '/bank-holiday-calendar': 'data',
+  }
+  const files = toolRouteFiles()
+
+  it('names only routes that send the header', () => {
+    expect(files.map(routeFileUrl)).toEqual(
+      expect.arrayContaining(Object.keys(ONE_READ)),
+    )
+  })
+
+  it.each(files.map((file) => [routeFileUrl(file), file]))(
+    '%s sends the weakest of its reads',
+    async (url, file) => {
+      const { Route } = await import(`${ROUTES}/${file}`)
+      const headers = Route.options.headers as (match: unknown) => unknown
+      const send = (gate?: string, data?: string) =>
+        headers({
+          match: { context: { contentSource: gate } },
+          loaderData: data && { source: data },
+        })
+      const sent = (source: string) => ({ 'x-content-source': source })
+
+      const reads = ONE_READ[url] ?? 'both'
+      if (reads === 'gate') {
+        expect(send('static-fallback')).toEqual(sent('static-fallback'))
+        expect(send('api_v2')).toEqual(sent('api_v2'))
+      } else if (reads === 'data') {
+        expect(send(undefined, 'static-fallback')).toEqual(
+          sent('static-fallback'),
+        )
+        expect(send(undefined, 'api_v2')).toEqual(sent('api_v2'))
+      } else {
+        expect(send('api_v2', 'static-fallback')).toEqual(
+          sent('static-fallback'),
+        )
+        expect(send('static-fallback', 'api_v2')).toEqual(
+          sent('static-fallback'),
+        )
+        expect(send('api_v2', 'api_v2')).toEqual(sent('api_v2'))
+      }
+    },
+  )
 })
 
 describe('routeFileUrl', () => {

@@ -10,7 +10,9 @@ import type { ApiV2Read } from './api-v2-reader'
  * its gate (`gateOnContentUrl`) and its data from collections; it is `api_v2`
  * only when every one of those reads is. The header reports the reads, not
  * the data: a collection that answers with some records or none, so the tool
- * fills the gaps with its in-code values, still counts as `api_v2`.
+ * fills the gaps with its in-code values, still counts as `api_v2`. The
+ * StormReady checklist is the exception: with no items it shows its in-code
+ * list and sends `static`.
  */
 
 /** A tool's data and the source of the reads behind it. */
