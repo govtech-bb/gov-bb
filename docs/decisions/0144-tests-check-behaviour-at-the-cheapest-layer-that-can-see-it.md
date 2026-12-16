@@ -64,8 +64,8 @@ layer that can see it. A test changes only when that behaviour changes.**
 | --- | --- | --- | --- |
 | Unit | Pure logic through its exported functions: conditions, validation, expressions, parsing, mapping | Nothing | `packages/form-conditions`, `packages/expressions` |
 | Integration | A route over HTTP with a real database, or a screen rendered with its real modules | The edges: network (with msw, rule 2), clock, AWS, third-party SDKs, browser APIs that jsdom lacks | `apps/api_v2` route tests, `apps/editor_v2` screen tests |
-| Live smoke | A person can start each gated form from landing and submit it, on the deployed site | Nothing (ADRs 0047, 0050, 0087) | `forms-smoke.yml` |
-| Repo checks | A rule that every recipe, ADR or workflow must follow | Nothing | `scripts/*-guards.ts`, `recipe-invariants.spec.ts` |
+| Live smoke | A person can start each gated form from landing and submit it, on the deployed site | Only the metered geocoder, which `mockGeocoder` answers (#2679). Nothing else (ADRs 0047, 0050, 0087) | `forms-smoke.yml` |
+| Repo checks | A rule that every recipe, ADR or workflow must follow | Nothing | `scripts/*-guards.ts`, `scripts/validate-recipes.ts` for committed recipe files (ADR 0043) |
 
 Most tests are unit tests. Fewer are integration tests, and the fewest are
 live smokes.
@@ -86,8 +86,12 @@ live smokes.
    own state, such as an error, a conflict or a lost response. Where the
    API has an OpenAPI spec, type the handlers from it (`openapi-msw`). Then
    a fake response that no longer matches the API fails the type check.
-   #4295 sets this up in editor_v2, whose client is already typed from
-   api_v2's `openapi.json`.
+   This works only if CI type-checks the test files. editor_v2's
+   `test:types` does. `apps/forms/tsconfig.json` excludes its spec and test
+   files, and apps/forms has no `test:types`. An app like that adds its test
+   files to a type check in CI before it types its handlers. #4295 sets this
+   up in editor_v2, whose client is already typed from api_v2's
+   `openapi.json`.
 3. **A refactor changes no tests.** A PR that keeps behaviour and has to
    change a test has found a test that checks the implementation. That PR
    rewrites the test to check behaviour, and says so in its description.
@@ -95,14 +99,19 @@ live smokes.
    labels, recipe JSON or field lists, unless the text is itself the
    behaviour, such as an error message that tells the user what to fix.
    A rule that every form must follow goes in the repo checks, once, for
-   all forms. Do not add new per-form recipe specs. The 14 that exist read
-   the recipe files, and #3221 removes them with the files.
+   all forms. For committed recipe files, that check goes in the always-run
+   `validate-recipes` job, not in an affected-gated spec (ADR 0043). Do not
+   add new per-form recipe specs. The 14 that exist read the recipe files.
+   A spec that checks a form's conditional rules stays until an independent
+   check of the same rules replaces it (see Consequences).
 5. **The deploy gate's smoke is generated from the form's served contract.**
    It walks one happy path and submits (#4280). Keep a hand-written smoke
    only when the generated smoke cannot complete the form, such as a payment
    step. When a hand-written per-form smoke next needs a change, replace it
-   with the generated smoke. A red smoke is still triage, not an automatic
-   spec update (ADR 0086).
+   with the generated smoke. If the hand-written smoke checks the form's
+   conditional rules, do not replace it until an independent check of those
+   rules exists (see Consequences). A red smoke is still triage, not an
+   automatic spec update (ADR 0086).
 6. **Coverage gates track branch coverage only.** Each project keeps a
    `branches` floor 1 to 2 points below its measured value, and raises the
    floor when coverage rises, as ADR 0001 says. Line, statement and function
@@ -123,7 +132,10 @@ live smokes.
   deploy-gate smoke, rule 5), and an editor saves a page, submits it for
   review and publishes it in editor_v2. Test all other behaviour at the
   cheapest layer that can see it. If a PR cannot test a change at the layer
-  it needs, the PR says what it tested and what is not tested.
+  it needs, the PR says what it tested and what is not tested. Process
+  checks, such as api_v2 starting and shutting down
+  (`apps/api_v2/e2e/boot.spec.ts`, `lifecycle.spec.ts`), are not journeys.
+  They stay as separate tests.
 - **Assert what can be observed.** Assert returned values and errors, stored
   state, emitted events and sent emails, and rendered content, accessible
   state and focus. After a rejected operation, also check that the stored
@@ -172,14 +184,19 @@ left as they are until #3222 removes them.
 - Line coverage in `apps/api` can fall after #4279. That is expected. Branch
   coverage stays gated.
 - Per-form MDA rules, such as "ask for the Planning number only for a new
-  licence", lose their repo tests when #3221 removes the recipe files. Once
-  forms are edited in editor_v2, those rules are protected by editor_v2's
-  review and approval flow and by the generated smoke reaching submission.
-  The checks every form needs stay in the repo checks. #3221 must keep them
+  licence", are conditions in the served contract. A smoke generated from
+  that contract walks one path and cannot see a condition that is wrong. It
+  does not replace the tests that check these rules. The existing tests
+  that check a form's conditional rules and the removal of stale answers,
+  such as `apply-for-offensive-waste-licence.spec.ts` and the Planning
+  number checks in its hand-written smoke, stay until an independent check
+  of the same rules replaces them. This ADR does not choose that check.
+- The checks every form needs stay in the repo checks. #3221 must keep them
   running against the recipes that api_v2 stores.
 - The knowledge in the hand-written smokes, such as masked inputs, selects
   and show/hide toggles, moves into the generated smoke's driver once, for
-  each field type.
+  each field type. The driver also keeps the geocoder interception, so that
+  a smoke never calls the metered provider.
 - Tests that replace `fetch` switch to msw when a PR touches them. editor_v2
   has 21 such files, and the other apps have 17.
 - CLAUDE.md has a "What to test" section with these rules, so agents follow

@@ -235,12 +235,16 @@ layer that can see it, and it changes only when that behaviour changes
   `vi.mock` the repo's own modules.
 - In frontend tests, fake HTTP with msw, not by replacing `fetch`. A request
   that no handler expected fails the test. Type the handlers from the API's
-  OpenAPI spec where there is one.
+  OpenAPI spec where there is one, and make sure CI type-checks the test
+  files (apps/forms excludes them and has no `test:types`).
 - A refactor changes no tests. If one has to, it checked the implementation:
   rewrite it to check behaviour, and say so in the PR.
 - Don't assert page copy, labels, recipe JSON or field lists, unless the text
-  is the behaviour (an error message). Don't add per-form recipe specs. A rule
-  every form must follow goes in the repo checks, once.
+  is the behaviour (an error message). Don't add per-form recipe specs, but
+  keep the ones that check a form's conditional rules until an independent
+  check replaces them. A rule every form must follow goes in the repo checks,
+  once: for committed recipe files, in the always-run `validate-recipes`
+  (ADR 0043).
 - Delete tests with the feature they cover. Keep one test file for each
   feature or route group.
 - Coverage gates track branches only, once #4279 lands. Until then, `apps/api`
