@@ -51,7 +51,7 @@ const sha256 = (text: string) =>
   createHash("sha256").update(text).digest("hex");
 
 /** Form ids in one fixed order, whatever the database's collation or a folder's listing. */
-const byFormId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+export const byFormId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * Every `.json` file in a recipes folder, in form id order. Throws when there
