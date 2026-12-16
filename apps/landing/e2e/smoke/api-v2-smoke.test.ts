@@ -1,16 +1,23 @@
+import { readFileSync, readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
   PINNED_PAGES,
+  TOOL_PAGES,
   contentSourceProblem,
   featureRouteUrls,
   gatedForms,
   gatedPages,
   pagesToCheck,
+  previewCookie,
   previewPageUrls,
   readSmokeEnv,
+  routeFileUrl,
   startChain,
   startChains,
   startLinks,
+  toolAudience,
+  toolUrl,
 } from './api-v2-smoke'
 import type { ApiV2Page } from './api-v2-smoke'
 import recorded from './fixtures/api-v2-sandbox.json'
@@ -102,6 +109,116 @@ describe('featureRouteUrls', () => {
       '/health-and-emergency-services/water-outages',
       '/health-and-emergency-services/find-an-emergency-shelter',
     ])
+  })
+})
+
+describe('TOOL_PAGES', () => {
+  // #3211: a route that sends a tool's x-content-source must be smoked.
+  it('lists every route that sends a tool’s x-content-source', () => {
+    const routes = fileURLToPath(new URL('../../src/routes', import.meta.url))
+    const sending = readdirSync(routes, { recursive: true, encoding: 'utf8' })
+      .filter((file) => /\.tsx$/.test(file) && !/(^|\/)-/.test(file))
+      .filter((file) =>
+        readFileSync(`${routes}/${file}`, 'utf8').includes('toolHeaders('),
+      )
+      .map(routeFileUrl)
+    expect(sending.length).toBeGreaterThan(0)
+    expect([...sending].sort()).toEqual(TOOL_PAGES.map((t) => t.url).sort())
+  })
+})
+
+describe('routeFileUrl', () => {
+  it.each([
+    ['a/b/route.tsx', '/a/b'],
+    ['a/b/index.tsx', '/a/b'],
+    ['a/b/form.tsx', '/a/b/form'],
+    ['a/$slug.tsx', '/a/$slug'],
+    ['a\\b\\find.tsx', '/a/b/find'],
+  ])('%s serves %s', (file, url) => {
+    expect(routeFileUrl(file)).toBe(url)
+  })
+})
+
+describe('toolUrl', () => {
+  const records = (keys: string[]) =>
+    Response.json({ records: keys.map((record_key) => ({ record_key })) })
+
+  it('fills a $slug with the collection’s first record key', async () => {
+    const fetched: string[] = []
+    const url = await toolUrl(
+      { url: '/x/$slug', page: '/x', slugFrom: 'things' },
+      API,
+      async (input) => {
+        fetched.push(input)
+        return records(['first one', 'second'])
+      },
+    )
+    expect(url).toBe('/x/first%20one')
+    expect(fetched).toEqual([`${API}/collections/things/records`])
+  })
+
+  it('leaves a url with no $slug as it is, with no request', async () => {
+    const url = await toolUrl({ url: '/x/form', page: '/x' }, API, () => {
+      throw new Error('no request expected')
+    })
+    expect(url).toBe('/x/form')
+  })
+
+  it('throws when the collection has no record, or can’t be read', async () => {
+    const tool = { url: '/x/$slug', page: '/x', slugFrom: 'things' }
+    await expect(toolUrl(tool, API, async () => records([]))).rejects.toThrow(
+      'no record',
+    )
+    await expect(
+      toolUrl(tool, API, async () => new Response(null, { status: 404 })),
+    ).rejects.toThrow('returned 404')
+  })
+})
+
+describe('toolAudience', () => {
+  const tool = { url: '/x/form', page: '/x' }
+
+  it('is public when the public catalog has the tool’s page', () => {
+    expect(toolAudience(tool, new Set(['/x']), new Set(['/x']))).toBe('public')
+  })
+
+  it('is preview when only the preview catalog has it', () => {
+    expect(toolAudience(tool, new Set(), new Set(['/x']))).toBe('preview')
+  })
+
+  it('is nobody when api_v2 has no page for it', () => {
+    expect(toolAudience(tool, new Set(['/y']), new Set(['/y']))).toBeNull()
+  })
+})
+
+describe('previewCookie', () => {
+  it('gives the cookie landing sets for the token, without following its redirect', async () => {
+    const calls: [string, RequestInit | undefined][] = []
+    const cookie = await previewCookie(
+      'https://landing.test',
+      'a b',
+      async (input, init) => {
+        calls.push([input, init])
+        const headers = new Headers({ location: '/' })
+        headers.append('set-cookie', 'other=1; Path=/')
+        headers.append('set-cookie', 'preview=preview; Path=/; HttpOnly')
+        return new Response(null, { status: 307, headers })
+      },
+    )
+    expect(cookie).toBe('preview=preview')
+    expect(calls).toEqual([
+      ['https://landing.test/?preview=a%20b', { redirect: 'manual' }],
+    ])
+  })
+
+  it('throws when landing sets none, as for a wrong token', async () => {
+    await expect(
+      previewCookie(
+        'https://landing.test',
+        'wrong',
+        async () => new Response(null, { status: 307 }),
+      ),
+    ).rejects.toThrow('landing set no preview cookie (HTTP 307)')
   })
 })
 

@@ -932,6 +932,47 @@ jobs:
           echo "::add-mask::$PREVIEW_TOKEN"
           pnpm tsx scripts/check-preview-token.ts
 
+  # Interactive tools (#3211): landing-v2-smoke.yml's tool check, against
+  # staging. Every tool must answer `x-content-source: api_v2`, so a tool that
+  # fell back to its in-code data (ADR 0140) fails the run. A tool whose api_v2
+  # page is in Preview is opened with the preview grant, so
+  # RECIPE_PREVIEW_TOKEN_STAGING must equal staging landing's PREVIEW_SECRET,
+  # as for preview-token. Runs only the tool spec: the rest of the landing v2
+  # smoke runs on sandbox. ssr-smoke is listed for the same reason as in
+  # smoke-test-forms. Script: apps/landing/e2e/smoke/tools.live.pw.ts.
+  tool-smoke:
+    name: Smoke landing tools (api_v2)
+    needs: [setup, ssr-smoke, amplify-landing, deploy-api-v2]
+    if: |
+      always() &&
+      needs.setup.result == 'success' &&
+      !contains(needs.*.result, 'failure') &&
+      !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - name: Smoke staging landing's tools
+        env:
+          SMOKE_LANDING_URL: ${{ env.AMPLIFY_LANDING_URL }}
+          SMOKE_API_V2_URL: ${{ env.API_V2_URL }}
+          # Required by the smoke's config; the tool spec doesn't open forms.
+          SMOKE_FORMS_URL: ${{ env.AMPLIFY_FORMS_URL }}
+          SMOKE_FORMS_API_URL: https://api.staging.alpha.gov.bb
+          SMOKE_API_V2_PREVIEW_TOKEN: ${{ secrets.RECIPE_PREVIEW_TOKEN_STAGING }}
+        run: |
+          echo "::add-mask::$SMOKE_API_V2_PREVIEW_TOKEN"
+          pnpm --filter @govtech-bb/landing test:smoke --project=live tools.live
+
   # Journey 5 (#3012): pay for a certificate through the EZ Pay test host on
   # staging and check the confirmation (and, once the test inbox exists, the
   # confirmation email). Runs after the API + forms deploys — and on every run,
@@ -1157,6 +1198,7 @@ jobs:
         smoke-test-forms,
         journey-5-payments,
         preview-token,
+        tool-smoke,
       ]
     if: always()
     runs-on: ubuntu-latest
@@ -1166,6 +1208,7 @@ jobs:
           # Via env, not inline ${{ }} in the script (zizmor template-injection).
           SMOKE_RESULT: ${{ needs.smoke-test-forms.result }}
           PREVIEW_TOKEN_RESULT: ${{ needs.preview-token.result }}
+          TOOL_SMOKE_RESULT: ${{ needs.tool-smoke.result }}
           FORM_RECIPES_RESULT: ${{ needs.import-form-recipes.result }}
         run: |
           row() {
@@ -1197,6 +1240,7 @@ jobs:
             row "Forms smoke (J1)"     "$SMOKE_RESULT"
             row "Journey 5 (EZ Pay)"   "${{ needs.journey-5-payments.result }}"
             row "Preview token check"  "$PREVIEW_TOKEN_RESULT"
+            row "Landing tools smoke"  "$TOOL_SMOKE_RESULT"
             echo ""
             echo "**URLs (ALB / amplifyapp.com until DNS lands):**"
             echo "- API: ${{ env.API_SMOKE_URL }}"

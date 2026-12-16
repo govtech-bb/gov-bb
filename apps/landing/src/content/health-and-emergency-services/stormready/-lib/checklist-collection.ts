@@ -24,7 +24,10 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import { apiV2Base, landingToken } from '@/lib/api-v2-page'
+import type { ContentSource } from '@/lib/api-v2-page'
 import { readPublic } from '@/lib/api-v2-reader'
+import { readSource, weakestSource } from '@/lib/tool-source'
+import type { Sourced } from '@/lib/tool-source'
 import { STORMREADY_CHECKLIST } from '../-data/stormready-checklist'
 import type { ChecklistSection } from '../-data/stormready-checklist'
 
@@ -94,13 +97,13 @@ export function checklistFromRecords(
   )
 }
 
-/** One collection's records, or `null` when api_v2 doesn't have it or the read fails. */
+/** One collection's records, or `null` when api_v2 doesn't have it or the read fails, with the read's source. */
 async function readRecords(
   base: string,
   key: string,
   fetchImpl: typeof fetch,
   token: string | undefined,
-): Promise<Records | null> {
+): Promise<{ records: Records | null; source: ContentSource }> {
   const path = `/collections/${key}/records`
   const result = await readPublic(
     base,
@@ -109,7 +112,8 @@ async function readRecords(
     fetchImpl,
     token,
   )
-  if (result.kind === 'ok') return result.value.records
+  if (result.kind === 'ok')
+    return { records: result.value.records, source: 'api_v2' }
   if (result.reason === 'not_found') {
     console.warn(
       JSON.stringify({
@@ -119,23 +123,31 @@ async function readRecords(
       }),
     )
   }
-  return null
+  return { records: null, source: readSource(result) }
 }
 
-/** The checklist: the in-code one when api_v2 isn't configured, lacks or fails either collection, or gives no items. */
+/**
+ * The checklist: the in-code one when api_v2 isn't configured, lacks or fails
+ * either collection, or gives no items. Its source is the weaker read's, or
+ * `static` when the records give no items.
+ */
 export async function resolveStormReadyChecklist(
   base: string | null,
   fetchImpl: typeof fetch = fetch,
   token?: string,
-): Promise<ChecklistSection[]> {
-  if (!base) return STORMREADY_CHECKLIST
+): Promise<Sourced<ChecklistSection[]>> {
+  if (!base) return { data: STORMREADY_CHECKLIST, source: 'static' }
   const [sections, items] = await Promise.all([
     readRecords(base, SECTIONS_COLLECTION, fetchImpl, token),
     readRecords(base, ITEMS_COLLECTION, fetchImpl, token),
   ])
-  if (!sections || !items) return STORMREADY_CHECKLIST
-  const checklist = checklistFromRecords(sections, items)
-  if (checklist.length > 0) return checklist
+  if (!sections.records || !items.records)
+    return {
+      data: STORMREADY_CHECKLIST,
+      source: weakestSource(sections.source, items.source),
+    }
+  const checklist = checklistFromRecords(sections.records, items.records)
+  if (checklist.length > 0) return { data: checklist, source: 'api_v2' }
   console.warn(
     JSON.stringify({
       event: 'api_v2_checklist_empty',
@@ -143,7 +155,7 @@ export async function resolveStormReadyChecklist(
       url: `/collections/${ITEMS_COLLECTION}/records`,
     }),
   )
-  return STORMREADY_CHECKLIST
+  return { data: STORMREADY_CHECKLIST, source: 'static' }
 }
 
 /** Server function: `resolveStormReadyChecklist` against the configured api_v2. */

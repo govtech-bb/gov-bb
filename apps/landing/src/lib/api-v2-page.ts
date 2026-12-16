@@ -26,7 +26,9 @@ import { COOKIE_NAME, levelFromCookie } from './preview'
  * open), `static` (static markdown, api_v2 unset, skipped or answered "no
  * page"), or `static-fallback` (static markdown because api_v2 failed or sent
  * bad content). Category listings send `api_v2` when api_v2 lists them
- * (ADR 0132) and `static` otherwise. Each failed fetch logs one JSON line
+ * (ADR 0132) and `static` otherwise. Interactive tool routes send it too, for
+ * their gate's read and their data's (tool-source.ts, #3211). Each failed
+ * fetch logs one JSON line
  * `{event: "api_v2_fallback", level, reason, url, status?, error?}`,
  * whichever header follows (but the site-version check logs nothing:
  * api-v2-version.ts)
