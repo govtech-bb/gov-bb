@@ -30,6 +30,7 @@ import { createEmptyPage } from "../../src/pages/converters";
 import { parsePageMarkdown } from "../../src/pages/markdown";
 import manifest from "../fixtures/pages/manifest.json";
 import { estatePages } from "../helpers/estate-pages";
+import { asSavedStart } from "../helpers/saved-start";
 
 const frozenSourceOnly = new Set([
   "apply-to-use-state-land.md",
@@ -101,7 +102,7 @@ function checkPagePreservation(path: string, source: string, expectsSourceOnly: 
     );
     const edited = editor.getEditorState().toJSON();
     const saved = visual(govbbPageCodec.encode(edited));
-    expect(saved.root.children.slice(1)).toEqual(edited.root.children.slice(1));
+    expect(saved.root.children.slice(1)).toEqual(asSavedStart(edited.root.children.slice(1)));
   } finally {
     editor.dispose();
   }
@@ -342,7 +343,11 @@ test("birth instructions keep headings, paragraphs and Start actions inside thei
         const start = first.getChildren()[2];
 
         if (!(start instanceof PageComponentNode)) throw new Error("Missing Start button");
-        expect(start.getKind()).toBe("start");
+        expect(start.getKind()).toBe("action");
+        expect(start.getAttributes()).toEqual({
+          target: "form",
+          href: "/family-birth-relationships/get-birth-certificate/start",
+        });
         expect(second.getChildren().map((node) => node.getType())).toEqual([
           "heading",
           "paragraph",
@@ -365,11 +370,11 @@ test("editing a nested Start label and destination preserves its list item throu
   try {
     editor.update(
       () => {
-        const start = $nodesOfType(PageComponentNode).find((node) => node.getKind() === "start");
+        const start = $nodesOfType(PageComponentNode).find((node) => node.getKind() === "action");
         const label = start?.getFirstChild();
 
         if (!start || !$isTextNode(label)) throw new Error("Missing Start label");
-        start.setAttributes({ href: "/apply?next=online&ready=true" });
+        start.setAttributes({ target: "form", href: "/apply?next=online&ready=true" });
         label.setTextContent("Apply online now");
       },
       { discrete: true, tag: HISTORY_PUSH_TAG },
@@ -385,17 +390,20 @@ test("editing a nested Start label and destination preserves its list item throu
       { type: "paragraph", children: [{ type: "text", value: "Apply in person" }] },
     ]);
     expect(saved).toContain(
-      '<a data-start-link href="/apply?next=online&amp;ready=true"><strong>Apply online now</strong></a>',
+      ':::action{target="form" href="/apply?next=online&ready=true"}\n   **Apply online now**\n   :::',
     );
     const reopened = createHeadlessEditor(govbbPageEditor, visual(saved));
 
     try {
       reopened.getEditorState().read(
         () => {
-          const start = $nodesOfType(PageComponentNode).find((node) => node.getKind() === "start");
+          const start = $nodesOfType(PageComponentNode).find((node) => node.getKind() === "action");
           const item = start?.getParent();
           const list = item?.getParent();
-          expect(start?.getAttributes()).toEqual({ href: "/apply?next=online&ready=true" });
+          expect(start?.getAttributes()).toEqual({
+            target: "form",
+            href: "/apply?next=online&ready=true",
+          });
           expect(start?.getTextContent()).toBe("Apply online now");
           expect($isListItemNode(item)).toBe(true);
           expect($isListNode(list) && list.getListType()).toBe("number");
@@ -414,6 +422,159 @@ test("editing a nested Start label and destination preserves its list item throu
     editor.dispatchCommand(REDO_COMMAND, undefined);
     await Promise.resolve();
     expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(saved);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("a Start button to the page's start page opens visually and saves as written", () => {
+  const source =
+    'Apply online.\n\n:::action{target="form" href="/x/get-birth-certificate/start"}\nComplete the **online** form\n:::\n';
+
+  const editor = createHeadlessEditor(govbbPageEditor, visual(source));
+
+  try {
+    expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(source);
+    editor.update(
+      () => {
+        const label = $nodesOfType(PageComponentNode)
+          .find((node) => node.getKind() === "action")
+          ?.getLastChild();
+
+        if (!$isTextNode(label)) throw new Error("Missing Start label");
+        label.setTextContent(" form now");
+      },
+      { discrete: true },
+    );
+    expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(
+      source.replace(" form\n", " form now\n"),
+    );
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("an HTML Start marker with an address saves as the action form", () => {
+  const editor = createHeadlessEditor(
+    govbbPageEditor,
+    visual('Apply online.\n\n<a data-start-link href="/x/start"><strong>Start</strong> now</a>\n'),
+  );
+
+  try {
+    // Saving an unchanged page keeps its source; any edit writes the page afresh.
+    editor.update(() => $getRoot().getAllTextNodes()[0]!.setTextContent("Apply."), {
+      discrete: true,
+    });
+    expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(
+      'Apply.\n\n:::action{target="form" href="/x/start"}\n**Start** now\n:::\n',
+    );
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("a Start button's address keeps character references through save and reopen", () => {
+  const editor = createHeadlessEditor(
+    govbbPageEditor,
+    visual('Apply online.\n\n<a data-start-link href="/apply/start?lang=en&amp;copy">Start</a>\n'),
+  );
+
+  try {
+    editor.update(() => $getRoot().getAllTextNodes()[0]!.setTextContent("Apply."), {
+      discrete: true,
+    });
+    const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
+    const reopened = createHeadlessEditor(govbbPageEditor, visual(saved));
+
+    try {
+      reopened.getEditorState().read(
+        () =>
+          expect(
+            $nodesOfType(PageComponentNode)
+              .find((node) => node.getKind() === "action")
+              ?.getAttributes(),
+          ).toEqual({ target: "form", href: "/apply/start?lang=en&copy" }),
+        { editor: reopened },
+      );
+    } finally {
+      reopened.dispose();
+    }
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("an HTML Start marker with an empty address keeps it until it is corrected", () => {
+  const editor = createHeadlessEditor(
+    govbbPageEditor,
+    visual('Apply online.\n\n<a data-start-link href="">Start now</a>\n'),
+  );
+
+  try {
+    editor.update(() => $getRoot().getAllTextNodes()[0]!.setTextContent("Apply."), {
+      discrete: true,
+    });
+    expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(
+      'Apply.\n\n<a data-start-link href="">Start now</a>\n',
+    );
+  } finally {
+    editor.dispose();
+  }
+});
+
+// A quotation holds only inline content, and an action needs a label: either way the marker is kept as written.
+test.each([
+  ["in a quotation", '> <a data-start-link href="/x/start">Start now</a>\n'],
+  ["with an empty label", '<a data-start-link href="/x/start"></a>\n'],
+  ["with a blank label", '<a data-start-link href="/x/start">   </a>\n'],
+  ["with a blank bold label", '<a data-start-link href="/x/start"><strong> </strong></a>\n'],
+  [
+    "with a no-break space label",
+    '<a data-start-link href="/x/start">&nbsp;</a>\n',
+    '<a data-start-link href="/x/start">&#xa0;</a>\n',
+  ],
+])(
+  "an HTML Start marker with an address %s stays a marker through save and reopen",
+  (_, marker, written = marker) => {
+    const editor = createHeadlessEditor(govbbPageEditor, visual(`Apply online.\n\n${marker}`));
+
+    try {
+      editor.update(() => $getRoot().getAllTextNodes()[0]!.setTextContent("Apply."), {
+        discrete: true,
+      });
+      const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
+
+      expect(saved).toBe(`Apply.\n\n${written}`);
+      expect(govbbPageCodec.encode(visual(saved))).toBe(saved);
+    } finally {
+      editor.dispose();
+    }
+  },
+);
+
+// Only a quotation's own lines are inline: a list in it holds blocks, so its Start buttons are actions.
+test.each([
+  [
+    "in an action group in a quoted list",
+    '> - :::actions\n>   ::action[Start]{target="form"}\n>   :::\n',
+    '> - ::::actions\n>   :::action{target="form"}\n>   Start\n>   :::\n>   ::::\n',
+  ],
+  [
+    "with an address in a quoted list",
+    '> - <a data-start-link href="/x/start">Start</a>\n',
+    '> - :::action{target="form" href="/x/start"}\n>   Start\n>   :::\n',
+  ],
+])("a Start button %s saves as an action and reopens", (_, button, written) => {
+  const editor = createHeadlessEditor(govbbPageEditor, visual(`Intro\n\n${button}`));
+
+  try {
+    editor.update(() => $getRoot().getAllTextNodes()[0]!.setTextContent("Intro."), {
+      discrete: true,
+    });
+    const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
+
+    expect(saved).toBe(`Intro.\n\n${written}`);
+    expect(govbbPageCodec.encode(visual(saved))).toBe(saved);
   } finally {
     editor.dispose();
   }
@@ -440,7 +601,7 @@ test("start-page form association and intentionally absent description remain di
     const source = govbbPageCodec.encode(editor.getEditorState().toJSON());
     expect(source).toContain("form_id: get-birth-certificate");
     expect(source).not.toContain("description:");
-    expect(source).toContain("<a data-start-link>Start</a>");
+    expect(source).toContain(':::action{target="form"}\nStart\n:::');
   } finally {
     editor.dispose();
   }
@@ -710,7 +871,7 @@ test("notices, nested details, action groups and Start labels round-trip safely"
 
         const start = $getRoot()
           .getChildren()
-          .find((node) => node instanceof PageComponentNode && node.getKind() === "start");
+          .find((node) => node instanceof PageComponentNode && node.getKind() === "action");
 
         expect(start?.getTextContent()).toBe("A &quot; B");
       },

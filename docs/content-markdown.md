@@ -48,6 +48,14 @@ Start now
 :::
 ```
 
+The one pair allowed is `target="form"` with an `href`: the page's Start button, going to that address, usually the page's own `/start` page. It renders as the same Start link as `target="form"`, so it is hidden whenever the `/start` page or the form is.
+
+```md
+:::action{target="form" href="/family-birth-relationships/get-birth-certificate/start"}
+Complete the online form
+:::
+```
+
 Form identifiers start with an ASCII letter or number and contain only letters, numbers, `_` and `-`. The public renderer resolves form destinations and keeps the existing form availability checks, start-link visibility rules and analytics. An explicit form ID is not replaced by the page's linked form. The words “Start now” have no special behaviour.
 
 ## Details
@@ -128,7 +136,7 @@ Invalid or unsupported content stays in source mode without being discarded. Dra
 
 `compileContentMarkdown` escapes raw HTML by default. Landing explicitly selects the deprecated `{ html: "legacy" }` policy for existing trusted pages. The visual editor uses that policy only after its supported-node checks pass. Forms are outside this integration and retain their existing React Markdown renderer and URL policy.
 
-This dialect validator is **not an HTML sanitizer**. Legacy mode retains HTML attributes as well as elements; it does not make arbitrary untrusted HTML safe to publish.
+Legacy mode sanitises raw HTML (#4296) with `rehype-sanitize`'s default schema, extended with the elements and attributes the components compile to and the legacy tags above. It removes `<script>`, `<style>`, `<iframe>`, `on*` and `style` attributes. As before, the URL check blanks a `javascript:` `href` or `src`. It keeps authored ids as they are, so it does not guard against DOM clobbering, and it does not stop links to other sites. It is a stopgap: escaping raw HTML (#3609) is the fix. Do not use legacy mode for untrusted input.
 
 ## Compiler ownership
 

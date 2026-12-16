@@ -32,7 +32,9 @@ There are 2 ways to get a copy of a death certificate. You can:
 
    You currently cannot apply for a certificate of cause of death online. You must go to the Registration Department and fill out a paper form.
 
-   <a data-start-link href="/family-birth-relationships/get-death-certificate/start">Complete the online form</a>
+   :::action{target="form" href="/family-birth-relationships/get-death-certificate/start"}
+   Complete the online form
+   :::
 
 2. #### Get a paper Application for death certificate form from the Registration Department
 

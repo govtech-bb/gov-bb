@@ -13,8 +13,9 @@ import { captionedTable } from "./table";
 export const pageBlocks = [
   notice,
   details,
-  actions,
+  // Before actions, so it writes the Start buttons it reads from quoted markers; it has no menu entries
   startLink,
+  actions,
   summaryList,
   captionedTable,
   highlights,

@@ -62,6 +62,32 @@ describe('GovBB content dialect rendering', () => {
     expect(html).toContain('There are 2 ways')
   })
 
+  it('renders and hides a Start button to the start page as the HTML marker did (#4150)', async () => {
+    const page = (start: string) =>
+      `There are 2 ways to apply. You can:\n\n1. Apply online\n\n   ${start}\n\n2. Apply by post\n`
+    const action = page(
+      ':::action{target="form" href="/x/start"}\n   Complete the online form\n   :::',
+    )
+    const marker = page(
+      '<a data-start-link href="/x/start">Complete the online form</a>',
+    )
+    const forms = new Set(['birth'])
+    const shown = await renderContent(action, 'birth', forms)
+    expect(shown).toContain('href="/x/start"')
+    expect(shown).toContain('Complete the online form')
+    // The marker sat in a paragraph of its own; that is the only difference.
+    expect(shown).toBe(
+      (await renderContent(marker, 'birth', forms)).replace(
+        /<p>(<a [^>]*>Complete the online form<\/a>)<\/p>/,
+        '$1',
+      ),
+    )
+    const hidden = await renderContent(action, 'birth', forms, true)
+    expect(hidden).not.toContain('Complete the online form')
+    expect(hidden).toContain('There is 1 way to apply.')
+    expect(hidden).toBe(await renderContent(marker, 'birth', forms, true))
+  })
+
   it('does not parse frontmatter from a stored body', async () => {
     const html = await renderContent(
       '---\n\nYou must submit before Friday.\n\n---\n\nApply below.',
