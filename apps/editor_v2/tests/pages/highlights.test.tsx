@@ -1,6 +1,11 @@
 /** @vitest-environment jsdom */
 import { beforeEach, expect, test } from "vitest";
 import { act } from "react";
+import {
+  $generateJSONFromSelectedNodes,
+  $generateNodesFromSerializedNodes,
+  $insertGeneratedNodes,
+} from "@lexical/clipboard";
 import { $createLinkNode } from "@lexical/link";
 import {
   $createTextNode,
@@ -15,8 +20,9 @@ import {
   KEY_DELETE_COMMAND,
   type LexicalEditor,
 } from "lexical";
+import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { PageComponentNode } from "../../src/pages/blocks/node";
-import { govbbPageCodec } from "../../src/presets/govbb-page";
+import { govbbPageCodec, govbbPageEditor } from "../../src/presets/govbb-page";
 import {
   hoverPageMenu,
   pageControl,
@@ -236,6 +242,41 @@ test("a link typed or pasted into a highlight leaves its words, and the page sti
     water
       .replace("Water", "Water and food")
       .replace("Store 3 gallons.", "Store 3 gallons. Get help"),
+  );
+});
+
+test("a fact pasted into a highlight leaves its fallback, and the page still saves", async () => {
+  const prepared = govbbPageCodec.prepare(
+    'Call :fact[the office]{collection="contacts" record="x" field="phone"} now.\n',
+  );
+
+  if (prepared.mode !== "visual") throw new Error("Expected a visual page");
+
+  const source = createHeadlessEditor(govbbPageEditor, prepared.state);
+
+  const copied = source
+    .getEditorState()
+    .read(() => $generateJSONFromSelectedNodes(source, null), { editor: source });
+
+  const editor = await renderPageEditor(water);
+
+  const paste = () =>
+    run(editor, () =>
+      $insertGeneratedNodes(
+        editor,
+        $generateNodesFromSerializedNodes(copied.nodes),
+        $getSelection()!,
+      ),
+    );
+
+  await caret(editor, "Water", "end");
+  await paste();
+  await caret(editor, "Store 3 gallons.", "end");
+  await paste();
+  expect(body(editor)).toBe(
+    water
+      .replace("Water", "WaterCall the office now.")
+      .replace("Store 3 gallons.", "Store 3 gallons.Call the office now."),
   );
 });
 

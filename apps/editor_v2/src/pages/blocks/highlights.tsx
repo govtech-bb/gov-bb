@@ -4,6 +4,7 @@ import { isHtmlBreak, parseLegacyHighlights } from "@govtech-bb/govbbmarkd/legac
 import type { BlockContent, PhrasingContent } from "mdast";
 import {
   $createTextNode,
+  $isDecoratorNode,
   $isElementNode,
   $isLineBreakNode,
   COMMAND_PRIORITY_NORMAL,
@@ -70,9 +71,9 @@ function $highlightParts(highlight: LexicalNode) {
 }
 
 /**
- * A highlight keeps its title and then its text, both plain: formatting and links typed or pasted in come off, rather
- * than showing until they fail to save, a line break in a title is the space landing shows, and a highlight that
- * deleting a selection has left with one part gets the other back.
+ * A highlight keeps its title and then its text, both plain: formatting, links and inline components such as a fact
+ * typed or pasted in come off, rather than showing until they fail to save, a line break in a title is the space
+ * landing shows, and a highlight that deleting a selection has left with one part gets the other back.
  */
 function registerHighlightParts(editor: LexicalEditor) {
   return mergeRegister(
@@ -86,6 +87,12 @@ function registerHighlightParts(editor: LexicalEditor) {
         if ($isElementNode(child) && child.isInline()) {
           for (const inner of child.getChildren()) child.insertBefore(inner);
           child.remove();
+        } else if ($isDecoratorNode(child) && child.isInline()) {
+          // Its words stay, as a link's do: a fact's are its fallback
+          const words = child.getTextContent();
+
+          if (words) child.replace($createTextNode(words));
+          else child.remove();
         } else if ($isLineBreakNode(child) && node.getKind() === "highlight-title")
           child.replace($createTextNode(" "));
     }),
