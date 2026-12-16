@@ -51,6 +51,14 @@ Start now
 :::
 ```
 
+The one pair allowed is `target="form"` with an `href`: the page's Start button, going to that address, usually the page's own `/start` page. It renders as the same Start link as `target="form"`, so it is hidden whenever the `/start` page or the form is.
+
+```md
+:::action{target="form" href="/family-birth-relationships/get-birth-certificate/start"}
+Complete the online form
+:::
+```
+
 Form identifiers start with an ASCII letter or number and contain only letters, numbers, `_` and `-`. The public renderer resolves form destinations and keeps the existing form availability checks, start-link visibility rules and analytics. An explicit form ID is not replaced by the page's linked form. The words “Start now” have no special behaviour.
 
 ## Details

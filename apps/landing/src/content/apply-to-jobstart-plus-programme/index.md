@@ -47,7 +47,9 @@ There are 2 ways to register. You can:
 
 1. #### Complete the online form
 
-   <a data-start-link href="/work-employment/apply-to-jobstart-plus-programme/start">Register now</a>
+   :::action{target="form" href="/work-employment/apply-to-jobstart-plus-programme/start"}
+   Register now
+   :::
 
 2. #### Get a paper form from the Ministry of Labour, Social Security and Third Sector
 
