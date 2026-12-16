@@ -692,6 +692,32 @@ describe("FileUpload", () => {
           screen.queryByRole("button", { name: /second\.jpg/ }),
         ).toBeNull();
       });
+
+      it("refuses a photo whose shrink throws, and still shrinks the next", async () => {
+        const user = userEvent.setup();
+        mockShrinkPhoto
+          .mockRejectedValueOnce(new Error("no canvas"))
+          .mockResolvedValueOnce(TOO_BIG);
+        const { fileInput } = renderComponent({ field: multipleField });
+
+        await user.upload(fileInput, [
+          makeFile("first.jpg", "image/jpeg", 5000),
+          makeFile("second.jpg", "image/jpeg", 5000),
+        ]);
+
+        await waitFor(() => expect(mockShrinkPhoto).toHaveBeenCalledTimes(2));
+        // Both rows settle as refused; neither is left as a stuck
+        // "Uploading…" row holding Continue.
+        for (const name of ["first.jpg", "second.jpg"]) {
+          expect(
+            await screen.findByRole("button", { name: `Dismiss ${name}` }),
+          ).toBeInTheDocument();
+          expect(
+            screen.queryByRole("button", { name: `Cancel ${name}` }),
+          ).toBeNull();
+        }
+        expect(uploadBlock(multipleField.id)).toBeUndefined();
+      });
     });
 
     it("announces the photo while it is made smaller", async () => {

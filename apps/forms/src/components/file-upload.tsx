@@ -5,7 +5,7 @@ import ErrorMessage from "./error-message";
 import { optionalSuffix } from "./field-renderer/optional-suffix";
 import { flushJourney, trackEvent } from "../lib/analytics";
 import { formCategory } from "../lib/form-category";
-import { shrinkPhoto } from "../lib/shrink-photo";
+import { shrinkPhoto, type ShrinkResult } from "../lib/shrink-photo";
 import {
   sendFile,
   checkFile,
@@ -460,13 +460,17 @@ export default function FileUpload({
           // One photo at a time: each is read at full size (about 48 MB for
           // 12 megapixels), so several at once could close the page on a
           // low-memory phone. Uploads still run side by side. A photo
-          // cancelled while it waits is never read.
+          // cancelled while it waits is never read. A shrink that throws
+          // counts as failed, so its row is refused rather than stuck, and
+          // the photos after it still get their turn.
           const job = shrinkQueue.current.then(() =>
             run.signal.aborted
               ? undefined
-              : shrinkPhoto(file, itemMaxSize.value),
+              : shrinkPhoto(file, itemMaxSize.value).catch(
+                  (): ShrinkResult => ({ outcome: "failed", size: 0 }),
+                ),
           );
-          shrinkQueue.current = job.catch(() => {});
+          shrinkQueue.current = job;
           const result = await job;
           if (!result) return;
           trackEvent("form-file-shrink", {
