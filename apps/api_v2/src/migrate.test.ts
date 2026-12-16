@@ -561,6 +561,88 @@ describe("migrate", () => {
     }
   });
 
+  it("takes the bank holiday calendar out of Work and employment, live and open revisions, only there, and runs again as a no-op (#4010)", async () => {
+    const { pool, exec, close } = await freshDb();
+    try {
+      await migrate(pool);
+      const holidays = "/bank-holiday-calendar";
+      const other = "/work-employment/another-page";
+      await exec(`
+        insert into categories (slug, title, position)
+          values ('work-employment', 'Work', 1), ('business-trade', 'Business', 2);
+        insert into content_pages (url, slug, title, body_markdown, category_id)
+          select url, url, url, '', (select id from categories where slug = 'work-employment')
+            from unnest(array['${holidays}', '${other}']) as url;
+        insert into page_revisions (page_id, status, fields, live_updated_at, created_by, contributors)
+          select id, status,
+                 jsonb_build_object('category_id', category_id, 'title', 'T'),
+                 updated_at, 'a', '{a}'
+            from content_pages,
+                 unnest(array['submitted', 'published', 'rejected']) as status;
+      `);
+      const filed = async () =>
+        (
+          await exec(`
+            select p.url, c.slug as live, r.status,
+                   rc.slug as revision, r.fields ->> 'title' as title
+              from content_pages p
+              left join categories c on c.id = p.category_id
+              join page_revisions r on r.page_id = p.id
+              left join categories rc on rc.id::text = r.fields ->> 'category_id'
+             order by p.url, r.status`)
+        ).rows;
+      const migration = readFileSync(
+        join(MIGRATIONS_FOLDER, "0012_bank_holidays_site_page.sql"),
+        "utf8",
+      );
+
+      await exec(migration);
+      const after = await filed();
+
+      const row = (
+        url: string,
+        live: string | null,
+        status: string,
+        revision: string | null,
+      ) => ({ url, live, status, revision, title: "T" });
+      expect(after).toEqual([
+        // A published revision is history: it keeps what was published.
+        row(holidays, null, "published", "work-employment"),
+        row(holidays, null, "rejected", null),
+        row(holidays, null, "submitted", null),
+        row(other, "work-employment", "published", "work-employment"),
+        row(other, "work-employment", "rejected", "work-employment"),
+        row(other, "work-employment", "submitted", "work-employment"),
+      ]);
+      // A row's xmin is the transaction that last wrote it: a re-run that
+      // rewrote a row with the same values would still change it.
+      const written = async () =>
+        (
+          await exec(`select xmin::text from content_pages
+                      union all select xmin::text from page_revisions`)
+        ).rows;
+      const writes = await written();
+      await exec(migration);
+      expect(await filed()).toEqual(after);
+      expect(await written()).toEqual(writes);
+
+      // A category an editor chose since is theirs to keep.
+      await exec(`update content_pages
+                     set category_id = (select id from categories where slug = 'business-trade')
+                   where url = '${holidays}'`);
+      await exec(migration);
+      expect(
+        (
+          await exec(`select c.slug from content_pages p
+                        join categories c on c.id = p.category_id
+                       where p.url = '${holidays}'`)
+        ).rows,
+      ).toEqual([{ slug: "business-trade" }]);
+    } finally {
+      await close();
+    }
+  });
+
   it("dates every migration after the one before it", () => {
     const times = JOURNAL.map((entry) => entry.when);
     expect(times).toEqual([...new Set(times)].sort((a, b) => a - b));

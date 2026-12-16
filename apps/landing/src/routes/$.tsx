@@ -12,6 +12,7 @@ import {
   isVisible,
   pageLevel,
   resolveBareSlugRedirect,
+  resolveMovedPageRedirect,
 } from '../content/registry'
 import type { ContentPage } from '../content/registry'
 import type { ViewLevel } from '../lib/frontmatter'
@@ -393,6 +394,19 @@ export const Route = createFileRoute('/$')({
     const redirectTo = resolveBareSlugRedirect(splat, level, overlay)
     if (redirectTo) {
       throw redirect({ href: `/${redirectTo}`, statusCode: 301 })
+    }
+
+    // A page moved to another category (#4010): its old address, from a
+    // bookmark or a search result, goes to the new one. No-store, as for
+    // api_v2's moves, so undoing a move does not leave browsers sending
+    // people to an address with no page.
+    const movedTo = resolveMovedPageRedirect(splat, level, overlay)
+    if (movedTo) {
+      throw redirect({
+        href: `/${movedTo}`,
+        statusCode: 301,
+        headers: { 'Cache-Control': 'no-store' },
+      })
     }
 
     // api_v2 failed and nothing else can stand in, so the page may well exist:

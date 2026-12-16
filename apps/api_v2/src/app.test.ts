@@ -588,7 +588,12 @@ describe("GET /editor/site-pages", () => {
   it("lists the seeded site pages by title, and Services lists none of them", async () => {
     await seed(db);
     const indexed = expectOk(await new PostgresPages(db).indexedPages());
-    const sitePages = ["/terms-conditions", "/what-we-mean-by-alpha"].map(
+    // The bank holiday calendar is in no category since #4010.
+    const sitePages = [
+      "/bank-holiday-calendar",
+      "/terms-conditions",
+      "/what-we-mean-by-alpha",
+    ].map(
       (url) =>
         indexed.find((page) => page.url === url) ?? expect.unreachable(url),
     );
