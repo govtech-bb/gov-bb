@@ -399,6 +399,8 @@ describe("legacy HTML sanitiser (#4296)", () => {
       "",
       '::contact{collection="offices" record="bridgetown" fields="phone,email"}',
       "",
+      'Call :fact[the office]{collection="offices" record="bridgetown" field="phone"} or [ring :fact{collection="offices" record="bridgetown" field="phone"}](/contact).',
+      "",
       ':::table[Charges]{row-headers="first" numeric-columns="2"}',
       "| Service | Cost |",
       "| --- | --- |",

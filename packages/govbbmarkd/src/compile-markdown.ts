@@ -76,6 +76,7 @@ const legacyHtmlSchema: Schema = {
     ...(defaultSchema.tagNames ?? []),
     // Components
     "buttons",
+    "collection-fact",
     "contact-record",
     "link-button",
     "notice",
@@ -99,6 +100,7 @@ const legacyHtmlSchema: Schema = {
     ],
     // A legacy contact draws its `tel` as a link
     contact: ["number", ["tel", /^tel:/i], "emergency"],
+    "collection-fact": ["collection", "record", "field", "plain"],
     "contact-record": ["collection", "record", "fields"],
     "link-button": ["href", "variant"],
     muted: ["caption"],
