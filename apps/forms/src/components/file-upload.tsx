@@ -174,7 +174,7 @@ export default function FileUpload({
     onFileChange(next);
     setStatusMessage(
       madeSmaller
-        ? `${ref.name} added. It was made smaller to fit the size limit.`
+        ? `${ref.name} added. We made it smaller to fit the size limit.`
         : `${ref.name} added.`,
     );
   };

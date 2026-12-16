@@ -472,7 +472,7 @@ describe("FileUpload", () => {
         },
       },
     };
-    const MADE_SMALLER = "It was made smaller to fit the size limit.";
+    const MADE_SMALLER = "We made it smaller to fit the size limit.";
     const fit = (file: File): ShrinkResult => ({
       outcome: "fit",
       size: file.size,
