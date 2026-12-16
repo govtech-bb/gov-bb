@@ -319,7 +319,7 @@ describe("SqsConsumerService", () => {
       ).toHaveLength(0);
     });
 
-    it("Slack-alerts when a catchment email fails permanently (config error)", async () => {
+    it("Slack-alerts when a config email fails permanently (config error)", async () => {
       factory.resolveByType.mockReturnValue(
         makeProcessor(
           "email",
@@ -334,12 +334,12 @@ describe("SqsConsumerService", () => {
 
       await service.processMessage(
         QUEUE_URL,
-        emailMessage("catchment.environmentalHealth", "1"),
+        emailMessage("config.mdaEmail", "1"),
       );
 
       expect(slackNotify).toHaveBeenCalledTimes(1);
       const msg = slackNotify.mock.calls[0][0] as string;
-      expect(msg).toContain("recipient=catchment");
+      expect(msg).toContain("recipient=config");
       expect(msg).toContain("not retried");
     });
 

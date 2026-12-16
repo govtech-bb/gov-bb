@@ -84,7 +84,9 @@ When you see a field that means one of these things, use the named component.
 > `relationship`) **already ship with their options.** Reference them and
 > override only `fieldId`/`label` — **do not re-declare `options`.** Only
 > `generic-radio` / `generic-select` / `generic-checkbox` require you to supply
-> `options`.
+> `options`. To offer "Other" on a named select, set `includeOther: true` in its
+> `overrides`. Do not copy the list. "Other" (value `other`) is added after the
+> shipped options.
 
 ### Select values are slugs, not labels
 

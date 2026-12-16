@@ -92,11 +92,11 @@ catchment — **throws at boot**, by design.
 (#3962).** The per-polyclinic `catchment.mdaEmail` notification was removed from
 the environmental-health recipes, so a submission reaches the serving
 polyclinic's Environmental Health department **only through the CaMS webhook**.
-Nothing in **these forms'** email path reads the `catchment_contact` table (the
-per-polyclinic inbox) any more, and `mda_contact.mda_email` was never in their
-path — they route by catchment, not `config.mdaEmail` (the path the certificate
-and other `config.mdaEmail` forms still use). (That catchment notification was
-the #3962 citizen-PII leak: `catchment_contact` was seeded with the shared test
+The `catchment_contact` table (the per-polyclinic inbox) has since been dropped
+entirely (#3967), and `mda_contact.mda_email` was never in these forms' path —
+they route by catchment, not `config.mdaEmail` (the path the certificate and
+other `config.mdaEmail` forms still use). (That catchment notification was the
+#3962 citizen-PII leak: `catchment_contact` was seeded with the shared test
 address, so an unupdated row *resolved* to it and the email was sent there.)
 
 The `mda_contact` row still has to exist, for two reasons unrelated to email:
@@ -183,4 +183,4 @@ secret values.)
 - Resolver: `apps/api/src/forms/webhook-destinations/`
 - Recipe lint (CI gate): `scripts/webhook-recipe-guards.ts` (via `pnpm validate-recipes`)
 - Catchment routing data (MOH): `apps/api/src/catchment/polyclinic-routing.ts`
-- Catchment/config email degrade: `EmailProcessor.resolveCatchmentRecipient` / `resolveConfigRecipient`
+- Config email degrade: `EmailProcessor.resolveConfigRecipient` (the `catchment` email recipient was retired in #3967)
