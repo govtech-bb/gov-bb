@@ -227,7 +227,7 @@ Every event, with its data and where it fires, is listed in the [event catalogue
 
 | Pattern              | Example                                                        | Used for                                                                                                                                                         |
 | -------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<surface>-<action>` | `footer-home`, `footer-careers`, `feedback-submit`             | Fixed UI elements                                                                                                                                                |
+| `<surface>-<action>` | `footer-home`, `footer-terms`, `feedback-submit`             | Fixed UI elements                                                                                                                                                |
 | `service-click`      | `service-click` with `slug: business-trade/apply-for-food-business-licence` | Clicks on the `/services` list. One name for every service, slug as data: per-service names ran past Umami's 50-character limit and were cut off. |
 | `start-click`        | `start-click` with `formId: get-birth-certificate`, `from: /registry/birth-certificate` | Click on a Start now button rendered from a page's `form_id` frontmatter. Keyed on the form actually started, not the page slug — see _Start now buttons_ below. The form id is data, not part of the name, because some ids pushed the name past Umami's 50-character limit. |
 

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
+import { toHtml } from "hast-util-to-html";
 import {
   analyzeContentMarkdown,
   compileContentMarkdown,
+  compileUnsanitizedLegacyMarkdown,
 } from "./compile-markdown.ts";
 
 describe("compileContentMarkdown", () => {
@@ -85,10 +87,9 @@ describe("compileContentMarkdown", () => {
       type: "text",
       value: "<script>alert(1)</script>",
     });
-    expect(legacy.ok && legacy.value.hast.children[0]).toMatchObject({
-      type: "element",
-      tagName: "script",
-    });
+    expect(legacy.ok && toHtml(legacy.value.hast)).toBe(
+      "\n<p><notice>Keep this</notice></p>",
+    );
   });
 
   it("uses the same heading ids for the outline and rendered links", () => {
@@ -108,6 +109,164 @@ describe("compileContentMarkdown", () => {
     ).toEqual(result.value.outline.map((heading) => heading.id));
     expect(result.value.text).toBe(
       "Fees and costs First. Fees and costs Second.",
+    );
+  });
+});
+
+describe("legacy HTML sanitiser (#4296)", () => {
+  const legacy = (source: string) => {
+    const result = compileContentMarkdown(source, {
+      html: "legacy",
+      frontmatter: false,
+    });
+    if (!result.ok) throw result.errors[0];
+    return toHtml(result.value.hast);
+  };
+
+  it.each([
+    ["script", "<script>alert(1)</script>\n\nAfter", "\n<p>After</p>"],
+    [
+      "inline script",
+      "Before <script>alert(1)</script> after",
+      "<p>Before  after</p>",
+    ],
+    [
+      "iframe",
+      '<iframe src="https://example.com"></iframe>\n\nAfter',
+      "\n<p>After</p>",
+    ],
+    [
+      "style",
+      "<style>body { display: none }</style>\n\nAfter",
+      "\n<p>After</p>",
+    ],
+    [
+      "on* attribute",
+      '<p onclick="alert(1)" onmouseover="alert(2)">Text</p>',
+      "<p>Text</p>",
+    ],
+    [
+      "on* attribute on an image",
+      '<img src="/a.png" alt="A" onerror="alert(1)">',
+      '<img src="/a.png" alt="A">',
+    ],
+    [
+      "style attribute",
+      '<p style="background:url(javascript:alert(1))">Text</p>',
+      "<p>Text</p>",
+    ],
+    [
+      "javascript: SVG link",
+      '<svg><a xlink:href="javascript:alert(1)"><text>Go</text></a></svg>',
+      "<p><a>Go</a></p>",
+    ],
+    [
+      "javascript: contact number",
+      '<contacts>\n<contact label="Police" number="211" tel="javascript:alert(1)"></contact>\n</contacts>',
+      '<contacts>\n<contact label="Police" number="211"></contact>\n</contacts>',
+    ],
+    [
+      "contact number that links to another site",
+      '<contact label="Police" number="211" tel="//example.com/x"></contact>',
+      '<p><contact label="Police" number="211"></contact></p>',
+    ],
+    [
+      "form action",
+      '<form action="javascript:alert(1)"><button>Go</button></form>',
+      "Go",
+    ],
+  ])("removes %s", (_case, source, html) => {
+    expect(legacy(source)).toBe(html);
+  });
+
+  // contentUrls blanked these before the sanitiser, and still does
+  it.each([
+    ['<a href="javascript:alert(1)">Go</a>', '<p><a href="">Go</a></p>'],
+    [
+      '<a data-start-link href="javascript:alert(1)">Start now</a>',
+      '<p><a data-start-link="" href="">Start now</a></p>',
+    ],
+    ['<img src="javascript:alert(1)" alt="A">', '<img src="" alt="A">'],
+  ])("blanks a javascript: href or src: %s", (source, html) => {
+    expect(legacy(source)).toBe(html);
+  });
+
+  it("keeps the legacy elements and attributes pages still use", () => {
+    expect(
+      legacy(
+        [
+          '<a data-start-link href="/apply/start">Start now</a>',
+          "",
+          "Line one<br>line two",
+          "",
+          '<highlights>\n<highlight title="Before">Plan.<br>Prepare.</highlight>\n</highlights>',
+          "",
+          "<muted caption>Small print</muted>",
+          "",
+          '<contacts>\n<contact label="Police" number="211" tel="tel:211" emergency></contact>\n</contacts>',
+          "",
+          "[Email us](mailto:help@example.gov.bb) or [call](tel:+12465551234).",
+        ].join("\n"),
+      ),
+    ).toBe(
+      [
+        '<p><a data-start-link="" href="/apply/start">Start now</a></p>',
+        "<p>Line one<br>line two</p>",
+        '<highlights>\n<highlight title="Before">Plan.<br>Prepare.</highlight>\n</highlights>',
+        '<p><muted caption="">Small print</muted></p>',
+        '<contacts>\n<contact label="Police" number="211" tel="tel:211" emergency=""></contact>\n</contacts>',
+        '<p><a href="mailto:help@example.gov.bb">Email us</a> or <a href="tel:+12465551234">call</a>.</p>',
+      ].join("\n"),
+    );
+  });
+
+  it("keeps every element and attribute the components compile to", () => {
+    const source = [
+      "::::actions",
+      ':::action{href="/guide" variant="secondary"}',
+      "Read guidance",
+      ":::",
+      ':::action{form="birth"}',
+      "Apply",
+      ":::",
+      "::::",
+      "",
+      ':::action{target="form" variant="secondary"}',
+      "Start now",
+      ":::",
+      "",
+      ":::notice",
+      "Take note.",
+      ":::",
+      "",
+      ':::details{summary="More"}',
+      "Detail.",
+      ":::",
+      "",
+      "::::summary-list",
+      ":::summary-item[Fee]",
+      "BBD 50",
+      ":::",
+      "::::",
+      "",
+      '::contact{collection="offices" record="bridgetown" fields="phone,email"}',
+      "",
+      ':::table[Charges]{row-headers="first" numeric-columns="2"}',
+      "| Service | Cost |",
+      "| --- | --- |",
+      "| Copy | 10 |",
+      ":::",
+      "",
+      "## Fees",
+      "",
+      "A fact[^1].",
+      "",
+      "[^1]: Evidence.",
+    ].join("\n");
+    const sanitized = compileContentMarkdown(source, { html: "legacy" });
+    if (!sanitized.ok) throw sanitized.errors[0];
+    expect(sanitized.value.hast).toEqual(
+      compileUnsanitizedLegacyMarkdown(source),
     );
   });
 });
