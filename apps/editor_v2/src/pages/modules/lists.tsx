@@ -63,7 +63,7 @@ const lists: PageHandler = {
       while ($isListNode(imported.at(-1))) nested.unshift(imported.pop()!);
 
       // A single paragraph uses Lexical's usual inline item shape; multiple blocks retain their hierarchy. Muted text
-      // stays a paragraph, which keeps its <muted>
+      // stays a paragraph, which keeps it muted
       for (const child of imported) {
         if (
           node.children.length === 1 &&
@@ -137,9 +137,7 @@ const lists: PageHandler = {
             "containerDirective",
             "leafDirective",
           ].includes(child.type) ||
-          (child.type === "html" &&
-            (child.value.startsWith("<a data-start-link") ||
-              child.value.startsWith("<highlights>")))
+          (child.type === "html" && child.value.startsWith("<a data-start-link"))
         ) {
           flush();
           // SAFETY: The block variants above are valid mdast list-item children.

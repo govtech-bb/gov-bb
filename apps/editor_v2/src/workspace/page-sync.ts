@@ -1,3 +1,4 @@
+import { parseContentMarkdown } from "@govtech-bb/govbbmarkd";
 import type { Category } from "../api/categories";
 import { markdownToPageSaveInput } from "../api/page-markdown";
 import type { Outcome } from "../api/write-attempt";
@@ -22,6 +23,27 @@ export function preparePageSave(
   const fields = markdownToPageSaveInput(markdown, base.page, categories);
 
   if (!fields.ok) return { ok: false, outcome: { kind: "invalid", errors: fields.errors } };
+
+  // A changed body the editor can't read back, such as a highlight with no title, would leave the page read-only here,
+  // even as a draft, which the content API saves without checking
+  const body = fields.value.body_markdown;
+
+  const bodyErrors =
+    body === base.page.body_markdown
+      ? []
+      : parseContentMarkdown(body, { frontmatter: false }).errors;
+
+  if (bodyErrors.length)
+    return {
+      ok: false,
+      outcome: {
+        kind: "invalid",
+        errors: bodyErrors.map((error) => ({
+          field: "body_markdown",
+          message: `Line ${error.line}, column ${error.column}: ${error.message}`,
+        })),
+      },
+    };
   const hiding = base.page.visibility === "public" && fields.value.visibility !== "public";
 
   if (hiding && withoutVisibility(markdown) !== withoutVisibility(base.markdown))
