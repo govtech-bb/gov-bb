@@ -348,9 +348,9 @@ test.each([
   },
 );
 
-// Enable once #4298 merges: its Markdown writer writes an ambiguous `&` in a directive attribute as `&amp;`. Without it
-// the title is saved as `Terms &copy;`, which reopens as `Terms ©`.
-test.skip("a highlight title holding a character reference keeps it as text after save and reopen", () => {
+// Without the Markdown writer's `&amp;` for an ambiguous `&` in a directive attribute (#4298), the title would be saved
+// as `Terms &copy;`, which reopens as `Terms ©`
+test("a highlight title holding a character reference keeps it as text after save and reopen", () => {
   const source =
     'Intro\n\n::::highlights\n:::highlight{title="Terms &amp;copy;"}\nRead them.\n:::\n::::\n';
 
@@ -378,9 +378,8 @@ test.skip("a highlight title holding a character reference keeps it as text afte
   }
 });
 
-// Enable once #4299 merges: it writes the editor's line breaks as Markdown hard breaks. Until then every line break
-// outside a button is saved as `<br>`, which a page compiled in escape mode shows as text.
-test.skip("a line break in muted text is a Markdown hard break, not `<br>` shown as text", () => {
+// A `<br>` would show as text on a page compiled in escape mode; the editor writes Markdown hard breaks (#4299)
+test("a line break in muted text is a Markdown hard break, not `<br>` shown as text", () => {
   const editor = createHeadlessEditor(govbbPageEditor, visual("Intro\n"));
 
   try {

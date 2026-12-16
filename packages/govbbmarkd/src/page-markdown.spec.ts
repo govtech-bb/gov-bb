@@ -311,6 +311,100 @@ describe("GovBB Markdown", () => {
     },
   );
 
+  it("round trips literal highlight titles and text through the directives", () => {
+    const characters = fc.array(
+      fc.constantFrom(
+        "A",
+        "&",
+        ";",
+        "#",
+        "<",
+        ">",
+        "*",
+        ":",
+        "\\",
+        "_",
+        '"',
+        "'",
+        "{",
+        "}",
+        "[",
+        "]",
+        " ",
+        " ",
+        "😀",
+        "é",
+        "中",
+        // Character references, which must stay literal text
+        "&copy;",
+        "&copy",
+        "&amp;",
+        "&#38;",
+        "&#x26;",
+      ),
+      { maxLength: 40 },
+    );
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.tuple(
+            characters.filter((title) => title.join("").trim() !== ""),
+            characters,
+          ),
+          { minLength: 1, maxLength: 4 },
+        ),
+        (items) => {
+          const highlights = items.map(([title, text]) => ({
+            title: title.join(""),
+            text: text.join(""),
+          }));
+          const parsed = component(
+            stringifyContentMarkdown({
+              type: "root",
+              children: [
+                {
+                  type: "containerDirective",
+                  name: "highlights",
+                  attributes: {},
+                  children: highlights.map(({ title, text }) => ({
+                    type: "containerDirective" as const,
+                    name: "highlight",
+                    attributes: { title },
+                    children: text
+                      ? [
+                          {
+                            type: "paragraph" as const,
+                            children: [{ type: "text" as const, value: text }],
+                          },
+                        ]
+                      : [],
+                  })),
+                },
+              ],
+            }),
+          );
+          if (parsed.kind !== "highlights")
+            throw new Error("Expected highlights");
+          expect(
+            parsed.highlights.map(({ title, text }) => ({
+              title,
+              text: text
+                .map((node) => ("value" in node ? node.value : ""))
+                .join(""),
+            })),
+          ).toEqual(
+            // A title is trimmed when it is read
+            highlights.map(({ title, text }) => ({
+              title: title.trim(),
+              text,
+            })),
+          );
+        },
+      ),
+      { numRuns: 500 },
+    );
+  });
+
   it("writes highlights and muted text back as the directives it reads", () => {
     const source =
       '::::highlights\n:::highlight{title="Water"}\nStore water.\n:::\n::::\n\n:::muted{caption}\nSmall print.\n:::\n';
