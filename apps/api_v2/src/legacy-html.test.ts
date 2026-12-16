@@ -71,6 +71,7 @@ const revision = (n: number, status: string, body: string, stale = false) =>
     from content_pages where id = ${pageId(n)}`;
 
 const CLEAN = "Clean\\\nbody";
+const DISCARDED = "bbbbbbbb-0000-4000-8000-000000000099";
 
 async function estate(db: Database) {
   await db.execute(page(1, "public", "Live<br>break"));
@@ -83,6 +84,15 @@ async function estate(db: Database) {
   await db.execute(revision(6, "rejected", "Rejected<br>revision"));
   await db.execute(revision(7, "rejected", "Stale<br>rejection", true));
   await db.execute(revision(8, "published", "Published<br>revision"));
+  // A rejection followed by a draft that was then discarded: the editor no longer offers either.
+  await db.execute(page(9, "public", CLEAN));
+  await db.execute(revision(9, "rejected", "Superseded<br>rejection"));
+  await db.execute(
+    sql`insert into page_revisions (id, page_id, status, fields, live_updated_at, created_by, contributors, created_at)
+      select ${DISCARDED}, page_id, 'discarded', ${JSON.stringify({ body_markdown: "Discarded<br>draft" })}::jsonb,
+        live_updated_at, 'editor-test', array['editor-test'], created_at + interval '1 second'
+      from page_revisions where id = ${revisionId(9)}`,
+  );
 }
 
 const found = (
@@ -106,7 +116,9 @@ describe("listLegacyHtml", () => {
     const { db, close } = await createTestDb();
     try {
       await estate(db);
-      const listed = await listLegacyHtml(db);
+      const { bodies, found: listed } = await listLegacyHtml(db);
+      // 9 live bodies, and the revisions of pages 4, 5 and 6.
+      expect(bodies).toBe(12);
       expect(listed.map(({ column: _, ...rest }) => rest)).toEqual([
         found(1, "public", "live", false),
         found(2, "preview", "live", false, "<!-- todo -->"),
@@ -167,7 +179,7 @@ describe("listLegacyHtml", () => {
           "2026-12-03T00:00:00Z",
         ),
       );
-      expect(await listLegacyHtml(db)).toEqual([]);
+      expect((await listLegacyHtml(db)).found).toEqual([]);
     } finally {
       await close();
     }
@@ -177,7 +189,7 @@ describe("listLegacyHtml", () => {
     const { db, close } = await createTestDb();
     try {
       await db.execute(page(1, "public", CLEAN));
-      expect(await listLegacyHtml(db)).toEqual([]);
+      expect(await listLegacyHtml(db)).toEqual({ bodies: 1, found: [] });
     } finally {
       await close();
     }
@@ -246,11 +258,11 @@ const item = (
 
 describe("report", () => {
   it("exits 0 when nothing is found", () => {
-    expect(report([], { json: false })).toEqual({
-      out: ["0 raw HTML nodes in 0 pages"],
+    expect(report({ bodies: 4, found: [] }, { json: false })).toEqual({
+      out: ["0 raw HTML nodes in 0 pages, from 4 bodies read"],
       code: 0,
     });
-    expect(report([], { json: true }).code).toBe(0);
+    expect(report({ bodies: 4, found: [] }, { json: true }).code).toBe(0);
   });
 
   it("lists each node and exits 1 when something is found", () => {
@@ -265,22 +277,22 @@ describe("report", () => {
         end_line: 3,
       }),
     ];
-    expect(report(found, { json: false })).toEqual({
+    expect(report({ bodies: 4, found }, { json: false })).toEqual({
       out: [
         "/a (public, live) line 1: <br>",
         "/a (public, live) lines 5-9: <highlights>",
         "/b (preview, rejected revision r1) line 3: <br>",
-        "3 raw HTML nodes in 2 pages",
+        "3 raw HTML nodes in 2 pages, from 4 bodies read",
       ],
       code: 1,
     });
   });
 
-  it("prints one JSON line with the page count and every node", () => {
+  it("prints one JSON line with the body and page counts and every node", () => {
     const found = [item("/a"), item("/a", { line: 2, end_line: 2 })];
-    const { out, code } = report(found, { json: true });
+    const { out, code } = report({ bodies: 4, found }, { json: true });
     expect(code).toBe(1);
     expect(out).toHaveLength(1);
-    expect(JSON.parse(out[0] ?? "")).toEqual({ pages: 1, found });
+    expect(JSON.parse(out[0] ?? "")).toEqual({ bodies: 4, pages: 1, found });
   });
 });

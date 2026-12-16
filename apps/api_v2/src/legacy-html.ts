@@ -55,13 +55,19 @@ const Row = z.object({
   body: z.string(),
 });
 
+/** What a check read: how many bodies, and the raw HTML found in them. */
+export interface LegacyHtmlScan {
+  readonly bodies: number;
+  readonly found: LegacyHtml[];
+}
+
 /**
  * Every live body and revision holding raw HTML, read in one read-only
  * transaction. Revisions are the open ones, and a rejected one the editor
  * still offers (the rule in `PostgresPages.editorSnapshot`), since it can be
  * submitted again as it is.
  */
-export async function listLegacyHtml(db: Database): Promise<LegacyHtml[]> {
+export async function listLegacyHtml(db: Database): Promise<LegacyHtmlScan> {
   const rows = await db.transaction(
     async (tx) =>
       (
@@ -87,22 +93,26 @@ export async function listLegacyHtml(db: Database): Promise<LegacyHtml[]> {
       ).rows,
     { accessMode: "read only" },
   );
-  return z
-    .array(Row)
-    .parse(rows)
-    .flatMap(({ body, ...where }) =>
+  const bodies = z.array(Row).parse(rows);
+  return {
+    bodies: bodies.length,
+    found: bodies.flatMap(({ body, ...where }) =>
       findRawHtml(body).map((html) => ({ ...where, ...html })),
-    );
+    ),
+  };
 }
 
-/** What the command prints, one string per line, and its exit code: 0 when nothing is found, 1 when something is. */
+/**
+ * What the command prints, one string per line, and its exit code: 0 when nothing is found, 1 when something is.
+ * It says how many bodies it read, since an empty database also finds nothing.
+ */
 export function report(
-  found: readonly LegacyHtml[],
+  { bodies, found }: LegacyHtmlScan,
   { json }: { readonly json: boolean },
 ): { out: string[]; code: 0 | 1 } {
   const pages = new Set(found.map((item) => item.url)).size;
   const code = found.length ? 1 : 0;
-  if (json) return { out: [JSON.stringify({ pages, found })], code };
+  if (json) return { out: [JSON.stringify({ bodies, pages, found })], code };
   const out = found.map((item) => {
     const source =
       item.source === "live"
@@ -114,6 +124,8 @@ export function report(
         : `line ${item.line}`;
     return `${item.url} (${item.visibility}, ${source}) ${lines}: ${item.html}`;
   });
-  out.push(`${found.length} raw HTML nodes in ${pages} pages`);
+  out.push(
+    `${found.length} raw HTML nodes in ${pages} pages, from ${bodies} bodies read`,
+  );
   return { out, code };
 }
