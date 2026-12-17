@@ -54,10 +54,19 @@ function isListed(field: Primitive, value: unknown, listed: Set<string>) {
 // A stale answer matches no option, so the question looks unanswered: the
 // field's own required message ("Select your parish") is the right thing to
 // say. It must name the question (#2227), so a field-less one, or a field
-// that isn't required, gets the default instead.
-function message(field: Primitive): string {
+// that isn't required, gets the default instead. So does a checkbox list with
+// a box still ticked, since that question does not look unanswered.
+function message(
+  field: Primitive,
+  value: unknown,
+  listed: Set<string>,
+): string {
   const required = field.validations?.required;
+  const someListed =
+    Array.isArray(value) &&
+    value.some((item) => typeof item === "string" && listed.has(item));
   if (
+    !someListed &&
     required &&
     required.value !== false &&
     typeof required.error === "string" &&
@@ -80,6 +89,7 @@ export function invalidOptionEntry(
   value: unknown,
 ): FieldErrorEntry | null {
   if (!isChoiceField(field.htmlType) || isBlank(value)) return null;
-  if (isListed(field, value, listedValues(field))) return null;
-  return { code: "invalid_option", message: message(field) };
+  const listed = listedValues(field);
+  if (isListed(field, value, listed)) return null;
+  return { code: "invalid_option", message: message(field, value, listed) };
 }

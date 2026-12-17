@@ -361,8 +361,8 @@ describe("buildFieldValidationProperties", () => {
       expect(
         onDynamic!({ value: ["fish", "juice"], fieldApi }),
       ).toBeUndefined();
-      // Required, so the message is its own required message.
-      expect(onDynamic!({ value: ["fish", "rum"], fieldApi })).toEqual([
+      // Required and nothing listed, so the message is its required message.
+      expect(onDynamic!({ value: ["rum"], fieldApi })).toEqual([
         "Select an item",
       ]);
     });

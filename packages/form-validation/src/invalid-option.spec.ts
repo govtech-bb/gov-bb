@@ -135,6 +135,18 @@ describe("an answer that is not one of the field's options (#3666)", () => {
       expect(messages(f, "banana")).toEqual([FALLBACK]);
     });
 
+    // A box that is still ticked means the question is answered, so "Select
+    // which…" would read wrong; the default explains what changed.
+    it("falls back when some of a checkbox list's answers are still options", () => {
+      const f = field("checkbox", {
+        validations: {
+          required: { value: true, error: "Select how often you are paid" },
+        },
+      });
+      expect(messages(f, ["weekly", "gone"])).toEqual([FALLBACK]);
+      expect(messages(f, ["gone"])).toEqual(["Select how often you are paid"]);
+    });
+
     it("falls back when `required` is switched off", () => {
       const f = field("radio", {
         validations: { required: { value: false, error: "Select how often" } },
