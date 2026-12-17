@@ -37,6 +37,7 @@ import type {
   SerializedContentPage,
 } from '../lib/api-v2-page'
 import { REASONS } from '../lib/api-v2-log'
+import type { PageReview } from '../lib/page-review'
 import { contactRefs, getContactRecords } from '../lib/api-v2-collections'
 import type { ContactRecords } from '../lib/api-v2-collections'
 import {
@@ -547,6 +548,7 @@ function ContentRoute() {
         applicationClosed={data.applicationClosed}
         contactRecords={data.contactRecords}
         revision={data.page?.revision}
+        review={data.page?.review}
       />
     )
   }
@@ -613,6 +615,7 @@ function PageView({
   applicationClosed,
   contactRecords,
   revision,
+  review,
 }: {
   page: ContentPage
   availableForms: string[]
@@ -626,6 +629,8 @@ function PageView({
   contactRecords: ContactRecords
   /** A change not published yet, shown to a reviewer (#4333). */
   revision?: PageRevision
+  /** What that change highlights (#4334). */
+  review?: PageReview
 }) {
   // A visitor whose level can't see this page's `/start` sub-page (because it's
   // gated above them) sees the online-application method stripped and the
@@ -645,7 +650,9 @@ function PageView({
   })
   return (
     <Shell>
-      {revision ? <ChangeReviewBanner revision={revision} /> : null}
+      {revision ? (
+        <ChangeReviewBanner revision={revision} review={review} />
+      ) : null}
       {level !== 'public' ? <ReviewBanner level={level} /> : null}
       {underMaintenance ? (
         <StatusBanner variant="service" className="mb-s" rounded>
@@ -666,6 +673,7 @@ function PageView({
         availableForms={new Set(availableForms)}
         hideStartLink={hideStartLink}
         contactRecords={contactRecords}
+        review={review}
       />
     </Shell>
   )

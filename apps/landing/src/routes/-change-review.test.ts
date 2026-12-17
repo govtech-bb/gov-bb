@@ -120,6 +120,36 @@ describe('a change to a live page (#4333)', () => {
     },
   )
 
+  it('highlights the change and lists what the page does not show (#4334)', async () => {
+    const changed = await page('New title', 'The proposed text.', {
+      status: 'submitted',
+      changes: [],
+    })
+    v2Mocks.getApiV2Page.mockResolvedValue({
+      kind: 'page',
+      page: {
+        ...changed,
+        review: {
+          title: 'Old title',
+          blocks: [{ index: 0, before: 'The live text.', after: 'x' }],
+          removed: [{ index: 1, before: 'A removed line.' }],
+          fields: [
+            { label: 'Search description', before: 'Old', after: 'New' },
+          ],
+        },
+      },
+      cacheControl: 'no-store',
+    })
+    const { body } = await serve('preview')
+    expect(body).toContain('The changes on the page are highlighted.')
+    expect(body).toContain('Changes not shown on the page')
+    expect(body).toMatch(/Search description.*Before: Old.*After: New/s)
+    expect(body.match(/aria-expanded="false"/g)).toHaveLength(3)
+    expect(body).toContain('Text removed here')
+    // Closed, but there for the panel to open without another request.
+    expect(body).toContain('A removed line.')
+  })
+
   it('shows the public the live page with no banner', async () => {
     v2Mocks.getApiV2Page.mockResolvedValue({
       kind: 'page',
@@ -132,6 +162,8 @@ describe('a change to a live page (#4333)', () => {
     expect(response.body).not.toContain(BANNER)
     expect(response.body).not.toContain('preview=exit')
     expect(response.cacheControl).toBeNull()
+    expect(response.body).not.toContain('review-highlight')
+    expect(response.body).not.toContain('aria-expanded')
   })
 
   it('never lets a shared cache keep a reviewer page, change or not', async () => {
