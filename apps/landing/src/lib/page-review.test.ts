@@ -79,6 +79,21 @@ describe('compareBodies (#4334)', () => {
     })
   })
 
+  it('keeps a heading another of the same name renumbers', async () => {
+    expect(
+      await compare(
+        'Intro.\n\n## Fees\n\nFree.',
+        '## Fees\n\nNew.\n\nIntro.\n\n## Fees\n\nFree.',
+      ),
+    ).toEqual({
+      blocks: [
+        { before: undefined, after: 'Fees' },
+        { before: undefined, after: 'New.' },
+      ],
+      removed: [],
+    })
+  })
+
   it('compares a heading as a block of its own', async () => {
     expect(
       await compare('## Fees\n\nFree.', '## What it costs\n\nFree.'),

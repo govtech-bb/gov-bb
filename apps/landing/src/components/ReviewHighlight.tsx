@@ -44,7 +44,13 @@ function Highlight({
   // A click on a link, a button or the open panel does its own thing.
   const onClick = (event: MouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement
-    if (!target.closest(`a, button, input, select, textarea, [id="${id}"]`))
+    // Nor does the end of selecting text to copy it.
+    if (
+      !target.closest(
+        `a, button, input, select, textarea, summary, label, [id="${id}"]`,
+      ) &&
+      !window.getSelection()?.toString()
+    )
       toggle()
   }
   return (

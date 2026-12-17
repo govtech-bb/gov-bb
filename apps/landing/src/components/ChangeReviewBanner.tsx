@@ -48,10 +48,10 @@ export function ChangeReviewBanner({
       ) : null}
       {review?.fields.length ? (
         <>
-          <p className="font-bold">Changes not shown on the page</p>
+          <p className="font-bold">Other changes</p>
           <dl className="space-y-xs">
-            {review.fields.map(({ label, before, after }) => (
-              <div key={label}>
+            {review.fields.map(({ label, before, after }, index) => (
+              <div key={index}>
                 <dt className="font-bold">{label}</dt>
                 <dd className="wrap-anywhere">{`Before: ${before}`}</dd>
                 <dd className="wrap-anywhere">{`After: ${after}`}</dd>

@@ -66,10 +66,18 @@ function textOf(node: RootContent): string {
   return 'children' in node ? node.children.map(textOf).join('') : ''
 }
 
-/** A block as it compares: everything but where it sat in the source. */
+/**
+ * A block as it compares: everything but where it sat in the source, and the
+ * ids and `#` links a heading gets from its place among headings of the same
+ * name, which another heading added above it renumbers.
+ */
 const keyOf = (node: RootContent) =>
   JSON.stringify(node, (key, value: unknown) =>
-    key === 'position' ? undefined : value,
+    key === 'position' ||
+    key === 'id' ||
+    (key === 'href' && typeof value === 'string' && value.startsWith('#'))
+      ? undefined
+      : value,
   )
 
 /** The body's top-level blocks, without the line breaks between them. */

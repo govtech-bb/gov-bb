@@ -144,7 +144,7 @@ describe('a change to a live page (#4333)', () => {
     })
     const { body } = await serve('preview')
     expect(body).toContain('The changes on the page are highlighted.')
-    expect(body).toContain('Changes not shown on the page')
+    expect(body).toContain('Other changes')
     expect(body).toMatch(/Search description.*Before: Old.*After: New/s)
     expect(body.match(/aria-expanded="false"/g)).toHaveLength(3)
     expect(body).toContain('Text removed here')
