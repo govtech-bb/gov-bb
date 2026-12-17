@@ -8,6 +8,7 @@ import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   applyContent,
+  copyExitCode,
   exportContent,
   type ContentSnapshot,
 } from "./content-copy";
@@ -168,6 +169,25 @@ describe("exportContent", () => {
       "/money/pay-tax",
       "/money/pay-tax/start",
     ]);
+  });
+});
+
+describe("copyExitCode", () => {
+  const report = (refused: string[], dry_run = false) =>
+    ({ records_refused: refused, dry_run }) as Parameters<
+      typeof copyExitCode
+    >[0];
+
+  it("is 0 for a copy that applied everything", () => {
+    expect(copyExitCode(report([]))).toBe(0);
+  });
+
+  it("is 2 for a copy that applied but left records as they were, so the run raises an alarm", () => {
+    expect(copyExitCode(report(["contacts/police"]))).toBe(2);
+  });
+
+  it("is 0 for a dry run, which only reports", () => {
+    expect(copyExitCode(report(["contacts/police"], true))).toBe(0);
   });
 });
 

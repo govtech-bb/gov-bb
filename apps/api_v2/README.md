@@ -808,7 +808,9 @@ form recipes and a collection's field list.
    reported on. The one JSON line it prints is the
    record of the run: how many categories, pages, redirects and records it
    created, updated, deleted and left alone, how many pending revisions it
-   removed, and anything it skipped. A second run of the same snapshot
+   removed, and anything it skipped. If a record does not fit the target's
+   collection fields, the copy is still applied and that record is left as
+   it was, but the command exits 2 so the run raises an alarm. A second run of the same snapshot
    changes nothing.
 
 `CONTENT_COPIED_FROM=prod` marks an environment as a copy. Staging and

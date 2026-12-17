@@ -67,9 +67,10 @@ copy replaces.**
 7. **The schema still moves up.** Migrations and collection field lists
    arrive with the code. The target is always at the same release as the
    source or a later one, and the target's field list decides whether a
-   record fits. Neither command migrates: the API does that when it starts,
-   and a copy refuses to run against a database that is behind its build. A record that does not fit is
-   reported and left as it was.
+   record fits. A record that does not fit is left as it was and the rest
+   of the copy is applied; the command then exits with an error, so the
+   run raises an alarm and the stale record is seen. Neither command migrates: the API does that when it starts,
+   and a copy refuses to run against a database that is behind its build.
 
 ## Consequences
 
@@ -100,10 +101,6 @@ copy replaces.**
   https address or bucket address, so whoever can start the import in
   staging or sandbox can apply any snapshot that says it is from prod. That
   is accepted for environments whose content is a disposable copy.
-- **Records the target refuses.** A record the target's collection will not
-  accept is reported and left as it was, and the run still succeeds. Whether
-  that should raise an alarm is open: it is common, because code reaches
-  staging before prod, and it leaves that record quietly stale.
 - **How often.** On demand first, then on a schedule once the team has
   watched a few runs.
 - **Form recipes.** ADR 0142 moves recipes into the same database, and a

@@ -196,6 +196,17 @@ const bare = <T extends { id: string }>({ id: _id, ...rest }: T) => rest;
  * Preview pages are not confidential (ADR 0028), so `"drafts"` is what keeps
  * an unannounced page in prod without emptying the copy.
  */
+/**
+ * The exit code of a finished copy. 2 means the copy was applied, but some
+ * records were refused and left as they were: the task then stops with an
+ * error, which is what raises the alarm. A dry run only reports.
+ */
+export function copyExitCode(
+  report: Pick<CopyReport, "records_refused" | "dry_run">,
+): 0 | 2 {
+  return !report.dry_run && report.records_refused.length > 0 ? 2 : 0;
+}
+
 /** What an export may hold back. */
 export type LeaveOut = "drafts" | "unpublished";
 const HELD_BACK: Record<LeaveOut, readonly string[]> = {

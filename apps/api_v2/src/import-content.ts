@@ -18,7 +18,12 @@ import { S3SnapshotBucket } from "./adapters/snapshot-bucket";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { parseCopyConfig } from "./config";
-import { applyContent, ContentSnapshot, snapshotHash } from "./content-copy";
+import {
+  applyContent,
+  ContentSnapshot,
+  copyExitCode,
+  snapshotHash,
+} from "./content-copy";
 import { connect, createPool } from "./db";
 import { pendingMigrations } from "./migrate";
 import { readSnapshot } from "./snapshot-store";
@@ -152,6 +157,12 @@ async function main(): Promise<void> {
         ...report,
       }),
     );
+    if (copyExitCode(report) !== 0) {
+      console.error(
+        `The copy was applied, but ${report.records_refused.length} record(s) did not fit this environment's collection fields and were left as they were: ${report.records_refused.join(", ")}`,
+      );
+      process.exitCode = copyExitCode(report);
+    }
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
