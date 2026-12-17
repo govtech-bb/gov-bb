@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import type { RootContent } from 'hast'
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { Heading, StatusBanner, Text } from '@govtech-bb/react'
+import { ChangeReviewBanner } from '../components/ChangeReviewBanner'
 import { HelpfulBox } from '../components/HelpfulBox'
 import { MarkdownContent } from '../components/markdown'
 import {
@@ -29,7 +30,12 @@ import {
 import { shouldHideStartLink } from '../lib/hide-start-link'
 import { checkFormAccessible } from '../lib/preview-form-access'
 import { contentSource, getApiV2Page } from '../lib/api-v2-page'
-import type { ContentSource, SerializedContentPage } from '../lib/api-v2-page'
+import type {
+  ApiV2Page,
+  ContentSource,
+  PageRevision,
+  SerializedContentPage,
+} from '../lib/api-v2-page'
 import { apiV2Unavailable, throwIfApiV2Failed } from '../lib/api-v2-unavailable'
 import { contactRefs, getContactRecords } from '../lib/api-v2-collections'
 import type { ContactRecords } from '../lib/api-v2-collections'
@@ -94,7 +100,7 @@ type LoaderData =
       // isn't in the registry, so it sends the page itself.
       kind: 'page'
       url: string
-      page?: SerializedContentPage
+      page?: ApiV2Page
       availableForms: string[]
       underMaintenance: boolean
       /** Whether the form's application window has closed (#1936) — for the
@@ -409,7 +415,7 @@ export const Route = createFileRoute('/$')({
     throw notFound()
   },
   // On the SSR document response, unlike setResponseHeader in a server fn.
-  headers: ({ loaderData }) =>
+  headers: ({ loaderData, match }) =>
     loaderData
       ? {
           'x-content-source':
@@ -418,6 +424,11 @@ export const Route = createFileRoute('/$')({
               : loaderData.kind === 'api-category'
                 ? 'api_v2'
                 : 'static',
+          // A reviewer's render may hold what the public mustn't see, such
+          // as a change not published yet (#4333): no shared cache keeps it.
+          ...(match.context.level !== 'public' && {
+            'Cache-Control': 'private, no-store',
+          }),
         }
       : undefined,
   head: ({ loaderData }) => {
@@ -427,7 +438,9 @@ export const Route = createFileRoute('/$')({
       if (!page) return {}
       const title = page.frontmatter.title
       const { description } = loaderData
-      const isPublic = loaderData.level === 'public'
+      // A reviewer's change isn't published: no canonical, OG or JSON-LD from it.
+      const isPublic =
+        loaderData.level === 'public' && !loaderData.page?.revision
       // Canonical/OG only for indexable pages — a gated page is noindex.
       const seo = isPublic
         ? seoTags(title, description ?? '', `/${page.url}`)
@@ -535,6 +548,7 @@ function ContentRoute() {
         underMaintenance={data.underMaintenance}
         applicationClosed={data.applicationClosed}
         contactRecords={data.contactRecords}
+        revision={data.page?.revision}
       />
     )
   }
@@ -600,6 +614,7 @@ function PageView({
   underMaintenance,
   applicationClosed,
   contactRecords,
+  revision,
 }: {
   page: ContentPage
   availableForms: string[]
@@ -611,6 +626,8 @@ function PageView({
   underMaintenance: boolean
   applicationClosed: boolean
   contactRecords: ContactRecords
+  /** A change not published yet, shown to a reviewer (#4333). */
+  revision?: PageRevision
 }) {
   // A visitor whose level can't see this page's `/start` sub-page (because it's
   // gated above them) sees the online-application method stripped and the
@@ -630,7 +647,12 @@ function PageView({
   })
   return (
     <Shell>
-      {level !== 'public' ? <ReviewBanner level={level} /> : null}
+      {/* One banner: both would disagree about what the public sees. */}
+      {revision ? (
+        <ChangeReviewBanner revision={revision} level={level} />
+      ) : level !== 'public' ? (
+        <ReviewBanner level={level} />
+      ) : null}
       {underMaintenance ? (
         <StatusBanner variant="service" className="mb-s" rounded>
           <p>

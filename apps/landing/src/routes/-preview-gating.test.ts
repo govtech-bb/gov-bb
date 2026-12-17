@@ -847,7 +847,9 @@ describe('$ route api_v2 pages (#2944)', () => {
   })
 
   it('sends x-content-source on every response with loader data', () => {
-    const headers = Route.options.headers as (a: unknown) => unknown
+    const route = Route.options.headers as (a: unknown) => unknown
+    const match = { context: { level: 'public' } }
+    const headers = (args: object) => route({ match, ...args })
     for (const source of ['api_v2', 'api_v2-stale', 'static'])
       expect(headers({ loaderData: { kind: 'page', source } })).toEqual({
         'x-content-source': source,
