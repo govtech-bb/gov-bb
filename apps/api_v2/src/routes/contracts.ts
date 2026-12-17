@@ -49,6 +49,7 @@ import {
 import { PageHistoryEntry } from "../modules/page-history";
 import { PublicPage } from "../modules/page-visibility";
 import { EstateVersion } from "../services/editor-index";
+import { FORM_ID_MAX_LENGTH } from "../form-recipes";
 import {
   expectedVersionFields,
   ExpectedVersionQuery,
@@ -134,15 +135,16 @@ const recordErrors = {
   ...authErrors,
 };
 
-// `forms.form_id`'s length.
-const formParams = z.object({ formId: z.string().min(1).max(100) });
+const formParams = z.object({
+  formId: z.string().min(1).max(FORM_ID_MAX_LENGTH),
+});
 const formStatus = z.object({
   form_id: z.string(),
   under_maintenance: z
     .boolean()
     .describe(
-      "Whether the form is down for maintenance. api v1 reads it on " +
-        "`GET /form-recipes`.",
+      "Whether the form is down for maintenance. `GET /form-recipes` " +
+        "serves it to api v1, which takes the form down once it reads it (#4037).",
     ),
 });
 
@@ -678,6 +680,7 @@ export const SCHEMAS = {
     security: editorSecurity,
     response: {
       200: formStatus,
+      400: error,
       404: error,
       500: error,
       ...authErrors,

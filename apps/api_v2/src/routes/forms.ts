@@ -1,7 +1,10 @@
 import type { FastifyRequest } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Employee } from "../modules/auth";
-import type { FormMaintenance } from "../services/form-maintenance";
+import {
+  FormNotFound,
+  type FormMaintenance,
+} from "../services/form-maintenance";
 import { SCHEMAS } from "./contracts";
 import { storageFailed } from "./responses";
 
@@ -21,9 +24,10 @@ export const editorFormRoutes: FastifyPluginAsyncZod<{
         return reply.status(500).send(storageFailed(request.log, found.error));
       return (
         found.value ??
-        reply
-          .status(404)
-          .send({ error: "not_found", message: `No form with id ${formId}` })
+        reply.status(404).send({
+          error: "not_found",
+          message: new FormNotFound(formId).message,
+        })
       );
     },
   });
