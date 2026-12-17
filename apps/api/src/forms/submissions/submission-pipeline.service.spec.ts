@@ -338,6 +338,62 @@ describe("SubmissionPipelineService", () => {
       });
     });
 
+    // #3666: a hand-made POST could store any value for a choice field, since
+    // its options only drew the page. A radio with no validations block is
+    // the case the old "after required" placement would have missed.
+    describe("an answer that is not one of the field's options", () => {
+      beforeEach(() => {
+        definitionsService.findByFormId.mockResolvedValue(
+          mockContract({
+            steps: [
+              {
+                stepId: "personal-info",
+                elements: [
+                  {
+                    fieldId: "frequency",
+                    label: "How often are you paid?",
+                    htmlType: "radio",
+                    behaviours: [],
+                    options: [
+                      { label: "Weekly", value: "weekly" },
+                      { label: "Monthly", value: "monthly" },
+                    ],
+                  },
+                ],
+                behaviours: [],
+              },
+            ],
+          } as unknown as Partial<ServiceContract>),
+        );
+      });
+
+      const submit = (frequency: unknown) =>
+        service.run({
+          ...baseDto(),
+          values: { "personal-info": { frequency } },
+        });
+
+      it("is refused with a 422 naming the field", async () => {
+        const err = await submit("banana").catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(UnprocessableEntityException);
+        expect(err).toMatchObject({
+          response: {
+            errors: {
+              "personal-info": {
+                frequency: [
+                  "Your earlier answer is no longer an option. Select an answer from the list.",
+                ],
+              },
+            },
+          },
+        });
+      });
+
+      it("accepts a listed answer", async () => {
+        await expect(submit("monthly")).resolves.toBeDefined();
+      });
+    });
+
     it("only validates active primitives — skips hidden fields", async () => {
       const contract = mockContract({
         steps: [

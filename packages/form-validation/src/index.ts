@@ -7,6 +7,7 @@ export type {
 export type { ValidateOptions } from "./validate-fields";
 export { validateFields as validate } from "./validate-fields";
 export { validateField, validateFieldEntries } from "./validate-field";
+export { isChoiceField } from "./invalid-option";
 export { defaultValidationMessage } from "./default-messages";
 export {
   requiredMessageDefect,
