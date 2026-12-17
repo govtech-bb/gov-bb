@@ -234,6 +234,28 @@ describe("a reviewer's read of a public page with an open change", () => {
       { name: "Money", url: "/money" },
       { name: "Severance pay", url: LIVE },
     ]);
+    // Published, the change would hide the page from the public.
+    expect(response.json().visibility).toBe("preview");
+  });
+
+  it("names the page once in its trail when the live tree has since put its proposed parent beneath it", async () => {
+    const guide = await livePage({
+      url: "/money/guide",
+      title: "Guide",
+      visibility: "preview",
+    });
+    const live = await livePage();
+    await change(live, { parent_id: guide.id });
+    // Guide isn't public, so its move is written live.
+    await change(guide, { parent_id: live.id });
+
+    const response = (await reviewerRead()).json();
+
+    expect(response.breadcrumbs).toEqual([
+      { name: "Money", url: "/money" },
+      { name: "Guide", url: "/money/guide" },
+      { name: "Severance pay", url: LIVE },
+    ]);
   });
 
   it("is refused when the live page sits beneath one the reviewer may not see, wherever the change moves it", async () => {

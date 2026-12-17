@@ -145,6 +145,12 @@ export class PageResolution {
           ? view
           : {
               ...view,
+              // Hidden from the public once published, if the change puts it
+              // beneath a page the public can't see, though the trail leaves
+              // that page out.
+              visibility: hiddenFrom("public", page, ancestors.value)
+                ? "preview"
+                : view.visibility,
               revision: {
                 status: revision.value.status,
                 updated_at: revision.value.updatedAt.toISOString(),

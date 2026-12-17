@@ -38,7 +38,9 @@ open change: its `draft` or `submitted` revision, laid over the live page.**
   the change is published.
 - The breadcrumbs and category follow the revision, so the page reads as it
   will after it is published. A page above it that the reviewer may not see
-  (a `draft` one) is left out of the trail.
+  (a `draft` one) is left out of the trail. The response's `visibility` is
+  then `preview`, because publishing the change would hide the page from the
+  public.
 - Whether the reviewer may see the page at all is decided on the live page
   and the pages above it now, not on where the change would put it.
 - `updated_at` is the revision's. `content_updated_at` is the revision's only
