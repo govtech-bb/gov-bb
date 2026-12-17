@@ -158,10 +158,14 @@ describe('a reviewer’s highlights (#4334)', () => {
     ).toBe(button.closest('.review-highlight'))
   })
 
-  it('says when only the formatting changed', async () => {
+  it('says when the text is the same but something else changed', async () => {
     render(<ChangeHighlight before="Fee" after="Fee" />)
     fireEvent.click(screen.getByRole('button'))
-    expect(screen.getByText('Only the formatting changed.')).toBeTruthy()
+    expect(
+      screen.getByText(
+        'The text is the same. Something else in this block changed.',
+      ),
+    ).toBeTruthy()
   })
 
   it('stays closed after a click on a summary or label, or at the end of a text selection', () => {

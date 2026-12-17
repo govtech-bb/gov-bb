@@ -82,10 +82,22 @@ function textOf(node: RootContent): string {
   if (tagName === 'br') return '\n'
   if (tagName === 'img')
     return `Image: ${String(properties.alt || 'no description')} (${String(properties.src)})`
+  // A legacy `<contact>` holds all it shows as properties.
+  if (tagName === 'contact')
+    return [
+      properties.label,
+      properties.number,
+      properties.tel && `(${String(properties.tel)})`,
+      properties.emergency !== undefined && properties.emergency !== false
+        ? '(emergency number)'
+        : undefined,
+    ]
+      .filter((part) => typeof part === 'string' && part !== '')
+      .join(' ')
   if (tagName === 'contact-record')
     return `Contact details from ${String(properties.collection)}: ${String(properties.record)} (${String(properties.fields)})`
   const text = node.children.map(textOf).join('')
-  if (tagName === 'a') {
+  if (tagName === 'a' || tagName === 'link-button') {
     const to =
       properties.href ??
       (properties.dataFormId && `online form ${String(properties.dataFormId)}`)

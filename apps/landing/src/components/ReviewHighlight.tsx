@@ -99,7 +99,9 @@ export function ChangeHighlight({
       panel={
         <>
           {before === after ? (
-            <p className="mb-xs">Only the formatting changed.</p>
+            <p className="mb-xs">
+              The text is the same. Something else in this block changed.
+            </p>
           ) : null}
           <dl className="space-y-xs">
             <dt className="font-bold">Before</dt>

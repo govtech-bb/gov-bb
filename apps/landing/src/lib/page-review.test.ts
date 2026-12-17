@@ -121,6 +121,36 @@ describe('compareBodies (#4334)', () => {
     })
   })
 
+  it('shows where a button goes, so a changed button address is seen', async () => {
+    expect(
+      await compare(
+        ':::action{href="/old"}\nApply\n:::',
+        ':::action{href="/new"}\nApply\n:::',
+      ),
+    ).toEqual({
+      blocks: [{ before: 'Apply (/old)', after: 'Apply (/new)' }],
+      removed: [],
+    })
+  })
+
+  it('shows the number a legacy contact holds, so a changed number is seen', async () => {
+    const contact = (number: string) =>
+      `<contacts>\n<contact label="DEM Emergency Line" number="${number}" tel="tel:+1${number.replaceAll('-', '')}" emergency></contact>\n</contacts>`
+    expect(
+      await compare(contact('246-438-7575'), contact('246-438-7576')),
+    ).toEqual({
+      blocks: [
+        {
+          before:
+            'DEM Emergency Line 246-438-7575 (tel:+12464387575) (emergency number)',
+          after:
+            'DEM Emergency Line 246-438-7576 (tel:+12464387576) (emergency number)',
+        },
+      ],
+      removed: [],
+    })
+  })
+
   it('names the record a contact block shows', async () => {
     expect(
       await compare(
