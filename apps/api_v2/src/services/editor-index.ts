@@ -79,7 +79,7 @@ export class EditorIndex {
     );
   }
 
-  /** All stored page paths and unambiguous bare-slug redirects, regardless of visibility or category. */
+  /** All stored page paths, unambiguous bare-slug redirects and the tool routes whose page is stored, regardless of visibility or category. */
   async pagePaths(): Promise<Result<string[], ContentStoreUnavailable>> {
     const pages = await this.reads.indexedPages();
     if (!pages.ok) return pages;

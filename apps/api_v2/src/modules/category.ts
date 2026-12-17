@@ -104,13 +104,21 @@ export const RESERVED_CATEGORY_PATHS: readonly string[] = [
   "/pensions-and-gratuities/calculate-your-pension",
 ];
 /**
- * Landing's tool routes that are code, not stored pages, each with the page it is gated on (`gateOnContentUrl`): the
- * route works while that page is stored. A route gated on its own url, such as the StormReady checklist, is not here.
+ * Landing's tool routes that are code, not stored pages, each with the page it is gated on (`gateOnContentUrl`), directly
+ * or through its layout: the route works while that page is stored. A route gated on its own url, such as the StormReady checklist, is not here.
  */
 export const TOOL_ROUTES: readonly { route: string; page: string }[] = [
   {
     route: "/business-trade/crop-over-permits/form",
     page: "/business-trade/crop-over-permits",
+  },
+  {
+    route: "/health-and-emergency-services/find-an-emergency-shelter/find",
+    page: "/health-and-emergency-services/find-an-emergency-shelter",
+  },
+  {
+    route: "/health-and-emergency-services/find-an-emergency-shelter/guidance",
+    page: "/health-and-emergency-services/find-an-emergency-shelter",
   },
   {
     route: "/health-and-emergency-services/find-an-open-pharmacy/find",
