@@ -368,6 +368,8 @@ erDiagram
 | GET      | `/services`                            | Employee service index, grouped by `parent_id`                         |
 | GET      | `/editor/site-pages`                   | Employee; uncategorised root pages in every visibility                 |
 | GET      | `/editor/forms`                        | Employee; every stored form's id and title, by title                   |
+| GET      | `/forms/:formId`                       | Employee; whether the form is down for maintenance                     |
+| PUT      | `/forms/:formId/maintenance`           | Approver; take the form down or bring it back, no review (#4036)       |
 | GET      | `/services/:id`                        | Employee; one service's pages with their roles, entry first            |
 | GET      | `/editor/categories`                   | Employee; every shared category, counts, address protection and stamps |
 | POST     | `/editor/categories`                   | Approver; append a category or subcategory                             |
