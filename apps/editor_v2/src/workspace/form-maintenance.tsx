@@ -74,7 +74,8 @@ export function FormMaintenance({ api, formId }: { api: EditorApi; formId: strin
   const maintainer = permissions?.includes("forms:maintain") ?? false;
   // They couldn't be read: say so, rather than that it's only for approvers
   const unchecked = !permissions && permissionsRead.errorUpdateCount > 0;
-  const [confirming, setConfirming] = useState(false);
+  // What the open dialog asks for, fixed when it opens: true takes the form down. A later read can't turn it around
+  const [target, setTarget] = useState<boolean>();
 
   // Setting the flag is idempotent, so trying again after an unanswered request is safe
   const change = useMutation({
@@ -84,7 +85,7 @@ export function FormMaintenance({ api, formId }: { api: EditorApi; formId: strin
       // A read sent before the change mustn't land after it and show the old state
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, saved);
-      setConfirming(false);
+      setTarget(undefined);
       toast(saved.under_maintenance ? "Form taken down" : "Form brought back", {
         description: "It can take about 2 minutes to change on the site.",
       });
@@ -113,6 +114,12 @@ export function FormMaintenance({ api, formId }: { api: EditorApi; formId: strin
     );
 
   const down = form.data.under_maintenance;
+
+  // A read since the dialog opened shows the form already as asked, so nothing is left to confirm
+  if (target === down && !change.isPending) setTarget(undefined);
+
+  // While closed, what the button would ask
+  const takingDown = target ?? !down;
 
   const messages =
     change.error instanceof ApiFailure && change.error.status === 404
@@ -145,26 +152,28 @@ export function FormMaintenance({ api, formId }: { api: EditorApi; formId: strin
           className="self-start"
           onClick={() => {
             change.reset();
-            setConfirming(true);
+            setTarget(!down);
           }}
         >
           {down ? "Bring form back…" : "Take form down…"}
         </Button>
       )}
       <ConfirmDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        title={down ? "Bring this form back?" : "Take this form down?"}
+        open={target !== undefined}
+        onOpenChange={(open) => {
+          if (!open) setTarget(undefined);
+        }}
+        title={takingDown ? "Take this form down?" : "Bring this form back?"}
         description={`${
-          down
-            ? "The page’s Start button shows again and the maintenance notice goes."
-            : "The page stays up, but its Start button is hidden and a notice says the form is under maintenance."
+          takingDown
+            ? "The page stays up, but its Start button is hidden and a notice says the form is under maintenance."
+            : "The page’s Start button shows again and the maintenance notice goes."
         } It can take about 2 minutes to change on the site.`}
-        confirmLabel={down ? "Bring form back" : "Take form down"}
+        confirmLabel={takingDown ? "Take form down" : "Bring form back"}
         variant="accent"
         pending={change.isPending}
         error={messages.length > 0 && <ApiProblemText messages={messages} />}
-        onConfirm={() => change.mutate(!down)}
+        onConfirm={() => change.mutate(takingDown)}
       />
     </div>
   );

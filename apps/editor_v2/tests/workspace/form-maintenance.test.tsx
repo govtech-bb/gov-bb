@@ -342,6 +342,44 @@ test("a read sent before a change can't bring back the status from before it", a
   expect(button("Bring form back…")).toBeDefined();
 });
 
+test.each([
+  { name: "taking the form down", from: false, opens: "Take form down…" },
+  { name: "bringing the form back", from: true, opens: "Bring form back…" },
+])(
+  "a read while $name waits for confirmation, showing it already done, closes the dialog and sends nothing",
+  async ({ from, opens }) => {
+    const sent: unknown[] = [];
+
+    server.use(
+      signedIn(["content:read", "forms:maintain"]),
+      form(from),
+      http.put("/forms/{formId}/maintenance", async ({ params, request, response }) => {
+        const body = await request.json();
+
+        sent.push(body);
+
+        return response(200).json({
+          form_id: params.formId,
+          under_maintenance: body.under_maintenance,
+        });
+      }),
+    );
+    const client = await show();
+
+    await waitFor(() => expect(button(opens)).toBeDefined());
+    await act(async () => button(opens)?.click());
+    await waitFor(() => expect(dialog()).not.toBeNull());
+
+    // Someone else did it meanwhile, and the version poll reads the form again
+    server.use(form(!from));
+    await act(() => client.invalidateQueries({ queryKey: ["content"] }));
+
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(sent).toEqual([]);
+    expect(text()).toContain(from ? "Open" : "Under maintenance");
+  },
+);
+
 const PAGE_ID = "44444444-4444-4444-8444-444444444444";
 
 /** A public page that starts a form. */
