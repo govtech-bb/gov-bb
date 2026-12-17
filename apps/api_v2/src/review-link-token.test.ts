@@ -9,7 +9,12 @@ import type { FastifyInstance } from "fastify";
 import type { Database } from "./db";
 import { UserId, type Employee } from "./modules/auth";
 import { Redacted } from "./modules/redacted";
-import { PageDocument, withDefaults, type EditorPage } from "./modules/page";
+import {
+  PageDocument,
+  withDefaults,
+  type EditorPage,
+  type PageId,
+} from "./modules/page";
 import { categories } from "./schema";
 import {
   aPage,
@@ -93,7 +98,7 @@ const draftOf = async (page: { id: string; version: number }) => {
   return response;
 };
 
-const submitted = async (page: { id: string; version: number }) => {
+const submitted = async (page: { id: PageId; version: number }) => {
   const draft = (await draftOf(page)).json<EditorPage>();
   return expectOk(
     await services.editing.submit(page.id, draft.version, TEST_EDITOR),
