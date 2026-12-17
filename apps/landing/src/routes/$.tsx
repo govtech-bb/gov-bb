@@ -37,6 +37,7 @@ import type {
   SerializedContentPage,
 } from '../lib/api-v2-page'
 import { apiV2Unavailable, throwIfApiV2Failed } from '../lib/api-v2-unavailable'
+import type { PageReview } from '../lib/page-review'
 import { contactRefs, getContactRecords } from '../lib/api-v2-collections'
 import type { ContactRecords } from '../lib/api-v2-collections'
 import {
@@ -549,6 +550,7 @@ function ContentRoute() {
         applicationClosed={data.applicationClosed}
         contactRecords={data.contactRecords}
         revision={data.page?.revision}
+        review={data.page?.review}
       />
     )
   }
@@ -615,6 +617,7 @@ function PageView({
   applicationClosed,
   contactRecords,
   revision,
+  review,
 }: {
   page: ContentPage
   availableForms: string[]
@@ -628,6 +631,8 @@ function PageView({
   contactRecords: ContactRecords
   /** A change not published yet, shown to a reviewer (#4333). */
   revision?: PageRevision
+  /** What that change highlights (#4334). */
+  review?: PageReview
 }) {
   // A visitor whose level can't see this page's `/start` sub-page (because it's
   // gated above them) sees the online-application method stripped and the
@@ -649,7 +654,7 @@ function PageView({
     <Shell>
       {/* One banner: both would disagree about what the public sees. */}
       {revision ? (
-        <ChangeReviewBanner revision={revision} level={level} />
+        <ChangeReviewBanner revision={revision} level={level} review={review} />
       ) : level !== 'public' ? (
         <ReviewBanner level={level} />
       ) : null}
@@ -667,11 +672,14 @@ function PageView({
         </StatusBanner>
       ) : null}
       <MarkdownContent
+        // A new page starts with every highlight's panel closed.
+        key={page.url}
         hast={page.hast}
         frontmatter={page.frontmatter}
         availableForms={new Set(availableForms)}
         hideStartLink={hideStartLink}
         contactRecords={contactRecords}
+        review={review}
       />
     </Shell>
   )

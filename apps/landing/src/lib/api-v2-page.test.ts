@@ -904,6 +904,69 @@ describe('loadApiV2Page', () => {
     // Both reviewer reads went to api_v2; the second public read was cached.
     expect(fetchImpl).toHaveBeenCalledTimes(3)
   })
+
+  it('gives a reviewer what the change highlights, naming the live category from the public read (#4334)', async () => {
+    const crumb = (name: string, url: string) => ({ name, url })
+    const fetchImpl = vi.fn<typeof fetch>(async (_url, init) =>
+      new Headers(init?.headers).get('x-preview-token') === 'secret'
+        ? jsonResponse(
+            200,
+            pageBody({
+              body_markdown: 'New.',
+              category: 'travel',
+              breadcrumbs: [crumb('Travel', '/travel'), crumb('B', '/x')],
+              revision: {
+                status: 'draft',
+                changes: [
+                  { field: 'category_id', live: 'id-1', proposed: 'id-2' },
+                  { field: 'body_markdown', live: 'Old.', proposed: 'New.' },
+                ],
+              },
+            }),
+            { 'Cache-Control': 'no-store' },
+          )
+        : jsonResponse(
+            200,
+            pageBody({
+              body_markdown: 'Old.',
+              breadcrumbs: [crumb('Family', '/family'), crumb('B', '/x')],
+            }),
+            { 'Cache-Control': 'public, max-age=60' },
+          ),
+    )
+    const cache = createApiV2Cache(createApiV2Breaker())
+    const load = (token?: string) =>
+      loadApiV2Page(cache, BASE, '/x', undefined, token, fetchImpl)
+
+    expect(await load('secret')).toMatchObject({
+      kind: 'page',
+      page: {
+        review: {
+          blocks: [{ index: 0, before: 'Old.', after: 'New.' }],
+          removed: [],
+          fields: [{ label: 'Category', before: 'Family', after: 'Travel' }],
+        },
+      },
+    })
+    const visitor = await load()
+    expect(visitor.kind === 'page' && visitor.page).not.toHaveProperty('review')
+    // The reviewer's live read was the public's, so the visitor's came from the cache.
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+  })
+
+  it("reads only the reviewer's page for a change that doesn't move it (#4334)", async () => {
+    const fetchImpl = openChangeApi()
+    const result = await loadApiV2Page(
+      createApiV2Cache(createApiV2Breaker()),
+      BASE,
+      '/x',
+      undefined,
+      'secret',
+      fetchImpl,
+    )
+    expect(result).toMatchObject({ page: { review: { title: 'Live' } } })
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('fromApiV2', () => {

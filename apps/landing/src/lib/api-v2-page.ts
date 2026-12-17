@@ -11,6 +11,8 @@ import { apiV2Breaker, readApiV2 } from './api-v2-reader'
 import { createVersionWatch, fetchSiteVersion } from './api-v2-version'
 import type { Frontmatter, ViewLevel } from './frontmatter'
 import { COOKIE_NAME, levelFromCookie } from './preview'
+import { reviewOf } from './page-review'
+import type { PageReview } from './page-review'
 
 /**
  * Pages from api_v2 (#2944). When `VITE_API_V2_URL` is set, the catch-all asks
@@ -163,6 +165,8 @@ export type ApiV2Page = SerializedContentPage & {
   breadcrumbs: PageResponse['breadcrumbs']
   /** The unpublished change this page shows a reviewer (#4333). */
   revision?: PageRevision
+  /** What that change highlights, against the live page (#4334). */
+  review?: PageReview
 }
 
 /**
@@ -480,7 +484,33 @@ export function loadApiV2Page(
   fetchImpl: typeof fetch = fetch,
 ): Promise<ApiV2Result> {
   if (previewToken)
-    return resolveApiV2Page(base, url, fetchImpl, landingToken, previewToken)
+    return resolveApiV2Page(
+      base,
+      url,
+      fetchImpl,
+      landingToken,
+      previewToken,
+    ).then(async (result) => {
+      if (result.kind !== 'page' || !result.page.revision) return result
+      const page = { ...result.page, revision: result.page.revision }
+      // The live page, read as the public reads it, names where a change
+      // that moves the page moves it from (#4334).
+      const readLive = async () => {
+        const live = await loadApiV2Page(
+          cache,
+          base,
+          url,
+          landingToken,
+          undefined,
+          fetchImpl,
+        )
+        return live.kind === 'page' ? live.page : undefined
+      }
+      return {
+        ...result,
+        page: { ...page, review: await reviewOf(page, readLive) },
+      }
+    })
   return cache.get(url, () =>
     resolveApiV2Page(base, url, fetchImpl, landingToken),
   )

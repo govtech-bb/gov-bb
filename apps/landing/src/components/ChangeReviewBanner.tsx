@@ -1,6 +1,7 @@
 import { Link, StatusBanner } from '@govtech-bb/react'
 import type { PageRevision } from '../lib/api-v2-page'
 import type { ViewLevel } from '../lib/frontmatter'
+import type { PageReview } from '../lib/page-review'
 
 const STATUS: Record<PageRevision['status'], string> = {
   draft: 'The change is still being written.',
@@ -17,10 +18,18 @@ const STATUS: Record<PageRevision['status'], string> = {
 export function ChangeReviewBanner({
   revision,
   level,
+  review,
 }: {
   revision: PageRevision
   level: ViewLevel
+  /** What the change highlights, and the other changes it makes (#4334). */
+  review?: PageReview
 }) {
+  const highlights =
+    review &&
+    (review.title !== undefined ||
+      review.blocks.length > 0 ||
+      review.removed.length > 0)
   return (
     <StatusBanner
       variant="beta"
@@ -39,6 +48,26 @@ export function ChangeReviewBanner({
           : 'The public cannot see this change.'}
       </p>
       <p>{STATUS[revision.status]}</p>
+      {highlights ? (
+        <p>
+          The changes on the page are highlighted. Select a highlight to see the
+          text before and after.
+        </p>
+      ) : null}
+      {review?.fields.length ? (
+        <>
+          <p className="font-bold">Other changes</p>
+          <dl className="space-y-xs">
+            {review.fields.map(({ label, before, after }, index) => (
+              <div key={index}>
+                <dt className="font-bold">{label}</dt>
+                <dd className="wrap-anywhere">{`Before: ${before}`}</dd>
+                <dd className="wrap-anywhere">{`After: ${after}`}</dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      ) : null}
       <p>
         <Link href="?preview=exit">Stop previewing</Link> to see the site as the
         public sees it.
