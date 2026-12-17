@@ -16,6 +16,7 @@
  * It works in an isolated test database it creates and drops, so a developer's
  * own `form_submissions` / `form_drafts` are never touched.
  */
+import { randomUUID } from "node:crypto";
 import { ConfigService } from "@nestjs/config";
 import { DataSource } from "typeorm";
 import {
@@ -39,7 +40,9 @@ const SERVER = {
   username: process.env.DB_USERNAME,
   password: process.env.DB_PASSWORD,
 };
-const TEST_DB = `upload_cleanup_itest_${process.pid}`;
+// Unique per run: a pid alone can repeat across containers sharing one server,
+// and this suite must never drop a database another run created.
+const TEST_DB = `upload_cleanup_itest_${randomUUID().replaceAll("-", "").slice(0, 16)}`;
 
 // A well-formed submission upload key (matches SUBMISSION_KEY_PATTERN).
 const uploadKey = (name: string) =>
@@ -67,6 +70,9 @@ const OLD = new Date("2026-01-01T00:00:00.000Z");
   () => {
     let admin: DataSource;
     let db: DataSource;
+    // Set only once CREATE DATABASE succeeds, so teardown drops nothing it
+    // didn't create.
+    let created = false;
 
     beforeAll(async () => {
       // An isolated database so a developer's real tables are never touched.
@@ -77,8 +83,8 @@ const OLD = new Date("2026-01-01T00:00:00.000Z");
         synchronize: false,
       });
       await admin.initialize();
-      await admin.query(`DROP DATABASE IF EXISTS "${TEST_DB}" WITH (FORCE)`);
       await admin.query(`CREATE DATABASE "${TEST_DB}"`);
+      created = true;
 
       db = new DataSource({
         ...SERVER,
@@ -93,26 +99,40 @@ const OLD = new Date("2026-01-01T00:00:00.000Z");
         await db.query(
           `CREATE TABLE "${table}" (
              "id" bigserial PRIMARY KEY,
-             "created_at" timestamptz NOT NULL DEFAULT now(),
+             "created_at" TIMESTAMP NOT NULL DEFAULT now(),
              "values" jsonb NOT NULL
            )`,
         );
       }
       // Apply the REAL GIN-index migration, so the test exercises the shipped index.
       const qr = db.createQueryRunner();
-      await new AddUploadKeyGinIndexes1796486400000().up(qr);
-      await qr.release();
+      try {
+        await new AddUploadKeyGinIndexes1796486400000().up(qr);
+      } finally {
+        await qr.release();
+      }
     }, 60_000);
 
     afterAll(async () => {
       if (db?.isInitialized) await db.destroy();
       if (admin?.isInitialized) {
-        await admin.query(`DROP DATABASE IF EXISTS "${TEST_DB}" WITH (FORCE)`);
+        if (created) {
+          await admin.query(
+            `DROP DATABASE IF EXISTS "${TEST_DB}" WITH (FORCE)`,
+          );
+        }
         await admin.destroy();
       }
     });
 
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
     beforeEach(async () => {
+      // S3 is mocked, so deletes are expected: pin the mode against a
+      // developer's UPLOAD_CLEANUP_DRY_RUN (read in the service's constructor).
+      vi.stubEnv("UPLOAD_CLEANUP_DRY_RUN", "false");
       s3Mock.reset();
       await db.query(`TRUNCATE "form_submissions", "form_drafts"`);
       // Echo each delete call's objects so `deleted` reflects the real set.
@@ -184,10 +204,10 @@ const OLD = new Date("2026-01-01T00:00:00.000Z");
 
     it("keeps a key referenced by a submission created AFTER the oldest stale upload", async () => {
       // The submissions branch bounds on `created_at >= oldestStale`. Every other
-      // row here sits exactly on OLD, so this is the only test that distinguishes
-      // `>=` from `<=` / no bound: a submission made after the oldest stale upload
-      // must still spare its file. Flipping the bound to `<=` would delete the
-      // attachments of every recent citizen submission.
+      // row here sits exactly on OLD, so this test is what tells `>=` from `<=`:
+      // a submission made after the oldest stale upload must still spare its
+      // file. Flipping the bound to `<=` would delete the attachments of every
+      // recent citizen submission. The next test covers a missing bound.
       const key = uploadKey("recent-submission.pdf");
       listStale([key]);
       await insert(
@@ -200,6 +220,24 @@ const OLD = new Date("2026-01-01T00:00:00.000Z");
 
       expect(counts.kept).toBe(1);
       expect(deletedKeys()).toEqual([]);
+    });
+
+    it("does not count a submission created BEFORE the oldest stale upload (the bound is applied)", async () => {
+      // Can't happen for real (a file is uploaded before its submission); this
+      // pins that the bound is applied at all. Without it, this row would count
+      // as a reference and its key would be kept.
+      const key = uploadKey("before-cutoff.pdf");
+      listStale([key]);
+      await insert(
+        "form_submissions",
+        nestedValues(key),
+        new Date("2025-12-30T00:00:00.000Z"), // before OLD (2026-01-01)
+      );
+
+      const counts = await makeService().run();
+
+      expect(counts.kept).toBe(0);
+      expect(deletedKeys()).toEqual([key]);
     });
 
     it("the service's OWN reference query uses both GIN indexes (catches expression drift)", async () => {
@@ -221,16 +259,17 @@ const OLD = new Date("2026-01-01T00:00:00.000Z");
       const [sql, params] = call!;
 
       const qr = db.createQueryRunner();
-      await qr.startTransaction();
-      // Force the planner off a seq scan so the EXPLAIN proves the index is
-      // usable for the service's exact query shape.
-      await qr.query(`SET LOCAL enable_seqscan = off`);
-      const plan: { "QUERY PLAN": string }[] = await qr.query(
-        `EXPLAIN ${sql}`,
-        params,
-      );
-      await qr.rollbackTransaction();
-      await qr.release();
+      let plan: { "QUERY PLAN": string }[];
+      try {
+        await qr.startTransaction();
+        // Force the planner off a seq scan so the EXPLAIN proves the index is
+        // usable for the service's exact query shape.
+        await qr.query(`SET LOCAL enable_seqscan = off`);
+        plan = await qr.query(`EXPLAIN ${sql}`, params);
+      } finally {
+        if (qr.isTransactionActive) await qr.rollbackTransaction();
+        await qr.release();
+      }
 
       const text = plan.map((r) => r["QUERY PLAN"]).join("\n");
       expect(text).toContain(
