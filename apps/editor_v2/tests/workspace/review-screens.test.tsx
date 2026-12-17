@@ -986,6 +986,16 @@ const discardButton = () =>
   );
 
 /**
+ * Opens the discard dialog. The screen offers the discard only once the change and the signed-in employee it read
+ * again have rendered, and the dialog's buttons render after the click, so each is waited for before it's used.
+ */
+async function openDiscard() {
+  await until(() => expect(discardButton()).toBeDefined());
+  await act(async () => discardButton()!.click());
+  await until(() => expect(button("Discard change")).toBeDefined());
+}
+
+/**
  * Opens `screen` with `change` waiting on a page at `waitingPage`. A discard lands by default; `land` makes the page
  * read back as discarded, for answers a test sets itself.
  */
@@ -1036,14 +1046,14 @@ test.each([
   async ({ change, roles, offered }) => {
     await renderChange("queue", change, roles);
 
-    expect(!!discardButton()).toBe(offered);
+    await until(() => expect(!!discardButton()).toBe(offered));
   },
 );
 
 test("the submitter discards a change from the queue after confirming, at the page's version, and its row goes", async () => {
   const { server } = await renderChange("queue");
 
-  await act(async () => discardButton()!.click());
+  await openDiscard();
   await until(() => expect(dialog()?.textContent).toContain("Discard this change?"));
   expect(dialog()?.textContent).toContain("removed from the review queue");
   await press("Discard change");
@@ -1064,8 +1074,7 @@ test("the submitter discards a change from the queue after confirming, at the pa
 test("cancelling a discard from the queue changes nothing", async () => {
   const { server } = await renderChange("queue");
 
-  await act(async () => discardButton()!.click());
-  await until(() => expect(dialog()).not.toBeNull());
+  await openDiscard();
   await press("Cancel");
   await until(() => expect(dialog()).toBeNull());
 
@@ -1090,7 +1099,7 @@ test.each([
   const { server } = await renderChange("queue");
   server.answer(() => Response.json(refused.body, { status: refused.status }));
 
-  await act(async () => discardButton()!.click());
+  await openDiscard();
   await press("Discard change");
 
   await until(() => expect(dialog()?.textContent).toContain(refused.says));
@@ -1104,7 +1113,7 @@ test("a discard from the queue whose answer was lost is confirmed by reading the
     throw new TypeError("Lost response");
   });
 
-  await act(async () => discardButton()!.click());
+  await openDiscard();
   await press("Discard change");
 
   await until(() => expect(text()).toContain("Nothing is waiting for review"));
@@ -1123,7 +1132,7 @@ test("a discard from the queue that can't be confirmed sends the same request wh
     return Response.json(livePage);
   });
 
-  await act(async () => discardButton()!.click());
+  await openDiscard();
   await press("Discard change");
   await until(() => expect(button("Check again")).toBeDefined());
   expect(dialog()?.textContent).toContain("We couldn’t tell whether that went through.");
@@ -1182,14 +1191,14 @@ test.each([
   async ({ change, roles, offered }) => {
     await renderChange("review", change, roles);
 
-    expect(!!discardButton()).toBe(offered);
+    await until(() => expect(!!discardButton()).toBe(offered));
   },
 );
 
 test("the submitter discards a change from the review screen, which then says so and leads back", async () => {
   const { server } = await renderChange("review");
 
-  await act(async () => discardButton()!.click());
+  await openDiscard();
   await until(() => expect(dialog()?.textContent).toContain("Discard this change?"));
   await press("Discard change");
 
@@ -1248,7 +1257,7 @@ test("a page in a service leads back to it in its service after a discard", asyn
     return Response.json(inService);
   });
 
-  await act(async () => discardButton()!.click());
+  await openDiscard();
   await press("Discard change");
 
   await until(() =>
@@ -1262,8 +1271,7 @@ test("a page in a service leads back to it in its service after a discard", asyn
 test("cancelling a discard from the review screen changes nothing", async () => {
   const { server } = await renderChange("review");
 
-  await act(async () => discardButton()!.click());
-  await until(() => expect(dialog()).not.toBeNull());
+  await openDiscard();
   await press("Cancel");
   await until(() => expect(dialog()).toBeNull());
 
@@ -1287,7 +1295,7 @@ test.each([
   const { server } = await renderChange("review");
   server.answer(() => Response.json(refused.body, { status: refused.status }));
 
-  await act(async () => discardButton()!.click());
+  await openDiscard();
   await press("Discard change");
 
   await until(() => expect(dialog()?.textContent).toContain("Changed elsewhere."));
@@ -1299,7 +1307,7 @@ test("a change that went from the queue before its discard was sent sends nothin
   // Published, rejected or discarded elsewhere since the queue was read
   server.replace(null);
 
-  await act(async () => discardButton()!.click());
+  await openDiscard();
   await press("Discard change");
 
   await until(() =>
@@ -1316,7 +1324,7 @@ test("a discard from the review screen whose answer was lost is confirmed by rea
     throw new TypeError("Lost response");
   });
 
-  await act(async () => discardButton()!.click());
+  await openDiscard();
   await press("Discard change");
 
   await until(() => expect(text()).toContain("The page is back to its live content."));
