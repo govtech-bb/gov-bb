@@ -1,6 +1,6 @@
 /**
  * Content import, the second half of copy-down:
- * `node dist/src/import-content.js --from <file, https url or s3://bucket/key> [--dry-run] [--expect <snapshot hash>]`.
+ * `node dist/src/import-content.js --from <file, https url or s3://bucket/key> [--dry-run] [--expect <snapshot hash>] [--allow-deletes]`.
  *
  * Runs inside the deployed image with the API's database settings, in an
  * environment whose content is a copy (staging, sandbox). It makes this
@@ -37,6 +37,7 @@ async function main(): Promise<void> {
       from: { type: "string" },
       "dry-run": { type: "boolean", default: false },
       expect: { type: "string" },
+      "allow-deletes": { type: "boolean", default: false },
     },
   });
   if (!values.from) {
@@ -148,8 +149,11 @@ async function main(): Promise<void> {
       .parse(target.rows[0]);
     console.log(`database: ${database} host: ${host ?? "local socket"}`);
 
+    // A copy that would remove more than a tenth of the pages here is more
+    // likely a bad export than an intended change, so it has to be allowed.
     const report = await applyContent(db, snapshot, {
       dryRun: values["dry-run"],
+      ...(values["allow-deletes"] ? {} : { maxPageDeleteShare: 0.1 }),
     });
     console.log(
       JSON.stringify({
@@ -157,9 +161,14 @@ async function main(): Promise<void> {
         ...report,
       }),
     );
+    if (report.over_delete_limit) {
+      console.error(
+        `A copy would delete ${report.pages.deleted} pages here, more than a tenth of them. It will refuse unless it is run with --allow-deletes.`,
+      );
+    }
     if (copyExitCode(report) !== 0) {
       console.error(
-        `The copy was applied, but ${report.records_refused.length} record(s) did not fit this environment's collection fields and were left as they were: ${report.records_refused.join(", ")}`,
+        `The copy was applied, but some of it was left out. Records that did not fit this environment's collection fields, left as they were: ${report.records_refused.join(", ") || "none"}. Collections whose definition was not accepted: ${report.collections_skipped.join(", ") || "none"}.`,
       );
       process.exitCode = copyExitCode(report);
     }

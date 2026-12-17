@@ -779,9 +779,16 @@ content, and each copy replaces what was saved there. Two commands do it,
 both compiled into the image and run inside the live container, as the
 estate import is.
 
-**What travels:** categories, live pages, redirects and collection records.
-**What never does:** people, sessions, roles, the history, pending revisions,
-form recipes and a collection's field list.
+**What travels:** categories, live pages, redirects and collection records,
+and the definition of a collection the target does not have. **What never
+does:** people, sessions, roles, the history, pending revisions, form recipes
+and the field list of a collection the target already has.
+
+**What a copy leaves alone:** a page or record that is in this build's seed
+data and that prod has never had. It arrived with code prod does not run
+yet, such as a new tool's page, and the report lists it under
+`kept_ahead_of_source`. Anything prod once had and no longer shows is still
+removed.
 
 1. **In prod, export.** It only reads.
 
@@ -810,7 +817,10 @@ form recipes and a collection's field list.
    created, updated, deleted and left alone, how many pending revisions it
    removed, and anything it skipped. If a record does not fit the target's
    collection fields, the copy is still applied and that record is left as
-   it was, but the command exits 2 so the run raises an alarm. A second run of the same snapshot
+   it was, but the command exits 2 so the run raises an alarm. The same
+   goes for a collection whose definition this environment will not accept.
+   A copy that would delete more than a tenth of the pages here refuses
+   unless it is given `--allow-deletes`; a dry run says when that applies. A second run of the same snapshot
    changes nothing.
 
 `CONTENT_COPIED_FROM=prod` marks an environment as a copy. Staging and

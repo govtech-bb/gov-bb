@@ -8,7 +8,8 @@
 # sets.
 #
 # It is a dry run unless "apply" is ticked. A dry run reports what a copy
-# would change and writes nothing.
+# would change and writes nothing. To apply, paste the snapshot hash the dry
+# run printed into "expect", so every copy is tied to a dry run somebody read.
 #
 # This workflow does not run prod's export. Until prod has a deploy role this
 # repository may use, start the export as alpha-infra's runbook describes
@@ -31,9 +32,13 @@ on:
         type: boolean
         default: false
       expect:
-        description: With apply, the snapshot hash the dry run printed. The copy refuses if the snapshot has changed since.
+        description: Needed with apply. The snapshot hash the dry run printed, so the copy is the one somebody read. It refuses if the snapshot has changed since.
         type: string
         required: false
+      allow_deletes:
+        description: With apply, let the copy delete more than a tenth of the pages there. Only after reading the dry run.
+        type: boolean
+        default: false
 
 permissions:
   id-token: write # assume the deploy role via OIDC
@@ -61,6 +66,7 @@ jobs:
       LOG_GROUP: /ecs/api-v2-${{ inputs.environment }}
       APPLY: ${{ inputs.apply }}
       EXPECT: ${{ inputs.expect }}
+      ALLOW_DELETES: ${{ inputs.allow_deletes }}
     steps:
       - name: Only from main
         if: github.ref != 'refs/heads/main'
@@ -92,15 +98,12 @@ jobs:
             --output json)
           if [ "$APPLY" = "true" ]; then
             MODE="copy"
-            if [ -n "$EXPECT" ]; then
-              if ! [[ "$EXPECT" =~ ^[0-9a-f]{40}$ ]]; then
-                echo "::error::expect must be the 40 character snapshot hash a dry run printed."
-                exit 1
-              fi
-              OVERRIDES=$(jq -c --arg hash "$EXPECT" '{containerOverrides: [{name: .name, command: (.command + ["--expect", $hash])}]}' <<<"$CONTAINER")
-            else
-              OVERRIDES='{}'
+            if ! [[ "$EXPECT" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::To apply, run a dry run first and paste the 40 character snapshot hash it printed into expect."
+              exit 1
             fi
+            EXTRA=$(jq -nc --arg hash "$EXPECT" --arg deletes "$ALLOW_DELETES" '["--expect", $hash] + (if $deletes == "true" then ["--allow-deletes"] else [] end)')
+            OVERRIDES=$(jq -c --argjson extra "$EXTRA" '{containerOverrides: [{name: .name, command: (.command + $extra)}]}' <<<"$CONTAINER")
           else
             MODE="dry run"
             OVERRIDES=$(jq -c '{containerOverrides: [{name: .name, command: (.command + ["--dry-run"])}]}' <<<"$CONTAINER")

@@ -39,16 +39,26 @@ copy replaces.**
    and only reads. It writes a snapshot of the live content. `import-content`
    runs in staging or sandbox and makes that database match the snapshot.
 3. **What travels.** Categories, live pages, redirects and collection
-   records. Rows are matched by what an editor would call them (a page's
+   records, and the definition of any collection the target does not have
+   (since #3681 a collection can be made in prod's editor, so no code
+   defines it). Rows are matched by what an editor would call them (a page's
    url, a category's slug, a record's key), so a page that did not change
    keeps its id and writes no history.
 4. **What never travels.** People, sessions, roles, the history, and pending
    revisions. A pending revision in prod may be an announcement nobody has
-   made yet. A collection's field list arrives with the code, as it does
-   today.
+   made yet. The field list of a collection the target already has arrives
+   with the code, as it does today.
 5. **The copy replaces the target's content.** It creates what is missing,
    updates what differs, deletes what the snapshot lacks and removes the
-   target's pending revisions, in one transaction. Deleting a page takes its
+   target's pending revisions, in one transaction. One kind of content is
+   left alone: a page or record that is in the target build's seed data and
+   that prod has never had. Code reaches staging before prod, so a new
+   tool's page can be on staging while prod has no such page yet; deleting
+   it would break the tool in the place it is meant to be tested. The
+   snapshot carries a hashed list of everything prod's history has seen and
+   no longer shows, so a page prod deleted, moved or holds as a draft is
+   still removed. The report names what was kept. A copy that would delete
+   more than a tenth of the target's pages refuses unless it is allowed to. Deleting a page takes its
    revision history with it, so a page the copy removes loses that history
    in the target. The history records each
    change as `system`, and the command prints one JSON line that is the
@@ -84,6 +94,16 @@ copy replaces.**
 - The snapshot is also a readable, dated backup of the live content.
 - "Last updated" on a copied page is the time of the copy when the page's
   content changed, because the database sets that date itself.
+
+## How this fits with issue #4346
+
+Issue #4346 asks how a page added to `estate.json` after an environment's
+cutover reaches that environment. This decision does not answer it: a copy
+brings a page down only once prod has it. What the copy does is avoid making
+that problem worse. A page that reached staging or sandbox by any of #4346's
+options is kept by the copy until prod has it too, and from then on prod's
+version wins. If #4346 settles on a create-only sync, the two compose: the
+sync adds what the code needs, and the copy leaves it in place.
 
 ## Open questions
 

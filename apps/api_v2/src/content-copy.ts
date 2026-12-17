@@ -9,10 +9,17 @@
  * editor would call them (a page's url, a category's slug, a record's key),
  * so a page that did not change keeps its id and writes no history.
  *
- * What travels: categories, live pages, redirects and collection records.
- * What never does: people, sessions, roles, history, pending changes, form
- * recipes and a collection's field list. Those belong to the environment or
- * arrive with the code.
+ * What travels: categories, live pages, redirects, collection records, and
+ * the definition of a collection the target does not have (one made in the
+ * source's editor). What never does: people, sessions, roles, history,
+ * pending changes, form recipes, and the field list of a collection the
+ * target already has. Those belong to the environment or arrive with the
+ * code.
+ *
+ * The target's code is at the source's release or ahead of it, so it can
+ * hold pages and records that arrived with code the source does not run
+ * yet. The copy keeps those: a page or record that this build's seed has and
+ * the source has never had (`gone` in the snapshot says what it once had).
  */
 
 import { createHash } from "node:crypto";
@@ -21,7 +28,11 @@ import { z } from "zod";
 import { writeSearchChunks } from "./adapters/postgres-pages";
 import { CONTENT_LOCK_KEY } from "./adapters/postgres-transaction";
 import type { Database } from "./db";
-import { parseRecord, type CollectionSchema } from "./modules/collection";
+import {
+  parseNewCollection,
+  parseRecord,
+  type CollectionSchema,
+} from "./modules/collection";
 import {
   OPEN_REVISION_STATUSES,
   PageUrl,
@@ -38,6 +49,8 @@ import {
   pageRedirects,
   pageRevisions,
 } from "./schema";
+import { ESTATE } from "./seed-data";
+import { COLLECTIONS } from "./seed-data/collections";
 
 const SnapshotCategory = z.object({
   slug: z.string(),
@@ -79,25 +92,42 @@ const SnapshotRecord = z.object({
 
 /** One environment's live content, as `exportContent()` writes it. */
 export const ContentSnapshot = z.object({
-  format: z.literal(1, { error: "Unknown snapshot format; expected 1" }),
+  format: z.literal(2, { error: "Unknown snapshot format; expected 2" }),
   /** The environment it was read from, as the operator named it. */
   source: z.string().min(1),
   exported_at: z.string(),
   categories: z.array(SnapshotCategory),
   pages: z.array(SnapshotPage),
   redirects: z.array(SnapshotRedirect),
-  /** Records only: a collection's field list arrives with the code. */
+  /**
+   * Each collection's records, and its definition. The definition is only
+   * used to create a collection the target lacks: the field list of one it
+   * already has arrives with the code.
+   */
   collections: z.array(
-    z.object({ key: z.string(), records: z.array(SnapshotRecord) }),
+    z.object({
+      key: z.string(),
+      title: z.string(),
+      record_key: z.string(),
+      schema: z.record(z.string(), z.unknown()),
+      records: z.array(SnapshotRecord),
+    }),
   ),
+  /**
+   * `goneKey()` of every page url and record the source's history shows and
+   * the snapshot does not hold: deleted, moved, or held back. Hashed, so a
+   * held-back page is not named. The target keeps a seed page or record
+   * only when it is absent from here.
+   */
+  gone: z.array(z.string()),
 });
 export type ContentSnapshot = z.infer<typeof ContentSnapshot>;
 
 /** sha1 of what a snapshot holds, whenever and wherever it was exported. */
 export function snapshotHash(snapshot: ContentSnapshot): string {
-  const { categories, pages, redirects, collections } = snapshot;
+  const { categories, pages, redirects, collections, gone } = snapshot;
   return createHash("sha1")
-    .update(JSON.stringify({ categories, pages, redirects, collections }))
+    .update(JSON.stringify({ categories, pages, redirects, collections, gone }))
     .digest("hex");
 }
 
@@ -202,10 +232,28 @@ const bare = <T extends { id: string }>({ id: _id, ...rest }: T) => rest;
  * error, which is what raises the alarm. A dry run only reports.
  */
 export function copyExitCode(
-  report: Pick<CopyReport, "records_refused" | "dry_run">,
+  report: Pick<
+    CopyReport,
+    "records_refused" | "collections_skipped" | "dry_run"
+  >,
 ): 0 | 2 {
-  return !report.dry_run && report.records_refused.length > 0 ? 2 : 0;
+  if (report.dry_run) return 0;
+  return report.records_refused.length + report.collections_skipped.length > 0
+    ? 2
+    : 0;
 }
+
+/** How `gone` names a page url or a `collection/record_key`. */
+export function goneKey(kind: "page" | "record", name: string): string {
+  return createHash("sha256").update(`${kind}:${name}`).digest("hex");
+}
+
+/** The pages and records this build's seed data holds. */
+export type SeedNames = {
+  pages: ReadonlySet<string>;
+  /** `collection/record_key`. */
+  records: ReadonlySet<string>;
+};
 
 /** What an export may hold back. */
 export type LeaveOut = "drafts" | "unpublished";
@@ -253,8 +301,27 @@ export async function exportContent(
           .from(pageRedirects)
       ).filter((redirect) => !heldBack.has(redirect.destination_url));
       const keys = await tx
-        .select({ key: dataCollections.key })
+        .select({
+          key: dataCollections.key,
+          title: dataCollections.title,
+          record_key: dataCollections.recordKey,
+          schema: dataCollections.schema,
+        })
         .from(dataCollections);
+      // Every url and record the history has seen. Whatever of those the
+      // snapshot does not hold is gone from the source, or held back.
+      const { rows: seenPages } = await tx.execute<{ url: string | null }>(
+        sql`select distinct snapshot->>'url' as url from change_events
+             where entity_kind = 'content_page'`,
+      );
+      const { rows: seenRecords } = await tx.execute<{
+        collection: string | null;
+        record_key: string | null;
+      }>(
+        sql`select distinct snapshot->>'collection_key' as collection,
+                   snapshot->>'record_key' as record_key
+              from change_events where entity_kind = 'collection_record'`,
+      );
       const records = await tx
         .select({
           collection: collectionRecords.collectionKey,
@@ -262,18 +329,25 @@ export async function exportContent(
           data: collectionRecords.data,
         })
         .from(collectionRecords);
+      const exported = new Set(pages.map((page) => page.url));
+      const stored = new Set(
+        records.map((record) => `${record.collection}/${record.record_key}`),
+      );
       return {
-        format: 1 as const,
+        format: 2 as const,
         source: name,
         exported_at: new Date().toISOString(),
         categories: (await readCategories(tx)).map(bare),
         pages,
         redirects: redirects.sort(byString((r) => r.source_url)),
         collections: keys
-          .map(({ key }) => ({
-            key,
+          .map((collection) => ({
+            key: collection.key,
+            title: collection.title,
+            record_key: collection.record_key,
+            schema: collection.schema as Record<string, unknown>,
             records: records
-              .filter((record) => record.collection === key)
+              .filter((record) => record.collection === collection.key)
               .map(({ record_key, data }) => ({
                 record_key,
                 data: data as Record<string, unknown>,
@@ -281,6 +355,17 @@ export async function exportContent(
               .sort(byString((r) => r.record_key)),
           }))
           .sort(byString((c) => c.key)),
+        gone: [
+          ...seenPages
+            .map((row) => row.url)
+            .filter((url): url is string => !!url && !exported.has(url))
+            .map((url) => goneKey("page", url)),
+          ...seenRecords
+            .filter((row) => row.collection && row.record_key)
+            .map((row) => `${row.collection}/${row.record_key}`)
+            .filter((name) => !stored.has(name))
+            .map((name) => goneKey("record", name)),
+        ].sort(),
       };
     },
     // One consistent read, so a save mid-export can't split a page from its parent.
@@ -316,11 +401,45 @@ export type CopyReport = {
   pages: Tally;
   redirects: Tally;
   records: Tally;
-  /** Collections the snapshot has and this database's code does not. */
+  /** Collections the target lacked, created from the snapshot's definition. */
+  collections_created: string[];
+  /** Collections the target lacks whose definition it would not accept. */
   collections_skipped: string[];
+  /**
+   * What the target has, the snapshot lacks, and the copy left alone: it is
+   * in this build's seed and the source has never had it, so it arrived
+   * with code the source does not run yet.
+   */
+  kept_ahead_of_source: {
+    pages: string[];
+    categories: string[];
+    records: string[];
+  };
+  /** A dry run found more page deletes than the limit; a real run refuses. */
+  over_delete_limit: boolean;
   /** `collection/record` the target's field list refused; left as they were. */
   records_refused: string[];
 };
+
+/** A copy that stopped before changing anything, for a reason to read. */
+export class CopyRefused extends Error {}
+
+let buildSeedCache: SeedNames | undefined;
+/** The seed this build carries: the estate's pages and the seed collections' records. */
+function buildSeed(): SeedNames {
+  buildSeedCache ??= {
+    pages: new Set(ESTATE.pages.map((page) => page.url)),
+    records: new Set(
+      COLLECTIONS.flatMap((collection) =>
+        collection.records.map(
+          (record) =>
+            `${collection.key}/${String(record[collection.record_key])}`,
+        ),
+      ),
+    ),
+  };
+  return buildSeedCache;
+}
 
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
@@ -337,7 +456,17 @@ const same = (a: unknown, b: unknown) =>
 export async function applyContent(
   db: Database,
   input: ContentSnapshot,
-  { dryRun }: { dryRun: boolean },
+  {
+    dryRun,
+    seed = buildSeed(),
+    maxPageDeleteShare,
+  }: {
+    dryRun: boolean;
+    /** What this build's seed holds; the default is the build's own. */
+    seed?: SeedNames;
+    /** Refuse when more than this share of the target's pages would go. */
+    maxPageDeleteShare?: number;
+  },
 ): Promise<CopyReport> {
   const snapshot = ContentSnapshot.parse(input);
   const report: CopyReport = {
@@ -350,9 +479,16 @@ export async function applyContent(
     pages: tally(),
     redirects: tally(),
     records: tally(),
+    collections_created: [],
     collections_skipped: [],
+    kept_ahead_of_source: { pages: [], categories: [], records: [] },
+    over_delete_limit: false,
     records_refused: [],
   };
+  const gone = new Set(snapshot.gone);
+  const ahead = (kind: "page" | "record", name: string) =>
+    (kind === "page" ? seed.pages : seed.records).has(name) &&
+    !gone.has(goneKey(kind, name));
   try {
     await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(${CONTENT_LOCK_KEY})`);
@@ -475,9 +611,37 @@ export async function applyContent(
       // kept page now sits under a kept page, so only doomed pages are left
       // under a doomed one.
       const wantedUrls = new Set(snapshot.pages.map((page) => page.url));
+      // A page that arrived with this build's code stays, as long as the
+      // page it sits under stays too.
+      const staying = new Set(wantedUrls);
+      for (const page of parentsFirst(
+        [...havePages.values()],
+        (p) => p.url,
+        (p) => p.parent,
+        byString((p) => p.url),
+      )) {
+        if (
+          !wantedUrls.has(page.url) &&
+          ahead("page", page.url) &&
+          (page.parent === null || staying.has(page.parent))
+        ) {
+          staying.add(page.url);
+          report.kept_ahead_of_source.pages.push(page.url);
+        }
+      }
       let doomed = [...havePages.values()]
-        .filter((page) => !wantedUrls.has(page.url))
+        .filter((page) => !staying.has(page.url))
         .map((page) => page.id as PageId);
+      if (
+        maxPageDeleteShare !== undefined &&
+        doomed.length > havePages.size * maxPageDeleteShare
+      ) {
+        report.over_delete_limit = true;
+        if (!dryRun)
+          throw new CopyRefused(
+            `The copy would delete ${doomed.length} of ${havePages.size} pages here, more than the limit. Read a dry run, then allow it.`,
+          );
+      }
       while (doomed.length > 0) {
         const gone = await tx
           .delete(contentPages)
@@ -507,13 +671,18 @@ export async function applyContent(
             and(
               inArray(categories.id, doomedCategories),
               sql`not exists (select 1 from categories child where child.parent_id = ${categories.id})`,
+              sql`not exists (select 1 from content_pages page where page.category_id = ${categories.id})`,
             ),
           )
           .returning({ id: categories.id });
+        // What is left holds a page that stayed, or a category that does.
         if (gone.length === 0) {
-          throw new Error(
-            "Categories to delete still have subcategories that are kept",
-          );
+          const left = new Set(doomedCategories);
+          report.kept_ahead_of_source.categories = [...haveCategories.values()]
+            .filter((category) => left.has(category.id))
+            .map((category) => category.slug)
+            .sort();
+          break;
         }
         report.categories.deleted += gone.length;
         const ids = new Set(gone.map((row) => row.id));
@@ -556,10 +725,31 @@ export async function applyContent(
         (await tx.select().from(dataCollections)).map((row) => [row.key, row]),
       );
       for (const collection of snapshot.collections) {
-        const target = haveCollections.get(collection.key);
+        let target = haveCollections.get(collection.key);
         if (!target) {
-          report.collections_skipped.push(collection.key);
-          continue;
+          // One made in the source's editor: no code here defines it, so
+          // the snapshot's definition is the only one there is.
+          const definition = parseNewCollection({
+            key: collection.key,
+            title: collection.title,
+            record_key: collection.record_key,
+            schema: collection.schema as unknown as CollectionSchema,
+          });
+          if (!definition.ok) {
+            report.collections_skipped.push(collection.key);
+            continue;
+          }
+          [target] = await tx
+            .insert(dataCollections)
+            .values({
+              key: definition.value.key,
+              title: definition.value.title,
+              recordKey: definition.value.record_key,
+              schema: definition.value.schema,
+            })
+            .returning();
+          if (!target) throw new Error(`Could not create ${collection.key}`);
+          report.collections_created.push(collection.key);
         }
         const haveRecords = new Map(
           (
@@ -607,6 +797,11 @@ export async function applyContent(
           }
         }
         for (const stale of haveRecords.values()) {
+          const name = `${collection.key}/${stale.recordKey}`;
+          if (ahead("record", name)) {
+            report.kept_ahead_of_source.records.push(name);
+            continue;
+          }
           await tx
             .delete(collectionRecords)
             .where(eq(collectionRecords.id, stale.id));

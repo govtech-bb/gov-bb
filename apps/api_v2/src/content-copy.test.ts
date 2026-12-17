@@ -10,6 +10,7 @@ import {
   applyContent,
   copyExitCode,
   exportContent,
+  goneKey,
   type ContentSnapshot,
 } from "./content-copy";
 import type { Database } from "./db";
@@ -94,7 +95,7 @@ describe("exportContent", () => {
   it("names its source and lists categories parents first", async () => {
     const source = await database(ESTATE);
     const snapshot = await exportContent(source, { name: "prod" });
-    expect(snapshot.format).toBe(1);
+    expect(snapshot.format).toBe(2);
     expect(snapshot.source).toBe("prod");
     expect(snapshot.categories.map((c) => [c.slug, c.parent])).toEqual([
       ["money", null],
@@ -174,9 +175,11 @@ describe("exportContent", () => {
 
 describe("copyExitCode", () => {
   const report = (refused: string[], dry_run = false) =>
-    ({ records_refused: refused, dry_run }) as Parameters<
-      typeof copyExitCode
-    >[0];
+    ({
+      records_refused: refused,
+      collections_skipped: [],
+      dry_run,
+    }) as unknown as Parameters<typeof copyExitCode>[0];
 
   it("is 0 for a copy that applied everything", () => {
     expect(copyExitCode(report([]))).toBe(0);
@@ -186,8 +189,209 @@ describe("copyExitCode", () => {
     expect(copyExitCode(report(["contacts/police"]))).toBe(2);
   });
 
+  it("is 2 for a copy that left a whole collection out", () => {
+    expect(
+      copyExitCode({
+        records_refused: [],
+        collections_skipped: ["clinics"],
+        dry_run: false,
+      }),
+    ).toBe(2);
+  });
+
   it("is 0 for a dry run, which only reports", () => {
     expect(copyExitCode(report(["contacts/police"], true))).toBe(0);
+  });
+});
+
+describe("what the source once had", () => {
+  it("names, without spelling them out, the pages and records the source deleted or held back", async () => {
+    const source = await database(ESTATE);
+    await source.execute(
+      sql`delete from content_pages where url = '/money/pay-tax/start'`,
+    );
+    const [record] = await rows<{ collection_key: string; record_key: string }>(
+      source,
+      sql`select collection_key, record_key from collection_records order by 1, 2 limit 1`,
+    );
+    await source.execute(
+      sql`delete from collection_records where collection_key = ${record!.collection_key} and record_key = ${record!.record_key}`,
+    );
+
+    const snapshot = await exportContent(source, {
+      name: "prod",
+      leaveOut: "drafts",
+    });
+
+    expect(snapshot.gone).toContain(goneKey("page", "/money/pay-tax/start"));
+    expect(snapshot.gone).toContain(goneKey("page", "/money/unannounced"));
+    expect(snapshot.gone).toContain(
+      goneKey("record", `${record!.collection_key}/${record!.record_key}`),
+    );
+    expect(snapshot.gone).not.toContain(goneKey("page", "/money/pay-tax"));
+    expect(JSON.stringify(snapshot)).not.toContain("/money/unannounced");
+  });
+});
+
+describe("content that arrived with the code", () => {
+  const SEED = {
+    pages: new Set(["/money/new-tool", "/money/pay-tax/start"]),
+    records: new Set<string>(),
+  };
+
+  it("keeps a page this build's seed has and the source has never had, and says so", async () => {
+    const source = await database(ESTATE);
+    const target = await database({
+      ...ESTATE,
+      pages: [...ESTATE.pages, page("/money/new-tool")],
+    });
+
+    const report = await applyContent(
+      target,
+      await exportContent(source, { name: "prod" }),
+      { dryRun: false, seed: SEED },
+    );
+
+    expect(report.pages.deleted).toBe(0);
+    expect(report.kept_ahead_of_source.pages).toEqual(["/money/new-tool"]);
+    expect(
+      await rows(
+        target,
+        sql`select 1 from content_pages where url = '/money/new-tool'`,
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("removes a seed page the source had and deleted", async () => {
+    const source = await database(ESTATE);
+    const target = await database(ESTATE);
+    await source.execute(
+      sql`delete from content_pages where url = '/money/pay-tax/start'`,
+    );
+
+    const report = await applyContent(
+      target,
+      await exportContent(source, { name: "prod" }),
+      { dryRun: false, seed: SEED },
+    );
+
+    expect(report.pages.deleted).toBe(1);
+    expect(report.kept_ahead_of_source.pages).toEqual([]);
+  });
+
+  it("removes a page the target wrote that is in nobody's seed", async () => {
+    const source = await database(ESTATE);
+    const target = await database({
+      ...ESTATE,
+      pages: [...ESTATE.pages, page("/money/zz-test")],
+    });
+
+    const report = await applyContent(
+      target,
+      await exportContent(source, { name: "prod" }),
+      { dryRun: false, seed: SEED },
+    );
+
+    expect(report.pages.deleted).toBe(1);
+  });
+
+  it("keeps a seed record the source has never had", async () => {
+    const source = await database(ESTATE);
+    const target = await database(ESTATE);
+    const [record] = await rows<{
+      collection_key: string;
+      record_key: string;
+      data: Record<string, unknown>;
+    }>(
+      source,
+      sql`select collection_key, record_key, data from collection_records order by 1, 2 limit 1`,
+    );
+    // The source never had it: remove it and its history there.
+    await source.execute(sql`alter table change_events disable trigger user`);
+    await source.execute(
+      sql`delete from change_events where entity_kind = 'collection_record' and snapshot->>'record_key' = ${record!.record_key}`,
+    );
+    await source.execute(sql`alter table change_events enable trigger user`);
+    await source.execute(
+      sql`alter table collection_records disable trigger user`,
+    );
+    await source.execute(
+      sql`delete from collection_records where collection_key = ${record!.collection_key} and record_key = ${record!.record_key}`,
+    );
+    await source.execute(
+      sql`alter table collection_records enable trigger user`,
+    );
+    const key = `${record!.collection_key}/${record!.record_key}`;
+
+    const report = await applyContent(
+      target,
+      await exportContent(source, { name: "prod" }),
+      { dryRun: false, seed: { pages: new Set(), records: new Set([key]) } },
+    );
+
+    expect(report.records.deleted).toBe(0);
+    expect(report.kept_ahead_of_source.records).toEqual([key]);
+  });
+});
+
+describe("collections made in the source's editor", () => {
+  it("creates a collection the target lacks from the snapshot, with its records", async () => {
+    const source = await database(ESTATE);
+    const target = await database(ESTATE);
+    await source.execute(sql`
+      insert into data_collections (key, title, record_key, schema)
+      values ('clinics', 'Clinics', 'key',
+        '{"fields":[{"key":"key","label":"Key","type":"slug"},{"key":"name","label":"Name","type":"text"}]}'::jsonb)`);
+    await source.execute(
+      sql`insert into collection_records (collection_key, record_key, data) values ('clinics', 'oistins', '{"key":"oistins","name":"Oistins"}'::jsonb)`,
+    );
+
+    const report = await applyContent(
+      target,
+      await exportContent(source, { name: "prod" }),
+      { dryRun: false },
+    );
+
+    expect(report.collections_skipped).toEqual([]);
+    expect(report.collections_created).toEqual(["clinics"]);
+    expect(
+      await rows(
+        target,
+        sql`select c.title, r.record_key from data_collections c join collection_records r on r.collection_key = c.key where c.key = 'clinics'`,
+      ),
+    ).toEqual([{ title: "Clinics", record_key: "oistins" }]);
+  });
+});
+
+describe("a copy that would delete a lot", () => {
+  it("refuses, and leaves the target as it was, when it would delete more pages than the limit", async () => {
+    const source = await database({
+      ...ESTATE,
+      pages: [ESTATE.pages[0]!],
+    });
+    const target = await database(ESTATE);
+    const before = await events(target);
+
+    await expect(
+      applyContent(target, await exportContent(source, { name: "prod" }), {
+        dryRun: false,
+        maxPageDeleteShare: 0.1,
+      }),
+    ).rejects.toThrow("would delete 3 of 4 pages");
+    expect(await events(target)).toBe(before);
+  });
+
+  it("only reports it on a dry run", async () => {
+    const source = await database({ ...ESTATE, pages: [ESTATE.pages[0]!] });
+    const target = await database(ESTATE);
+
+    const report = await applyContent(
+      target,
+      await exportContent(source, { name: "prod" }),
+      { dryRun: true, maxPageDeleteShare: 0.1 },
+    );
+
+    expect(report.over_delete_limit).toBe(true);
   });
 });
 
@@ -481,7 +685,7 @@ describe("applyContent", () => {
     ]);
   });
 
-  it("copies a collection's records and skips a collection the target lacks", async () => {
+  it("copies a collection's records and skips a collection whose definition the target will not accept", async () => {
     const source = await database(ESTATE);
     const target = await database(ESTATE);
     await source.execute(sql`
@@ -588,7 +792,7 @@ describe("applyContent", () => {
   it("refuses a snapshot in a format it does not know", async () => {
     const target = await database();
     await expect(
-      applyContent(target, { format: 2 } as unknown as ContentSnapshot, {
+      applyContent(target, { format: 1 } as unknown as ContentSnapshot, {
         dryRun: false,
       }),
     ).rejects.toThrow(/format/);
