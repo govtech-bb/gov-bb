@@ -63,7 +63,7 @@ beforeEach(() => {
 })
 
 /** The document for the page at `level`, as landing's server sends it. */
-async function serve(level: ViewLevel) {
+async function serve(level: ViewLevel, query = '') {
   // The context `__root.tsx` gives every route.
   const context = {
     level,
@@ -85,7 +85,7 @@ async function serve(level: ViewLevel) {
     component: Route.options.component,
   })
   const response = await createRequestHandler({
-    request: new Request('http://localhost/family/register-a-birth'),
+    request: new Request(`http://localhost/family/register-a-birth${query}`),
     createRouter: () =>
       createRouter({ routeTree: root.addChildren([content]) }),
   })(defaultStreamHandler)
@@ -118,7 +118,7 @@ describe('a change to a live page (#4333)', () => {
       expect(response.body).toContain(BANNER)
       expect(response.body).toContain(statusCopy)
       expect(response.body).toContain('The public still sees the current page.')
-      expect(response.body).toContain('href="?preview=exit"')
+      expect(response.body).toContain('href="?preview=exit-page"')
       expect(response.cacheControl).toBe('private, no-store')
     },
   )
@@ -145,6 +145,21 @@ describe('a change to a live page (#4333)', () => {
     expect(response.body).not.toContain('The public still sees')
     // Not the Preview page banner as well, which would disagree.
     expect(response.body).not.toContain('Under review')
+    // The public may get a 404 here, so stopping goes home.
+    expect(response.body).toContain('href="?preview=exit"')
+  })
+
+  it("stops previewing on the same page, keeping the page's query (#4369)", async () => {
+    v2Mocks.getApiV2Page.mockResolvedValue({
+      kind: 'page',
+      page: await page('New title', 'The proposed text.', {
+        status: 'submitted',
+        changes: [],
+      }),
+      cacheControl: 'no-store',
+    })
+    const response = await serve('preview', '?tab=fees')
+    expect(response.body).toContain('href="?tab=fees&amp;preview=exit-page"')
   })
 
   it('highlights the change and lists what the page does not show (#4334)', async () => {

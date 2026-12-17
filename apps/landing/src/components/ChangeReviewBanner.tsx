@@ -1,7 +1,9 @@
 import { Link, StatusBanner } from '@govtech-bb/react'
+import { useLocation } from '@tanstack/react-router'
 import type { PageRevision } from '../lib/api-v2-page'
 import type { ViewLevel } from '../lib/frontmatter'
 import type { PageReview } from '../lib/page-review'
+import { EXIT_TO_PAGE } from '../lib/preview'
 
 const STATUS: Record<PageRevision['status'], string> = {
   draft: 'The change is still being written.',
@@ -25,6 +27,11 @@ export function ChangeReviewBanner({
   /** What the change highlights, and the other changes it makes (#4334). */
   review?: PageReview
 }) {
+  // The public sees this page, so stop previewing on it, keeping its query
+  // (#4369). Under a page in Preview it may 404 for the public: go home.
+  const { searchStr } = useLocation()
+  const exit = new URLSearchParams(searchStr)
+  exit.set('preview', level === 'public' ? EXIT_TO_PAGE : 'exit')
   const highlights =
     review &&
     (review.title !== undefined ||
@@ -69,7 +76,7 @@ export function ChangeReviewBanner({
         </>
       ) : null}
       <p>
-        <Link href="?preview=exit">Stop previewing</Link> to see the site as the
+        <Link href={`?${exit}`}>Stop previewing</Link> to see the site as the
         public sees it.
       </p>
     </StatusBanner>
