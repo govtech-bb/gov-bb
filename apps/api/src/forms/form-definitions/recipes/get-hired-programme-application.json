@@ -3,7 +3,7 @@
   "title": "Apply for the Get Hired programme",
   "description": "Application form for Get Hired, a King’s Trust International programme run by the Division of Youth Affairs Employability Unit.",
   "createdAt": "2026-12-16T00:00:00.000Z",
-  "updatedAt": "2026-12-17T23:57:40.000Z",
+  "updatedAt": "2026-12-17T23:57:43.000Z",
   "steps": [
     {
       "stepId": "demographic-information",
@@ -1233,22 +1233,6 @@
       "stepId": "publicity-consent",
       "title": "Photos, videos and stories",
       "elements": [
-        {
-          "ref": "components/content",
-          "overrides": {
-            "fieldId": "informed-consent-notice",
-            "variant": "text",
-            "content": "The Division of Youth Affairs, Prime Minister's Office, will use the information you provide solely for the purposes of planning, evaluating, and improving its programmes and initiatives. By completing this form, you consent to the collection and use of your responses for these purposes. You may withdraw your consent at any time by contacting the Ministry. All information collected will be treated with the utmost confidentiality and used only in accordance with applicable data protection and privacy standards."
-          }
-        },
-        {
-          "ref": "components/content",
-          "overrides": {
-            "fieldId": "data-protection-notice",
-            "variant": "text",
-            "content": "You have the right to ask to see any information the Division of Youth Affairs and King’s Trust International hold about you. They will give you this information in line with Barbados and UK data protection law.\n\nThey will only share your information with other organisations if you agree, or if the law requires it.\n\nTo withdraw your consent, ask to see your information or ask a question about your application, contact the Employability Unit:\n\n- Telephone: (246) 535-3863\n- Email: mysce.pti@barbados.gov.bb\n\nThe Unit's staff are Ms Elizabeth Bowen (Programme Coordinator), Mrs Shemeika Williams, Mr Liam Parris-Bowen, Ms Keedrea Roett and Ms Lynriel Hunte."
-          }
-        },
         {
           "ref": "components/content",
           "overrides": {
