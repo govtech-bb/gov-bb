@@ -96,7 +96,10 @@ describe('StormReady checklist route', () => {
   })
 
   it('is public and indexable, with its canonical url', async () => {
-    expect(await gate('public', [])).toEqual({ serviceLevel: 'public' })
+    expect(await gate('public', [])).toEqual({
+      serviceLevel: 'public',
+      contentSource: 'static',
+    })
     const head = await headFor('public', [])
     expect(head.meta).toContainEqual({
       title: 'Household preparation checklist | Government of Barbados',
@@ -127,8 +130,9 @@ describe('StormReady checklist route', () => {
 
   it('reads its sections from api_v2 when it is configured (#4081)', async () => {
     vi.stubEnv('VITE_API_V2_URL', 'http://api.example')
-    getStormReadyChecklist.mockResolvedValue(SECTIONS)
-    expect(await (route.options.loader as Hook)({})).toEqual(SECTIONS)
+    const loaded = { data: SECTIONS, source: 'api_v2' }
+    getStormReadyChecklist.mockResolvedValue(loaded)
+    expect(await (route.options.loader as Hook)({})).toEqual(loaded)
     expect(getStormReadyChecklist).toHaveBeenCalledOnce()
   })
 
@@ -142,7 +146,10 @@ describe('StormReady checklist route', () => {
       preload?: () => Promise<void>
     }
     await component.preload?.()
-    vi.spyOn(route, 'useLoaderData').mockReturnValue(SECTIONS as never)
+    vi.spyOn(route, 'useLoaderData').mockReturnValue({
+      data: SECTIONS,
+      source: 'api_v2',
+    } as never)
     const html = renderToStaticMarkup(createElement(component))
     expect(html).toContain('w1')
   })

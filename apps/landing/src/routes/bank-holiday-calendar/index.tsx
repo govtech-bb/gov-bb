@@ -21,6 +21,9 @@ import {
   holidaysForYear,
   lastUpdated,
 } from '../../lib/public-holidays'
+import type { OneOffHoliday } from '../../lib/public-holidays'
+import { toolHeaders } from '../../lib/tool-source'
+import type { Sourced } from '../../lib/tool-source'
 
 /** When the page last changed; a later one-off record moves it on. */
 const LAST_UPDATED = new Date(Date.UTC(2026, 4, 5))
@@ -34,7 +37,12 @@ export const Route = createFileRoute('/bank-holiday-calendar/')({
   validateSearch: SearchParams,
   // The one-off holidays (#3205). The server fn never throws, but a client
   // navigation's call to it can: the calendar then shows the calculated ones.
-  loader: () => getPublicHolidays().catch(() => []),
+  loader: () =>
+    getPublicHolidays().catch((): Sourced<Array<OneOffHoliday>> => ({
+      data: [],
+      source: 'static-fallback',
+    })),
+  headers: ({ loaderData }) => toolHeaders(loaderData?.source),
   head: () => ({
     meta: [
       { title: 'Bank holidays | Government of Barbados' },
@@ -50,7 +58,7 @@ export const Route = createFileRoute('/bank-holiday-calendar/')({
 
 function BankHolidaysPage() {
   const { year: yearParam } = Route.useSearch()
-  const oneOffs = Route.useLoaderData()
+  const oneOffs = Route.useLoaderData().data
 
   const today = useMemo(() => startOfDay(new Date()), [])
   const currentRealYear = today.getUTCFullYear()

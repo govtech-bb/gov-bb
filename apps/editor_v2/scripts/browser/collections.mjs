@@ -14,7 +14,11 @@ const collection = {
       { key: "name", label: "Name", type: "text" },
       { key: "phone", label: "Telephone", type: "text" },
       { key: "email", label: "Email", type: "email" },
-      { key: "address", label: "Address", type: "text" },
+      {
+        key: "address",
+        label: "Address (the building, street and parish, as on a letter)",
+        type: "text",
+      },
     ],
   },
   schema_version: 1,
@@ -202,7 +206,7 @@ try {
   await open.waitFor();
   assert.match(await page.locator("tbody tr").first().innerText(), /2/);
 
-  // Its name opens its records, a column per field
+  // Its name opens its records, the key first, then its other fields, up to five columns
   await tabTo(open);
   assert.equal(await focusShown(), true, "a collection's link shows its focus");
   await page.keyboard.press("Enter");
@@ -212,9 +216,24 @@ try {
     "Name",
     "Telephone",
     "Email",
-    "Address",
+    "Address (the building, street and parish, as on a letter)",
     "Actions",
   ]);
+
+  // A long heading wraps inside its column rather than running into the next
+  const overflowing = await page
+    .locator("thead th")
+    .evaluateAll((headers) =>
+      headers
+        .filter(
+          (th) =>
+            th.querySelector("button")?.getBoundingClientRect().right >
+            th.getBoundingClientRect().right,
+        )
+        .map((th) => th.textContent),
+    );
+
+  assert.deepEqual(overflowing, [], "no heading runs past its column");
   await page.screenshot({ path: "/tmp/c3184-collections-table.png", fullPage: true });
 
   // Keyboard only: Edit opens the record's dialog, its address naming the record, the focus in its first field

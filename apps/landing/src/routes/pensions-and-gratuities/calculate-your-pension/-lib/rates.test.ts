@@ -162,9 +162,10 @@ describe('pensionRates', () => {
 describe('resolvePensionRates', () => {
   it('uses the in-code rates, without a request or a warning, when api_v2 is unset', async () => {
     const fetchImpl = stubFetch()
-    expect(await resolvePensionRates(null, fetchImpl)).toBe(
-      DEFAULT_PENSION_RATES,
-    )
+    expect(await resolvePensionRates(null, fetchImpl)).toEqual({
+      data: DEFAULT_PENSION_RATES,
+      source: 'static',
+    })
     expect(fetchImpl).not.toHaveBeenCalled()
     expect(warnings(warn)).toEqual([])
   })
@@ -173,8 +174,12 @@ describe('resolvePensionRates', () => {
     const fetchImpl = stubFetch(
       json(200, collection({ ...DEFAULT_RECORDS, 'gratuity-multiplier': 10 })),
     )
-    const rates = await resolvePensionRates(BASE, fetchImpl, 'landing-secret')
-    expect(rates).toEqual({ ...DEFAULT_PENSION_RATES, gratuityMultiplier: 10 })
+    expect(
+      await resolvePensionRates(BASE, fetchImpl, 'landing-secret'),
+    ).toEqual({
+      data: { ...DEFAULT_PENSION_RATES, gratuityMultiplier: 10 },
+      source: 'api_v2',
+    })
     const [url, init] = fetchImpl.mock.calls[0]
     expect(url).toBe(`${BASE}/collections/pension-rates/records`)
     expect(init.headers).toEqual({ 'x-landing-token': 'landing-secret' })
@@ -198,11 +203,11 @@ describe('resolvePensionRates', () => {
     }
     const before = calculatePension(
       input,
-      await resolvePensionRates(BASE, fetchImpl),
+      (await resolvePensionRates(BASE, fetchImpl)).data,
     )
     const after = calculatePension(
       input,
-      await resolvePensionRates(BASE, fetchImpl),
+      (await resolvePensionRates(BASE, fetchImpl)).data,
     )
     expect(before.fullAnnual).toBe(24_000)
     expect(after.fullAnnual).toBe(30_000)
@@ -212,32 +217,41 @@ describe('resolvePensionRates', () => {
   // ADR 0140: until the cutover a failed read uses the in-code data, and the
   // citizen sees no error.
   it.each([
-    ['the collection is not there (404)', () => json(404, {})],
-    ['a 500', () => json(500, {})],
-    ['a malformed body', () => json(200, { records: 'nope' })],
-    ['a network error', () => new TypeError('fetch failed')],
-    ['a refused request', () => json(403, {})],
-  ])('uses the in-code rates, with a warning, on %s', async (_, response) => {
-    expect(await resolvePensionRates(BASE, stubFetch(response()))).toBe(
-      DEFAULT_PENSION_RATES,
-    )
-    expect(warnings(warn)).toEqual([
-      {
-        event: 'pension_rates_fallback',
-        level: 'warn',
-        reason: 'unavailable',
-        collection: 'pension-rates',
-      },
-    ])
-  })
+    ['the collection is not there (404)', () => json(404, {}), 'static'],
+    ['a 500', () => json(500, {}), 'static-fallback'],
+    [
+      'a malformed body',
+      () => json(200, { records: 'nope' }),
+      'static-fallback',
+    ],
+    ['a network error', () => new TypeError('fetch failed'), 'static-fallback'],
+    ['a refused request', () => json(403, {}), 'static'],
+  ])(
+    'uses the in-code rates, with a warning, on %s',
+    async (_, response, source) => {
+      expect(await resolvePensionRates(BASE, stubFetch(response()))).toEqual({
+        data: DEFAULT_PENSION_RATES,
+        source,
+      })
+      expect(warnings(warn)).toEqual([
+        {
+          event: 'pension_rates_fallback',
+          level: 'warn',
+          reason: 'unavailable',
+          collection: 'pension-rates',
+        },
+      ])
+    },
+  )
 
   it('uses the in-code rates, with no request, while the breaker is open', async () => {
     for (let i = 0; i < 3; i++)
       await resolvePensionRates(BASE, stubFetch(json(500, {})))
     const fetchImpl = stubFetch()
-    expect(await resolvePensionRates(BASE, fetchImpl)).toBe(
-      DEFAULT_PENSION_RATES,
-    )
+    expect(await resolvePensionRates(BASE, fetchImpl)).toEqual({
+      data: DEFAULT_PENSION_RATES,
+      source: 'static-fallback',
+    })
     expect(fetchImpl).not.toHaveBeenCalled()
   })
 })

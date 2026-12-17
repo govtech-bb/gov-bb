@@ -7,6 +7,7 @@ import { search } from '../lib/search'
 import type { SearchHit } from '../lib/search'
 import { listedCategories } from '../lib/listed-categories'
 import { loadApiV2SearchDocuments } from '../lib/api-v2-site'
+import { apiV2Unavailable } from '../lib/api-v2-unavailable'
 import { trackEvent } from '../lib/analytics'
 import { trackSearchOnce } from '../lib/search-events'
 import { deriveVisibilityOverlay } from '../lib/service-status'
@@ -19,7 +20,12 @@ export const Route = createFileRoute('/search-results')({
   validateSearch: SearchParams,
   // Re-run per query: the browser memo answers while its documents are fresh.
   loaderDeps: ({ search: { q } }) => ({ q }),
-  loader: () => loadApiV2SearchDocuments(),
+  // No answer from the static pages alone while api_v2 is down (ADR 0146).
+  loader: async () => {
+    const documents = await loadApiV2SearchDocuments()
+    if (!documents) throw apiV2Unavailable('search documents')
+    return documents
+  },
   head: () => ({
     meta: [
       { title: 'Search Results | Government of Barbados' },

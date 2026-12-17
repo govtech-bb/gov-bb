@@ -255,13 +255,21 @@ In the markdown for a start page (e.g. `src/content/get-birth-certificate/start.
    form_id: get-birth-certificate
    ---
    ```
-2. Place a marker anchor anywhere in the body where the button should
-   render. No `href`, no scheme — the renderer fills it in.
-   ```html
-   <a data-start-link>Start now</a>
+2. Place a Start button anywhere in the body where it should render. No
+   `href`, no scheme — the renderer fills it in.
+   ```md
+   :::action{target="form"}
+   Start now
+   :::
    ```
+   On a service page whose button leads to its own `/start` page, add that
+   address: `:::action{target="form" href="/<category>/<service>/start"}`.
+   It is hidden whenever the `/start` page or the form is. See
+   [content-markdown.md](../../docs/content-markdown.md) for the other
+   destinations.
 
-You can have zero, one, or several markers per page.
+You can have zero, one, or several Start buttons per page. Don't write the
+old `<a data-start-link>` HTML marker: a content test refuses it (#4150).
 
 ### How it resolves
 
@@ -272,7 +280,7 @@ build:   apps/landing/scripts/fetch-form-manifest.mjs
               export const AVAILABLE_FORMS: ReadonlySet<string>
 
 render:  MarkdownContent reads `form_id` from frontmatter
-         → renders <a data-start-link>  only if form_id ∈ AVAILABLE_FORMS
+         → renders the Start button  only if form_id ∈ AVAILABLE_FORMS
          → button href = ${VITE_FORMS_URL}/forms/${form_id}
          → click event = "start-click" with formId = <form_id>
 ```
@@ -284,8 +292,8 @@ render:  MarkdownContent reads `form_id` from frontmatter
 - **Frontmatter without API match** — the button is suppressed
   silently in production. In dev, a `console.warn` flags it so authors
   catch typos during review.
-- **Marker without `form_id`** in frontmatter — same: silent in prod,
-  warn in dev.
+- **Start button without `form_id`** in frontmatter — same: silent in
+  prod, warn in dev.
 
 ### Environment variables
 
@@ -305,8 +313,8 @@ sandbox at the sandbox API and prod at the prod API.
    `curl ${VITE_FORMS_API_URL}/form-definitions` — copy the `formId`
    value verbatim.
 2. Add `form_id: <that-id>` to the page's frontmatter.
-3. Drop `<a data-start-link>Start now</a>` (or `Apply online`, etc.)
-   wherever it should appear in the body.
+3. Add a `:::action{target="form"}` block with the label `Start now` (or
+   `Apply online`, etc.) wherever it should appear in the body.
 4. Restart `pnpm dev` (or rely on `predev` to regenerate the
    manifest); the button should render.
 
@@ -373,6 +381,16 @@ The `preview` level is unlocked by a token matching a server-only env var
 
 A wrong token is simply stripped from the URL, leaving any existing grant
 intact.
+
+### Reviewing a change to a live page
+
+With the grant, a live page that has a change not published yet (a draft or
+submitted revision in api_v2) shows the changed page at its live address, under
+a banner that says the change is not published and gives its status (#4333).
+The public still gets the live page. A content page served to a reviewer (the
+document and the page read a client navigation makes) carries
+`Cache-Control: private, no-store`, and landing's api_v2 page cache never holds
+a reviewer's read, so no shared cache can give a reviewer's page to the public.
 
 ### Exiting
 

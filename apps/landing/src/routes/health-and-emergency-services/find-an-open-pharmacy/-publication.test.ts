@@ -222,8 +222,8 @@ describe('pharmacy publication', () => {
     const name = '</script><script>alert(1)</script>'
     const pharmacy = { ...PHARMACIES[0]!, name, address: '<b>&</b>' }
     vi.mocked(getPharmacies).mockResolvedValueOnce({
-      pharmacies: [pharmacy],
-      lastUpdated: PHARMACIES_LAST_UPDATED,
+      data: { pharmacies: [pharmacy], lastUpdated: PHARMACIES_LAST_UPDATED },
+      source: 'api_v2',
     })
     const params = { slug: pharmacy.slug }
     const context = await gate(detail, {

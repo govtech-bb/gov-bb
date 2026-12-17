@@ -72,6 +72,8 @@ These belong to other apps but change at a v2 cutover.
 | chat ingest | `API_V2_URL` | The api_v2 base URL with `/v2`. The ingest then reads api_v2 instead of the markdown (#3252) |
 | GitHub repository variable | `FORM_RECIPES_IMPORT_STAGING` | `true` turns on Deploy Staging's form recipes import and the check after it (#3217). Set `MONITORING_API_TOKEN_STAGING` first: the check fails without it |
 | GitHub secret | `MONITORING_API_TOKEN_STAGING` | Equal to staging api v1's `MONITORING_API_TOKEN`. Deploy Staging's import job and `check-form-recipes.yml` send it to `GET /monitoring/recipes` |
+| GitHub repository variable | `FORM_RECIPES_IMPORT_SANDBOX` | `true` turns on Deploy Sandbox's form recipes import and the check after it (#4322). Set `MONITORING_API_TOKEN_SANDBOX` first, and have alpha-infra let `api-v2-github-actions-sandbox` call `ecs:RunTask` on the `api-v2-sandbox` task definition: the job fails without either |
+| GitHub secret | `MONITORING_API_TOKEN_SANDBOX` | Equal to sandbox api v1's `MONITORING_API_TOKEN`. Deploy Sandbox's import job and `check-form-recipes.yml` (with `sandbox`) send it to `GET /monitoring/recipes` |
 | GitHub repository variable | `CONTENT_FREEZE` | `true` at step 0 of the prod import. CI then refuses landing markdown edits (`content-freeze.yml`) |
 
 ## Values that must match
@@ -90,6 +92,7 @@ As of 24 Nov 2026:
   - api_v2 and editor_v2 are live on the #3745 hosts, and landing reads its pages from api_v2 (#3311).
   - `LANDING_SECRET`, editor_v2's `VITE_LANDING_ORIGIN` and landing's `VITE_API_V2_URL` are set by alpha-infra#848.
   - feature_flagging's `EDITOR_V2_URL` is not set yet. api v1's and chat's `API_V2_URL` are not set yet (alpha-infra#801, #802).
+  - Form recipes (16 Dec): the `forms` table is empty, so editor_v2's Forms screen lists nothing. `FORM_RECIPES_IMPORT_SANDBOX` is not `true`, and the api_v2 deploy role can't call `ecs:RunTask` yet (#4322).
 - **Staging:**
   - api_v2 and editor_v2 are live, and Deploy Staging builds both on every promotion (#3767).
   - The estate is imported (#3229), and Google sign-in to editor_v2 works.

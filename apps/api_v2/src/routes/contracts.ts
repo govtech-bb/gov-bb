@@ -147,7 +147,11 @@ export const SCHEMAS = {
       "with its stored Location and redirect body. Rules persist when the " +
       "destination is hidden or deleted; following one still applies normal " +
       "page visibility. With neither a rule nor an exact page, a bare " +
-      "`/<slug>` redirects (301) to the one visible page with that slug.",
+      "`/<slug>` redirects (301) to the one visible page with that slug. " +
+      "With the preview token, a public page with a change that is a draft " +
+      "or waiting for review is served as the change would make it, still " +
+      "at its live url, with `revision` saying what it changes; the public " +
+      "always gets the live page.",
     tags: ["pages"],
     ...siteRead,
     // A url no page could have is a 400, not a lookup: some (a NUL) would
@@ -616,7 +620,8 @@ export const SCHEMAS = {
     summary: "List internal page link targets",
     description:
       "Every stored page path, including drafts, previews and uncategorised pages, " +
-      "plus unambiguous bare-slug redirects. For editor link checks, not a promise " +
+      "plus unambiguous bare-slug redirects, plus each tool route the site serves " +
+      "from code (such as a calculator's /form) whose page is stored. For editor link checks, not a promise " +
       "that a page is public. Requires an employee session.",
     tags: ["pages"],
     security: editorSecurity,
