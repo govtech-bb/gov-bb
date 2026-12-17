@@ -117,10 +117,35 @@ describe('a change to a live page (#4333)', () => {
       expect(response.body).toContain('The proposed text.')
       expect(response.body).toContain(BANNER)
       expect(response.body).toContain(statusCopy)
+      expect(response.body).toContain('The public still sees the current page.')
       expect(response.body).toContain('href="?preview=exit"')
       expect(response.cacheControl).toBe('private, no-store')
     },
   )
+
+  // api_v2's visibility is the page's effective one: `preview` under a page
+  // in Preview, whose public may get a 404, or for a change that moves the
+  // page under one, whose public still gets the live page.
+  it('shows one banner, claiming only that the public cannot see the change, on a page in Preview', async () => {
+    const changed = await page('New title', 'The proposed text.', {
+      status: 'submitted',
+      changes: [],
+    })
+    v2Mocks.getApiV2Page.mockResolvedValue({
+      kind: 'page',
+      page: {
+        ...changed,
+        frontmatter: { ...changed.frontmatter, visibility: 'preview' },
+      },
+      cacheControl: 'no-store',
+    })
+    const response = await serve('preview')
+    expect(response.body).toContain(BANNER)
+    expect(response.body).toContain('The public cannot see this change.')
+    expect(response.body).not.toContain('The public still sees')
+    // Not the Preview page banner as well, which would disagree.
+    expect(response.body).not.toContain('Under review')
+  })
 
   it('shows the public the live page with no banner', async () => {
     v2Mocks.getApiV2Page.mockResolvedValue({
