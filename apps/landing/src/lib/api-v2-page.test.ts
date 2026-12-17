@@ -970,6 +970,32 @@ describe('loadApiV2Page', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1)
   })
 
+  it("tells a reviewer the public doesn't get a page in Preview, from api_v2's visibility (#4369)", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () =>
+      jsonResponse(
+        200,
+        pageBody({
+          visibility: 'preview',
+          revision: {
+            status: 'submitted',
+            changes: [{ field: 'title', live: 'Live', proposed: 'P' }],
+          },
+        }),
+        { 'Cache-Control': 'no-store' },
+      ),
+    )
+    const result = await loadApiV2Page(
+      createApiV2Cache(createApiV2Breaker()),
+      BASE,
+      '/x',
+      undefined,
+      'secret',
+      fetchImpl,
+    )
+    expect(result).toMatchObject({ page: { publicSees: false } })
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+
   // The changed page's visibility isn't the live one's here: the public
   // read says whether the public gets the page (#4369).
   it.each([
