@@ -180,8 +180,8 @@ sandbox. A second approver publishes each recipe change.**
    preview, and api v1 refuses a preview submission with a 400. With the
    harness, a preview submission can make a submission record. What a
    preview submission stores and runs is decided in the harness's ADR. It
-   must never email a citizen, take a payment or make a real case. Because
-   a preview runs no processors, it also
+   must never email a citizen, take a payment or make a real case. Until
+   then, a preview runs no processors, so it also
    does not show whether the recipe still matches the form config: the
    publish check does that (Decision 7). A preview inside editor_v2 can
    help while an editor works, but an approver checks the forms app
