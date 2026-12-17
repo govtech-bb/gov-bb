@@ -5,9 +5,10 @@
  * public keeps the live page, byte for byte.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import type { Database } from "./db";
+import { PostgresPages } from "./adapters/postgres-pages";
 import { withDefaults, type EditorPage } from "./modules/page";
 import { Redacted } from "./modules/redacted";
 import { EDITOR_READ, PUBLIC_READ } from "./routes/responses";
@@ -44,6 +45,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await app.close();
   await close();
 });
@@ -150,20 +152,26 @@ describe("a reviewer's read of a public page with an open change", () => {
     expect(before.etag).toBeDefined();
 
     await submit(await change(live, { title: "Severance pay you are owed" }));
+    const revisionReads = vi.spyOn(PostgresPages.prototype, "openRevisionOf");
 
     const after = await publicRead();
     expect(seen(after)).toEqual(before);
     expect(after.json()).not.toHaveProperty("revision");
+    // The public's read never looks for a revision.
+    expect(revisionReads).not.toHaveBeenCalled();
   });
 
   it("keeps a change that moves the page at its live url, and lists the move", async () => {
     const live = await livePage();
     await change(live, { url: "/money/severance-pay" });
 
+    const before = (await publicRead()).json();
     const response = await reviewerRead();
 
     expect(response.statusCode).toBe(200);
     expect(response.json().url).toBe(LIVE);
+    // A move is no change to the content, so its date stays.
+    expect(response.json().content_updated_at).toBe(before.content_updated_at);
     expect(response.json().breadcrumbs.at(-1)).toEqual({
       name: "Severance pay",
       url: LIVE,
@@ -208,6 +216,36 @@ describe("a reviewer's read of a public page with an open change", () => {
       { name: "Guide", url: "/money/guide" },
       { name: "Severance pay", url: LIVE },
     ]);
+  });
+
+  it("leaves a proposed parent the reviewer may not see out of the trail", async () => {
+    const hidden = await livePage({
+      url: "/money/hidden",
+      title: "Not ready",
+      visibility: "draft",
+    });
+    const live = await livePage();
+    await change(live, { parent_id: hidden.id });
+
+    const response = await reviewerRead();
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().breadcrumbs).toEqual([
+      { name: "Money", url: "/money" },
+      { name: "Severance pay", url: LIVE },
+    ]);
+  });
+
+  it("is refused when the live page sits beneath one the reviewer may not see, wherever the change moves it", async () => {
+    const hidden = await livePage({
+      url: "/money/hidden",
+      title: "Not ready",
+      visibility: "draft",
+    });
+    const live = await livePage({ parent_id: hidden.id });
+    await change(live, { parent_id: null });
+
+    expect((await reviewerRead()).statusCode).toBe(404);
   });
 });
 

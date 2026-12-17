@@ -11,6 +11,7 @@
 
 import { z } from "zod";
 import {
+  changesOf,
   FieldChange,
   Frontmatter,
   OPEN_REVISION_STATUSES,
@@ -61,6 +62,15 @@ export interface OpenRevision {
   readonly updatedAt: Date;
 }
 
+/** The fields whose change moves a page's `content_updated_at`. */
+const CONTENT_FIELDS: readonly (keyof PageFields)[] = [
+  "title",
+  "description",
+  "body_markdown",
+  "frontmatter",
+  "form_id",
+];
+
 /** The fields an author sets, as the live page has them. */
 export function liveFieldsOf(page: ResolvablePage): PageFields {
   return {
@@ -85,6 +95,10 @@ export function withRevision(
   revision: OpenRevision,
 ): ResolvablePage {
   const { fields } = revision;
+  // As the database's trigger moves it: only for a change to the content.
+  const contentChanged = changesOf(liveFieldsOf(page), fields).some(
+    ({ field }) => CONTENT_FIELDS.includes(field),
+  );
   return {
     ...page,
     title: fields.title,
@@ -95,7 +109,9 @@ export function withRevision(
     formId: fields.form_id,
     bodyMarkdown: fields.body_markdown,
     frontmatter: fields.frontmatter,
-    contentUpdatedAt: revision.updatedAt,
+    contentUpdatedAt: contentChanged
+      ? revision.updatedAt
+      : page.contentUpdatedAt,
     updatedAt: revision.updatedAt,
   };
 }

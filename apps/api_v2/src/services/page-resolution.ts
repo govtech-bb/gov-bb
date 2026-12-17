@@ -94,14 +94,17 @@ export class PageResolution {
     if (hiddenFrom(viewer, live, liveAncestors.value)) return ok(NOT_FOUND);
 
     // A reviewer sees the page as its open change would make it (#4332).
+    // Only a public page has one.
     const revision =
-      viewer === "preview"
+      viewer === "preview" && live.visibility === "public"
         ? await this.reads.openRevisionOf(live.id)
         : ok(null);
     if (!revision.ok) return revision;
     const page =
       revision.value === null ? live : withRevision(live, revision.value);
-    // The trail follows the change when it moves the page under another.
+    // The trail follows the change when it moves the page under another,
+    // leaving out a page the reviewer may not see, and the page itself if
+    // the live tree has since put the proposed parent beneath it.
     const ancestors =
       page.parentId === live.parentId
         ? liveAncestors
@@ -109,6 +112,13 @@ export class PageResolution {
           ? ok([])
           : await this.reads.ancestorsOf(page.parentId);
     if (!ancestors.ok) return ancestors;
+    const trail =
+      ancestors === liveAncestors
+        ? ancestors.value
+        : ancestors.value.filter(
+            (ancestor) =>
+              canSee(viewer, ancestor.visibility) && ancestor.url !== live.url,
+          );
 
     const start = await this.reads.startStepVisibilities(page.id);
     if (!start.ok) return start;
@@ -120,7 +130,7 @@ export class PageResolution {
       categories.value,
     );
     const view = toPublicPage(page, {
-      ancestors: ancestors.value,
+      ancestors: trail,
       categoryCrumbs: crumbs,
       category,
       subcategory,

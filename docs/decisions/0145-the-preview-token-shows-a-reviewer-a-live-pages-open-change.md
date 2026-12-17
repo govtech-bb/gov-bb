@@ -37,7 +37,14 @@ open change: its `draft` or `submitted` revision, laid over the live page.**
   url. The new url is one of the `changes`, and nothing is served at it until
   the change is published.
 - The breadcrumbs and category follow the revision, so the page reads as it
-  will after it is published.
+  will after it is published. A page above it that the reviewer may not see
+  (a `draft` one) is left out of the trail.
+- Whether the reviewer may see the page at all is decided on the live page
+  and the pages above it now, not on where the change would put it.
+- `updated_at` is the revision's. `content_updated_at` is the revision's only
+  when it changes the title, description, body, frontmatter or form, as the
+  database moves it when the change is published; otherwise it is the live
+  page's.
 - A `rejected`, `published` or `discarded` revision is not served. A reviewer
   then gets the live page, with no `revision` key.
 - A read without the token does not read revisions. Its body, cache headers
@@ -62,9 +69,9 @@ forwarded keeps working until the secret is rotated.
   secret until a set time must not be saved as a change to a live page.
 - One-time links, each for one change, will replace the shared token for this
   use later. They are not part of #4331.
-- A reviewer's read makes one more query, for the page's open revision, and
-  one more for the trail when the revision moves the page under another
-  parent. A read without the token makes no extra query.
+- A reviewer's read of a public page makes one more query, for its open
+  revision, and one more for the trail when the revision moves the page under
+  another parent. A read without the token makes no extra query.
 - The page and its revision are read in separate queries. If the change is
   published or discarded between them, the reviewer gets the live page as it
   was read, which the next read corrects.

@@ -134,9 +134,10 @@ function sample(schema: Schema, minimal: boolean): unknown {
       return schema.format === 'date-time' ? '2026-01-01T00:00:00.000Z' : 'x'
     case 'boolean':
       return false
-    // Any value: a revision change's `live` and `proposed`.
+    // An empty schema takes any value: a revision change's `live` and `proposed`.
     case undefined:
-      return null
+      if (Object.keys(schema).length === 0) return null
+      throw new Error(`no sample for schema ${JSON.stringify(schema)}`)
     case 'array':
       return [sample(schema.items ?? {}, minimal)]
     case 'object':
