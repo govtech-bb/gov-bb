@@ -71,7 +71,7 @@ export async function shrinkPhoto(
         return {
           outcome: "fit",
           size: blob.size,
-          file: new File([blob], jpgName(file.name), {
+          file: new File([blob], jpgName(file), {
             type: "image/jpeg",
             lastModified: file.lastModified,
           }),
@@ -95,5 +95,13 @@ const toJpeg = (canvas: HTMLCanvasElement, quality: number) =>
     canvas.toBlob(resolve, "image/jpeg", quality),
   );
 
-/** "scan.png" → "scan.jpg"; a name with no extension gets ".jpg" added. */
-const jpgName = (name: string) => `${name.replace(/\.[^.]*$/, "")}.jpg`;
+/**
+ * "IMG_1234.JPEG" → "IMG_1234.jpg"; a name with no extension gets ".jpg". A
+ * PNG keeps "png" in the name ("certificate.png" → "certificate-png.jpg"), so
+ * its copy can't take the name of a JPEG picked with it and leave two rows
+ * that read the same.
+ */
+const jpgName = (file: File) => {
+  const base = file.name.replace(/\.[^.]*$/, "");
+  return file.type === "image/png" ? `${base}-png.jpg` : `${base}.jpg`;
+};

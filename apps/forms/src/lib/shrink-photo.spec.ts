@@ -104,15 +104,24 @@ describe("shrinkPhoto", () => {
   });
 
   it("names the result .jpg, keeping the rest of the name", async () => {
-    expect(
-      (await shrinkPhoto(photo("scan.png", "image/png"), LIMIT)).file?.name,
-    ).toBe("scan.jpg");
-    expect((await shrinkPhoto(photo("IMG_1234.JPEG"), LIMIT)).file?.name).toBe(
+    expect((await shrinkPhoto(photo("IMG_1234.JPEG"), LIMIT))?.file?.name).toBe(
       "IMG_1234.jpg",
     );
-    expect((await shrinkPhoto(photo("certificate"), LIMIT)).file?.name).toBe(
+    expect((await shrinkPhoto(photo("certificate"), LIMIT))?.file?.name).toBe(
       "certificate.jpg",
     );
+  });
+
+  // A PNG's copy must not take the name of a JPEG picked with it: two rows
+  // would both read "Remove certificate.jpg" (#4114).
+  it("keeps png in the name of a PNG's copy", async () => {
+    expect(
+      (await shrinkPhoto(photo("certificate.png", "image/png"), LIMIT))?.file
+        ?.name,
+    ).toBe("certificate-png.jpg");
+    expect(
+      (await shrinkPhoto(photo("scan", "image/png"), LIMIT))?.file?.name,
+    ).toBe("scan-png.jpg");
   });
 
   // JPEG has no transparency: a transparent pixel in a PNG would turn black.

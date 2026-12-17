@@ -512,7 +512,7 @@ describe("FileUpload", () => {
 
     it("sends an over-limit PNG as its JPEG copy", async () => {
       const user = userEvent.setup();
-      const smaller = makeFile("scan.jpg", "image/jpeg", 500);
+      const smaller = makeFile("scan-png.jpg", "image/jpeg", 500);
       mockShrinkPhoto.mockResolvedValue(fit(smaller));
       const { fileInput } = renderComponent({ field: limitedField });
 
