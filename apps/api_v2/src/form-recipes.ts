@@ -32,7 +32,7 @@ export const RECIPES_FOLDER = existsSync(BUILT_RECIPES_FOLDER)
   : SOURCE_RECIPES_FOLDER;
 
 /** `forms.form_id`'s length. */
-const FORM_ID_MAX_LENGTH = 100;
+export const FORM_ID_MAX_LENGTH = 100;
 
 /** One recipe file: its form id, which is its file name, and its text as written. */
 export interface RecipeFile {
