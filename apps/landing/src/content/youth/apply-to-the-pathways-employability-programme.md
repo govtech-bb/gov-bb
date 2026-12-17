@@ -15,7 +15,7 @@ A 4-month programme from the Division of Youth Affairs that helps young people a
 
 The first month is personal development sessions, such as CV writing and communication, led by people who work in HR.
 
-After that, you go on a job attachment matched to your interests. You get a stipend during the programme, and a counsellor supports you throughout.
+After that, you go on a job attachment matched to your interests. You need to attend at least 80% of the programme to get a job attachment. You get a stipend during the programme, and a counsellor supports you throughout.
 
 ## Who can apply
 
