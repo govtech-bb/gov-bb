@@ -4955,8 +4955,22 @@ export interface paths {
                     content: {
                         "application/json": {
                             form_id: string;
-                            /** @description Whether the form is down for maintenance. api v1 reads it on `GET /form-recipes`. */
+                            /** @description Whether the form is down for maintenance. `GET /form-recipes` serves it to api v1, which takes the form down once it reads it (#4037). */
                             under_maintenance: boolean;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
                         };
                     };
                 };
@@ -5077,7 +5091,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             form_id: string;
-                            /** @description Whether the form is down for maintenance. api v1 reads it on `GET /form-recipes`. */
+                            /** @description Whether the form is down for maintenance. `GET /form-recipes` serves it to api v1, which takes the form down once it reads it (#4037). */
                             under_maintenance: boolean;
                         };
                     };
