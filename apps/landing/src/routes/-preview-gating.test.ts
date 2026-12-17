@@ -15,13 +15,13 @@ import type * as CategoryApiModule from '../lib/api-v2-categories'
 import { REASONS } from '../lib/api-v2-log'
 import {
   isApiV2Unavailable,
+  unavailableHeaders,
   withUnavailableStatus,
 } from '../lib/api-v2-unavailable'
 // Type-only, so it erases at runtime and the route still loads lazily, after
 // the mocks below are in place.
 import type * as ContentRouteModule from './$'
 import type * as RouterModule from '../router'
-import type * as RootModule from './__root'
 import { processMarkdown } from '../utils/markdown/processor'
 
 // Mock the registry to drive the gate's throw paths deterministically. Only the
@@ -131,11 +131,9 @@ beforeEach(() => {
 // with its own generous timeout, and every test then sees a warm module.
 let Route: typeof ContentRouteModule.Route
 let getRouter: typeof RouterModule.getRouter
-let rootHeaders: (typeof RootModule)['Route']['options']['headers']
 beforeAll(async () => {
   ;({ Route } = await import('./$'))
   ;({ getRouter } = await import('../router'))
-  rootHeaders = (await import('./__root')).Route.options.headers
 }, 60_000)
 
 describe('$ route loader gating', () => {
@@ -756,13 +754,13 @@ describe('$ route api_v2 pages (#2944)', () => {
 
   /**
    * An SSR response for `path`, from a router with the app's
-   * defaultErrorComponent and a root with the app's headers but no error page
+   * defaultErrorComponent and a root with the app's outage headers but no error page
    * of its own, so the page shown is the one a child route falls back to,
    * through the status change src/server.ts makes.
    */
   const serve = async (path: string) => {
     const loader = Route.options.loader as (a: unknown) => Promise<unknown>
-    const root = createRootRoute({ headers: rootHeaders })
+    const root = createRootRoute({ headers: unavailableHeaders })
     const content = createRoute({
       getParentRoute: () => root,
       path: '$',

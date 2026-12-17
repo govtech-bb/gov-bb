@@ -1,5 +1,6 @@
 import { REASONS } from './api-v2-log'
 import type { ApiV2MissReason } from './api-v2-page'
+import { OPEN_MS } from './api-v2-reader'
 
 /**
  * An api_v2 outage, shown as it is (ADR 0146): once landing reads its content
@@ -7,7 +8,7 @@ import type { ApiV2MissReason } from './api-v2-page'
  * unavailable" page, HTTP 503, never the static markdown, which editors no
  * longer keep up to date. A loader throws `apiV2Unavailable`; the router's
  * error component shows the page for it (`RouteErrorPage`), the root route
- * sends `UNAVAILABLE_HEADERS`, and the server entry (src/server.ts) turns the
+ * sends `UNAVAILABLE_HEADERS` (`unavailableHeaders`), and the server entry (src/server.ts) turns the
  * router's 500 into a 503 (`withUnavailableStatus`).
  */
 
@@ -18,7 +19,7 @@ import type { ApiV2MissReason } from './api-v2-page'
  */
 export const UNAVAILABLE_HEADERS = {
   'Cache-Control': 'no-store',
-  'Retry-After': '30',
+  'Retry-After': String(OPEN_MS / 1000),
 }
 
 const UNAVAILABLE = 'api_v2 unavailable: '
@@ -36,6 +37,20 @@ export function apiV2Unavailable(what: string): Error {
 /** Whether `error` is an outage thrown by `apiV2Unavailable`. */
 export function isApiV2Unavailable(error: unknown): boolean {
   return error instanceof Error && error.message.startsWith(UNAVAILABLE)
+}
+
+/**
+ * The root route's `headers`: `UNAVAILABLE_HEADERS` when any route failed
+ * with an outage.
+ */
+export function unavailableHeaders({
+  matches,
+}: {
+  matches: ReadonlyArray<{ error?: unknown }>
+}): Record<string, string> | undefined {
+  return matches.some((match) => isApiV2Unavailable(match.error))
+    ? UNAVAILABLE_HEADERS
+    : undefined
 }
 
 /**

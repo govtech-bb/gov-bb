@@ -81,6 +81,14 @@ describe('/services loader (#3244)', () => {
     expect(isApiV2Unavailable(err)).toBe(true)
   })
 
+  it('shows the unavailable page when the call for the catalog fails', async () => {
+    siteMocks.getApiV2CatalogEntries.mockRejectedValue(new Error('offline'))
+    const err = await load({ kind: 'found', categories: [] }).catch(
+      (e: unknown) => e,
+    )
+    expect(isApiV2Unavailable(err)).toBe(true)
+  })
+
   it('leaves the static list in place when api_v2 is off', async () => {
     expect(await load({ kind: 'disabled' })).toBeNull()
     expect(siteMocks.getApiV2CatalogEntries).not.toHaveBeenCalled()

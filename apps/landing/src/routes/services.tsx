@@ -21,7 +21,8 @@ export const Route = createFileRoute('/services')({
   // (ADR 0146).
   loader: async ({ context }) => {
     if (context.categoryTree.kind === 'disabled') return null
-    const catalog = await getApiV2CatalogEntries()
+    // A failed call from the browser is an outage too, as for search.
+    const catalog = await getApiV2CatalogEntries().catch(() => null)
     if (!catalog) throw apiV2Unavailable('catalog for /services')
     return catalog
       .filter((p) => p.stage === 'alpha')

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 // #4020: a page that isn't found must not carry the homepage's title, which is
 // what the browser tab, history and a screen reader announce first.
-type Match = { status: string; _notFound?: boolean }
+type Match = { status: string; _notFound?: boolean; error?: unknown }
 type Head = (args: unknown) => { meta?: Array<Record<string, unknown>> }
 let rootHead: Head
 
@@ -41,5 +41,17 @@ describe('root title (#4020)', () => {
     expect(titleOf([{ status: 'success' }, { status: 'notFound' }])).toEqual(
       NOT_FOUND,
     )
+  })
+})
+
+describe('root title for an api_v2 outage (ADR 0146)', () => {
+  it('says the page is not available', async () => {
+    const { apiV2Unavailable } = await import('../lib/api-v2-unavailable')
+    expect(
+      titleOf([
+        { status: 'success' },
+        { status: 'error', error: apiV2Unavailable('timeout for /a') },
+      ]),
+    ).toEqual([{ title: 'Page not available | Government of Barbados' }])
   })
 })

@@ -22,7 +22,7 @@ import { REASONS, logFallback, message } from './api-v2-log'
 export const API_V2_TIMEOUT_MS = 750
 
 const FAILURES_TO_OPEN = 3
-const OPEN_MS = 30_000
+export const OPEN_MS = 30_000
 
 /** After three failures in a row, api_v2 isn't called for 30 s. */
 export function createApiV2Breaker() {
@@ -230,6 +230,7 @@ export async function readApiV2<T, A = never>(
       return { kind: 'miss', reason: 'malformed' }
     } catch (error) {
       const reason = controller.signal.aborted ? 'timeout' : 'network'
+      // The shared breaker: in production the page cache's breaker too.
       if (attempt === 1 && !quiet && !apiV2Breaker.isOpen(Date.now())) continue
       log(reason, logUrl, { error: message(error) })
 

@@ -3,8 +3,9 @@ import type { ApiV2MissReason, ContentSource } from './api-v2-page'
 /**
  * Each miss reason, classified once (contract at the top of api-v2-page.ts).
  * `failure`: api_v2 failed rather than answered — never cached, counted by the
- * breaker. `source`: the `x-content-source` value of a tool that falls back to
- * its in-code data (ADR 0140). `shows`: what a page, listing, `/services` or
+ * breaker. `source`: the `x-content-source` value of a page served for it
+ * (`static`), or of a tool that falls back to its in-code data
+ * (`static-fallback`, ADR 0140). `shows`: what a page, listing, `/services` or
  * search shows for it when there is no kept copy (ADR 0146): the unavailable
  * page (503) for a failure, the error page (500) for an answer landing can't
  * use; none means the miss is a 404 or static content. `level`: the console

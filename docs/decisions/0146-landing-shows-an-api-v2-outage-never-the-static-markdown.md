@@ -86,7 +86,14 @@ This replaces #2944's fail-open rule.
   something visitors see.
 - A page view can wait longer during an outage. A read that times out takes
   two 750 ms attempts, so the #3148 budget for one page read is now
-  2 × 750 + 300 ms. The breaker still opens after three failed reads.
+  2 × 750 + 300 ms. A page view makes up to three reads in a row (the
+  category tree, the site-version check, which is not retried, and the
+  page), so until the breaker opens after three failed reads, a visitor can
+  wait about 3.75 s for the unavailable page, up from about 2.25 s.
+- A `compile` answer is cached like any answer, so it replaces the kept copy
+  of that page: visitors get the error page until an editor fixes the
+  markdown, where before they got the static copy. Before this change, none
+  of these fired on sandbox or staging in a month.
 - `static-fallback` now comes only from tool routes. The api_v2 smoke
   (#3140) reports a 503 as `HTTP 503`.
 - Caching pages at the CDN (#4338, #4339) would let a visitor see a recent
