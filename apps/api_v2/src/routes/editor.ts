@@ -90,6 +90,7 @@ export const editorRoutes: FastifyPluginAsyncZod<{
   people: IPeople;
   tour: EditorTour;
   editorOrigin: string;
+  contentCopiedFrom: string | null;
 }> = async (
   editor,
   {
@@ -102,6 +103,7 @@ export const editorRoutes: FastifyPluginAsyncZod<{
     people,
     tour,
     editorOrigin,
+    contentCopiedFrom,
   },
 ) => {
   editor.decorateRequest("employee", null);
@@ -301,6 +303,7 @@ export const editorRoutes: FastifyPluginAsyncZod<{
         roles: [...held],
         permissions: [...permissionsOf(held)],
         tourCompletedAt: completed.value?.toISOString() ?? null,
+        contentCopiedFrom,
       };
     },
   });

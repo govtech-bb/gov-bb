@@ -107,6 +107,8 @@ export const meQuery = (api: Pick<EditorApi, "me">) =>
       readonly id: string | null;
       /** The API says they haven't finished the tour. An answer that doesn't say gives false, so it doesn't play. */
       readonly tourDue: boolean;
+      /** The environment this one's content is copied from, or null where content is written or the API doesn't say. */
+      readonly contentCopiedFrom: string | null;
     }> => {
       const me: unknown = await api.me();
 
@@ -118,6 +120,10 @@ export const meQuery = (api: Pick<EditorApi, "me">) =>
             : [],
         id: me instanceof Object && "id" in me && isText(me.id) ? me.id : null,
         tourDue: me instanceof Object && "tourCompletedAt" in me && me.tourCompletedAt === null,
+        contentCopiedFrom:
+          me instanceof Object && "contentCopiedFrom" in me && isText(me.contentCopiedFrom)
+            ? me.contentCopiedFrom
+            : null,
       };
     },
   });
@@ -128,6 +134,10 @@ export const meQuery = (api: Pick<EditorApi, "me">) =>
  */
 export const permissionsQuery = (api: Pick<EditorApi, "me">) =>
   queryOptions({ ...meQuery(api), select: (me) => me.permissions });
+
+/** Where this environment's content is copied from, when it is a copy: the next copy replaces what is saved here. */
+export const contentCopiedFromQuery = (api: Pick<EditorApi, "me">) =>
+  queryOptions({ ...meQuery(api), select: (me) => me.contentCopiedFrom });
 
 /** Whether the tour plays by itself: the signed-in employee hasn't finished it. */
 export const tourDueQuery = (api: Pick<EditorApi, "me">) =>

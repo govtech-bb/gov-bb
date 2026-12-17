@@ -406,7 +406,22 @@ describe("GET /editor/me", () => {
       roles: ["reader", "editor"],
       permissions: ["content:read", "pages:edit", "collections:edit"],
       tourCompletedAt: null,
+      contentCopiedFrom: null,
     });
+  });
+
+  it("says where this environment's content is copied from", async () => {
+    const copy = await createTestApp(db, {
+      config: { ...TEST_HTTP_CONFIG, contentCopiedFrom: "prod" },
+    });
+    try {
+      const response = await requestAs(copy, TEST_EDITOR, {
+        url: "/editor/me",
+      });
+      expect(response.json()).toMatchObject({ contentCopiedFrom: "prod" });
+    } finally {
+      await copy.close();
+    }
   });
 });
 

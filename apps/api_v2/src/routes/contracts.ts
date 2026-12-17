@@ -896,6 +896,15 @@ export const SCHEMAS = {
               "when they haven't, so the editor starts it on their first " +
               "visit. `POST /editor/me/tour` sets it.",
           ),
+        contentCopiedFrom: z
+          .string()
+          .nullable()
+          .describe(
+            "The environment this one's content is copied from, such as " +
+              "`prod`, or null where content is written. When set, the " +
+              "next copy replaces whatever is saved here, and the editor " +
+              "says so.",
+          ),
       }),
       500: error,
       ...authErrors,

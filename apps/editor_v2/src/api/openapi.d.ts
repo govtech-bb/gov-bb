@@ -4935,6 +4935,8 @@ export interface paths {
                              * @description When the employee finished the editor's guided tour, or null when they haven't, so the editor starts it on their first visit. `POST /editor/me/tour` sets it.
                              */
                             tourCompletedAt: string | null;
+                            /** @description The environment this one's content is copied from, such as `prod`, or null where content is written. When set, the next copy replaces whatever is saved here, and the editor says so. */
+                            contentCopiedFrom: string | null;
                         };
                     };
                 };
