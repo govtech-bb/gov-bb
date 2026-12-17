@@ -1388,22 +1388,6 @@
         {
           "ref": "components/content",
           "overrides": {
-            "fieldId": "informed-consent-notice",
-            "variant": "text",
-            "content": "The Division of Youth Affairs, Prime Minister's Office, will use the information you provide solely for the purposes of planning, evaluating, and improving its programmes and initiatives. By completing this form, you consent to the collection and use of your responses for these purposes. You may withdraw your consent at any time by contacting the Ministry. All information collected will be treated with the utmost confidentiality and used only in accordance with applicable data protection and privacy standards."
-          }
-        },
-        {
-          "ref": "components/content",
-          "overrides": {
-            "fieldId": "data-protection-notice",
-            "variant": "text",
-            "content": "You have the right to ask to see any information the Division of Youth Affairs holds about you. The Division will give you this information in line with Barbados data protection law.\n\nThe Division will only share your information with other organisations if you agree, or if the law requires it.\n\nTo withdraw your consent, ask to see your information or ask a question about your application, contact the Employability Unit:\n\n- Telephone: (246) 535-3863\n- Email: pathways@barbados.gov.bb\n\nThe Unit's staff are Ms Elizabeth Bowen (Programme Coordinator), Mrs Shemeika Williams and Mr Liam Parris-Bowen."
-          }
-        },
-        {
-          "ref": "components/content",
-          "overrides": {
             "fieldId": "publicity-uses",
             "variant": "text",
             "content": "During the programme, the Division of Youth Affairs may take photos or videos of you, or write about your experience. It may use them:\n\n- in leaflets and other printed materials\n- on the Division of Youth Affairs social media pages\n- in newspapers or on TV\n- in its printed or online advertising\n- in a marketing campaign or appeal. If it is about you, the Division will contact you first.\n- through other organisations that promote its work, such as schools, colleges, funders and private businesses\n- in materials promoting King’s Trust Group and the Division of Youth Affairs\n\nThe Division will use them for up to 3 years. To ask it to stop, email mysce.pti@barbados.gov.bb.\n\nThe Division tries to make sure all coverage of you is positive, but it cannot control how a journalist or social media user shows you."
@@ -1470,7 +1454,7 @@
   "title": "Apply for the Pathways Employability Programme",
   "formId": "pathways-employability-programme-application-2026",
   "createdAt": "2026-01-01T00:00:00Z",
-  "updatedAt": "2026-12-17T20:03:26.000Z",
+  "updatedAt": "2026-12-17T20:05:20.000Z",
   "processors": [
     {
       "type": "email",
