@@ -219,7 +219,10 @@ function RemotePageEditor({
 
   const revision = useQuery({
     ...revisionQuery(api, server.id),
-    enabled: changeOpen && !!me && !!permissions?.includes("pages:edit"),
+    // Also for the review link, which an approver who doesn't edit can copy
+    enabled:
+      changeOpen &&
+      ((!!me && !!permissions?.includes("pages:edit")) || !!server.pending_revision?.preview_token),
   }).data;
 
   // Only whoever submitted the change or saved to it may take it back; the API refuses anyone else

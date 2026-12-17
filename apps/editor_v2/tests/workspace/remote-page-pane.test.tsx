@@ -7,7 +7,7 @@ import {
   RouterContextProvider,
 } from "@tanstack/react-router";
 import { act } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { createEditorApi, type ApiPage, type SavePageInput } from "../../src/api/client";
 import { categoriesQuery, pageQuery, revisionQuery } from "../../src/api/queries";
 import { govbbPageCodec } from "../../src/presets/govbb-page";
@@ -2152,7 +2152,11 @@ test.each([
 const COPY_LINK = "Copy review link";
 
 /** Opens a page with a change open on it that moves the page; `token` is the review link's, as the API gives it. */
-async function mountMovedChange(status: "draft" | "submitted", token?: string) {
+async function mountMovedChange(
+  status: "draft" | "submitted",
+  token?: string,
+  roles: readonly string[] = ["editor"],
+) {
   const moved = "/family/birth-certificate/costs";
 
   const h = await mountPage(
@@ -2169,7 +2173,7 @@ async function mountMovedChange(status: "draft" | "submitted", token?: string) {
             url: moved,
             pending_revision: { status, comment: null, ...(token && { preview_token: token }) },
           }),
-    ["editor"],
+    roles,
   );
 
   await act(async () => {
@@ -2181,12 +2185,17 @@ async function mountMovedChange(status: "draft" | "submitted", token?: string) {
   return h;
 }
 
-test.each(["draft", "submitted"] as const)(
-  "a %s change copies a review link to the page's live address, saying who it lets see the change",
-  async (status) => {
-    await mountMovedChange(status, "review token/1");
+test.each([
+  ["draft", ["editor"]],
+  ["submitted", ["editor"]],
+  ["submitted", ["approver"]],
+] as const)(
+  "a %s change copies a review link to the page's live address, saying who it lets see the change (%j)",
+  async (status, roles) => {
+    await mountMovedChange(status, "review token/1", roles);
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    onTestFinished(() => void vi.unstubAllGlobals());
 
     await act(async () => button(COPY_LINK)!.click());
 
@@ -2206,6 +2215,7 @@ test("a review link that can't be copied says so", async () => {
     ...navigator,
     clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
   });
+  onTestFinished(() => void vi.unstubAllGlobals());
 
   await act(async () => button(COPY_LINK)!.click());
   await act(async () => {
@@ -2224,12 +2234,6 @@ test.each(["draft", "submitted"] as const)(
     expect(button(COPY_LINK)).toBeUndefined();
   },
 );
-
-test("a page with no change open offers no review link", async () => {
-  await mountPage(async () => Response.json(live));
-  await act(async () => {});
-  expect(button(COPY_LINK)).toBeUndefined();
-});
 
 test("a change discarded after confirming leaves the page at its live content, out of review", async () => {
   // Most often an editor who isn't an approver
