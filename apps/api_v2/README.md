@@ -891,6 +891,24 @@ To clear a page it lists, make a real edit to its body in the editor, then save.
 
 It does not read page history. Restoring a version from before the re-save (ADR 0135) can bring HTML back after a clean run; #4297 closes that gap by refusing HTML on writes.
 
+### Re-saving the pages it lists
+
+`resave-legacy-html` (#4313, ADR 0129's 16 Dec amendment) makes that re-save for every listed page through the editor API, signed in as you. Run it from your machine:
+
+```sh
+read -rs EDITOR_SESSION; export EDITOR_SESSION
+pnpm --filter @govtech-bb/editor-v2 resave-legacy-html --base-url https://<api origin> --editor-origin https://<editor origin>
+```
+
+The session is the editor's session cookie, `<name>=<value>`, copied as in "Drift before cutover", step 2. `--editor-origin` is the API's `EDITOR_ORIGIN`. Sandbox's origins are in [docs/v2-environment-variables.md](../../docs/v2-environment-variables.md).
+
+- It reads every page's working copy with `GET /pages/:id`: the open revision, a rejected one the editor still offers, or the live page. It changes only a body that holds raw HTML.
+- It converts the body with the editor's own code, as a save after a real edit does, and saves it with `PUT /pages/:id` and the page's version. Nothing but the body changes. A page that isn't public is written at once. A public page's save is a pending revision, which it submits, and an approver other than you publishes it (ADR 0134).
+- A dry run by default: it only reads, and prints one row per page that holds HTML: `resave`, `kept` (the editor writes the same HTML back, such as a Start marker in a quote: fix it by hand), `skipped` (its revision is under review: approve or reject it, then run again) or `failed`. Add `--apply` to write; `resave` rows then read `resaved`.
+- Exit code 0 when no page failed, 1 when one did, 2 when it stopped (a missing or refused session, a role without `editor`, or a read it can't go on without).
+
+The rewrite normalises the whole body, as any editor save does: list markers, indentation and links can change while the page reads the same, and a list with blank lines between its items is written without them. Run the check again afterwards, and paste both outputs on the environment's re-save issue.
+
 ## History protection
 
 `change_events_no_mutate` rejects ordinary updates and all deletes. The
