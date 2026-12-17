@@ -1,5 +1,6 @@
 // Checks the built landing's Request/Response handler (ADR 0132): listings,
-// page fallback, category failures, public caching and server-function parsing.
+// page reads, category failures (the 503 page, ADR 0146), public caching and
+// server-function parsing.
 // The API stand-in uses real HTTP; landing runs through its built SSR entry
 // without binding the Amplify preset's port or interrupting an existing preview.
 // The built RPC manifest is required, so this is separate from Vitest.
@@ -231,8 +232,24 @@ function check(name, ok, detail = '') {
 const get = async (path) => {
   const response = await site.fetch(new Request(`${SITE}${path}`))
 
-  return { status: response.status, html: await response.text() }
+  return {
+    status: response.status,
+    headers: response.headers,
+    html: await response.text(),
+  }
 }
+
+/**
+ * The unavailable page for an api_v2 outage (ADR 0146): a 503 from the built
+ * server entry (src/server.ts), never stored, with Retry-After, and never the
+ * static markdown.
+ */
+const unavailable = (page) =>
+  page.status === 503 &&
+  page.headers.get('cache-control') === 'no-store' &&
+  page.headers.get('retry-after') === '30' &&
+  page.html.includes('Sorry, this page is not available right now') &&
+  !/<h1[^>]*>Apply for financial assistance<\/h1>/.test(page.html)
 
 /** A fragment's text for comparison, its tags stripped until none is left. */
 function textOf(fragment) {
@@ -291,9 +308,14 @@ process.env.NITRO_FORMS_API_URL = base
 let site
 
 try {
-  // The same SSR export imported by the generated Amplify entry, without its listener.
-  const { c } = await import(SSR_ENTRY.href)
-  site = c.default
+  // The same SSR export imported by the generated Amplify entry, without its
+  // listener: the namespace whose default is the server entry. Found by shape,
+  // because the bundle's export names change from build to build.
+  const ssr = await import(SSR_ENTRY.href)
+  site = Object.values(ssr).find(
+    (value) => typeof value?.default?.fetch === 'function',
+  )?.default
+  if (!site) throw new Error('the SSR bundle exports no server entry')
 
   const parent = await get('/check-parent')
   check('category is 200', parent.status === 200, String(parent.status))
@@ -370,10 +392,8 @@ try {
     const before = pageReads()
     const failed = await get(path)
     check(
-      `${path} shows the error page, not its fallback page, a listing or 404`,
-      failed.status === 500 &&
-        failed.html.includes('Something went wrong') &&
-        !failed.html.includes(`Fallback page at ${path}`),
+      `${path} shows the unavailable page, not its fallback page, a listing or 404`,
+      unavailable(failed) && !failed.html.includes(`Fallback page at ${path}`),
       String(failed.status),
     )
     check(`${path} never reads its fallback page`, pageReads() === before)
@@ -463,7 +483,7 @@ try {
     String(sitemap.status),
   )
 
-  // If both category reads fail, a page still gets its existing fallback.
+  // If both category reads fail, an api_v2 page still shows.
   listingMode = 'down'
   const apiPage = await get('/check-gone')
   check(
@@ -477,9 +497,8 @@ try {
     '/money-financial-support/apply-financial-assistance',
   )
   check(
-    'a full API outage still allows an existing static page',
-    staticPage.status === 200 &&
-      /<h1[^>]*>Apply for financial assistance<\/h1>/.test(staticPage.html),
+    'a full API outage shows the unavailable page, never the static page',
+    unavailable(staticPage),
     String(staticPage.status),
   )
   for (const path of [
@@ -489,8 +508,8 @@ try {
   ]) {
     const failed = await get(path)
     check(
-      `${path} retains the category error when no page resolves`,
-      failed.status === 500 && failed.html.includes('Something went wrong'),
+      `${path} shows the unavailable page when no page resolves`,
+      unavailable(failed),
       String(failed.status),
     )
   }
@@ -499,15 +518,14 @@ try {
     '/money-financial-support/apply-financial-assistance',
   )
   check(
-    'an unreadable tree and malformed listing still allow a static page',
-    malformed.status === 200 &&
-      /<h1[^>]*>Apply for financial assistance<\/h1>/.test(malformed.html),
+    'an unreadable tree, malformed listing and failed page read show the unavailable page',
+    unavailable(malformed),
     String(malformed.status),
   )
   const noPage = await get('/check-parent')
   check(
-    'a malformed listing remains an error when no page resolves',
-    noPage.status === 500,
+    'a malformed listing shows the unavailable page when no page resolves',
+    unavailable(noPage),
     String(noPage.status),
   )
   check(

@@ -86,10 +86,14 @@ This replaces #2944's fail-open rule.
   something visitors see.
 - A page view can wait longer during an outage. A read that times out takes
   two 750 ms attempts, so the #3148 budget for one page read is now
-  2 × 750 + 300 ms. A page view makes up to three reads in a row (the
-  category tree, the site-version check, which is not retried, and the
-  page), so until the breaker opens after three failed reads, a visitor can
-  wait about 3.75 s for the unavailable page, up from about 2.25 s.
+  2 × 750 + 300 ms. A page view can make four reads in a row: the
+  site-version check (300 ms, not retried), the category tree, the category
+  listing (asked directly when the tree read failed, for any one- or
+  two-segment address) and the page. If every read times out, a visitor on
+  an instance whose breaker is still closed waits about 0.3 + 3 × 1.5 =
+  4.8 s for the unavailable page, up from about 2.55 s. The breaker doesn't
+  shorten that view: its page read is the third failure, the one that
+  opens it.
 - A `compile` answer is cached like any answer, so it replaces the kept copy
   of that page: visitors get the error page until an editor fixes the
   markdown, where before they got the static copy. Before this change, none

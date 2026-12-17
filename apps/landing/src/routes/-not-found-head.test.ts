@@ -5,11 +5,13 @@ import { beforeAll, describe, expect, it } from 'vitest'
 type Match = { status: string; _notFound?: boolean; error?: unknown }
 type Head = (args: unknown) => { meta?: Array<Record<string, unknown>> }
 let rootHead: Head
+let rootHeaders: (args: unknown) => unknown
 
 beforeAll(async () => {
   // Importing __root pulls the whole route and content graph.
   const { Route } = await import('./__root')
   rootHead = Route.options.head as unknown as Head
+  rootHeaders = Route.options.headers as unknown as typeof rootHeaders
 }, 60_000)
 
 const titleOf = (matches: Match[]) =>
@@ -41,6 +43,31 @@ describe('root title (#4020)', () => {
     expect(titleOf([{ status: 'success' }, { status: 'notFound' }])).toEqual(
       NOT_FOUND,
     )
+  })
+})
+
+// ADR 0146: the app's root marks any route's outage, which src/server.ts
+// then turns into a 503.
+describe('root headers for an api_v2 outage', () => {
+  it('sends no-store and Retry-After when a route failed with an outage', async () => {
+    const { apiV2Unavailable } = await import('../lib/api-v2-unavailable')
+    expect(
+      rootHeaders({
+        matches: [
+          { status: 'success' },
+          { status: 'error', error: apiV2Unavailable('timeout for /a') },
+        ],
+      }),
+    ).toEqual({ 'Cache-Control': 'no-store', 'Retry-After': '30' })
+  })
+
+  it('sends neither for another error or none', () => {
+    expect(
+      rootHeaders({
+        matches: [{ status: 'error', error: new Error('api_v2 compile') }],
+      }),
+    ).toBeUndefined()
+    expect(rootHeaders({ matches: [{ status: 'success' }] })).toBeUndefined()
   })
 })
 
