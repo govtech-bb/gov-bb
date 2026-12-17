@@ -158,6 +158,16 @@ describe("shrinkPhoto", () => {
     expect(await shrinkPhoto(photo(), LIMIT)).toEqual(FAILED);
   });
 
+  // after_kb is the smallest copy made; 0 means none was.
+  it("keeps the size of the copy it made when the next encode fails", async () => {
+    bytesAt = (quality) => (quality === 0.85 ? 6 * MB : null);
+
+    expect(await shrinkPhoto(photo(), LIMIT)).toEqual({
+      outcome: "failed",
+      size: 6 * MB,
+    });
+  });
+
   it("frees the decoded photo whether it fits or not", async () => {
     await shrinkPhoto(photo(), LIMIT);
     expect(bitmap.close).toHaveBeenCalledTimes(1);

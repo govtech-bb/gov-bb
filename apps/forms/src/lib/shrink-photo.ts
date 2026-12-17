@@ -56,7 +56,12 @@ export async function shrinkPhoto(
     let smallest = Infinity;
     for (const quality of JPEG_QUALITIES) {
       const blob = await toJpeg(canvas, quality);
-      if (!blob) return FAILED;
+      // A failed encode after one that was too big still made a copy, so
+      // its size is kept: 0 would say none was made.
+      if (!blob)
+        return Number.isFinite(smallest)
+          ? { outcome: "failed", size: smallest }
+          : FAILED;
       if (blob.size <= limit) {
         return {
           outcome: "fit",

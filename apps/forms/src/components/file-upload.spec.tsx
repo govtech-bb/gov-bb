@@ -720,6 +720,11 @@ describe("FileUpload", () => {
           ).toBeNull();
         }
         expect(uploadBlock(multipleField.id)).toBeUndefined();
+        // Counted as a browser failure with no copy made, not as too big.
+        expect(mockTrackEvent).toHaveBeenCalledWith(
+          "form-file-shrink",
+          expect.objectContaining({ outcome: "failed", after_kb: 0 }),
+        );
       });
     });
 
