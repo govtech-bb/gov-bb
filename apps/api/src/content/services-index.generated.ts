@@ -755,13 +755,6 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
     visibility: "preview",
   },
   {
-    slug: "youth-and-community/youth-development-leadership/pathways",
-    title: "Pathways Employability Programme",
-    category: "youth-and-community",
-    formId: "youth-opportunity-pathways",
-    visibility: "preview",
-  },
-  {
     slug: "youth-and-community/youth-development-leadership/ydp",
     title: "Youth Development Programme",
     category: "youth-and-community",
@@ -773,6 +766,13 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
     title: "Apply to the Barbados YouthADVANCE Corps (BYAC)",
     category: "youth",
     formId: "apply-to-the-barbados-youthadvance-corps",
+    visibility: "preview",
+  },
+  {
+    slug: "youth/apply-to-the-pathways-employability-programme",
+    title: "Pathways Employability Programme",
+    category: "youth",
+    formId: "pathways-employability-programme-application-2026",
     visibility: "preview",
   },
 ];
