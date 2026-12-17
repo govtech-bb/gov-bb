@@ -309,7 +309,7 @@
           }
         },
         {
-          "ref": "components/generic-radio",
+          "ref": "components/generic-select",
           "overrides": {
             "fieldId": "applicant-nationality",
             "label": "Nationality",
@@ -1454,7 +1454,7 @@
   "title": "Apply for the Pathways Employability Programme",
   "formId": "pathways-employability-programme-application-2026",
   "createdAt": "2026-01-01T00:00:00Z",
-  "updatedAt": "2026-12-17T20:05:20.000Z",
+  "updatedAt": "2026-12-17T20:05:37.000Z",
   "processors": [
     {
       "type": "email",
