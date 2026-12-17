@@ -63,6 +63,7 @@ import {
 import { UnsavedWorkOffer } from "./unsaved-work-offer";
 import { DiscardChangeDialog } from "./discard-change";
 import { serviceOf } from "./service-pages";
+import { FormMaintenance } from "./form-maintenance";
 
 type SessionListener = (id: string, session: PageSession | undefined) => void;
 
@@ -1057,6 +1058,10 @@ function RemotePageEditor({
               : unchecked
                 ? "We couldn’t check your permissions, so who can see this page can’t be changed until we can."
                 : "Only approvers can change who can see this page.",
+            // The saved page's form: one typed into Form ID isn't the page's until it's saved
+            form: base.page.form_id && (
+              <FormMaintenance key={base.page.form_id} api={api} formId={base.page.form_id} />
+            ),
             errors: Object.fromEntries(errors.map((error) => [error.field, error.message])),
           }}
         />

@@ -60,6 +60,11 @@ export type SitePageSummary = Json<
 /** A form in the editor's list: its id and its recipe's title. */
 export type FormSummary = Json<paths["/editor/forms"]["get"]["responses"][200]>["forms"][number];
 
+/** A form's maintenance flag: whether citizens can start it. */
+export type FormStatus = Json<paths["/forms/{formId}"]["get"]["responses"][200]>;
+
+type FormMaintenanceInput = Json<paths["/forms/{formId}/maintenance"]["put"]["requestBody"]>;
+
 /** A service opened in the editor: its summary and every page in it. */
 export type ServiceDetail = Json<paths["/services/{id}"]["get"]["responses"][200]>;
 
@@ -517,6 +522,7 @@ export function createEditorApi(apiOrigin: string, landingOrigin?: string) {
       | CreateRecordInput
       | NewCollectionInput
       | WaitingRoleInput
+      | FormMaintenanceInput
       | { expected_version: number; comment?: string },
   ) {
     const headers = new Headers();
@@ -627,6 +633,15 @@ export function createEditorApi(apiOrigin: string, landingOrigin?: string) {
     services,
     sitePages: async () => (await read<{ pages: SitePageSummary[] }>("/editor/site-pages")).pages,
     forms: async () => (await read<{ forms: FormSummary[] }>("/editor/forms")).forms,
+    /** Whether a form is under maintenance; a 404 when api_v2 has no form with that id. */
+    form: (formId: string) => read<FormStatus>(`/forms/${encodeURIComponent(formId)}`),
+    /** Takes a form down for maintenance, or brings it back; only someone with `forms:maintain` may. */
+    setFormMaintenance: async (formId: string, underMaintenance: boolean): Promise<FormStatus> =>
+      (
+        await send("PUT", `/forms/${encodeURIComponent(formId)}/maintenance`, {
+          under_maintenance: underMaintenance,
+        })
+      ).json(),
     pagePaths: () =>
       read<Json<paths["/editor/page-paths"]["get"]["responses"][200]>>("/editor/page-paths"),
     service: (id: string) => read<ServiceDetail>(`/services/${id}`),

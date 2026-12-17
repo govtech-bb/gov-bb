@@ -48,6 +48,10 @@ export const sitePagesQuery = (api: EditorApi) =>
 export const formsQuery = (api: EditorApi) =>
   queryOptions({ queryKey: ["content", "forms"], queryFn: () => api.forms() });
 
+/** Whether a page's form is under maintenance; a 404 when api_v2 has no form with that id. */
+export const formQuery = (api: Pick<EditorApi, "form">, formId: string) =>
+  queryOptions({ queryKey: ["content", "form", formId], queryFn: () => api.form(formId) });
+
 export const serviceQuery = (api: EditorApi, id: string) =>
   queryOptions({ queryKey: ["content", "service", id], queryFn: () => api.service(id) });
 
