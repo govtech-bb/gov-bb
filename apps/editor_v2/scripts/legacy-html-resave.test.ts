@@ -30,11 +30,26 @@ const page = (id: string, url: string, body: string, more: Partial<Page> = {}): 
   ...more,
 });
 
+const ORIGIN = "https://editor.example";
+
+/** Each page's working copy, as `GET /pages/:id` returns it. */
 let pages = new Map<string, Page>();
+
+/** A public page's live body, kept once a save puts a draft over it. */
+const liveBodies = new Map<string, string>();
 
 let refuseWrites = false;
 
+let refuseSubmits = false;
+
+let expireOnSubmit = false;
+
 let session = "ok";
+
+let roles = ["editor"];
+
+/** What the run printed. */
+let lines: string[] = [];
 
 /** Each write the run sent, its body as JSON text. */
 const writes: { method: string; url: string; body: string }[] = [];
@@ -59,10 +74,13 @@ const server = createServer(async (request, reply) => {
   if (request.method !== "GET") {
     writes.push({ method: request.method ?? "", url, body: text });
 
+    // api_v2's wrong-Origin reply has no message.
+    if (request.headers.origin !== ORIGIN) return send(403, { error: "forbidden" });
+
     if (refuseWrites) return send(409, { error: "version_conflict", message: "Reload" });
   }
 
-  if (url === "/editor/me") return send(200, { email: "ed@example.com", roles: ["editor"] });
+  if (url === "/editor/me") return send(200, { email: "ed@example.com", roles });
 
   if (url === "/editor/categories")
     return send(200, {
@@ -99,15 +117,24 @@ const server = createServer(async (request, reply) => {
 
   if (!found) return send(404, { error: "not_found" });
 
+  if (request.method === "GET" && rest === "/revision")
+    return send(200, {
+      changes: [
+        { field: "body_markdown", live: liveBodies.get(found.id), proposed: found.body_markdown },
+      ],
+    });
+
   if (request.method === "GET") return send(200, found);
 
   if (request.method === "PUT") {
+    if (found.visibility === "public" && !liveBodies.has(found.id))
+      liveBodies.set(found.id, found.body_markdown);
+
     const saved: Page = {
       ...found,
       version: found.version + 1,
-      ...(found.visibility === "public"
-        ? { pending_revision: { status: "draft", comment: null } }
-        : { body_markdown: JSON.parse(text).body_markdown }),
+      body_markdown: JSON.parse(text).body_markdown,
+      pending_revision: found.visibility === "public" ? { status: "draft", comment: null } : null,
     };
 
     pages.set(found.id, saved);
@@ -115,7 +142,13 @@ const server = createServer(async (request, reply) => {
     return send(200, saved);
   }
 
-  if (rest === "/revision/submit") return send(200, { status: "submitted" });
+  if (rest === "/revision/submit") {
+    if (expireOnSubmit) return send(401, { error: "unauthorized" });
+
+    if (refuseSubmits) return send(409, { error: "version_conflict", message: "Reload" });
+
+    return send(200, { status: "submitted" });
+  }
 
   send(404, { error: "not_found" });
 });
@@ -162,17 +195,23 @@ beforeEach(() => {
       page("f", "/about", "No HTML here. `<br>` is code.\n"),
     ].map((p) => [p.id, p]),
   );
+  liveBodies.clear();
   writes.length = 0;
   refuseWrites = false;
+  refuseSubmits = false;
+  expireOnSubmit = false;
   session = "ok";
+  roles = ["editor"];
+  lines = [];
 });
 
-async function run(apply: boolean) {
-  const lines: string[] = [];
+/** One run, its output in `lines`; returns its exit code. */
+async function run(apply: boolean, editorOrigin = ORIGIN) {
+  lines = [];
 
   const code = await resaveLegacyHtml({
     baseUrl,
-    editorOrigin: "https://editor.example",
+    editorOrigin,
     session: "ok",
     apply,
     log: (line) => lines.push(line),
@@ -239,8 +278,57 @@ test("a refused save fails that page and the run goes on", async () => {
   expect(pages.get("a")?.version).toBe(5);
 });
 
+test("a saved page whose submit is refused fails, and so does every later run until it's submitted", async () => {
+  refuseSubmits = true;
+  const first = await run(true);
+
+  expect(first.code).toBe(1);
+  expect(first.lines).toContain(
+    "failed /business/a/start: public: 2 of 2 HTML nodes rewritten, saved as a draft revision but not submitted (POST /pages/b/revision/submit: 409 version_conflict Reload): submit it in the editor",
+  );
+
+  refuseSubmits = false;
+  writes.length = 0;
+  const again = await run(true);
+
+  expect(again.code).toBe(1);
+  expect(writes).toEqual([]);
+  expect(again.lines.filter((line) => line.startsWith("failed "))).toEqual([
+    "failed /business/a/start: public, draft revision: the draft has no HTML, but the live page still has 2 HTML nodes: submit the draft in the editor",
+    "failed /business/c: public, draft revision: the draft has no HTML, but the live page still has 2 HTML nodes: submit the draft in the editor",
+  ]);
+});
+
+test("a session that expires at the submit prints the saved page's row, then stops", async () => {
+  expireOnSubmit = true;
+
+  await expect(run(true)).rejects.toThrow(Stop);
+  expect(lines.at(-1)).toMatch(
+    /^failed \/business\/a\/start: public: 2 of 2 HTML nodes rewritten, saved as a draft revision but not submitted \(.+refused EDITOR_SESSION.+\): submit it in the editor$/,
+  );
+  expect(writes.map(({ method, url }) => `${method} ${url}`)).toEqual([
+    "PUT /pages/a",
+    "PUT /pages/b",
+    "POST /pages/b/revision/submit",
+  ]);
+});
+
+test("a wrong editor origin fails each save with api_v2's reason", async () => {
+  const { code, lines } = await run(true, "https://wrong.example");
+
+  expect(code).toBe(1);
+  expect(lines).toContain("failed /business/a: PUT /pages/a: 403 forbidden");
+});
+
 test("a session api_v2 refuses stops the run before anything is written", async () => {
   session = "other";
+
+  await expect(run(true)).rejects.toThrow(Stop);
+  expect(writes).toEqual([]);
+});
+
+test("a session without the editor role stops the run before anything is written", async () => {
+  roles = ["approver"];
 
   await expect(run(true)).rejects.toThrow(Stop);
   expect(writes).toEqual([]);

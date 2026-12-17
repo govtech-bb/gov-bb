@@ -14,7 +14,9 @@
  * - `skipped`: its revision is under review. Approve or reject it, then run
  *   again.
  * - `failed`: the page opens only as Markdown source, its fields don't make a
- *   save, or api_v2 refused a request.
+ *   save, or api_v2 refused a request. A public page saved as a draft that
+ *   isn't submitted is `failed` too, on this run and every later one, until
+ *   someone submits it.
  * With `apply`, `resave` prints as `resaved`.
  */
 import type { Root, RootContent } from "mdast";
@@ -69,15 +71,23 @@ const isMe = (value: unknown): value is { email: string; roles: string[] } =>
   Array.isArray(value.roles) &&
   value.roles.every(isText);
 
-const isRevision = (value: unknown): value is { status: string } =>
+const isStatus = (value: unknown): value is { status: string } =>
   value instanceof Object && "status" in value && isText(value.status);
 
-const isRefusal = (value: unknown): value is { error: string; message: string } =>
+/** A pending revision's changes against the live page; only `field` and `live` are read. */
+const isChanges = (value: unknown): value is { changes: { field: string; live: unknown }[] } =>
   value instanceof Object &&
-  "error" in value &&
-  isText(value.error) &&
-  "message" in value &&
-  isText(value.message);
+  "changes" in value &&
+  Array.isArray(value.changes) &&
+  value.changes.every(
+    (change) => change instanceof Object && "field" in change && isText(change.field),
+  );
+
+const hasError = (value: unknown): value is { error: string } =>
+  value instanceof Object && "error" in value && isText(value.error);
+
+const hasMessage = (value: unknown): value is { message: string } =>
+  value instanceof Object && "message" in value && isText(value.message);
 
 /** How many raw HTML nodes a body holds, as govbbmarkd parses it; code and `<` in text are not HTML. */
 export function countRawHtml(body: string) {
@@ -139,10 +149,14 @@ export async function resaveLegacyHtml(options: ResaveOptions) {
       );
     const json: unknown = await response.json().catch(() => undefined);
 
-    if (!response.ok)
+    if (!response.ok) {
+      // A wrong Origin's 403 carries only `error`, so print whichever part is there.
+      const reason = [hasError(json) ? json.error : "", hasMessage(json) ? json.message : ""];
+
       throw new Refused(
-        `${method} ${path}: ${response.status} ${isRefusal(json) ? `${json.error} ${json.message}` : ""}`.trim(),
+        [`${method} ${path}: ${response.status}`, ...reason].filter(Boolean).join(" "),
       );
+    }
 
     if (!check(json)) throw new Refused(`${method} ${path}: unexpected body`);
 
@@ -225,12 +239,46 @@ export async function resaveLegacyHtml(options: ResaveOptions) {
     });
 
     if (saved.pending_revision?.status !== "draft") return row("resaved", url, outcome);
+
     // A public page's save is a draft revision; send it for review, as the editor's Submit does.
-    await call(isRevision, "POST", `/pages/${id}/revision/submit`, {
-      expected_version: saved.version,
-    });
+    try {
+      await call(isStatus, "POST", `/pages/${id}/revision/submit`, {
+        expected_version: saved.version,
+      });
+    } catch (error) {
+      if (!(error instanceof Refused || error instanceof Stop)) throw error;
+      row(
+        "failed",
+        url,
+        `${outcome}, saved as a draft revision but not submitted (${error.message}): submit it in the editor`,
+      );
+
+      // A refused session stops the run, now that the page has its row.
+      if (error instanceof Stop) throw error;
+
+      return;
+    }
+
     submitted += 1;
     row("resaved", url, `${outcome}, submitted for review`);
+  }
+
+  /**
+   * A clean draft over a live body that still holds HTML: an earlier run saved it and its submit
+   * failed, or the save timed out after api_v2 stored it. The page stays as it is until someone
+   * submits the draft.
+   */
+  async function checkDraft(id: string, url: string) {
+    const { changes } = await call(isChanges, "GET", `/pages/${id}/revision`);
+    const live = changes.find((change) => change.field === "body_markdown")?.live;
+    const found = isText(live) ? countRawHtml(live) : 0;
+
+    if (found > 0)
+      row(
+        "failed",
+        url,
+        `public, draft revision: the draft has no HTML, but the live page still has ${found} HTML nodes: submit the draft in the editor`,
+      );
   }
 
   for (const [id, url] of [...pages].sort(([, a], [, b]) => a.localeCompare(b))) {
@@ -240,6 +288,8 @@ export async function resaveLegacyHtml(options: ResaveOptions) {
       const found = countRawHtml(page.body_markdown);
 
       if (found > 0) await resave(id, url, page, found);
+      else if (page.visibility === "public" && page.pending_revision?.status === "draft")
+        await checkDraft(id, url);
     } catch (error) {
       if (!(error instanceof Refused)) throw error;
       row("failed", url, error.message);
