@@ -2197,6 +2197,9 @@ test.each([
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
     onTestFinished(() => void vi.unstubAllGlobals());
 
+    await act(async () => {
+      await vi.waitFor(() => expect(button(COPY_LINK)).toBeDefined());
+    });
     await act(async () => button(COPY_LINK)!.click());
 
     expect(writeText).toHaveBeenCalledWith(`${SITE}${live.url}?preview=review%20token%2F1`);
@@ -2217,6 +2220,9 @@ test("a review link that can't be copied says so", async () => {
   });
   onTestFinished(() => void vi.unstubAllGlobals());
 
+  await act(async () => {
+    await vi.waitFor(() => expect(button(COPY_LINK)).toBeDefined());
+  });
   await act(async () => button(COPY_LINK)!.click());
   await act(async () => {
     await vi.waitFor(() =>
