@@ -194,7 +194,8 @@ describe('resolveNisRates', () => {
         ),
     )
     const rates = resolveNisRates(BASE, fetchImpl)
-    await vi.advanceTimersByTimeAsync(API_V2_TIMEOUT_MS)
+    // The read and its one retry (#4337).
+    await vi.advanceTimersByTimeAsync(2 * API_V2_TIMEOUT_MS)
     expect(await rates).toEqual({ data: NIS, source: 'static-fallback' })
     expect(logged()).toEqual([
       expect.objectContaining({ event: 'api_v2_fallback', reason: 'timeout' }),

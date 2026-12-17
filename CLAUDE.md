@@ -247,9 +247,7 @@ layer that can see it, and it changes only when that behaviour changes
   (ADR 0043).
 - Delete tests with the feature they cover. Keep one test file for each
   feature or route group.
-- Coverage gates track branches only, once #4279 lands. Until then, `apps/api`
-  and some packages also gate lines and functions (ADRs 0001 and 0004), so
-  keep those above their floors. Don't write a test just to cover a line.
+- Coverage gates track branches only. Don't write a test just to cover a line.
 - Assert what can be observed. After a rejected operation, also check that
   the stored state did not change.
 - Keep tests reliable: no fixed delays, no conditional assertions, and never

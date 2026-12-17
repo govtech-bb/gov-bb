@@ -363,6 +363,37 @@ test("a collection's records fill the shared table, a column per field with its 
   expect(button("Delete nis").disabled).toBe(false);
 });
 
+test("a collection with many fields shows its key and first four, the dialog every one", async () => {
+  const fields = [
+    ...FIELDS,
+    { key: "fax", label: "Fax", type: "text" },
+    { key: "website", label: "Website", type: "text" },
+    { key: "address", label: "Address", type: "text" },
+    { key: "hours", label: "Opening hours", type: "text" },
+  ];
+
+  // The list and each record's read both carry the wider definition
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const body = await (await server.fetch(input, init)).json();
+
+      return Response.json({ ...body, collection: { ...body.collection, schema: { fields } } });
+    }),
+  );
+  await renderCollection().ready;
+  await loaded();
+
+  const headers = [...host.querySelectorAll("thead th")].map((th) => th.textContent);
+
+  expect(headers).toEqual(["Key", "Name", "Email", "Telephone", "Fax", "Actions"]);
+  expect(cells(rows()[0]!)).toHaveLength(6);
+
+  await press("Edit nis");
+  await opened();
+  expect(control("Opening hours (optional)")).toBeTruthy();
+});
+
 test("a malformed collections refresh keeps the list with a retry notice", async () => {
   const editorApi = api();
   await mount(<CollectionsScreen api={editorApi} />);

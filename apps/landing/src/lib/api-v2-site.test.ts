@@ -132,6 +132,23 @@ describe('fetchApiV2Catalog', () => {
     expect(await fetchApiV2Catalog(null)).toEqual([])
     expect(requests).toEqual([])
   })
+
+  // #4337: /services shows the unavailable page, never an empty list.
+  it('is null when a read fails with no entries kept, and asks again next time', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const base = nextBase()
+    reply = json(503, {})
+    expect(await fetchApiV2CatalogEntries(base)).toBeNull()
+    reply = json(200, { pages: [ENTRY] })
+    expect(await fetchApiV2CatalogEntries(base)).toEqual([ENTRY])
+    expect(requests).toHaveLength(2)
+  })
+
+  it('gives the sitemap no urls when a read fails with none kept', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    reply = json(503, {})
+    expect(await fetchApiV2Catalog(nextBase())).toEqual([])
+  })
 })
 
 describe('landing token (#3129)', () => {
@@ -153,23 +170,40 @@ describe('readApiV2SearchDocuments', () => {
     })
   })
 
+  // #4337: search shows the unavailable page, not the static pages alone.
   it.each([
     ['a 500', json(500, {})],
     ['a malformed body', json(200, { documents: [{ url: 1 }] })],
-  ])('is empty after %s on a cold cache', async (_, response) => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    reply = response
-    expect((await readApiV2SearchDocuments(nextBase())).documents).toEqual([])
-  })
+  ])(
+    'is null after %s on a cold cache, held for no time',
+    async (_, response) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      reply = response
+      expect(await readApiV2SearchDocuments(nextBase())).toEqual({
+        documents: null,
+        freshForMs: 0,
+      })
+    },
+  )
 
-  it('is empty after a network error on a cold cache', async () => {
+  it('is null after a network error on a cold cache', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const fetchImpl = vi.fn(async () => {
       throw new Error('down')
     })
     expect(
       (await readApiV2SearchDocuments(nextBase(), fetchImpl)).documents,
-    ).toEqual([])
+    ).toBeNull()
+  })
+
+  it('asks again at once after a failure with nothing kept', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const base = nextBase()
+    reply = json(503, {})
+    await readApiV2SearchDocuments(base)
+    reply = json(200, { documents: [DOCUMENT] })
+    expect((await readApiV2SearchDocuments(base)).documents).toEqual([DOCUMENT])
+    expect(requests).toHaveLength(2)
   })
 
   it('reads again only once a minute has passed', async () => {
@@ -258,24 +292,22 @@ describe('loadApiV2SearchDocuments', () => {
     expect(requests).toHaveLength(2)
   })
 
-  it('recovers from a failed first read once it expires', async () => {
+  it('is null after a failed first read, and reads again at once', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     reply = json(503, {})
-    expect(await site.loadApiV2SearchDocuments(read)).toEqual([])
+    expect(await site.loadApiV2SearchDocuments(read)).toBeNull()
 
     reply = json(200, { documents: [DOCUMENT] })
-    expect(await site.loadApiV2SearchDocuments(read)).toEqual([])
-    vi.advanceTimersByTime(60_000)
     expect(await site.loadApiV2SearchDocuments(read)).toEqual([DOCUMENT])
   })
 
-  it('is empty when the server function fails', async () => {
+  it('is null when the server function fails', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     expect(
       await site.loadApiV2SearchDocuments(() =>
         Promise.reject(new Error('down')),
       ),
-    ).toEqual([])
+    ).toBeNull()
   })
 
   it('reads every time on the server, behind its own cache', async () => {

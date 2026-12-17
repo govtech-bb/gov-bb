@@ -16,27 +16,34 @@ import type { PageReview } from './page-review'
 
 /**
  * Pages from api_v2 (#2944). When `VITE_API_V2_URL` is set, the catch-all asks
- * api_v2 for a page first and falls back to the static markdown on any miss
- * but a 404, which is a 404 here too (#4325) (a failure with no copy is a
- * 500); unset, landing serves static content
- * only. Unlike the forms API, a missing URL is not an error. A 301 is followed
- * only to a same-site path.
+ * api_v2 for a page first. A 404 is a 404 here too (#4325). A failure with no
+ * kept copy is never the static markdown (ADR 0146): an outage (`status`,
+ * `timeout`, `network`, `malformed`, `no_target`, `circuit_open`) is the
+ * "temporarily unavailable" page, HTTP 503 with `Cache-Control: no-store` and
+ * `Retry-After`, and an answer landing can't use (`compile`, `bad_redirect`,
+ * `preview_token`) is the error page, HTTP 500 (`shows` in api-v2-log.ts,
+ * api-v2-unavailable.ts). Only a url api_v2 `rejected` still falls back to
+ * the markdown. Unset, landing serves static content only. Unlike the forms
+ * API, a missing URL is not an error. A 301 is followed only to a same-site
+ * path.
  *
  * Contract for the #3140 smoke and #3364 metric filter. Every `$` response
  * that renders a page carries `x-content-source` (redirects and errors do not):
  * `api_v2` (served by api_v2: cached within its max-age, or just refetched),
  * `api_v2-stale` (a kept api_v2 copy, because api_v2 failed or the breaker is
- * open), `static` (static markdown, api_v2 unset, skipped, or `rejected` the
- * url), or `static-fallback` (static markdown because api_v2 failed or sent
- * bad content). Category listings send `api_v2` when api_v2 lists them
+ * open), or `static` (static markdown, api_v2 unset, skipped, or `rejected`
+ * the url). Category listings send `api_v2` when api_v2 lists them
  * (ADR 0132) and `static` otherwise. Interactive tool routes send it too, for
- * their gate's read and their data's (tool-source.ts, #3211). Each failed
- * fetch logs one JSON line
+ * their gate's read and their data's (tool-source.ts, #3211), and only they
+ * send `static-fallback`: their in-code data because a read failed (ADR 0140,
+ * until #4079). Each failed fetch logs one JSON line
  * `{event: "api_v2_fallback", level, reason, url, status?, error?}`,
  * whichever header follows (but the site-version check logs nothing:
  * api-v2-version.ts)
  * — `console.error` for api_v2 failures (`status`, `timeout`, `network`,
- * `malformed`, `no_target`: these count toward the breaker) and for
+ * `malformed`, `no_target`: these count toward the breaker, once per read; a
+ * `timeout` or `network` read is tried once more first and only its last
+ * attempt logs, #4337) and for
  * `preview_token` (a reviewer's read refused with 401: landing's and api_v2's
  * PREVIEW_SECRET differ), `console.warn`
  * for answers landing can't use (`rejected` — a 4xx other than 404, 408 and
@@ -49,7 +56,9 @@ import type { PageReview } from './page-review'
  * path as `url`. A 4xx other than 404, 408 and 429 is `rejected` for them too,
  * so a visitor's bad collection key can't open the breaker; any other status
  * but 200 and 404 is `status`, as is a 404 from `/categories`, `/catalog` or
- * `/search/documents`. `REASONS` in api-v2-log.ts holds the classification.
+ * `/search/documents`. A category listing, `/services` or search that can't
+ * read what it lists, with no kept copy, is the unavailable page too
+ * (ADR 0146). `REASONS` in api-v2-log.ts holds the classification.
  */
 
 /** An optional field that is dropped, not fatal, when it has the wrong type. */
@@ -245,7 +254,7 @@ type RedirectRead =
 /**
  * `GET /pages?url=` through the reader, without following redirects. A 404 is
  * a silent miss; anything else unexpected (status, network, timeout, bad body)
- * is a logged miss, so the caller falls back to static content. A 301 and a
+ * is a logged miss, which the caller shows as an outage. A 301 and a
  * reviewer's 401 are read here. `previewToken` makes it a reviewer's read; a
  * 401 to one is a `preview_token` miss.
  */
@@ -392,8 +401,8 @@ export type ApiV2Result =
 
 /**
  * The api_v2 page at `url`. A miss when api_v2 is unset, or when its markdown
- * fails to compile (an editor typo must not take the page down — the static
- * twin, if any, renders instead).
+ * fails to compile (`compile`: an editor's typo, which the catch-all shows as
+ * the error page, not the server's exception).
  */
 export async function resolveApiV2Page(
   base: string | null,
@@ -464,7 +473,7 @@ function isPageUrl(url: string): boolean {
  * skips it both ways, because the cache is keyed by url alone and a preview
  * page must never be served to the public. Reviewer reads bypass the circuit
  * breaker and the kept stale copy too: they don't trip it, and while it is
- * open they still wait up to `API_V2_TIMEOUT_MS` before falling back.
+ * open they still wait up to `API_V2_TIMEOUT_MS` before they miss.
  */
 export function loadApiV2Page(
   cache: ReturnType<typeof createApiV2Cache>,

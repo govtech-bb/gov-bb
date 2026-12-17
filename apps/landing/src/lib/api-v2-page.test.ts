@@ -334,7 +334,8 @@ describe('fetchApiV2Page', () => {
         }) as unknown as Response,
     ) as unknown as typeof fetch
     const pending = fetchApiV2Page(BASE, '/x', stalledBody)
-    await vi.advanceTimersByTimeAsync(API_V2_TIMEOUT_MS)
+    // The read and its one retry (#4337).
+    await vi.advanceTimersByTimeAsync(2 * API_V2_TIMEOUT_MS)
     expect(await pending).toEqual({ kind: 'miss', reason: 'timeout' })
   })
 
@@ -354,7 +355,8 @@ describe('fetchApiV2Page', () => {
         }),
     ) as unknown as typeof fetch
     const pending = fetchApiV2Page(BASE, '/x', neverResolves)
-    await vi.advanceTimersByTimeAsync(API_V2_TIMEOUT_MS)
+    // The read and its one retry (#4337).
+    await vi.advanceTimersByTimeAsync(2 * API_V2_TIMEOUT_MS)
     expect(await pending).toEqual({ kind: 'miss', reason: 'timeout' })
     expect(logged(error)).toMatchObject({
       event: 'api_v2_fallback',
@@ -382,7 +384,8 @@ describe('fetchApiV2Page', () => {
         }) as unknown as Response,
     ) as unknown as typeof fetch
     const pending = fetchApiV2Page(BASE, '/x', stalledBody)
-    await vi.advanceTimersByTimeAsync(API_V2_TIMEOUT_MS)
+    // The read and its one retry (#4337).
+    await vi.advanceTimersByTimeAsync(2 * API_V2_TIMEOUT_MS)
     expect(await pending).toEqual({ kind: 'miss', reason: 'timeout' })
   })
 
