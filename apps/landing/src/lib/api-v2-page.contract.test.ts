@@ -134,6 +134,9 @@ function sample(schema: Schema, minimal: boolean): unknown {
       return schema.format === 'date-time' ? '2026-01-01T00:00:00.000Z' : 'x'
     case 'boolean':
       return false
+    // Any value: a revision change's `live` and `proposed`.
+    case undefined:
+      return null
     case 'array':
       return [sample(schema.items ?? {}, minimal)]
     case 'object':

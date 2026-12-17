@@ -11,7 +11,7 @@ export interface paths {
         };
         /**
          * Get a public page by its url
-         * @description The site's read. A page is served only when it and every page above it (by `parent_id`) are visible: public, or preview too with the preview token. `hide_start_links` is set when the page has `start` sub-pages and none of them is. A stored public redirect takes precedence over a page at its source, including Draft/Preview replacements, and returns 301 with its stored Location and redirect body. Rules persist when the destination is hidden or deleted; following one still applies normal page visibility. With neither a rule nor an exact page, a bare `/<slug>` redirects (301) to the one visible page with that slug.
+         * @description The site's read. A page is served only when it and every page above it (by `parent_id`) are visible: public, or preview too with the preview token. `hide_start_links` is set when the page has `start` sub-pages and none of them is. A stored public redirect takes precedence over a page at its source, including Draft/Preview replacements, and returns 301 with its stored Location and redirect body. Rules persist when the destination is hidden or deleted; following one still applies normal page visibility. With neither a rule nor an exact page, a bare `/<slug>` redirects (301) to the one visible page with that slug. With the preview token, a public page with a change that is a draft or waiting for review is served as the change would make it, still at its live url, with `revision` saying what it changes; the public always gets the live page.
          */
         get: {
             parameters: {
@@ -77,6 +77,23 @@ export interface paths {
                              * @description The page's last save, visibility changes included.
                              */
                             updated_at: string;
+                            /** @description Set only for a reviewer, when the page has a change that is a draft or waiting for review. The page's other fields are then the change's, served at the live url even when the change moves the page. */
+                            revision?: {
+                                /** @enum {string} */
+                                status: "draft" | "submitted";
+                                /**
+                                 * Format: date-time
+                                 * @description When the change was last saved.
+                                 */
+                                updated_at: string;
+                                /** @description The fields whose proposed value differs from the live page's, in field order, as the editor's `GET /pages/{id}/revision` lists them. */
+                                changes: {
+                                    /** @enum {string} */
+                                    field: "url" | "category_id" | "parent_id" | "title" | "description" | "visibility" | "form_id" | "body_markdown" | "frontmatter";
+                                    live: unknown;
+                                    proposed: unknown;
+                                }[];
+                            };
                         };
                     };
                 };
