@@ -37,20 +37,27 @@ afterEach(() => {
 
 describe('/business-trade/crop-over-permits/form', () => {
   it('loads the permits from the server function', async () => {
-    getCropOverPermits.mockResolvedValue(EDITED)
+    const loaded = { data: EDITED, source: 'api_v2' }
+    getCropOverPermits.mockResolvedValue(loaded)
     const loader = Route.options.loader as unknown as () => Promise<unknown>
-    expect(await loader()).toBe(EDITED)
+    expect(await loader()).toBe(loaded)
     expect(getCropOverPermits).toHaveBeenCalledTimes(1)
   })
 
   it('uses the in-code permits when the server function call fails', async () => {
     getCropOverPermits.mockRejectedValue(new Error('offline'))
     const loader = Route.options.loader as unknown as () => Promise<unknown>
-    expect(await loader()).toBe(PERMITS)
+    expect(await loader()).toEqual({
+      data: PERMITS,
+      source: 'static-fallback',
+    })
   })
 
   it('shows the loaded permits', async () => {
-    vi.spyOn(Route, 'useLoaderData').mockReturnValue(EDITED as never)
+    vi.spyOn(Route, 'useLoaderData').mockReturnValue({
+      data: EDITED,
+      source: 'api_v2',
+    } as never)
     window.scrollTo = vi.fn()
     // The router plugin splits the component out: load it first.
     const Page = Route.options.component as ComponentType & {

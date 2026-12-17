@@ -11,7 +11,9 @@
  * Keep the service in preview until its data and release checks are complete.
  */
 
-import pharmacyData from './pharmacies.json'
+// The attribute lets Node load this file outside Vite: the post-deploy smoke
+// picks a pharmacy with landing's own mapper (e2e/smoke/api-v2-smoke.ts).
+import pharmacyData from './pharmacies.json' with { type: 'json' }
 
 export const PARISHES = [
   'Christ Church',

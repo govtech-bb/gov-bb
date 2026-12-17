@@ -1,16 +1,23 @@
-import { describe, expect, it } from 'vitest'
+import { readFileSync, readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   PINNED_PAGES,
+  TOOL_PAGES,
   contentSourceProblem,
   featureRouteUrls,
   gatedForms,
   gatedPages,
   pagesToCheck,
+  previewCookie,
   previewPageUrls,
   readSmokeEnv,
+  routeFileUrl,
   startChain,
   startChains,
   startLinks,
+  toolAudience,
+  toolUrl,
 } from './api-v2-smoke'
 import type { ApiV2Page } from './api-v2-smoke'
 import recorded from './fixtures/api-v2-sandbox.json'
@@ -102,6 +109,250 @@ describe('featureRouteUrls', () => {
       '/health-and-emergency-services/water-outages',
       '/health-and-emergency-services/find-an-emergency-shelter',
     ])
+  })
+})
+
+const ROUTES = fileURLToPath(new URL('../../src/routes', import.meta.url))
+
+/** The route files, relative to `src/routes`, that send a tool's x-content-source. */
+const toolRouteFiles = () =>
+  readdirSync(ROUTES, { recursive: true, encoding: 'utf8' })
+    .filter((file) => /\.tsx$/.test(file) && !/(^|\/)-/.test(file))
+    .filter((file) =>
+      readFileSync(`${ROUTES}/${file}`, 'utf8').includes('toolHeaders('),
+    )
+
+describe('TOOL_PAGES', () => {
+  // #3211: a route that sends a tool's x-content-source must be smoked.
+  it('lists every route that sends a tool’s x-content-source', () => {
+    const sending = toolRouteFiles().map(routeFileUrl)
+    expect(sending.length).toBeGreaterThan(0)
+    expect([...sending].sort()).toEqual(TOOL_PAGES.map((t) => t.url).sort())
+  })
+})
+
+describe('tool route headers', () => {
+  // A tool sends the weakest of its gate's read and its data's. These send
+  // one read only; every other tool route, a new one too, must send both.
+  const ONE_READ: Record<string, 'gate' | 'data'> = {
+    // The layout: its find and guidance pages send the shelters' read.
+    '/health-and-emergency-services/find-an-emergency-shelter': 'gate',
+    // Its feed stays on api v1.
+    '/health-and-emergency-services/water-outages': 'gate',
+    // No gate: landing never reads its page.
+    '/bank-holiday-calendar': 'data',
+  }
+  const files = toolRouteFiles()
+
+  it('names only routes that send the header', () => {
+    expect(files.map(routeFileUrl)).toEqual(
+      expect.arrayContaining(Object.keys(ONE_READ)),
+    )
+  })
+
+  it.each(files.map((file) => [routeFileUrl(file), file]))(
+    '%s sends the weakest of its reads',
+    async (url, file) => {
+      const { Route } = await import(`${ROUTES}/${file}`)
+      const headers = Route.options.headers as (match: unknown) => unknown
+      const send = (gate?: string, data?: string) =>
+        headers({
+          match: { context: { contentSource: gate } },
+          loaderData: data && { source: data },
+        })
+      const sent = (source: string) => ({ 'x-content-source': source })
+
+      const reads = ONE_READ[url] ?? 'both'
+      if (reads === 'gate') {
+        expect(send('static-fallback')).toEqual(sent('static-fallback'))
+        expect(send('api_v2')).toEqual(sent('api_v2'))
+      } else if (reads === 'data') {
+        expect(send(undefined, 'static-fallback')).toEqual(
+          sent('static-fallback'),
+        )
+        expect(send(undefined, 'api_v2')).toEqual(sent('api_v2'))
+      } else {
+        expect(send('api_v2', 'static-fallback')).toEqual(
+          sent('static-fallback'),
+        )
+        expect(send('static-fallback', 'api_v2')).toEqual(
+          sent('static-fallback'),
+        )
+        expect(send('api_v2', 'api_v2')).toEqual(sent('api_v2'))
+      }
+    },
+  )
+})
+
+describe('routeFileUrl', () => {
+  it.each([
+    ['a/b/route.tsx', '/a/b'],
+    ['a/b/index.tsx', '/a/b'],
+    ['a/b/form.tsx', '/a/b/form'],
+    ['a/$slug.tsx', '/a/$slug'],
+    ['a\\b\\find.tsx', '/a/b/find'],
+  ])('%s serves %s', (file, url) => {
+    expect(routeFileUrl(file)).toBe(url)
+  })
+})
+
+describe('toolUrl', () => {
+  const records = (keys: string[]) =>
+    Response.json({
+      collection: { key: 'x', schema: { fields: [] } },
+      records: keys.map((record_key) => ({ record_key, data: {} })),
+    })
+  const things = {
+    url: '/x/$slug',
+    page: '/x',
+    slugFrom: {
+      collection: 'things',
+      slugs: (list: { record_key: string }[]) => list.map((r) => r.record_key),
+    },
+  }
+
+  it('fills a $slug with the first slug landing renders a page for', async () => {
+    const fetched: string[] = []
+    const url = await toolUrl(things, API, async (input) => {
+      fetched.push(input)
+      return records(['first one', 'second'])
+    })
+    expect(url).toBe('/x/first%20one')
+    expect(fetched).toEqual([`${API}/collections/things/records`])
+  })
+
+  it('leaves a url with no $slug as it is, with no request', async () => {
+    const url = await toolUrl({ url: '/x/form', page: '/x' }, API, () => {
+      throw new Error('no request expected')
+    })
+    expect(url).toBe('/x/form')
+  })
+
+  it('throws when the collection has no record, or can’t be read', async () => {
+    await expect(toolUrl(things, API, async () => records([]))).rejects.toThrow(
+      'no record',
+    )
+    await expect(
+      toolUrl(things, API, async () => new Response(null, { status: 404 })),
+    ).rejects.toThrow('returned 404')
+    await expect(
+      toolUrl(things, API, async () => Response.json({ records: [{}] })),
+    ).rejects.toThrow('not a records list')
+  })
+
+  describe('the pharmacy detail page', () => {
+    const pharmacy = TOOL_PAGES.find((tool) => tool.slugFrom)!
+    const valid = {
+      name: 'A Pharmacy',
+      address: '1 Bay Street',
+      type: 'private',
+      'ppp-status': 'participating',
+      parish: 'St. Michael',
+    }
+    const answer =
+      (...list: { record_key: string; data: object }[]) =>
+      async () =>
+        Response.json({
+          collection: { key: 'pharmacies', schema: { fields: [] } },
+          records: list,
+        })
+
+    beforeEach(() => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+    })
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('skips a record landing has no page for', async () => {
+      const url = await toolUrl(
+        pharmacy,
+        API,
+        answer(
+          { record_key: 'no-address', data: { ...valid, address: '' } },
+          { record_key: 'good', data: valid },
+        ),
+      )
+      expect(url).toBe(
+        '/health-and-emergency-services/find-an-open-pharmacy/good',
+      )
+    })
+
+    it('skips a pharmacy keyed `find`: that url opens the finder', async () => {
+      const url = await toolUrl(
+        pharmacy,
+        API,
+        answer(
+          { record_key: 'find', data: valid },
+          { record_key: 'good', data: valid },
+        ),
+      )
+      expect(url).toBe(
+        '/health-and-emergency-services/find-an-open-pharmacy/good',
+      )
+    })
+
+    it('fails, naming the cause, when no record has a page', async () => {
+      await expect(
+        toolUrl(
+          pharmacy,
+          API,
+          answer(
+            { record_key: 'no-address', data: { ...valid, address: '' } },
+            { record_key: 'find', data: valid },
+          ),
+        ),
+      ).rejects.toThrow(
+        'GET /collections/pharmacies/records: no record landing renders a page for',
+      )
+    })
+  })
+})
+
+describe('toolAudience', () => {
+  const tool = { url: '/x/form', page: '/x' }
+
+  it('is public when the public catalog has the tool’s page', () => {
+    expect(toolAudience(tool, new Set(['/x']), new Set(['/x']))).toBe('public')
+  })
+
+  it('is preview when only the preview catalog has it', () => {
+    expect(toolAudience(tool, new Set(), new Set(['/x']))).toBe('preview')
+  })
+
+  it('is nobody when api_v2 has no page for it', () => {
+    expect(toolAudience(tool, new Set(['/y']), new Set(['/y']))).toBeNull()
+  })
+})
+
+describe('previewCookie', () => {
+  it('gives the cookie landing sets for the token, without following its redirect', async () => {
+    const calls: [string, RequestInit | undefined][] = []
+    const cookie = await previewCookie(
+      'https://landing.test',
+      'a b',
+      async (input, init) => {
+        calls.push([input, init])
+        const headers = new Headers({ location: '/' })
+        headers.append('set-cookie', 'other=1; Path=/')
+        headers.append('set-cookie', 'preview=preview; Path=/; HttpOnly')
+        return new Response(null, { status: 307, headers })
+      },
+    )
+    expect(cookie).toBe('preview=preview')
+    expect(calls).toEqual([
+      ['https://landing.test/?preview=a%20b', { redirect: 'manual' }],
+    ])
+  })
+
+  it('throws when landing sets none, as for a wrong token', async () => {
+    await expect(
+      previewCookie(
+        'https://landing.test',
+        'wrong',
+        async () => new Response(null, { status: 307 }),
+      ),
+    ).rejects.toThrow('landing set no preview cookie (HTTP 307)')
   })
 })
 

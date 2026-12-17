@@ -1,5 +1,5 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
-import { getCookie } from '@tanstack/react-start/server'
+import { getCookie, setResponseHeader } from '@tanstack/react-start/server'
 import { useRuntimeConfig } from 'nitro/runtime-config'
 import { z } from 'zod'
 import { isSitePath } from '@govtech-bb/govbbmarkd/content-url'
@@ -27,7 +27,9 @@ import { COOKIE_NAME, levelFromCookie } from './preview'
  * open), `static` (static markdown, api_v2 unset, skipped, or `rejected` the
  * url), or `static-fallback` (static markdown because api_v2 failed or sent
  * bad content). Category listings send `api_v2` when api_v2 lists them
- * (ADR 0132) and `static` otherwise. Each failed fetch logs one JSON line
+ * (ADR 0132) and `static` otherwise. Interactive tool routes send it too, for
+ * their gate's read and their data's (tool-source.ts, #3211). Each failed
+ * fetch logs one JSON line
  * `{event: "api_v2_fallback", level, reason, url, status?, error?}`,
  * whichever header follows (but the site-version check logs nothing:
  * api-v2-version.ts)
@@ -51,6 +53,30 @@ import { COOKIE_NAME, levelFromCookie } from './preview'
 /** An optional field that is dropped, not fatal, when it has the wrong type. */
 const lenient = <T extends z.ZodType>(schema: T) =>
   schema.optional().catch(undefined)
+
+/**
+ * A change to a live page that isn't published yet (#4333): api_v2 sends it
+ * only to a reviewer, and the page fields around it are already the changed
+ * page. `changes` holds each changed field as the live page has it and as the
+ * change would make it.
+ */
+const PageRevision = z.object({
+  status: z.enum(['draft', 'submitted']),
+  updated_at: lenient(z.iso.datetime({ offset: true })),
+  changes: z
+    .array(
+      z.object({
+        field: z.string(),
+        // JSON leaves out an undefined value's key.
+        live: z.json().optional(),
+        proposed: z.json().optional(),
+      }),
+    )
+    .catch([]),
+})
+
+/** A change to a live page, as a reviewer sees it. */
+export type PageRevision = z.infer<typeof PageRevision>
 
 const BARBADOS_DAY = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Barbados',
@@ -109,6 +135,8 @@ const PageResponse = z
     subcategory: z.string().nullable().catch(null).optional(),
     /** Who may see the page (#3246); absent from an API older than it. */
     visibility: lenient(z.enum(['public', 'preview'])),
+    /** The change a reviewer sees (#4333); never sent to the public. */
+    revision: lenient(PageRevision),
   })
   .refine((page) => page.subcategory == null || page.category != null, {
     message: 'a subcategory needs its category',
@@ -124,6 +152,8 @@ export type ApiV2Page = SerializedContentPage & {
   hideStartLinks: boolean
   /** api_v2's trail, current page last, Home not (ADR 0132). */
   breadcrumbs: PageResponse['breadcrumbs']
+  /** The unpublished change this page shows a reviewer (#4333). */
+  revision?: PageRevision
 }
 
 /**
@@ -341,6 +371,7 @@ export async function fromApiV2(body: PageResponse): Promise<ApiV2Page> {
     hast,
     hideStartLinks: body.hide_start_links,
     breadcrumbs: body.breadcrumbs,
+    ...(body.revision && { revision: body.revision }),
   }
 }
 
@@ -464,12 +495,17 @@ export const readApiV2Page = createServerOnlyFn(
       return { kind: 'miss', reason: 'rejected' }
     }
     await checkSiteVersion()
+    const previewToken = reviewerPreviewToken()
+    // A reviewer's page may hold a change the public mustn't see (#4333), and
+    // a client navigation reads it with a GET at the same address as the
+    // public's: no shared cache in front of landing may keep it.
+    if (previewToken) setResponseHeader('Cache-Control', 'private, no-store')
     return loadApiV2Page(
       apiV2Cache,
       apiV2Base(),
       url,
       landingToken(),
-      reviewerPreviewToken(),
+      previewToken,
     )
   },
 )

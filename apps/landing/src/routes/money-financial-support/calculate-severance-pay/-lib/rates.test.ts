@@ -83,9 +83,10 @@ describe('severance-rates seed', () => {
 describe('resolveSeveranceRates', () => {
   it('uses the in-code rates, with no request, when api_v2 is unset', async () => {
     const fetchImpl = stubFetch()
-    await expect(resolveSeveranceRates(null, fetchImpl)).resolves.toBe(
-      DEFAULT_SEVERANCE_RATES,
-    )
+    await expect(resolveSeveranceRates(null, fetchImpl)).resolves.toEqual({
+      data: DEFAULT_SEVERANCE_RATES,
+      source: 'static',
+    })
     expect(fetchImpl).not.toHaveBeenCalled()
     expect(warn).not.toHaveBeenCalled()
   })
@@ -94,7 +95,7 @@ describe('resolveSeveranceRates', () => {
     const fetchImpl = stubFetch(records(SEED))
     await expect(
       resolveSeveranceRates(BASE, fetchImpl, 'landing-secret'),
-    ).resolves.toEqual(DEFAULT_SEVERANCE_RATES)
+    ).resolves.toEqual({ data: DEFAULT_SEVERANCE_RATES, source: 'api_v2' })
     expect(fetchImpl).toHaveBeenCalledWith(
       `${BASE}/collections/severance-rates/records`,
       expect.objectContaining({
@@ -123,13 +124,13 @@ describe('resolveSeveranceRates', () => {
       simpleAvg: 5000,
     }
 
-    const before = await resolveSeveranceRates(BASE, fetchImpl)
+    const before = (await resolveSeveranceRates(BASE, fetchImpl)).data
     expect(calculateSeverance(input, before)).toMatchObject({
       avgWeekly: 1219,
       severance: 1219 * 2.5 * 10,
     })
 
-    const after = await resolveSeveranceRates(BASE, fetchImpl)
+    const after = (await resolveSeveranceRates(BASE, fetchImpl)).data
     expect(after.weeksPerYear.tier1).toBe(3)
     expect(after.insurableCeilings[2025]).toEqual({
       weekly: 1300,
@@ -144,9 +145,10 @@ describe('resolveSeveranceRates', () => {
 
   it('uses the in-code rates, and warns, when the collection is not there', async () => {
     const fetchImpl = stubFetch(new Response(null, { status: 404 }))
-    await expect(resolveSeveranceRates(BASE, fetchImpl)).resolves.toBe(
-      DEFAULT_SEVERANCE_RATES,
-    )
+    await expect(resolveSeveranceRates(BASE, fetchImpl)).resolves.toEqual({
+      data: DEFAULT_SEVERANCE_RATES,
+      source: 'static',
+    })
     expect(warnings()).toEqual([
       {
         event: 'api_v2_collection_fallback',
@@ -170,7 +172,7 @@ describe('resolveSeveranceRates', () => {
         }),
       ),
     )
-    const rates = await resolveSeveranceRates(BASE, fetchImpl)
+    const rates = (await resolveSeveranceRates(BASE, fetchImpl)).data
     expect(rates).toEqual({
       ...DEFAULT_SEVERANCE_RATES,
       weeksPerYear: { ...DEFAULT_SEVERANCE_RATES.weeksPerYear, tier2: 4 },
@@ -196,9 +198,10 @@ describe('resolveSeveranceRates', () => {
     const fetchImpl = stubFetch(
       records([...SEED, { key: 'something-else', label: 'Other', value: 9 }]),
     )
-    await expect(resolveSeveranceRates(BASE, fetchImpl)).resolves.toEqual(
-      DEFAULT_SEVERANCE_RATES,
-    )
+    await expect(resolveSeveranceRates(BASE, fetchImpl)).resolves.toEqual({
+      data: DEFAULT_SEVERANCE_RATES,
+      source: 'api_v2',
+    })
     expect(warn).not.toHaveBeenCalled()
   })
 
@@ -210,7 +213,7 @@ describe('resolveSeveranceRates', () => {
         rate('insurable-ceiling-2027-monthly', 5440),
       ]),
     )
-    const rates = await resolveSeveranceRates(BASE, fetchImpl)
+    const rates = (await resolveSeveranceRates(BASE, fetchImpl)).data
     expect(rates.insurableCeilings).toEqual({
       ...DEFAULT_SEVERANCE_RATES.insurableCeilings,
       2027: { weekly: 1257, monthly: 5440 },
@@ -222,7 +225,7 @@ describe('resolveSeveranceRates', () => {
     const fetchImpl = stubFetch(
       records([...SEED, rate('insurable-ceiling-2027-weekly', 1257)]),
     )
-    const rates = await resolveSeveranceRates(BASE, fetchImpl)
+    const rates = (await resolveSeveranceRates(BASE, fetchImpl)).data
     expect(rates.insurableCeilings).toEqual(
       DEFAULT_SEVERANCE_RATES.insurableCeilings,
     )
@@ -242,7 +245,7 @@ describe('resolveSeveranceRates', () => {
     const fetchImpl = stubFetch(
       records(edited({ ...changes, 'tier-2-weeks-per-year': 4 })),
     )
-    const rates = await resolveSeveranceRates(BASE, fetchImpl)
+    const rates = (await resolveSeveranceRates(BASE, fetchImpl)).data
     expect(rates).toEqual({
       ...DEFAULT_SEVERANCE_RATES,
       weeksPerYear: { ...DEFAULT_SEVERANCE_RATES.weeksPerYear, tier2: 4 },
@@ -267,29 +270,41 @@ describe('resolveSeveranceRates', () => {
     warn.mockClear()
     error.mockClear()
     const fetchImpl = stubFetch()
-    await expect(resolveSeveranceRates(BASE, fetchImpl)).resolves.toBe(
-      DEFAULT_SEVERANCE_RATES,
-    )
+    await expect(resolveSeveranceRates(BASE, fetchImpl)).resolves.toEqual({
+      data: DEFAULT_SEVERANCE_RATES,
+      source: 'static-fallback',
+    })
     expect(fetchImpl).not.toHaveBeenCalled()
     // The breaker logged once, when it opened; a refused read logs nothing.
     expect(logged()).toEqual([])
   })
 
   it.each([
-    ['a 500', () => new Response('down', { status: 500 }), 'status'],
-    ['a 401', () => new Response(null, { status: 401 }), 'rejected'],
+    [
+      'a 500',
+      () => new Response('down', { status: 500 }),
+      'status',
+      'static-fallback',
+    ],
+    ['a 401', () => new Response(null, { status: 401 }), 'rejected', 'static'],
     [
       'a malformed body',
       () => new Response('{"nope":1}', { status: 200 }),
       'malformed',
+      'static-fallback',
     ],
-    ['a network error', () => new TypeError('fetch failed'), 'network'],
+    [
+      'a network error',
+      () => new TypeError('fetch failed'),
+      'network',
+      'static-fallback',
+    ],
   ])(
     'uses the in-code rates on %s, with no error page',
-    async (_, response, reason) => {
+    async (_, response, reason, source) => {
       await expect(
         resolveSeveranceRates(BASE, stubFetch(response())),
-      ).resolves.toBe(DEFAULT_SEVERANCE_RATES)
+      ).resolves.toEqual({ data: DEFAULT_SEVERANCE_RATES, source })
       // readPublic's line, and no second one from this reader.
       expect(logged()).toEqual([
         expect.objectContaining({ event: 'api_v2_fallback', reason }),
@@ -309,7 +324,10 @@ describe('resolveSeveranceRates', () => {
     )
     const rates = resolveSeveranceRates(BASE, fetchImpl)
     await vi.advanceTimersByTimeAsync(API_V2_TIMEOUT_MS)
-    await expect(rates).resolves.toBe(DEFAULT_SEVERANCE_RATES)
+    await expect(rates).resolves.toEqual({
+      data: DEFAULT_SEVERANCE_RATES,
+      source: 'static-fallback',
+    })
     expect(logged()).toEqual([
       expect.objectContaining({ event: 'api_v2_fallback', reason: 'timeout' }),
     ])

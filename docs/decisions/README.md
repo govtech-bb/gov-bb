@@ -144,6 +144,7 @@ If this file conflicts in a merge, don't resolve it by hand: run `pnpm adr-index
 | [0141](0141-hidden-answers-count-as-empty-when-conditions-are-judged.md) | Hidden answers count as empty when conditions are judged |
 | [0143](0143-editor-v2-replaces-the-form-builder-apps-which-are-frozen-now.md) | editor_v2 replaces the form builder apps, which are frozen now |
 | [0144](0144-tests-check-behaviour-at-the-cheapest-layer-that-can-see-it.md) | Tests check behaviour at the cheapest layer that can see it |
+| [0145](0145-the-preview-token-shows-a-reviewer-a-live-pages-open-change.md) | The preview token shows a reviewer a live page's open change |
 
 ## Superseded
 

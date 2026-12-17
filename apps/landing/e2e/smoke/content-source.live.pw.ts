@@ -13,7 +13,8 @@ const routesDir = fileURLToPath(new URL('../../src/routes', import.meta.url))
 // #3140: every known api_v2 page must reach the citizen from api_v2, not a
 // static fallback. Landing hides a failing api_v2 behind static markdown, so a
 // 200 alone proves nothing; the `x-content-source` header does. Feature routes
-// are rendered by landing itself, so they are skipped (#3759).
+// are rendered by landing itself, so they are skipped here (#3759):
+// tools.live.pw.ts checks them (#3211).
 test('landing serves api_v2 pages from api_v2', async ({ request }) => {
   const env = readSmokeEnv(process.env)
   const featureRoutes = featureRouteUrls(
