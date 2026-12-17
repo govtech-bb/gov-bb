@@ -140,6 +140,16 @@ it.each([
 });
 
 describe("nationality", () => {
+  it("asks for the country of birth only when Other is chosen", async () => {
+    const c = await contract();
+    const asks = (answer: string) =>
+      activeFields(c, "demographic-information", {
+        "country-of-birth": answer,
+      })?.has("country-of-birth-other");
+    expect(asks("other")).toBe(true);
+    expect(asks("jamaica")).toBe(false);
+  });
+
   it("asks for the nationality only when Other is chosen", async () => {
     const c = await contract();
     const asks = (answer: string) =>

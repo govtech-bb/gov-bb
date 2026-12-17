@@ -287,6 +287,28 @@
           }
         },
         {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "country-of-birth-other",
+            "label": "Tell us your country of birth",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Your country of birth is required"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "demographic-information",
+                "targetFieldId": "country-of-birth",
+                "operator": "equal",
+                "value": "other"
+              }
+            ]
+          }
+        },
+        {
           "ref": "components/generic-radio",
           "overrides": {
             "fieldId": "applicant-nationality",
@@ -1448,7 +1470,7 @@
   "title": "Apply for the Pathways Employability Programme",
   "formId": "pathways-employability-programme-application-2026",
   "createdAt": "2026-01-01T00:00:00Z",
-  "updatedAt": "2026-12-17T13:11:45.000Z",
+  "updatedAt": "2026-12-17T13:30:44.000Z",
   "processors": [
     {
       "type": "email",
