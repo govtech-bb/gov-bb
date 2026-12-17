@@ -230,7 +230,8 @@ function RemotePageEditor({
     !!revision &&
     (revision.submitted_by === me || revision.contributors.includes(me));
 
-  const liveForm = useLiveFormId(api, base.page);
+  // The latest read, not the page as it was opened: a form ID change published meanwhile is citizens' now
+  const liveForm = useLiveFormId(api, server);
 
   const service = serviceOf(services, server);
 

@@ -21,7 +21,9 @@ export function useLiveFormId(api: Pick<EditorApi, "revision">, page: ApiPage) {
 
   if (!changed) return { formId: page.form_id, error: null };
 
-  if (!change.data) return { formId: undefined, error: change.error };
+  // A change read before the page's latest version may be one published since: wait for the change the page has now
+  if (!change.data || change.data.version < page.version)
+    return { formId: undefined, error: change.error };
 
   const entry = change.data.changes.find((item) => item.field === "form_id");
 

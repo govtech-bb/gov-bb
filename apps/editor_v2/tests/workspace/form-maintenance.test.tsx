@@ -436,7 +436,7 @@ async function showPage(read: ApiPage, ...handlers: Parameters<typeof server.use
   );
   await waitFor(() => expect(session).toBeDefined());
 
-  return () => session!;
+  return { session: () => session!, client };
 }
 
 /** The page settings' Form section, once it shows. */
@@ -486,7 +486,7 @@ test("a form ID typed but not saved doesn't change which form the section reads"
 });
 
 test("undo keys in the form's dialog leave the page's edits alone", async () => {
-  const session = await showPage(permitPage);
+  const { session } = await showPage(permitPage);
   await waitFor(() => expect(button("Take form down…")).toBeDefined());
   await act(async () => {
     session().store.edit(session().store.getSnapshot().source + "\n\nKeep this.");
@@ -580,4 +580,106 @@ test("a change that keeps the form ID uses the page's form", async () => {
 
   await waitFor(() => expect(button("Take form down…")).toBeDefined());
   expect(formsRead).toEqual(["apply-for-a-permit"]);
+});
+
+/** What api_v2 answers once someone else publishes the change to `renew-a-permit`: the page starts that form now. */
+const published = (version: number) =>
+  http.get("/pages/{id}", ({ response }) =>
+    response(200).json({ ...permitPage, version, form_id: "renew-a-permit" }),
+  );
+
+/** Takes the section's form down, and gives the forms the PUT went to. */
+async function takeFormDown(sent: string[]) {
+  server.use(
+    http.put("/forms/{formId}/maintenance", ({ params, response }) => {
+      sent.push(params.formId);
+
+      return response(200).json({ form_id: params.formId, under_maintenance: true });
+    }),
+  );
+  await act(async () => button("Take form down…")?.click());
+  await act(async () => button("Take form down")?.click());
+  await waitFor(() => expect(text()).toContain("Under maintenance"));
+}
+
+test("a form ID change published while the page is open moves the section to the new form", async () => {
+  const { client } = await showPage(permitPage);
+  await waitFor(() => expect(button("Take form down…")).toBeDefined());
+
+  server.use(published(2));
+  // The version poll reads the page again
+  await act(() => client.refetchQueries({ queryKey: ["content", "page", PAGE_ID] }));
+  await waitFor(() => expect(formsRead).toContain("renew-a-permit"));
+
+  const sent: string[] = [];
+  await takeFormDown(sent);
+  expect(sent).toEqual(["renew-a-permit"]);
+});
+
+test("a change published while the page is open, from a change it was opened with, moves the section to its form", async () => {
+  const { client } = await showPage(
+    {
+      ...permitPage,
+      version: 2,
+      form_id: "renew-a-permit",
+      pending_revision: { status: "submitted", comment: null },
+    },
+    http.get("/pages/{id}/revision", ({ response }) =>
+      response(200).json(formChange("submitted", "renew-a-permit")),
+    ),
+  );
+
+  await waitFor(() => expect(button("Take form down…")).toBeDefined());
+  expect(formsRead).toEqual(["apply-for-a-permit"]);
+
+  server.use(
+    published(3),
+    http.get("/pages/{id}/revision", ({ response }) =>
+      response(404).json({
+        error: "not_found",
+        message: `No pending revision for page ${PAGE_ID}`,
+      }),
+    ),
+  );
+  await act(() => client.refetchQueries({ queryKey: ["content"] }));
+  await waitFor(() => expect(formsRead).toContain("renew-a-permit"));
+
+  const sent: string[] = [];
+  await takeFormDown(sent);
+  expect(sent).toEqual(["renew-a-permit"]);
+});
+
+test("a change read before the page's latest version isn't used for its form", async () => {
+  const { client } = await showPage(
+    {
+      ...permitPage,
+      version: 2,
+      form_id: "renew-a-permit",
+      pending_revision: { status: "submitted", comment: null },
+    },
+    http.get("/pages/{id}/revision", ({ response }) =>
+      response(200).json(formChange("submitted", "renew-a-permit")),
+    ),
+  );
+
+  await waitFor(() => expect(button("Take form down…")).toBeDefined());
+
+  // Published, then a new change saved over it; the new change can't be read
+  server.use(
+    http.get("/pages/{id}", ({ response }) =>
+      response(200).json({
+        ...permitPage,
+        version: 4,
+        form_id: "renew-a-permit",
+        pending_revision: { status: "draft", comment: null },
+      }),
+    ),
+    http.get("/pages/{id}/revision", ({ response }) =>
+      response(500).json({ error: "internal", message: "Storage failed" }),
+    ),
+  );
+  await act(() => client.refetchQueries({ queryKey: ["content"] }));
+
+  await waitFor(() => expect(button("Take form down…")).toBeUndefined());
+  expect(formSection()?.textContent).not.toContain("Open");
 });
