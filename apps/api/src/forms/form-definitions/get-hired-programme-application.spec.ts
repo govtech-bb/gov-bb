@@ -9,10 +9,14 @@ import {
 import { validateField } from "@govtech-bb/form-validation";
 import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
 
-// Only the form's conditional rules and its error messages, which ADR 0144
-// keeps per form until an independent check replaces them. Hidden answers are
-// never cleared, so each gate below depends on the same condition that shows
-// its question: a stale "No" must not block an applicant who no longer sees it.
+// A new per-form spec, which ADR 0144 rule 4 would not normally add. It exists
+// because #4306's acceptance criteria ask for it and nothing else checks these
+// conditional rules yet. It checks only the conditional rules and the error
+// messages, and should go once an independent check replaces it.
+//
+// Hidden answers are never cleared, so each gate below depends on the same
+// condition that shows its question: a stale "No" must not block an applicant
+// who no longer sees it.
 const RECIPE_PATH = path.resolve(
   __dirname,
   "recipes/get-hired-programme-application.json",
