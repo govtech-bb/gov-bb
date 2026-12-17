@@ -33,7 +33,7 @@ export function SortButton() {
       <header.FlexRender />
       <Icon
         aria-hidden="true"
-        className={cn("size-3.5", !sorted && "text-grey-60 group-hover/sort:text-ink")}
+        className={cn("size-3.5 shrink-0", !sorted && "text-grey-60 group-hover/sort:text-ink")}
       />
     </button>
   );
