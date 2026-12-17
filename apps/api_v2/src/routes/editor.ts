@@ -3,6 +3,7 @@ import type { ICategoryEditing } from "../services/category-editing";
 import type { CollectionEditing } from "../services/collection-editing";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { FormSummary } from "../form-recipes";
+import type { FormMaintenance } from "../services/form-maintenance";
 import type { Employee, SelfApproval } from "../modules/auth";
 import {
   permissionsOf,
@@ -31,6 +32,7 @@ import type { EditorIndex } from "../services/editor-index";
 import type { PageEditing } from "../services/page-editing";
 import { editorCategoryRoutes } from "./categories";
 import { editorCollectionRoutes } from "./collections";
+import { editorFormRoutes } from "./forms";
 import { SCHEMAS } from "./contracts";
 import { EDITOR_READ, rejected, storageFailed } from "./responses";
 import { editorRoleRoutes } from "./roles";
@@ -94,6 +96,7 @@ export const editorRoutes: FastifyPluginAsyncZod<{
   categories: ICategoryEditing;
   collections: CollectionEditing;
   forms: () => Promise<Result<FormSummary[], ContentStoreUnavailable>>;
+  formMaintenance: FormMaintenance;
   access: EmployeeGate;
   people: IPeople;
   tour: EditorTour;
@@ -107,6 +110,7 @@ export const editorRoutes: FastifyPluginAsyncZod<{
     categories,
     collections,
     forms,
+    formMaintenance,
     access,
     people,
     tour,
@@ -314,6 +318,10 @@ export const editorRoutes: FastifyPluginAsyncZod<{
   await editor.register(editorCategoryRoutes, { categories, actor });
   await editor.register(editorCollectionRoutes, { collections, actor });
   await editor.register(editorRoleRoutes, { people, actor });
+  await editor.register(editorFormRoutes, {
+    maintenance: formMaintenance,
+    actor,
+  });
   editor.route({
     method: "GET",
     url: "/editor/me",

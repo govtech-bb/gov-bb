@@ -134,6 +134,18 @@ const recordErrors = {
   ...authErrors,
 };
 
+// `forms.form_id`'s length.
+const formParams = z.object({ formId: z.string().min(1).max(100) });
+const formStatus = z.object({
+  form_id: z.string(),
+  under_maintenance: z
+    .boolean()
+    .describe(
+      "Whether the form is down for maintenance. api v1 reads it on " +
+        "`GET /form-recipes`.",
+    ),
+});
+
 /** Request and response contracts shared by serving and documentation. */
 export const SCHEMAS = {
   getPageByUrl: {
@@ -653,6 +665,39 @@ export const SCHEMAS = {
       200: z.object({
         forms: z.array(z.object({ form_id: z.string(), title: z.string() })),
       }),
+      500: error,
+      ...authErrors,
+    },
+  },
+  getForm: {
+    summary: "Whether a form is down for maintenance",
+    description:
+      "Any signed-in employee can read it. 404 for a form api_v2 doesn't have.",
+    tags: ["forms"],
+    params: formParams,
+    security: editorSecurity,
+    response: {
+      200: formStatus,
+      404: error,
+      500: error,
+      ...authErrors,
+    },
+  },
+  setFormMaintenance: {
+    summary: "Take a form down for maintenance, or bring it back",
+    description:
+      "Needs the approver role (403 otherwise). A direct change with no " +
+      "review, because maintenance is often urgent. Changes only the flag, " +
+      "not the recipe or its `sha256`; `change_events` records the change " +
+      "against the employee. 404 for a form api_v2 doesn't have.",
+    tags: ["forms"],
+    params: formParams,
+    body: z.object({ under_maintenance: z.boolean() }),
+    security: editorSecurity,
+    response: {
+      200: formStatus,
+      400: error,
+      404: error,
       500: error,
       ...authErrors,
     },
