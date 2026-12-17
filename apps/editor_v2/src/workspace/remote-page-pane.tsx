@@ -63,7 +63,7 @@ import {
 import { UnsavedWorkOffer } from "./unsaved-work-offer";
 import { DiscardChangeDialog } from "./discard-change";
 import { serviceOf } from "./service-pages";
-import { FormMaintenance } from "./form-maintenance";
+import { PageForm, useLiveFormId } from "./form-maintenance";
 
 type SessionListener = (id: string, session: PageSession | undefined) => void;
 
@@ -229,6 +229,8 @@ function RemotePageEditor({
     !!me &&
     !!revision &&
     (revision.submitted_by === me || revision.contributors.includes(me));
+
+  const liveForm = useLiveFormId(api, base.page);
 
   const service = serviceOf(services, server);
 
@@ -1044,10 +1046,10 @@ function RemotePageEditor({
             onRetry: () => void known.refetch(),
           }}
           previewContext={previewContext}
-          // The saved page's form: one typed into Form ID isn't the page's until it's saved
+          // The live page's form: one typed into Form ID, or proposed by an open change, isn't citizens' yet
           form={
-            base.page.form_id && (
-              <FormMaintenance key={base.page.form_id} api={api} formId={base.page.form_id} />
+            liveForm.formId !== null && (
+              <PageForm api={api} formId={liveForm.formId} error={liveForm.error} />
             )
           }
           settings={{

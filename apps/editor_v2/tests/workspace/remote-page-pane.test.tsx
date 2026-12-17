@@ -2125,26 +2125,28 @@ test.each([
 );
 
 test.each([
-  { name: "no change open", opened: live },
+  { name: "no change open", opened: live, revisionRead: false },
   {
     name: "a rejected change",
     opened: { ...live, pending_revision: { status: "rejected" as const, comment: "No." } },
+    // Only for the form citizens use, which the change says (#4038)
+    revisionRead: true,
   },
-])(
-  "a page with $name offers no discard, and its revision isn't read for it",
-  async ({ opened }) => {
-    const reads: string[] = [];
+])("a page with $name offers no discard", async ({ opened, revisionRead }) => {
+  const reads: string[] = [];
 
-    await mountPage(async (url) => {
-      reads.push(url);
+  await mountPage(async (url) => {
+    reads.push(url);
 
-      return Response.json(opened);
-    });
-    await act(async () => {});
-    expect(button(DISCARD)).toBeUndefined();
-    expect(reads.some((url) => url.endsWith("/revision"))).toBe(false);
-  },
-);
+    return Response.json(opened);
+  });
+  await act(async () => {
+    await vi.waitFor(() =>
+      expect(reads.some((url) => url.endsWith("/revision"))).toBe(revisionRead),
+    );
+  });
+  expect(button(DISCARD)).toBeUndefined();
+});
 
 test("a change discarded after confirming leaves the page at its live content, out of review", async () => {
   // Most often an editor who isn't an approver

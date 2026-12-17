@@ -1,14 +1,63 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ApiFailure, type EditorApi } from "../api/client";
+import { ApiFailure, type ApiPage, type EditorApi } from "../api/client";
 import { apiFailureMessages } from "../api/failure-messages";
-import { formQuery, permissionsQuery } from "../api/queries";
+import { formQuery, permissionsQuery, revisionQuery } from "../api/queries";
 import { Button } from "../ui/button";
 import { ConfirmDialog } from "../ui/confirm-dialog";
 import { FieldText } from "../ui/field";
 import { StatusDot } from "../ui/status-dot";
 import { toast } from "../ui/toast";
 import { ApiProblemText } from "./api-problems";
+
+/**
+ * The form citizens use on `page`: `undefined` until it's known, with `error` once reading it has failed. A page's
+ * open change lays its fields over the page, `form_id` too, while citizens still use the live page's form. The change
+ * says what that is, so the control never acts on a form that is only proposed.
+ */
+export function useLiveFormId(api: Pick<EditorApi, "revision">, page: ApiPage) {
+  const changed = !!page.pending_revision;
+  const change = useQuery({ ...revisionQuery(api, page.id), enabled: changed });
+
+  if (!changed) return { formId: page.form_id, error: null };
+
+  if (!change.data) return { formId: undefined, error: change.error };
+
+  const entry = change.data.changes.find((item) => item.field === "form_id");
+
+  // Not listed: the change keeps the live page's form
+  if (!entry) return { formId: change.data.fields.form_id, error: null };
+
+  // A form_id is a string or null
+  return { formId: entry.live === null ? null : String(entry.live), error: null };
+}
+
+/** The page's Form section: its live form's status, once that form is known. */
+export function PageForm({
+  api,
+  formId,
+  error,
+}: {
+  api: EditorApi;
+  formId: string | undefined;
+  error?: Error | null;
+}) {
+  if (formId) return <FormMaintenance key={formId} api={api} formId={formId} />;
+
+  return (
+    <FieldText label="Status">
+      {error ? (
+        apiFailureMessages(
+          error,
+          "We couldn’t check which form this page uses. Try again later.",
+          (field) => field,
+        ).join(" ")
+      ) : (
+        <span className="text-muted">Checking…</span>
+      )}
+    </FieldText>
+  );
+}
 
 /**
  * Whether a page's form is open or under maintenance. Someone with `forms:maintain` can take it down or bring it back
