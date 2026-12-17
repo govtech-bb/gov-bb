@@ -1,39 +1,78 @@
 ---
 title: "Block Transformation Unit (BTU)"
-description: "Free vocational training in over 20 trades — from motor vehicle engineering and cookery to construction and healthcare — through Project Dawn."
+description: "Apply for Project Dawn, free training in skills such as plumbing, welding, cookery and hair braiding, run by the Block Transformation Unit."
 stage: "alpha"
 publish_date: 2026-05-20
 category: youth-and-community
 subcategory: skills-trades-vocational-training
 visibility: preview
 service_type: digital
-form_id: youth-opportunity-btu
+form_id: project-dawn-application
 ---
 
-Free vocational training in over 20 trades — from motor vehicle engineering and cookery to construction and healthcare — through Project Dawn.
+Use this service to apply for Project Dawn, a free training programme run by the Block Transformation Unit (BTU).
 
-## Overview
-
-Community development unit under the Division of Youth and Culture. Focused on transforming neighbourhood blocks through youth-led engagement.
+The BTU is part of the Division of Youth Affairs.
 
 ## Who can apply
 
-- Interest in community, development
+You can apply if you are:
 
-## Sub-programmes
+- aged 16 to 35
+- not already enrolled in an institution, such as the Samuel Jackman Prescod Institute or Barbados Community College
 
-### Project Dawn
+If you are outside this age range, you may still be accepted, for example if an agency or school refers you. The BTU looks at these applications case by case.
 
-Free vocational training in 20+ courses: Motor Vehicle Engineering, Professional Housekeeping, Basic Trade Cookery, Bar Operations, hospitality, beauty, construction, healthcare.
+You can apply if you are unemployed. You may also be able to join if you have a minimum wage job. The BTU gives preference to people who need the opportunity most.
 
-## How to apply
+## What you learn
 
-Complete the short application form to register your interest. Your progress is saved automatically.
+You choose a course at one of these institutions:
+
+- Barbados Community College (Hospitality Institute), for example basic trade cookery or bar operations
+- Barbados Vocational Training Board, for example welding or barbering
+- Samuel Jackman Prescod Institute, for example plumbing or auxiliary nursing
+
+You also learn life skills, such as how to manage money and anger.
+
+Courses last from 12 weeks to a year. A course may not continue if too few people join it.
+
+You get $25 for each class you attend.
+
+## When courses start
+
+There are 3 intakes a year:
+
+- January or February
+- June
+- September or October
+
+## Before you start
+
+You will need:
+
+- your Barbados National Identification (ID) number
+- the institution and course you want most, and up to 2 other choices
+- contact details for an emergency contact
+- details of any medical conditions, allergies, disabilities or medication
+
+You do not need to upload any documents.
+
+## Complete the form
 
 :::action{target="form"}
 Start now
 :::
 
-## More information
+## What happens after you apply
 
-[Go to the official site for Block Transformation Unit (BTU)](https://youthaffairs.gov.bb/about/about-the-block-transformation-unit/)
+- The BTU gives out places on a first come, first served basis. Your place depends on your choices and which courses have space.
+- If you get a place, the BTU will call you and invite you to orientation.
+
+Submitting an application does not mean you have a place.
+
+## Contact
+
+Email: [ydp.blockcommittee@barbados.gov.bb](mailto:ydp.blockcommittee@barbados.gov.bb)
+
+[Read more about the Block Transformation Unit](https://youthaffairs.gov.bb/about/about-the-block-transformation-unit/)
