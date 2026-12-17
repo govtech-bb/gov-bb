@@ -160,6 +160,7 @@ describe("the right to work in Barbados", () => {
       }).has("right-to-work");
     expect(asked("caricom-national")).toBe(true);
     expect(asked("barbadian")).toBe(false);
+    expect(activeSteps(c, {}).has("right-to-work")).toBe(false);
   });
 
   it("blocks a 'No' and accepts a 'Yes'", async () => {
@@ -196,10 +197,22 @@ describe("National ID number or passport", () => {
       })?.has("applicant-passport-number"),
     ).toBe(true);
     expect(
-      activeFields(c, "demographic-information", {})?.has(
-        "applicant-passport-number",
-      ),
+      activeFields(c, "demographic-information", {
+        "passport-toggle": false,
+      })?.has("applicant-passport-number"),
     ).toBe(false);
+  });
+
+  it("stops requiring the ID number when the applicant uses a passport", async () => {
+    const c = await contract();
+    const optional = (toggle: boolean) =>
+      evaluateFormConditions(c, {
+        "demographic-information": { "passport-toggle": toggle },
+      })
+        .optionalFieldsByInstance.get("demographic-information")?.[0]
+        ?.has("national-registration-number") ?? false;
+    expect(optional(true)).toBe(true);
+    expect(optional(false)).toBe(false);
   });
 });
 
@@ -223,14 +236,16 @@ describe.each([
     "applicant-current-status",
     "current-status-other",
     "What you are doing at the moment is required",
+    "unemployed",
   ],
   [
     "medical-history",
     "medical-conditions",
     "medical-other",
     "Select any medical conditions you have, or select None of these",
+    "asthma",
   ],
-])("the %s list", (stepId, listId, otherId, error) => {
+])("the %s list", (stepId, listId, otherId, error, notOther) => {
   it("asks for at least one answer", async () => {
     const c = await contract();
     expect(validateField(field(c, stepId, listId), [], {})).toEqual([error]);
@@ -241,7 +256,7 @@ describe.each([
     const asks = (ticked: string[]) =>
       activeFields(c, stepId, { [listId]: ticked })?.has(otherId);
     expect(asks(["other"])).toBe(true);
-    expect(asks([])).toBe(false);
+    expect(asks([notOther])).toBe(false);
   });
 });
 
