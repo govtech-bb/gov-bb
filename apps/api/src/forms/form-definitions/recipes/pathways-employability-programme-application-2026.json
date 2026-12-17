@@ -1464,13 +1464,13 @@
       "title": "Application submitted",
       "stepId": "submission-confirmation",
       "elements": [],
-      "markdownContent": "We have sent you a confirmation email.\n\n## What happens next\n\nAn officer from the Employability Unit will call you to arrange a screening interview. This is to check the programme is right for you. You do not need to bring any documents.\n\nInterviews take place before the programme starts. If you are accepted, an officer will call you to let you know.\n\nMake sure you can be reached on the telephone number you gave us.\n\n## If you need help\n\nContact the Employability Unit:\n\n- Telephone: (246) 535-3863\n- Email: pathways@barbados.gov.bb\n\nHave your reference number ready when you contact them."
+      "markdownContent": "We have sent you a confirmation email.\n\n## What happens next\n\nIf you are selected, an officer from the Employability Unit will call you to arrange a screening interview. This is to check the programme is right for you. You do not need to bring any documents.\n\nInterviews take place before the programme starts. If you are accepted, an officer will call you to let you know.\n\nMake sure you can be reached on the telephone number you gave us.\n\n## If you need help\n\nContact the Employability Unit:\n\n- Telephone: (246) 535-3863\n- Email: pathways@barbados.gov.bb\n\nHave your reference number ready when you contact them."
     }
   ],
   "title": "Apply for the Pathways Employability Programme",
   "formId": "pathways-employability-programme-application-2026",
   "createdAt": "2026-01-01T00:00:00Z",
-  "updatedAt": "2026-12-17T13:30:44.000Z",
+  "updatedAt": "2026-12-17T14:08:53.000Z",
   "processors": [
     {
       "type": "email",
