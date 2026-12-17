@@ -33,6 +33,7 @@ import { listLoadView } from "./list-load-view";
 import { LoadFailure } from "./load-failure";
 import { brokenLinks, linkConfirmation, linksInMarkdown } from "./broken-links";
 import { useDiscardChange } from "./discard-change";
+import { CopyReviewLink, liveUrl, reviewLink } from "./review-link";
 import { serviceOf } from "./service-pages";
 
 const when = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
@@ -542,6 +543,8 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
   // The API discards only a draft or a change waiting for review, for whoever worked on it
   const discardable = editor && own && (change.status === "draft" || change.status === "submitted");
 
+  const reviewHref = reviewLink(api, liveUrl(revision.data), revision.data.preview_token);
+
   return (
     <>
       <div className="mb-4">{back}</div>
@@ -558,7 +561,12 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
             )}
           </>
         }
-        action={<Badge tone={status.tone}>{status.label}</Badge>}
+        action={
+          <div className="flex flex-wrap items-center gap-3">
+            <Badge tone={status.tone}>{status.label}</Badge>
+            {reviewHref && <CopyReviewLink href={reviewHref} size="md" />}
+          </div>
+        }
       />
       {screenError && (
         <Banner tone="error" className="mb-6">

@@ -366,6 +366,9 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 const nullableText = (value: unknown): value is string | null => value === null || isText(value);
 
+const optionalText = (value: unknown): value is string | undefined =>
+  value === undefined || isText(value);
+
 const isPageFields = (value: unknown): value is SavePageInput & { parent_id: string | null } =>
   isObject(value) &&
   isText(value.url) &&
@@ -390,7 +393,8 @@ export const isPage = (value: unknown): value is ApiPage =>
   (value.pending_revision === null ||
     (isObject(value.pending_revision) &&
       ["draft", "submitted", "rejected"].includes(String(value.pending_revision.status)) &&
-      nullableText(value.pending_revision.comment))) &&
+      nullableText(value.pending_revision.comment) &&
+      optionalText(value.pending_revision.preview_token))) &&
   isPageFields(value);
 
 const isPageHistory = (value: unknown): value is { entries: PageHistoryEntry[] } =>
@@ -430,6 +434,7 @@ const isRevision = (value: unknown): value is ApiRevision =>
   isPageFields(value.fields) &&
   ["draft", "submitted", "rejected", "published", "discarded"].includes(String(value.status)) &&
   nullableText(value.comment) &&
+  optionalText(value.preview_token) &&
   isStamp(value.live_updated_at) &&
   isStamp(value.updated_at) &&
   Array.isArray(value.contributors) &&
