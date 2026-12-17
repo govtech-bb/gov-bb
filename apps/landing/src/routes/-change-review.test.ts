@@ -74,12 +74,14 @@ async function serve(level: ViewLevel) {
   const headers = Route.options.headers as (
     a: unknown,
   ) => Record<string, string> | undefined
-  const root = createRootRoute()
+  // The real router's match, so the test sees where `headers` reads the
+  // viewer's level from.
+  const root = createRootRoute({ beforeLoad: () => context })
   const content = createRoute({
     getParentRoute: () => root,
     path: '$',
     loader: ({ params }) => loader({ params, context }),
-    headers: ({ loaderData }) => headers({ loaderData, match: { context } }),
+    headers: (args) => headers(args),
     component: Route.options.component,
   })
   const response = await createRequestHandler({
@@ -175,5 +177,28 @@ describe('a change to a live page (#4333)', () => {
     const response = await serve('preview')
     expect(response.body).not.toContain(BANNER)
     expect(response.cacheControl).toBe('private, no-store')
+  })
+
+  it("keeps a reviewer's unpublished change out of search and link previews", async () => {
+    const head = Route.options.head as (a: unknown) => {
+      meta?: Array<Record<string, string>>
+      links?: unknown
+      scripts?: unknown
+    }
+    const live = await page('Old title', 'The live text.')
+    const loaderData = { kind: 'page', url: live.url, level: 'public' }
+    const changed = head({
+      loaderData: {
+        ...loaderData,
+        page: { ...live, revision: { status: 'draft', changes: [] } },
+      },
+    })
+    expect(changed.meta).toContainEqual({ name: 'robots', content: 'noindex' })
+    expect(changed.links).toBeUndefined()
+    expect(changed.scripts).toBeUndefined()
+    // The live page itself stays indexable.
+    expect(
+      head({ loaderData: { ...loaderData, page: live } }).links,
+    ).toBeDefined()
   })
 })

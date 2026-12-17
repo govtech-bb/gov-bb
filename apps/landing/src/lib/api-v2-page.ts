@@ -66,7 +66,14 @@ const PageRevision = z.object({
   status: z.enum(['draft', 'submitted']),
   updated_at: lenient(z.iso.datetime({ offset: true })),
   changes: z
-    .array(z.object({ field: z.string(), live: z.json(), proposed: z.json() }))
+    .array(
+      z.object({
+        field: z.string(),
+        // JSON leaves out an undefined value's key.
+        live: z.json().optional(),
+        proposed: z.json().optional(),
+      }),
+    )
     .catch([]),
 })
 

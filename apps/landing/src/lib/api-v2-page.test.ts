@@ -1042,6 +1042,22 @@ describe('fromApiV2', () => {
       expect(result.page).not.toHaveProperty('revision')
   })
 
+  it('keeps a change whose live value is missing, as JSON leaves out undefined', async () => {
+    const result = await resolveApiV2Page(BASE, '/x', async () =>
+      jsonResponse(200, {
+        ...pageBody(),
+        revision: {
+          status: 'draft',
+          changes: [{ field: 'description', proposed: 'New' }],
+        },
+      }),
+    )
+    expect(result).toMatchObject({
+      kind: 'page',
+      page: { revision: { changes: [{ field: 'description' }] } },
+    })
+  })
+
   it('keeps a revision whose changes it cannot read, with none listed', async () => {
     const result = await resolveApiV2Page(BASE, '/x', async () =>
       jsonResponse(200, {
