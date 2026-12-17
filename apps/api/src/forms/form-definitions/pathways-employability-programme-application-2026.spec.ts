@@ -9,10 +9,10 @@ import {
 import { validateField } from "@govtech-bb/form-validation";
 import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
 
-// The form follows the local prototype, plus the changes agreed with the DOYA
-// Employability Unit on 15 December (#4304). Hidden answers are never cleared,
-// so each gate below depends on the same condition that shows its question: a
-// stale "No" must not block an applicant who no longer sees it.
+// Only the form's conditional rules and its error messages, which ADR 0144
+// keeps per form until an independent check replaces them. Hidden answers are
+// never cleared, so each gate below depends on the same condition that shows
+// its question: a stale "No" must not block an applicant who no longer sees it.
 const RECIPE_PATH = path.resolve(
   __dirname,
   "recipes/pathways-employability-programme-application-2026.json",
@@ -59,35 +59,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("follows the prototype's step order", async () => {
-  const c = await contract();
-  expect(c.steps.map((s) => s.stepId)).toEqual([
-    "demographic-information",
-    "right-to-work",
-    "contact-information",
-    "current-status",
-    "has-qualifications-check",
-    "qualifications",
-    "has-jobs-check",
-    "jobs",
-    "job-interests",
-    "medical-history",
-    "emergency-contact",
-    "additional-information",
-    "publicity-consent",
-    "declaration",
-    "submission-confirmation",
-  ]);
-});
-
-it("no longer asks whether to continue applying", async () => {
-  const c = await contract();
-  const fieldIds = c.steps
-    .flatMap((s) => s.elements ?? [])
-    .map((e) => e.fieldId);
-  expect(fieldIds).not.toContain("continue-applying");
-});
-
 it("asks how they heard about Pathways, with details for Other", async () => {
   const c = await contract();
   const heard = field(c, "additional-information", "heard-about-pathways");
@@ -107,14 +78,6 @@ describe("age", () => {
     "You are too young to apply for the Pathways Employability Programme. Check the date of birth is correct.";
   const TOO_OLD =
     "Your age means you cannot apply for the Pathways Employability Programme, which is for people aged 18 to 24. Check the date of birth is correct.";
-
-  it("asks for the date of birth only", async () => {
-    const c = await contract();
-    const fieldIds = c.steps
-      .flatMap((s) => s.elements ?? [])
-      .map((e) => e.fieldId);
-    expect(fieldIds).not.toContain("applicant-age");
-  });
 
   it.each([
     [
@@ -177,23 +140,6 @@ it.each([
 });
 
 describe("nationality", () => {
-  it("offers the original form's six groups", async () => {
-    const c = await contract();
-    const nationality = field(
-      c,
-      "demographic-information",
-      "applicant-nationality",
-    ) as unknown as { options: { value: string }[] };
-    expect(nationality.options.map((o) => o.value)).toEqual([
-      "barbadian",
-      "caricom-national",
-      "european-national",
-      "us-national",
-      "british-citizen",
-      "other",
-    ]);
-  });
-
   it("asks for the nationality only when Other is chosen", async () => {
     const c = await contract();
     const asks = (answer: string) =>
@@ -285,12 +231,8 @@ describe.each([
     "Select any medical conditions you have, or select None of these",
   ],
 ])("the %s list", (stepId, listId, otherId, error) => {
-  it("is one required checkbox question", async () => {
+  it("asks for at least one answer", async () => {
     const c = await contract();
-    const step = c.steps.find((s) => s.stepId === stepId);
-    expect(
-      step?.elements?.filter((e) => e.htmlType === "checkbox"),
-    ).toHaveLength(1);
     expect(validateField(field(c, stepId, listId), [], {})).toEqual([error]);
   });
 
@@ -334,93 +276,6 @@ it("asks for the emergency contact's address only when it differs", async () => 
     })?.has("emergency-address");
   expect(asked("no")).toBe(true);
   expect(asked("yes")).toBe(false);
-});
-
-it("asks for publicity consent as one yes or no question", async () => {
-  const c = await contract();
-  const step = c.steps.find((s) => s.stepId === "publicity-consent");
-  const questions = step?.elements?.filter((e) => e.htmlType !== "content");
-  expect(questions?.map((e) => [e.fieldId, e.htmlType])).toEqual([
-    ["publicity-consent", "radio"],
-  ]);
-});
-
-it("says the publicity answer will not affect the application", async () => {
-  const c = await contract();
-  const publicity = field(c, "publicity-consent", "publicity-consent");
-  expect(publicity.hint).toBe("Your answer will not affect your application.");
-  for (const answer of ["yes", "no"]) {
-    expect(validateField(publicity, answer, {}), answer).toEqual([]);
-  }
-});
-
-it("explains the bank question and still accepts a 'No'", async () => {
-  const c = await contract();
-  const bank = field(c, "current-status", "has-bank-account");
-  expect(bank.hint).toBe(
-    "Your stipend is paid into a bank or credit union account. If you do not have one now, you will need to get one before you can receive the stipend.",
-  );
-  expect(validateField(bank, "no", {})).toEqual([]);
-});
-
-it("explains what to enter for a grade, including results still pending", async () => {
-  const c = await contract();
-  const grade = field(c, "qualifications", "grade");
-  expect(grade.hint).toBe(
-    "For example, grade 2, pass, competent or upper second class honours. If you do not have your results yet, enter 'pending'.",
-  );
-  expect(validateField(grade, "pending", {})).toEqual([]);
-});
-
-it("gives the Employability Unit's contact details and staff on the consent page", async () => {
-  const c = await contract();
-  const notice = field(
-    c,
-    "publicity-consent",
-    "data-protection-notice",
-  ) as unknown as {
-    content: string;
-  };
-  for (const text of [
-    "(246) 535-3863",
-    "pathways@barbados.gov.bb",
-    "Ms Elizabeth Bowen (Programme Coordinator)",
-    "Mrs Shemeika Williams",
-    "Mr Liam Parris-Bowen",
-  ]) {
-    expect(notice.content).toContain(text);
-  }
-});
-
-it("tells applicants what happens next on the confirmation page", async () => {
-  const c = await contract();
-  const md =
-    (
-      c.steps.find(
-        (s) => s.stepId === "submission-confirmation",
-      ) as unknown as {
-        markdownContent?: string;
-      }
-    )?.markdownContent ?? "";
-  expect(md.indexOf("## What happens next")).toBeGreaterThan(-1);
-  expect(md.indexOf("## What happens next")).toBeLessThan(
-    md.indexOf("## If you need help"),
-  );
-  expect(md).toContain("screening interview");
-  expect(md).toContain("If you are accepted, an officer will call you");
-});
-
-it("sends the confirmation email with a plain subject to the applicant", async () => {
-  const raw = JSON.parse(await fs.readFile(RECIPE_PATH, "utf8")) as {
-    processors: { type: string; config: Record<string, unknown> }[];
-  };
-  const email = raw.processors.find((p) => p.type === "email");
-  expect(email?.config.subject).toBe(
-    "We have received your Pathways Employability Programme application",
-  );
-  expect(email?.config.recipientField).toBe(
-    "contact-information.applicant-email",
-  );
 });
 
 it.each([
