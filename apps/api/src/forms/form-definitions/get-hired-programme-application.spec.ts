@@ -1,0 +1,288 @@
+import * as fs from "node:fs/promises";
+import * as path from "node:path";
+import { evaluateFormConditions } from "@govtech-bb/form-conditions";
+import {
+  serviceContractRecipeSchema,
+  type Primitive,
+  type ServiceContract,
+} from "@govtech-bb/form-types";
+import { validateField } from "@govtech-bb/form-validation";
+import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+
+// Only the form's conditional rules and its error messages, which ADR 0144
+// keeps per form until an independent check replaces them. Hidden answers are
+// never cleared, so each gate below depends on the same condition that shows
+// its question: a stale "No" must not block an applicant who no longer sees it.
+const RECIPE_PATH = path.resolve(
+  __dirname,
+  "recipes/get-hired-programme-application.json",
+);
+
+async function contract(): Promise<ServiceContract> {
+  const raw = JSON.parse(await fs.readFile(RECIPE_PATH, "utf8"));
+  const recipe = serviceContractRecipeSchema.parse(raw);
+  return hydrateForm(recipe, getCatalog()) as unknown as ServiceContract;
+}
+
+function field(c: ServiceContract, stepId: string, fieldId: string) {
+  const found = c.steps
+    .find((s) => s.stepId === stepId)
+    ?.elements?.find((e) => e.fieldId === fieldId);
+  if (!found) throw new Error(`${stepId}.${fieldId} is missing`);
+  return found as unknown as Primitive;
+}
+
+function activeFields(
+  c: ServiceContract,
+  stepId: string,
+  values: Record<string, unknown>,
+): Set<string> | undefined {
+  return evaluateFormConditions(c, {
+    [stepId]: values,
+  }).activeFieldsByInstance.get(stepId)?.[0];
+}
+
+function activeSteps(
+  c: ServiceContract,
+  values: Record<string, Record<string, unknown>>,
+): Set<string> {
+  return evaluateFormConditions(c, values).activeStepIds;
+}
+
+// Midday in Barbados, so "today" is 16 Dec 2026 whatever the runner's zone.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-16T16:00:00Z"));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("age", () => {
+  const TOO_YOUNG =
+    "You are too young to apply for Get Hired. Check the date of birth is correct.";
+  const TOO_OLD =
+    "Your age means you cannot apply for Get Hired, which is for people aged 18 to 25. Check the date of birth is correct.";
+
+  it.each([
+    [
+      "turns 17 tomorrow",
+      { day: "17", month: "12", year: "2009" },
+      [TOO_YOUNG],
+    ],
+    ["turns 17 today", { day: "16", month: "12", year: "2009" }, []],
+    ["turns 31 tomorrow", { day: "17", month: "12", year: "1995" }, []],
+    ["turns 31 today", { day: "16", month: "12", year: "1995" }, [TOO_OLD]],
+  ])("checks the age of someone who %s", async (_, dob, expected) => {
+    const c = await contract();
+    const errors = validateField(
+      field(c, "demographic-information", "applicant-dob"),
+      dob,
+      {},
+    );
+    expect(errors).toEqual(expected);
+  });
+
+  it.each([
+    ["25", "2001-12-16", false],
+    ["26", "2000-12-16", true],
+    ["30", "1996-12-16", true],
+    ["31", "1995-12-16", false],
+  ])("at %s, shows the over-25 note: %s", async (_, dob, shown) => {
+    const c = await contract();
+    const active = activeFields(c, "demographic-information", {
+      "applicant-dob": dob,
+    });
+    expect(active?.has("age-eligibility-notice")).toBe(shown);
+  });
+
+  it.each([
+    ["16", "2010-12-16", false],
+    ["17", "2009-12-16", true],
+    ["17, turning 18 tomorrow", "2008-12-17", true],
+    ["18", "2008-12-16", false],
+  ])(
+    "at %s, says they must be 18 for the job attachment: %s",
+    async (_, dob, shown) => {
+      const c = await contract();
+      const active = activeFields(c, "demographic-information", {
+        "applicant-dob": dob,
+      });
+      expect(active?.has("under-18-notice")).toBe(shown);
+    },
+  );
+});
+
+it.each([
+  ["country-of-birth", "country-of-birth-other", "jamaica"],
+  ["applicant-nationality", "applicant-nationality-other", "barbadian"],
+])(
+  "asks for details of %s only when Other is chosen",
+  async (fieldId, otherId, notOther) => {
+    const c = await contract();
+    const asks = (answer: string) =>
+      activeFields(c, "demographic-information", {
+        [fieldId]: answer,
+      })?.has(otherId);
+    expect(asks("other")).toBe(true);
+    expect(asks(notOther)).toBe(false);
+  },
+);
+
+describe("the right to work in Barbados", () => {
+  it("is asked only of applicants who are not Barbadian", async () => {
+    const c = await contract();
+    const asked = (nationality: string) =>
+      activeSteps(c, {
+        "demographic-information": { "applicant-nationality": nationality },
+      }).has("right-to-work");
+    expect(asked("caricom-national")).toBe(true);
+    expect(asked("barbadian")).toBe(false);
+    expect(activeSteps(c, {}).has("right-to-work")).toBe(false);
+  });
+
+  it("blocks a 'No' and accepts a 'Yes'", async () => {
+    const c = await contract();
+    const question = field(c, "right-to-work", "eligible-to-work-in-barbados");
+    expect(validateField(question, "no", {})).toEqual([
+      "You must have the right to work in Barbados to apply for this programme",
+    ]);
+    expect(validateField(question, "yes", {})).toEqual([]);
+  });
+
+  it("warns only after a 'No'", async () => {
+    const c = await contract();
+    const warned = (answer: string) =>
+      evaluateFormConditions(c, {
+        "demographic-information": {
+          "applicant-nationality": "caricom-national",
+        },
+        "right-to-work": { "eligible-to-work-in-barbados": answer },
+      })
+        .activeFieldsByInstance.get("right-to-work")?.[0]
+        ?.has("not-eligible-to-work-notice");
+    expect(warned("no")).toBe(true);
+    expect(warned("yes")).toBe(false);
+  });
+});
+
+describe("National ID number or passport", () => {
+  it("asks for a passport number only when the applicant chooses it", async () => {
+    const c = await contract();
+    const asked = (toggle: boolean) =>
+      activeFields(c, "demographic-information", {
+        "passport-toggle": toggle,
+      })?.has("applicant-passport-number");
+    expect(asked(true)).toBe(true);
+    expect(asked(false)).toBe(false);
+  });
+
+  it("stops requiring the ID number when the applicant uses a passport", async () => {
+    const c = await contract();
+    const optional = (toggle: boolean) =>
+      evaluateFormConditions(c, {
+        "demographic-information": { "passport-toggle": toggle },
+      })
+        .optionalFieldsByInstance.get("demographic-information")?.[0]
+        ?.has("national-registration-number") ?? false;
+    expect(optional(true)).toBe(true);
+    expect(optional(false)).toBe(false);
+  });
+});
+
+it("lets TAMIS, NIS and religion be left blank, with the TAMIS and NIS notice still shown", async () => {
+  const c = await contract();
+  for (const [stepId, fieldId] of [
+    ["tax-and-national-insurance", "applicant-tamis-number"],
+    ["tax-and-national-insurance", "applicant-nis-number"],
+    ["demographic-information", "applicant-religion"],
+  ]) {
+    expect(validateField(field(c, stepId, fieldId), "", {}), fieldId).toEqual(
+      [],
+    );
+  }
+  expect(
+    activeFields(c, "tax-and-national-insurance", {})?.has("tamis-nis-notice"),
+  ).toBe(true);
+});
+
+it.each([
+  ["highest-education-level", "highest-education-level-other", "graduate"],
+  ["highest-qualification", "highest-qualification-other", "cvqs"],
+])(
+  "asks for details of %s only when Other is chosen",
+  async (fieldId, otherId, notOther) => {
+    const c = await contract();
+    const asks = (answer: string) =>
+      activeFields(c, "education", { [fieldId]: answer })?.has(otherId);
+    expect(asks("other")).toBe(true);
+    expect(asks(notOther)).toBe(false);
+  },
+);
+
+describe.each([
+  [
+    "current-status",
+    "applicant-current-status",
+    "current-status-other",
+    "What you are doing at the moment is required",
+    "unemployed",
+  ],
+  [
+    "medical-history",
+    "medical-conditions",
+    "medical-other",
+    "Select any medical conditions you have, or select None of these",
+    "asthma",
+  ],
+])("the %s list", (stepId, listId, otherId, error, notOther) => {
+  it("asks for at least one answer", async () => {
+    const c = await contract();
+    expect(validateField(field(c, stepId, listId), [], {})).toEqual([error]);
+  });
+
+  it("asks for details only when Other is ticked", async () => {
+    const c = await contract();
+    const asks = (ticked: string[]) =>
+      activeFields(c, stepId, { [listId]: ticked })?.has(otherId);
+    expect(asks(["other"])).toBe(true);
+    expect(asks([notOther])).toBe(false);
+  });
+});
+
+it.each([
+  [["unemployed", "working-full-time"], false],
+  [["unemployed", "self-employed"], false],
+  [["unemployed", "at-school-full-time"], true],
+  [["working-full-time", "working-part-time"], true],
+])("checks 'Unemployed' is not ticked with work: %j", async (ticked, ok) => {
+  const c = await contract();
+  const status = field(c, "current-status", "applicant-current-status");
+  expect(validateField(status, ticked, {})).toEqual(
+    ok
+      ? []
+      : [
+          "Select 'Unemployed', or select 'Working full-time', 'Working part-time' or 'Self-employed', not both",
+        ],
+  );
+});
+
+it("does not accept 'None of these' with a medical condition", async () => {
+  const c = await contract();
+  const conditions = field(c, "medical-history", "medical-conditions");
+  expect(validateField(conditions, ["none", "asthma"], {})).toEqual([
+    "Select 'None of these', or select your medical conditions, not both",
+  ]);
+  expect(validateField(conditions, ["none"], {})).toEqual([]);
+});
+
+it("asks for the emergency contact's address only when it differs", async () => {
+  const c = await contract();
+  const asked = (same: string) =>
+    activeFields(c, "emergency-contact", {
+      "emergency-same-address": same,
+    })?.has("emergency-address");
+  expect(asked("no")).toBe(true);
+  expect(asked("yes")).toBe(false);
+});
