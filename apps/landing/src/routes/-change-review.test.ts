@@ -162,6 +162,24 @@ describe('a change to a live page (#4333)', () => {
     expect(response.body).toContain('href="?tab=fees&amp;preview=exit-page"')
   })
 
+  // The public page it moves from may sit under a page in Preview, which
+  // the public gets a 404 for.
+  it.each(['parent_id', 'visibility'])(
+    'goes home when the change sets the page’s %s (#4369)',
+    async (field) => {
+      v2Mocks.getApiV2Page.mockResolvedValue({
+        kind: 'page',
+        page: await page('New title', 'The proposed text.', {
+          status: 'submitted',
+          changes: [{ field, live: 'before', proposed: 'after' }],
+        }),
+        cacheControl: 'no-store',
+      })
+      const response = await serve('preview')
+      expect(response.body).toContain('href="?preview=exit"')
+    },
+  )
+
   it('highlights the change and lists what the page does not show (#4334)', async () => {
     const changed = await page('New title', 'The proposed text.', {
       status: 'submitted',

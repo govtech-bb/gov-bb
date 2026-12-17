@@ -27,11 +27,18 @@ export function ChangeReviewBanner({
   /** What the change highlights, and the other changes it makes (#4334). */
   review?: PageReview
 }) {
-  // The public sees this page, so stop previewing on it, keeping its query
-  // (#4369). Under a page in Preview it may 404 for the public: go home.
+  // `level` is the page's visibility after the change. A change that keeps
+  // the page's place and visibility leaves it as the public sees it now: stop
+  // previewing on the page, keeping its query (#4369). Otherwise the public
+  // may get a 404 here, so go home.
   const { searchStr } = useLocation()
   const exit = new URLSearchParams(searchStr)
-  exit.set('preview', level === 'public' ? EXIT_TO_PAGE : 'exit')
+  const stays =
+    level === 'public' &&
+    !revision.changes.some(
+      ({ field }) => field === 'parent_id' || field === 'visibility',
+    )
+  exit.set('preview', stays ? EXIT_TO_PAGE : 'exit')
   const highlights =
     review &&
     (review.title !== undefined ||
