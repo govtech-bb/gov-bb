@@ -15,6 +15,8 @@
  *  - demographic-information: a 28-year-old CARICOM national, so the over-25 note
  *    shows and the `right-to-work` step follows. "Yes" passes its `^yes$`
  *    stop.
+ *  - contact-information: a second telephone number is added through
+ *    "Add another telephone number".
  *  - tax-and-national-insurance: TAMIS and NIS left blank. The notice shows
  *    and the step still advances.
  *  - medical-history: "None of these", so no detail field.
@@ -99,7 +101,15 @@ test.describe("Get Hired programme application — Live Smoke", () => {
     );
     await selectDropdown(page, step, "applicant-parish", "st-michael");
     await fillField(page, step, "applicant-email", "testing@govtech.bb");
+    // fieldArray row 0 keeps the plain id; the added row gets a "-1" suffix.
     await fillField(page, step, "applicant-telephone", "246-418-1234");
+    const secondPhone = page.locator(`[id="${step}_applicant-telephone-1"]`);
+    await expect(secondPhone).toHaveCount(0);
+    await page
+      .getByRole("button", { name: "Add another telephone number" })
+      .click();
+    await expect(secondPhone).toBeVisible({ timeout: STEP_TIMEOUT });
+    await secondPhone.fill("246-234-5678");
     await advance(page, step);
 
     // ─── Your education ──────────────────────────────────────────────────────
