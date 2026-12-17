@@ -54,26 +54,18 @@ describe("shrinkPhoto", () => {
     vi.restoreAllMocks();
   });
 
-  it("scales a landscape photo so its long edge is 2,400 px", async () => {
+  it("keeps the pixel size of a landscape photo", async () => {
     await shrinkPhoto(photo(), LIMIT);
 
-    expect(encodes[0]).toMatchObject({ width: 2400, height: 1800 });
+    expect(encodes[0]).toMatchObject({ width: 4032, height: 3024 });
   });
 
-  it("scales a portrait photo so its long edge is 2,400 px", async () => {
+  it("keeps the pixel size of a portrait photo", async () => {
     bitmap = fakeBitmap(3024, 4032);
 
     await shrinkPhoto(photo(), LIMIT);
 
-    expect(encodes[0]).toMatchObject({ width: 1800, height: 2400 });
-  });
-
-  it("never makes a small photo bigger", async () => {
-    bitmap = fakeBitmap(1200, 900);
-
-    await shrinkPhoto(photo(), LIMIT);
-
-    expect(encodes[0]).toMatchObject({ width: 1200, height: 900 });
+    expect(encodes[0]).toMatchObject({ width: 3024, height: 4032 });
   });
 
   it("returns a JPEG under the limit from the first try at quality 0.85", async () => {
@@ -128,7 +120,7 @@ describe("shrinkPhoto", () => {
     await shrinkPhoto(photo("scan.png", "image/png"), LIMIT);
 
     expect(context.fillStyle).toBe("#ffffff");
-    expect(context.fillRect).toHaveBeenCalledWith(0, 0, 2400, 1800);
+    expect(context.fillRect).toHaveBeenCalledWith(0, 0, 4032, 3024);
     expect(context.fillRect.mock.invocationCallOrder[0]).toBeLessThan(
       context.drawImage.mock.invocationCallOrder[0],
     );

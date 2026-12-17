@@ -34,7 +34,10 @@ vi.mock("../lib/analytics", () => ({
 import { flushJourney, trackEvent } from "../lib/analytics";
 
 // jsdom can't decode images; shrink-photo.spec.ts tests the real helper.
-vi.mock("../lib/shrink-photo", () => ({ shrinkPhoto: vi.fn() }));
+vi.mock("../lib/shrink-photo", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/shrink-photo")>()),
+  shrinkPhoto: vi.fn(),
+}));
 import { shrinkPhoto, type ShrinkResult } from "../lib/shrink-photo";
 
 const mockSendFile = sendFile as Mock;

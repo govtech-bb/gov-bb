@@ -2,14 +2,17 @@
  * Makes a photo small enough for a field's per-file limit (#4114), so a phone
  * photo of a certificate (often 4–8 MB) can be uploaded instead of refused.
  *
- * - The long edge is scaled to at most 2,400 px (never enlarged) and saved as
- *   a JPEG at quality 0.85, then 0.7 if that is still over the limit.
+ * - The copy keeps the photo's pixel size; only the JPEG quality changes, so
+ *   small print stays as sharp as the camera took it. It is saved at quality
+ *   0.85, then 0.7 if that is still over the limit.
  * - `createImageBitmap` is called with no options. Its default orientation,
  *   "from-image", applies the photo's EXIF rotation; naming that value is
  *   avoided because older Safari has the option but not the value.
  * - The photo is read at full size. The spec resizes after decoding and makes
  *   no promise about memory, so `resizeWidth`/`resizeHeight` would not reliably
- *   save any. The bitmap and canvas are freed as soon as they are done with.
+ *   save any. At full size a 12-megapixel photo needs about 48 MB for the
+ *   bitmap and 48 MB for the canvas; both are freed as soon as they are done
+ *   with.
  * - Re-encoding drops the photo's metadata, including any GPS location.
  *
  * Only a "fit" result carries a file. On "too-big" or "failed" the caller
@@ -24,9 +27,8 @@ export type ShrinkResult =
   | { outcome: "fit"; size: number; file: File }
   | { outcome: "too-big" | "failed"; size: number; file?: undefined };
 
-const MAX_EDGE_PX = 2400;
 const JPEG_QUALITIES = [0.85, 0.7];
-const FAILED: ShrinkResult = { outcome: "failed", size: 0 };
+export const FAILED: ShrinkResult = { outcome: "failed", size: 0 };
 
 export async function shrinkPhoto(
   file: File,
@@ -38,12 +40,8 @@ export async function shrinkPhoto(
   let bitmap: ImageBitmap | undefined;
   try {
     bitmap = await createImageBitmap(file);
-    const scale = Math.min(
-      1,
-      MAX_EDGE_PX / Math.max(bitmap.width, bitmap.height),
-    );
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
 
     const context = canvas.getContext("2d");
     if (!context) return FAILED;
