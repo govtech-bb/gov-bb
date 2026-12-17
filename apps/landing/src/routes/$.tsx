@@ -438,7 +438,9 @@ export const Route = createFileRoute('/$')({
       if (!page) return {}
       const title = page.frontmatter.title
       const { description } = loaderData
-      const isPublic = loaderData.level === 'public'
+      // A reviewer's change isn't published: no canonical, OG or JSON-LD from it.
+      const isPublic =
+        loaderData.level === 'public' && !loaderData.page?.revision
       // Canonical/OG only for indexable pages — a gated page is noindex.
       const seo = isPublic
         ? seoTags(title, description ?? '', `/${page.url}`)
