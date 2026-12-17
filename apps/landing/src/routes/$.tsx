@@ -652,10 +652,12 @@ function PageView({
   })
   return (
     <Shell>
+      {/* One banner: both would disagree about what the public sees. */}
       {revision ? (
-        <ChangeReviewBanner revision={revision} review={review} />
+        <ChangeReviewBanner revision={revision} level={level} review={review} />
+      ) : level !== 'public' ? (
+        <ReviewBanner level={level} />
       ) : null}
-      {level !== 'public' ? <ReviewBanner level={level} /> : null}
       {underMaintenance ? (
         <StatusBanner variant="service" className="mb-s" rounded>
           <p>
