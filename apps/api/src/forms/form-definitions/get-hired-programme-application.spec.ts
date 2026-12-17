@@ -130,6 +130,16 @@ it.each([
   },
 );
 
+it("asks the applicant to describe their gender only when Other is chosen", async () => {
+  const c = await contract();
+  const asks = (answer: string) =>
+    activeFields(c, "demographic-information", {
+      "applicant-gender": answer,
+    })?.has("applicant-gender-other");
+  expect(asks("other")).toBe(true);
+  expect(asks("female")).toBe(false);
+});
+
 describe("the right to work in Barbados", () => {
   it("is asked only of applicants who are not Barbadian", async () => {
     const c = await contract();
@@ -277,12 +287,15 @@ it("does not accept 'None of these' with a medical condition", async () => {
   expect(validateField(conditions, ["none"], {})).toEqual([]);
 });
 
-it("asks for the emergency contact's address only when it differs", async () => {
-  const c = await contract();
-  const asked = (same: string) =>
-    activeFields(c, "emergency-contact", {
-      "emergency-same-address": same,
-    })?.has("emergency-address");
-  expect(asked("no")).toBe(true);
-  expect(asked("yes")).toBe(false);
-});
+it.each(["emergency-address", "emergency-address-line-2", "emergency-parish"])(
+  "asks for the emergency contact's %s only when the address differs",
+  async (fieldId) => {
+    const c = await contract();
+    const asked = (same: string) =>
+      activeFields(c, "emergency-contact", {
+        "emergency-same-address": same,
+      })?.has(fieldId);
+    expect(asked("no")).toBe(true);
+    expect(asked("yes")).toBe(false);
+  },
+);
