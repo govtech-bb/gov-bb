@@ -102,6 +102,55 @@ describe('compareBodies (#4334)', () => {
       removed: [],
     })
   })
+
+  it('highlights a changed in-page link', async () => {
+    expect(
+      await compare('[See the fees](#fees)', '[See the fees](#costs)'),
+    ).toEqual({
+      blocks: [
+        { before: 'See the fees (#fees)', after: 'See the fees (#costs)' },
+      ],
+      removed: [],
+    })
+  })
+
+  it('shows where a link goes, so a changed address is seen', async () => {
+    expect(await compare('[Apply](/old)', '[Apply](/new)')).toEqual({
+      blocks: [{ before: 'Apply (/old)', after: 'Apply (/new)' }],
+      removed: [],
+    })
+  })
+
+  it('names the record a contact block shows', async () => {
+    expect(
+      await compare(
+        '::contact{collection="offices" record="bridgetown" fields="phone"}',
+        '::contact{collection="offices" record="oistins" fields="phone,email"}',
+      ),
+    ).toEqual({
+      blocks: [
+        {
+          before: 'Contact details from offices: bridgetown (phone)',
+          after: 'Contact details from offices: oistins (phone,email)',
+        },
+      ],
+      removed: [],
+    })
+  })
+
+  it("shows a component's title and an image's description", async () => {
+    expect(
+      await compare(
+        ':::details{summary="More"}\nText.\n:::\n\n![A map](/a.png)',
+        ':::details{summary="Fees"}\nText.\n:::\n\n![A new map](/a.png)',
+      ),
+    ).toMatchObject({
+      blocks: [
+        { before: 'More\nText.', after: 'Fees\nText.' },
+        { before: 'Image: A map (/a.png)', after: 'Image: A new map (/a.png)' },
+      ],
+    })
+  })
 })
 
 async function page(
@@ -253,6 +302,30 @@ describe('reviewOf (#4334)', () => {
       { label: 'Page it sits under', before: 'Find a job', after: 'None' },
     ])
     expect(readLive).toHaveBeenCalledTimes(1)
+  })
+
+  it('says the new parent is not available when the reviewer cannot see it', async () => {
+    // api_v2 leaves a draft parent out of the reviewer's trail.
+    const review = await reviewOf(
+      await page(change({ field: 'parent_id', live: null, proposed: 'id-9' })),
+      async () => page(change()),
+    )
+    expect(review.fields).toEqual([
+      { label: 'Page it sits under', before: 'None', after: 'Not available' },
+    ])
+  })
+
+  it('lists the content in the banner when the live body no longer compiles', async () => {
+    const review = await reviewOf(
+      await page(
+        change({ field: 'body_markdown', live: '::nope', proposed: 'Text.' }),
+      ),
+      noLiveRead,
+    )
+    expect(review).toMatchObject({
+      blocks: [],
+      fields: [{ label: 'Page content', before: '::nope', after: 'Text.' }],
+    })
   })
 
   it('says a live value is not available when the live page cannot be read', async () => {

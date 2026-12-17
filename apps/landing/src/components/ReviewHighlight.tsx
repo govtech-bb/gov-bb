@@ -97,15 +97,20 @@ export function ChangeHighlight({
       kind={added ? 'added' : 'changed'}
       action={added ? 'show the new text' : 'show the text before and after'}
       panel={
-        <dl className="space-y-xs">
-          <dt className="font-bold">Before</dt>
-          <Text
-            value={before}
-            empty={added ? 'Not on the live page.' : 'No text.'}
-          />
-          <dt className="font-bold">After</dt>
-          <Text value={after} empty="No text." />
-        </dl>
+        <>
+          {before === after ? (
+            <p className="mb-xs">Only the formatting changed.</p>
+          ) : null}
+          <dl className="space-y-xs">
+            <dt className="font-bold">Before</dt>
+            <Text
+              value={before}
+              empty={added ? 'Not on the live page.' : 'No text.'}
+            />
+            <dt className="font-bold">After</dt>
+            <Text value={after} empty="No text." />
+          </dl>
+        </>
       }
     >
       {children}

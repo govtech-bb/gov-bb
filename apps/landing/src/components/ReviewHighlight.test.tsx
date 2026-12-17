@@ -7,7 +7,9 @@ import type * as ReactRouter from '@tanstack/react-router'
 import { processMarkdown } from '../utils/markdown/processor'
 import { compareBodies } from '../lib/page-review'
 import type { PageReview } from '../lib/page-review'
+import { bakeStartLinkFormId } from '../utils/markdown/plugins'
 import { MarkdownContent } from './markdown/MarkdownContent'
+import { ChangeHighlight } from './ReviewHighlight'
 
 // StartLink reads useLocation for analytics.
 vi.mock('@tanstack/react-router', async (orig) => ({
@@ -59,7 +61,9 @@ describe('a reviewer’s highlights (#4334)', () => {
     fireEvent.click(button)
     expect(button.getAttribute('aria-expanded')).toBe('true')
     expect(panel.hidden).toBe(false)
-    expect(panel.textContent).toBe('BeforeOld fee.AfterNew fee, see fees.')
+    expect(panel.textContent).toBe(
+      'BeforeOld fee.AfterNew fee, see fees (/fees).',
+    )
 
     fireEvent.click(button)
     expect(panel.hidden).toBe(true)
@@ -116,5 +120,72 @@ describe('a reviewer’s highlights (#4334)', () => {
     expect(container.querySelector('.review-highlight')).toBeNull()
     expect(screen.queryByRole('button')).toBeNull()
     expect(container.textContent).not.toContain('Gone soon.')
+  })
+
+  it('keeps each highlight on its block when a Start link above it is hidden', async () => {
+    // A top-level Start link the visitor may not see, above an edited block.
+    const body = (text: string) =>
+      `:::action{form="birth"}\nStart now\n:::\n\n${text}\n\nThe end.`
+    const compile = async (text: string) => {
+      const { hast } = await processMarkdown(body(text))
+      bakeStartLinkFormId(hast, 'birth')
+      return hast
+    }
+    const hast = await compile('New fee.')
+    render(
+      <MarkdownContent
+        frontmatter={{
+          title: 'Register a birth',
+          categories: ['family'],
+          visibility: 'public',
+          form_id: 'birth',
+        }}
+        hast={hast}
+        hideStartLink
+        review={{
+          ...compareBodies(await compile('Old fee.'), hast),
+          fields: [],
+        }}
+      />,
+    )
+    expect(screen.queryByText('Start now')).toBeNull()
+    const button = screen.getByRole('button', { name: /^Changed/ })
+    // The block itself, not only its text in the closed panel.
+    expect(
+      screen
+        .getByText('New fee.', { selector: 'p' })
+        .closest('.review-highlight'),
+    ).toBe(button.closest('.review-highlight'))
+  })
+
+  it('says when only the formatting changed', async () => {
+    render(<ChangeHighlight before="Fee" after="Fee" />)
+    fireEvent.click(screen.getByRole('button'))
+    expect(screen.getByText('Only the formatting changed.')).toBeTruthy()
+  })
+
+  it('stays closed after a click on a summary or label, or at the end of a text selection', () => {
+    render(
+      <ChangeHighlight before="a" after="b">
+        <details>
+          <summary>More</summary>
+        </details>
+        <label>
+          Pick <input type="checkbox" />
+        </label>
+        <p>Some text.</p>
+      </ChangeHighlight>,
+    )
+    const button = screen.getByRole('button', { name: /^Changed/ })
+    fireEvent.click(screen.getByText('More'))
+    fireEvent.click(screen.getByText(/Pick/))
+    const selection = vi
+      .spyOn(window, 'getSelection')
+      .mockReturnValue({ toString: () => 'Some' } as Selection)
+    fireEvent.click(screen.getByText('Some text.'))
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    selection.mockRestore()
+    fireEvent.click(screen.getByText('Some text.'))
+    expect(button.getAttribute('aria-expanded')).toBe('true')
   })
 })

@@ -1,4 +1,4 @@
-import type { Root, RootContent } from 'hast'
+import type { Element, ElementContent, Root, RootContent } from 'hast'
 import { bakeStartLinkFormId } from '../utils/markdown/plugins'
 import type { ApiV2Page, PageRevision } from './api-v2-page'
 
@@ -46,6 +46,7 @@ const VISIBILITY: Record<string, string> = {
 }
 
 const NONE = 'None'
+const NOT_AVAILABLE = 'Not available'
 
 /** A field's value as a reviewer reads it. */
 function valueText(value: unknown): string {
@@ -56,28 +57,65 @@ function valueText(value: unknown): string {
   return JSON.stringify(value)
 }
 
-/** A block's text, line breaks kept. */
+/** A heading's `#` link: for sighted users only, and renumbered with it. */
+const isHidden = (node: RootContent) =>
+  node.type === 'element' && String(node.properties.ariaHidden) === 'true'
+
+/** The title a component holds as a property, not as text. */
+const titleOf = (element: Element) =>
+  [
+    element.properties.summary,
+    element.properties.title,
+    element.properties.dataSummaryKey,
+    element.properties.dataCaption,
+  ].find((value) => typeof value === 'string' && value !== '')
+
+/**
+ * A block's text, line breaks kept, with what the page shows that isn't text:
+ * where a link goes, a component's title, an image's description and the
+ * record a contact block shows.
+ */
 function textOf(node: RootContent): string {
   if (node.type === 'text') return node.value
-  if (node.type === 'element' && node.tagName === 'br') return '\n'
-  // A heading's `#` link is for sighted users only.
-  if (node.type === 'element' && String(node.properties.ariaHidden) === 'true')
-    return ''
-  return 'children' in node ? node.children.map(textOf).join('') : ''
+  if (node.type !== 'element' || isHidden(node)) return ''
+  const { tagName, properties } = node
+  if (tagName === 'br') return '\n'
+  if (tagName === 'img')
+    return `Image: ${String(properties.alt || 'no description')} (${String(properties.src)})`
+  if (tagName === 'contact-record')
+    return `Contact details from ${String(properties.collection)}: ${String(properties.record)} (${String(properties.fields)})`
+  const text = node.children.map(textOf).join('')
+  if (tagName === 'a') {
+    const to =
+      properties.href ??
+      (properties.dataFormId && `online form ${String(properties.dataFormId)}`)
+    return to ? `${text} (${String(to)})` : text
+  }
+  const title = titleOf(node)
+  return title ? `${title}\n${text}` : text
 }
 
 /**
- * A block as it compares: everything but where it sat in the source, and the
- * ids and `#` links a heading gets from its place among headings of the same
- * name, which another heading added above it renumbers.
+ * A block as it compares: without where it sat in the source, or the id and
+ * `#` link a heading gets from its place among headings of the same name,
+ * which another heading added above it renumbers.
  */
+function comparable(node: RootContent): RootContent {
+  if (node.type !== 'element') return node
+  return {
+    ...node,
+    properties: /^h[1-6]$/.test(node.tagName)
+      ? { ...node.properties, id: undefined }
+      : node.properties,
+    children: node.children
+      .filter((child) => !isHidden(child))
+      .map((child) => comparable(child) as ElementContent),
+  }
+}
+
 const keyOf = (node: RootContent) =>
-  JSON.stringify(node, (key, value: unknown) =>
-    key === 'position' ||
-    key === 'id' ||
-    (key === 'href' && typeof value === 'string' && value.startsWith('#'))
-      ? undefined
-      : value,
+  JSON.stringify(comparable(node), (key, value: unknown) =>
+    key === 'position' ? undefined : value,
   )
 
 /** The body's top-level blocks, without the line breaks between them. */
@@ -225,8 +263,13 @@ export async function reviewOf(
       const text = field === 'category_id' ? categoryText : parentText
       review.fields.push({
         label: LABELS[field],
-        before: livePage ? text(livePage) : 'Not available',
-        after: text(page),
+        before: livePage ? text(livePage) : NOT_AVAILABLE,
+        // api_v2 leaves a parent the reviewer can't see, such as a draft
+        // page, out of the trail.
+        after:
+          field === 'parent_id' && after !== null && parentText(page) === NONE
+            ? NOT_AVAILABLE
+            : text(page),
       })
     } else {
       const text = (value: unknown) =>

@@ -672,6 +672,8 @@ function PageView({
         </StatusBanner>
       ) : null}
       <MarkdownContent
+        // A new page starts with every highlight's panel closed.
+        key={page.url}
         hast={page.hast}
         frontmatter={page.frontmatter}
         availableForms={new Set(availableForms)}
