@@ -81,7 +81,7 @@ Signing in decides who is an employee; roles decide what they can do (ADR 0134).
 
 - `reader` reads all the content. Every signed-in employee holds it without a row in `user_roles`, and nobody can grant or revoke it (ADR 0134, amended for #3697).
 - `editor` writes: creating, saving and deleting pages. A new user holds only `reader` at their first sign-in: they can read the editor but not write until an admin grants `editor` (ADR 0134, amended for #3412). Under GitHub sign-in api_v2 granted it by default, and migration `009_default_editor_role` granted it once to everyone who had signed in before; those grants stay.
-- `approver` changes what citizens see: changing a page's `visibility`, deleting a `public` page, adding, moving, renaming or deleting a hidden `start` sub-page of a `public` page (it decides whether that page's Start link shows), rejecting or publishing a pending revision, and creating, editing, reordering and deleting categories, so landing shows only category changes an approver made (#3201). These are direct actions, with no request waiting for a second approver, except that an approver can't make public content they changed (see Making a page public). An editor who isn't an approver can make every other edit, and submit a revision for review.
+- `approver` changes what citizens see: changing a page's `visibility`, deleting a `public` page, adding, moving, renaming or deleting a hidden `start` sub-page of a `public` page (it decides whether that page's Start link shows), rejecting or publishing a pending revision, and creating, editing, reordering and deleting categories, so landing shows only category changes an approver made (#3201), and taking a form down for maintenance and bringing it back (#4036). These are direct actions, with no request waiting for a second approver, except that an approver can't make public content they changed (see Making a page public). An editor who isn't an approver can make every other edit, and submit a revision for review.
 - `admin` lists employees and grants and revokes roles (`/editor/employees…`), recording who granted each. An admin can also give a role by email to someone who hasn't signed in yet (`/editor/waiting-roles…`, body `{ email, role }`, on an allowed sign-in domain): it waits in `waiting_roles` and becomes theirs with their first request, when the session check moves it to `user_roles`. An admin or an approver creates data collections (`POST /collections`, #3681). A signed-in employee whose email `API_V2_ADMIN_EMAILS` lists is granted `admin` and `editor`, with no grantor, if they lack them, so a listed admin can write as well as grant roles; an admin cannot revoke a listed admin's roles for good.
 
 What each role lets a person do is one table, `ROLE_PERMISSIONS` in `src/modules/permissions.ts`, the only place that ties a role to a permission. The editor scope's `onRequest` hook only says who is asking. Each service decides what they may do: it calls `authorize(actor, permission)` before it reads or writes, and a store opens a write transaction only with the grant that check returns, so a write that skips its check doesn't compile. A refusal is a 403 `{error: "forbidden", message}`, whose message names what was refused and the roles that allow it, and the database is unchanged. Reads stay open to every signed-in employee, except the list of people, which needs `people:read`. `src/route-auth.test.ts` sends a valid request to every write route as an employee who holds only `reader`, and fails if any of them writes. Fastify checks a request's shape before the service runs, so someone without the permission who sends a malformed request gets a 400, not a 403; nothing is read or written either way.
@@ -368,6 +368,8 @@ erDiagram
 | GET      | `/services`                            | Employee service index, grouped by `parent_id`                         |
 | GET      | `/editor/site-pages`                   | Employee; uncategorised root pages in every visibility                 |
 | GET      | `/editor/forms`                        | Employee; every stored form's id and title, by title                   |
+| GET      | `/forms/:formId`                       | Employee; whether the form is down for maintenance                     |
+| PUT      | `/forms/:formId/maintenance`           | Approver; take the form down or bring it back, no review (#4036)       |
 | GET      | `/services/:id`                        | Employee; one service's pages with their roles, entry first            |
 | GET      | `/editor/categories`                   | Employee; every shared category, counts, address protection and stamps |
 | POST     | `/editor/categories`                   | Approver; append a category or subcategory                             |
@@ -890,6 +892,26 @@ To run it in an environment, open a shell in the running task as in "Importing c
 To clear a page it lists, make a real edit to its body in the editor, then save. A save with no body edit keeps the page's original source, HTML included (editor_v2 keeps the source when the body is unchanged, `apps/editor_v2/src/pages/converters.ts`), and so does editing only the page's details. Adding a character and deleting it again counts as no change. Change the text, or edit the Markdown source directly. Then run the check again to confirm the page has cleared.
 
 It does not read page history. Restoring a version from before the re-save (ADR 0135) can bring HTML back after a clean run; #4297 closes that gap by refusing HTML on writes.
+
+### Re-saving the pages it lists
+
+`resave-legacy-html` (#4313, ADR 0129's 16 Dec amendment) makes that re-save for every listed page through the editor API, signed in as you. Run it from your machine:
+
+```sh
+read -rs EDITOR_SESSION; export EDITOR_SESSION
+pnpm --filter @govtech-bb/editor-v2 resave-legacy-html --base-url https://<api origin> --editor-origin https://<editor origin>
+```
+
+The session is the editor's session cookie, `<name>=<value>`, copied as in "Drift before cutover", step 2. `--editor-origin` is the API's `EDITOR_ORIGIN`. Sandbox's origins are in [docs/v2-environment-variables.md](../../docs/v2-environment-variables.md). Only writes check the Origin, so the dry run can't catch a wrong `--editor-origin`: with `--apply`, it makes every save a `failed` row with a 403.
+
+- It reads the working copy of each page the services list and site pages list, with `GET /pages/:id`: the open revision, a rejected one the editor still offers, or the live page. It changes only a body that holds raw HTML. A sub-page of a site page with no category is in neither list, so the run never reads it. A page the check lists that the run doesn't print needs fixing by hand.
+- It saves over an open draft and submits it, and it submits a rejected revision again. So another editor's unfinished edits, or the change that was rejected, go to an approver along with the HTML fix. Before using `--apply`, look in the dry run for `draft revision` and `rejected revision` rows, and talk to those pages' editors first, or fix those pages by hand.
+- It converts the body with the editor's own code, as a save after a real edit does, and saves it with `PUT /pages/:id` and the page's version. Nothing but the body changes. A page that isn't public is written at once. A public page's save is a pending revision, which it submits, and an approver other than you publishes it (ADR 0134).
+- A dry run by default: it only reads, and prints one row per page that holds HTML: `resave`, `kept` (the editor writes the same HTML back, such as a Start marker in a quote: fix it by hand), `skipped` (its revision is under review: approve or reject it, then run again) or `failed`. Add `--apply` to write; `resave` rows then read `resaved`.
+- If a public page saves and its submit then fails, its row says `saved as a draft revision but not submitted`. Every later run prints a `failed` row for a public page whose draft has no HTML while its live body still has some. This also catches a save that timed out after api_v2 stored it. Submit that draft in the editor.
+- Exit code 0 when no page failed, 1 when one did, 2 when it stopped (a missing or refused session, a role without `editor`, or a read it can't go on without).
+
+The rewrite normalises the whole body, as any editor save does: list markers, indentation and links can change while the page reads the same, and a list with blank lines between its items is written without them. Run the check again afterwards, and paste both outputs on the environment's re-save issue.
 
 ## History protection
 

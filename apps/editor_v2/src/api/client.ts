@@ -339,7 +339,7 @@ const isCategory = (value: unknown): value is ApiCategory =>
   "last_edited_by" in value &&
   isLastEditedBy(value.last_edited_by);
 
-const isCategoryList = (value: unknown): value is { categories: ApiCategory[] } =>
+export const isCategoryList = (value: unknown): value is { categories: ApiCategory[] } =>
   value instanceof Object &&
   "categories" in value &&
   Array.isArray(value.categories) &&
@@ -383,7 +383,7 @@ const isPageFields = (value: unknown): value is SavePageInput & { parent_id: str
   isText(value.body_markdown) &&
   isObject(value.frontmatter);
 
-const isPage = (value: unknown): value is ApiPage =>
+export const isPage = (value: unknown): value is ApiPage =>
   isObject(value) &&
   isText(value.id) &&
   isText(value.slug) &&
