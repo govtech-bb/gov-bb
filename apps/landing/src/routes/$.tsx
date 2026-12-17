@@ -107,6 +107,9 @@ type LoaderData =
       /** Whether the form's application window has closed (#1936) — for the
        * closed notice and hiding the online application method. */
       applicationClosed: boolean
+      /** Whether the public gets a 404 here because this `/start` step's live
+       * form isn't public (#4369) — for the review banner's exit. */
+      startFormHidden: boolean
       /** The page's effective level (with the status overlay), or an api_v2
        * page's own visibility (#3246) — for the review banner and `noindex`. */
       level: ViewLevel
@@ -248,6 +251,7 @@ export const Route = createFileRoute('/$')({
       // Only content pages render Start now buttons, so the forms list is
       // resolved here (server-side, cached) and nowhere else.
       let availableForms = await getAvailableForms()
+      const publicForms = availableForms
       // Reviewers may reach linked or explicitly referenced non-public forms.
       // Confirm each missing target under the preview token without mutating
       // the shared public-forms cache (#1646 Phase 3).
@@ -292,6 +296,23 @@ export const Route = createFileRoute('/$')({
       // Only the page’s own form determines its closed notice.
       const closedForms = new Set(await getClosedForms())
       const applicationClosed = formId !== undefined && closedForms.has(formId)
+      // The public gets a 404 for a `/start` step whose live form it can't
+      // open, so a reviewer who stops previewing there goes home (#4369). A
+      // change to the form leaves the live one in its `live` value.
+      const formChange = v2Page?.revision?.changes.find(
+        ({ field }) => field === 'form_id',
+      )
+      const liveFormId = formChange
+        ? typeof formChange.live === 'string'
+          ? formChange.live
+          : undefined
+        : formId
+      const startFormHidden =
+        page.slug.endsWith('/start') &&
+        liveFormId !== undefined &&
+        (!publicForms.includes(liveFormId) ||
+          disabledFormIds.has(liveFormId) ||
+          closedForms.has(liveFormId))
       availableForms = availableForms.filter((id) => !closedForms.has(id))
       // The `/start` sub-page IS the online-application step. When its form is
       // non-public (preview/maintenance/status-disabled) it is hidden the same
@@ -321,6 +342,7 @@ export const Route = createFileRoute('/$')({
         availableForms,
         underMaintenance,
         applicationClosed,
+        startFormHidden,
         contactRecords,
         description: await pageDescription(page, v2Page !== undefined),
         level: v2Page
@@ -548,6 +570,7 @@ function ContentRoute() {
         startSubPageVisible={data.startSubPageVisible}
         underMaintenance={data.underMaintenance}
         applicationClosed={data.applicationClosed}
+        startFormHidden={data.startFormHidden}
         contactRecords={data.contactRecords}
         revision={data.page?.revision}
         review={data.page?.review}
@@ -615,6 +638,7 @@ function PageView({
   startSubPageVisible,
   underMaintenance,
   applicationClosed,
+  startFormHidden,
   contactRecords,
   revision,
   review,
@@ -628,6 +652,7 @@ function PageView({
   startSubPageVisible: boolean
   underMaintenance: boolean
   applicationClosed: boolean
+  startFormHidden: boolean
   contactRecords: ContactRecords
   /** A change not published yet, shown to a reviewer (#4333). */
   revision?: PageRevision
@@ -654,7 +679,12 @@ function PageView({
     <Shell>
       {/* One banner: both would disagree about what the public sees. */}
       {revision ? (
-        <ChangeReviewBanner revision={revision} level={level} review={review} />
+        <ChangeReviewBanner
+          revision={revision}
+          level={level}
+          startFormHidden={startFormHidden}
+          review={review}
+        />
       ) : level !== 'public' ? (
         <ReviewBanner level={level} />
       ) : null}

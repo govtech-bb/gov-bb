@@ -398,6 +398,12 @@ Visit `?preview=exit` on any URL. This clears the cookie and
 redirects **home** — not back to the current page, which may be gated and would
 otherwise 404 once the grant is gone.
 
+`?preview=exit-page` clears the cookie too but redirects back to the same page,
+keeping its other query. The review banner on a page with a change links to it
+when the public can see that page (#4369): the page is public, the change keeps
+its place and visibility, and for a `/start` step its live form is public.
+Otherwise the banner links to `?preview=exit`.
+
 ### Environment variables
 
 | Variable         | When used | Purpose                                                                                                                |

@@ -20,21 +20,26 @@ const STATUS: Record<PageRevision['status'], string> = {
 export function ChangeReviewBanner({
   revision,
   level,
+  startFormHidden,
   review,
 }: {
   revision: PageRevision
   level: ViewLevel
+  /** The public gets a 404 here: a `/start` step whose live form isn't
+   * public (#4369). */
+  startFormHidden: boolean
   /** What the change highlights, and the other changes it makes (#4334). */
   review?: PageReview
 }) {
   // `level` is the page's visibility after the change. A change that keeps
   // the page's place and visibility leaves it as the public sees it now: stop
-  // previewing on the page, keeping its query (#4369). Otherwise the public
-  // may get a 404 here, so go home.
+  // previewing on the page, keeping its query (#4369). Otherwise, or when the
+  // page's live form gates it, the public may get a 404 here, so go home.
   const { searchStr } = useLocation()
   const exit = new URLSearchParams(searchStr)
   const stays =
     level === 'public' &&
+    !startFormHidden &&
     !revision.changes.some(
       ({ field }) => field === 'parent_id' || field === 'visibility',
     )

@@ -338,6 +338,7 @@ describe('$ route loader gating', () => {
       availableForms: ['get-birth-certificate'],
       underMaintenance: false,
       applicationClosed: false,
+      startFormHidden: false,
       level: 'public',
       startSubPageVisible: true,
       contactRecords: {},
