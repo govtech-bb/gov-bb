@@ -330,6 +330,46 @@ describe("FieldRenderer", () => {
     ]);
   });
 
+  // A one-option checkbox saves a string ("a" ticked, "" unticked), and a
+  // draft keeps it if the field later gains options.
+  it.each([
+    ["a", ["a", "b"]],
+    ["", ["b"]],
+    ["gone", ["b"]],
+  ])(
+    "checkbox → a tick works when the saved answer is the string %j",
+    async (saved, expected) => {
+      const user = userEvent.setup();
+      mockState = { value: saved, meta: { isValid: true, errors: [] } };
+      renderField(
+        primitive("checkbox", {
+          options: [
+            { value: "a", label: "A" },
+            { value: "b", label: "B" },
+          ],
+        }),
+      );
+      expect(screen.getByRole("checkbox", { name: "A" }).checked).toBe(
+        saved === "a",
+      );
+      await user.click(screen.getByRole("checkbox", { name: "B" }));
+      expect(mockFieldApi.handleChange).toHaveBeenCalledExactlyOnceWith(
+        expected,
+      );
+    },
+  );
+
+  it("checkbox-accordion → a tick works when the saved answer is a string", async () => {
+    const user = userEvent.setup();
+    mockState = { value: "beef", meta: { isValid: true, errors: [] } };
+    renderField(primitive("checkbox-accordion", { groups: accordionGroups }));
+    await user.click(screen.getByLabelText("Chicken"));
+    expect(mockFieldApi.handleChange).toHaveBeenCalledExactlyOnceWith([
+      "beef",
+      "chicken",
+    ]);
+  });
+
   it("checkbox-accordion → a tick drops a saved value that is no longer an option", async () => {
     const user = userEvent.setup();
     mockState = {

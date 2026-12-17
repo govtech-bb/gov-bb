@@ -65,8 +65,9 @@ export function renderCheckboxField(ctx: FieldRenderContext): JSX.Element {
     );
   }
 
-  const checkboxValues: string[] =
-    (f.state.value as string[] | undefined) ?? [];
+  // A one-option checkbox saves a string; a draft keeps it if the field
+  // later gains options, so read either shape as a list.
+  const checkboxValues = [f.state.value ?? []].flat() as string[];
 
   // A draft saved before an option was removed can hold a value with no box
   // to untick, which keeps the field invalid (#3666), so a tick drops it.
