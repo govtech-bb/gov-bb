@@ -16,7 +16,9 @@
  * - Re-encoding drops the photo's metadata, including any GPS location.
  *
  * Only a "fit" result carries a file. On "too-big" or "failed" the caller
- * refuses the photo as it would without shrinking.
+ * refuses the photo as it would without shrinking. Once `signal` is aborted
+ * (the person cancelled the photo), it stops before drawing or the next
+ * encode and returns undefined, so the next photo can start.
  */
 
 /**
@@ -33,13 +35,15 @@ export const FAILED: ShrinkResult = { outcome: "failed", size: 0 };
 export async function shrinkPhoto(
   file: File,
   limit: number,
-): Promise<ShrinkResult> {
+  signal?: AbortSignal,
+): Promise<ShrinkResult | undefined> {
   if (typeof createImageBitmap !== "function") return FAILED;
 
   const canvas = document.createElement("canvas");
   let bitmap: ImageBitmap | undefined;
   try {
     bitmap = await createImageBitmap(file);
+    if (signal?.aborted) return undefined;
     canvas.width = bitmap.width;
     canvas.height = bitmap.height;
 
@@ -55,6 +59,7 @@ export async function shrinkPhoto(
 
     let smallest = Infinity;
     for (const quality of JPEG_QUALITIES) {
+      if (signal?.aborted) return undefined;
       const blob = await toJpeg(canvas, quality);
       // A failed encode after one that was too big still made a copy, so
       // its size is kept: 0 would say none was made.

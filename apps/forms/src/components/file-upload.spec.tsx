@@ -497,7 +497,11 @@ describe("FileUpload", () => {
       await user.upload(fileInput, photo);
 
       await waitFor(() => expect(onFileChange).toHaveBeenCalled());
-      expect(mockShrinkPhoto).toHaveBeenCalledWith(photo, 1024);
+      expect(mockShrinkPhoto).toHaveBeenCalledWith(
+        photo,
+        1024,
+        expect.any(AbortSignal),
+      );
       expect(mockSendFile).toHaveBeenCalledWith(
         expect.objectContaining({ file: smaller }),
       );
@@ -694,6 +698,51 @@ describe("FileUpload", () => {
         expect(
           screen.queryByRole("button", { name: /second\.jpg/ }),
         ).toBeNull();
+      });
+
+      // Cancel stops the photo being worked on, so the next one starts at
+      // once instead of after its draw and encodes.
+      it("stops the photo being made smaller when it is cancelled", async () => {
+        const user = userEvent.setup();
+        mockShrinkPhoto
+          .mockImplementationOnce(
+            (_file: File, _limit: number, signal: AbortSignal) =>
+              new Promise((resolve) =>
+                signal.addEventListener("abort", () => resolve(undefined)),
+              ),
+          )
+          .mockResolvedValueOnce(
+            fit(makeFile("second.jpg", "image/jpeg", 500)),
+          );
+        mockCheckFile.mockResolvedValue(
+          makeUploaded("second.jpg", "image/jpeg", 500),
+        );
+        const { onFileChange, fileInput } = renderComponent({
+          field: multipleField,
+        });
+
+        await user.upload(fileInput, [
+          makeFile("first.jpg", "image/jpeg", 5000),
+          makeFile("second.jpg", "image/jpeg", 5000),
+        ]);
+        await user.click(
+          await screen.findByRole("button", { name: "Cancel first.jpg" }),
+        );
+
+        await waitFor(() => expect(onFileChange).toHaveBeenCalled());
+        expect(mockShrinkPhoto).toHaveBeenCalledTimes(2);
+        expect(mockSendFile).toHaveBeenCalledTimes(1);
+        expect(mockSendFile).toHaveBeenCalledWith(
+          expect.objectContaining({
+            file: expect.objectContaining({ name: "second.jpg" }),
+          }),
+        );
+        // A stopped attempt isn't counted: it never finished.
+        expect(
+          mockTrackEvent.mock.calls.filter(
+            ([name]) => name === "form-file-shrink",
+          ),
+        ).toHaveLength(1);
       });
 
       it("refuses a photo whose shrink throws, and still shrinks the next", async () => {

@@ -459,16 +459,22 @@ export default function FileUpload({
           runsRef.current.set(id, run);
           // One photo at a time: each is worked on at full size (about 98 MB
           // for 12 megapixels, the photo and its canvas), so several at once
-          // could close the page on a low-memory phone. Uploads still run side by side. A photo
-          // cancelled while it waits is never read. A shrink that throws
-          // counts as failed, so its row is refused rather than stuck, and
-          // the photos after it still get their turn.
+          // could close the page on a low-memory phone. Uploads still run
+          // side by side. A photo cancelled while it waits is never read, and
+          // one cancelled while it is worked on stops there, so the next
+          // starts at once. A shrink that throws counts as failed, so its row
+          // is refused rather than stuck, and the photos after it still get
+          // their turn.
           const job = shrinkQueue.current.then(() =>
             run.signal.aborted
               ? undefined
-              : shrinkPhoto(file, itemMaxSize.value).catch(() => FAILED),
+              : shrinkPhoto(file, itemMaxSize.value, run.signal).catch(
+                  () => FAILED,
+                ),
           );
-          shrinkQueue.current = job;
+          // The queue only waits for the job to end; it doesn't keep the
+          // smaller copy once the row is gone.
+          shrinkQueue.current = job.then(() => undefined);
           const result = await job;
           if (!result) return;
           trackEvent("form-file-shrink", {

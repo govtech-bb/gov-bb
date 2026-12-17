@@ -168,6 +168,40 @@ describe("shrinkPhoto", () => {
     });
   });
 
+  describe("when the photo is cancelled", () => {
+    it("stops after reading it, before drawing or encoding", async () => {
+      const run = new AbortController();
+      let finishDecode: () => void = () => {};
+      vi.stubGlobal(
+        "createImageBitmap",
+        vi.fn(
+          () =>
+            new Promise((resolve) => (finishDecode = () => resolve(bitmap))),
+        ),
+      );
+
+      const result = shrinkPhoto(photo(), LIMIT, run.signal);
+      run.abort();
+      finishDecode();
+
+      expect(await result).toBeUndefined();
+      expect(context.drawImage).not.toHaveBeenCalled();
+      expect(encodes).toEqual([]);
+      expect(bitmap.close).toHaveBeenCalled();
+    });
+
+    it("stops before the next encode", async () => {
+      const run = new AbortController();
+      bytesAt = (quality) => {
+        if (quality === 0.85) run.abort();
+        return 6 * MB;
+      };
+
+      expect(await shrinkPhoto(photo(), LIMIT, run.signal)).toBeUndefined();
+      expect(encodes.map((e) => e.quality)).toEqual([0.85]);
+    });
+  });
+
   it("frees the decoded photo whether it fits or not", async () => {
     await shrinkPhoto(photo(), LIMIT);
     expect(bitmap.close).toHaveBeenCalledTimes(1);
