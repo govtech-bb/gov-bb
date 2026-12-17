@@ -795,7 +795,7 @@
                 "error": "Enter the year awarded as 4 digits, like 2020"
               }
             },
-            "hint": "For example, 2020"
+            "hint": "For example, 2020. If your results are pending, enter the year you took the exam or finished the course."
           }
         }
       ],
@@ -1470,7 +1470,7 @@
   "title": "Apply for the Pathways Employability Programme",
   "formId": "pathways-employability-programme-application-2026",
   "createdAt": "2026-01-01T00:00:00Z",
-  "updatedAt": "2026-12-17T14:08:53.000Z",
+  "updatedAt": "2026-12-17T20:03:26.000Z",
   "processors": [
     {
       "type": "email",

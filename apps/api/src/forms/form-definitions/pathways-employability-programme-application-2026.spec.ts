@@ -132,6 +132,11 @@ it.each([
   ["20", ["Enter the year awarded as 4 digits, like 2020"]],
   ["1985", ["Year awarded must be 1990 or later"]],
   ["2018", []],
+  // maxYear uses the current year, so the future year is computed.
+  [
+    String(new Date().getUTCFullYear() + 1),
+    ["Year awarded cannot be in the future"],
+  ],
 ])("checks a qualification year of %s", async (year, expected) => {
   const c = await contract();
   expect(validateField(field(c, "qualifications", "year"), year, {})).toEqual(
