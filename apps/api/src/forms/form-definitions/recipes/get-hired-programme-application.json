@@ -3,7 +3,7 @@
   "title": "Apply for the Get Hired programme",
   "description": "Application form for Get Hired, a King’s Trust International programme run by the Division of Youth Affairs Employability Unit.",
   "createdAt": "2026-12-16T00:00:00.000Z",
-  "updatedAt": "2026-12-17T21:43:00.000Z",
+  "updatedAt": "2026-12-17T23:57:40.000Z",
   "steps": [
     {
       "stepId": "demographic-information",
@@ -638,6 +638,10 @@
               {
                 "label": "Other",
                 "value": "other"
+              },
+              {
+                "label": "No qualifications",
+                "value": "none"
               }
             ],
             "validations": {
