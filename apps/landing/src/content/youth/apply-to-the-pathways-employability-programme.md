@@ -28,7 +28,7 @@ You can apply if you:
 
 ## How we use your information
 
-The Division of Youth Affairs, Prime Minister's Office, will use the information you provide solely for the purposes of planning, evaluating, and improving its programmes and initiatives. By completing this form, you consent to the collection and use of your responses for these purposes. You may withdraw your consent at any time by contacting the Ministry. All information collected will be treated with the utmost confidentiality and used only in accordance with applicable data protection and privacy standards.
+The Division of Youth Affairs, Prime Minister's Office, will use the information you provide solely for the purposes of planning, evaluating, and improving its programmes and initiatives. By completing the application form, you consent to the collection and use of your responses for these purposes. You may withdraw your consent at any time by contacting the Employability Unit. All information collected will be treated with the utmost confidentiality and used only in accordance with applicable data protection and privacy standards.
 
 You have the right to ask to see any information the Division of Youth Affairs holds about you. The Division will give you this information in line with Barbados data protection law.
 
