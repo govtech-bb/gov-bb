@@ -1,7 +1,10 @@
 import { createServerFn } from '@tanstack/react-start'
-import { fetchCollectionRecords } from '@/lib/api-v2-collections'
+import { CollectionRecords } from '@/lib/api-v2-collections'
 import type { RecordValue } from '@/lib/api-v2-collections'
 import { apiV2Base, landingToken } from '@/lib/api-v2-page'
+import { readPublic } from '@/lib/api-v2-reader'
+import { readSource } from '@/lib/tool-source'
+import type { Sourced } from '@/lib/tool-source'
 import { DEFAULT_PENSION_RATES } from './compute'
 import type { PensionRates } from './compute'
 
@@ -77,23 +80,25 @@ export function pensionRates(
   return rates
 }
 
-/** The collection's rates, or the in-code ones when api_v2 is unset or the read misses. */
+/** The collection's rates, or the in-code ones when api_v2 is unset or the read misses, with the read's source. */
 export async function resolvePensionRates(
   base: string | null,
   fetchImpl: typeof fetch = fetch,
   landingToken?: string,
-): Promise<PensionRates> {
-  if (!base) return DEFAULT_PENSION_RATES
-  const body = await fetchCollectionRecords(
+): Promise<Sourced<PensionRates>> {
+  if (!base) return { data: DEFAULT_PENSION_RATES, source: 'static' }
+  const result = await readPublic(
     base,
-    PENSION_RATES_COLLECTION,
+    `/collections/${PENSION_RATES_COLLECTION}/records`,
+    CollectionRecords,
     fetchImpl,
     landingToken,
   )
-  if (body) return pensionRates(body.records)
+  if (result.kind === 'ok')
+    return { data: pensionRates(result.value.records), source: 'api_v2' }
   // Missing or failed: the reader has logged a failure's own line already.
   warn({ reason: 'unavailable', collection: PENSION_RATES_COLLECTION })
-  return DEFAULT_PENSION_RATES
+  return { data: DEFAULT_PENSION_RATES, source: readSource(result) }
 }
 
 /** Server function: `resolvePensionRates` against the configured api_v2. */

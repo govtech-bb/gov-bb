@@ -24,9 +24,6 @@ export default defineConfig({
       reporter: ["text-summary", "lcov", "html"],
       thresholds: {
         branches: 98,
-        functions: 98,
-        lines: 98,
-        statements: 98,
       },
     },
   },

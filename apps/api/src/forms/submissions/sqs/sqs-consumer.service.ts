@@ -23,6 +23,7 @@ import { classifyRecipientField } from "@govtech-bb/form-types";
 import type { Processor, RecipientKind } from "@govtech-bb/form-types";
 import { ProcessorFactory } from "../processors/processor-factory.service";
 import { NonRetryableError } from "../processors/non-retryable-error";
+import { SubmissionRefusedError } from "../processors/webhook-errors";
 import type { SubmissionCreatedEvent } from "../submissions.types";
 import type { SubmissionSqsMessage } from "./submission-sqs-message.interface";
 
@@ -254,9 +255,16 @@ export class SqsConsumerService
             `dropping message (no retry)`,
           err,
         );
-        // Permanent config failure: the submission never reaches its
-        // destination and isn't retried — alert an operator (#2168).
-        await this.alertTerminalFailure(payload, receiveCount, "config", err);
+        // Permanent failure: the submission never reaches its destination and
+        // isn't retried — alert an operator (#2168). A refusal of the
+        // submission's own content (a file flagged by CaMS's malware check,
+        // #4030) is told apart from a config error, as its fix differs.
+        await this.alertTerminalFailure(
+          payload,
+          receiveCount,
+          err instanceof SubmissionRefusedError ? "refused" : "config",
+          err,
+        );
         await this.deleteMessage(queueUrl, message.ReceiptHandle!);
         return;
       }
@@ -292,7 +300,7 @@ export class SqsConsumerService
   private async alertTerminalFailure(
     payload: SubmissionSqsMessage,
     receiveCount: number,
-    kind: "config" | "delivery",
+    kind: "config" | "refused" | "delivery",
     err: unknown,
   ): Promise<void> {
     // A smoke/E2E submission must produce zero operator-facing side-effects
@@ -315,14 +323,20 @@ export class SqsConsumerService
     const reason =
       kind === "config"
         ? "permanent config error — not retried (dropped)"
-        : `delivery failed after ${receiveCount} attempts — routed to the DLQ`;
-    // Remediation differs by kind: a config failure DELETES the message, so
+        : kind === "refused"
+          ? "refused by the destination: a submitted file was flagged by the malware scanner — not retried (dropped)"
+          : `delivery failed after ${receiveCount} attempts — routed to the DLQ`;
+    // Remediation differs by kind: a config failure or refusal DELETES the message, so
     // there is nothing in the DLQ to redrive — telling the operator to redrive
     // would send them to an empty queue and teach them to distrust the alert.
+    // A refusal is the submission's own file, so re-sending it gets the same
+    // answer: find the submission by its reference and contact the applicant.
     const action =
       kind === "config"
         ? "The message was dropped — nothing to redrive. Fix the config, then re-submit."
-        : "Fix the cause, then redrive the DLQ.";
+        : kind === "refused"
+          ? "The message was dropped — nothing to redrive, as a re-send gets the same answer. Find the submission by its reference and contact the applicant."
+          : "Fix the cause, then redrive the DLQ.";
     const errName = err instanceof Error ? err.name : "UnknownError";
     // Sanitize the user-influenced fields individually (control-char / length
     // bound, CWE-117) rather than the whole message — the fixed scaffolding and

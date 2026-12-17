@@ -49,13 +49,16 @@ async function render2027() {
 
 describe('bank holiday calendar', () => {
   it('shows a one-off holiday from the collection', async () => {
-    publicHolidays.mockResolvedValue([
-      {
-        date: '2027-03-15',
-        name: 'Cricket World Cup Final',
-        note: 'Declared by the Government',
-      },
-    ])
+    publicHolidays.mockResolvedValue({
+      data: [
+        {
+          date: '2027-03-15',
+          name: 'Cricket World Cup Final',
+          note: 'Declared by the Government',
+        },
+      ],
+      source: 'api_v2',
+    })
     const html = await render2027()
     expect(html).toContain('Cricket World Cup Final')
     expect(html).toContain('Declared by the Government')
@@ -64,16 +67,20 @@ describe('bank holiday calendar', () => {
 
   it('gives a one-off holiday no statutory holiday’s observed date', async () => {
     // Emancipation Day 2027 is a Sunday, observed on Tuesday 3 August.
-    publicHolidays.mockResolvedValue([
-      { date: '2027-08-04', name: 'Emancipation Day' },
-    ])
+    publicHolidays.mockResolvedValue({
+      data: [{ date: '2027-08-04', name: 'Emancipation Day' }],
+      source: 'api_v2',
+    })
     const html = await render2027()
     expect(html.match(/Observed: Tuesday 3 Aug/g)).toHaveLength(1)
     expect(html.match(/>Emancipation Day</g)).toHaveLength(2)
   })
 
   it.each([
-    ['no one-off holidays', () => publicHolidays.mockResolvedValue([])],
+    [
+      'no one-off holidays',
+      () => publicHolidays.mockResolvedValue({ data: [], source: 'api_v2' }),
+    ],
     [
       'a failed read',
       () => publicHolidays.mockRejectedValue(new Error('fetch failed')),
@@ -95,13 +102,16 @@ describe('bank holiday calendar', () => {
     ],
     ['an older record leaves it', '2026-01-10T15:00:00.000Z', '5 May 2026'],
   ])('shows when the page last changed: %s', async (_, updatedAt, shown) => {
-    publicHolidays.mockResolvedValue([
-      {
-        date: '2027-03-15',
-        name: 'Cricket World Cup Final',
-        updated_at: updatedAt,
-      },
-    ])
+    publicHolidays.mockResolvedValue({
+      data: [
+        {
+          date: '2027-03-15',
+          name: 'Cricket World Cup Final',
+          updated_at: updatedAt,
+        },
+      ],
+      source: 'api_v2',
+    })
     expect(await render2027()).toContain(`Last updated on ${shown}`)
   })
 })

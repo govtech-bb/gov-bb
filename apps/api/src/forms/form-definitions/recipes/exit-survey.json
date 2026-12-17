@@ -1,7 +1,7 @@
 {
   "steps": [
     {
-      "title": "Overall, how easy or difficult was it to complete this form?",
+      "title": "Overall, how easy or difficult was it to use this service?",
       "stepId": "difficulty-rating",
       "elements": [
         {
@@ -13,7 +13,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Give feedback from the form you used"
+                "error": "Give feedback from the service you used"
               }
             }
           }
@@ -21,7 +21,7 @@
         {
           "ref": "components/generic-radio",
           "overrides": {
-            "label": "How easy or difficult was it to complete this form?",
+            "label": "How easy or difficult was it to use this service?",
             "fieldId": "difficulty-rating",
             "options": [
               {
@@ -56,13 +56,13 @@
       ]
     },
     {
-      "title": "How clear were the instructions and information on this form?",
+      "title": "How clear were the instructions and information in this service?",
       "stepId": "clarity-rating",
       "elements": [
         {
           "ref": "components/generic-radio",
           "overrides": {
-            "label": "How clear were the instructions and information on this form?",
+            "label": "How clear were the instructions and information in this service?",
             "fieldId": "clarity-rating",
             "options": [
               {
@@ -97,13 +97,13 @@
       ]
     },
     {
-      "title": "Did you experience any technical problems or barriers while using this form?",
+      "title": "Did you have any technical problems or barriers while using this service?",
       "stepId": "technical-problems",
       "elements": [
         {
           "ref": "components/generic-radio",
           "overrides": {
-            "label": "Did you experience any technical problems when using this form?",
+            "label": "Did you have any technical problems or barriers while using this service?",
             "fieldId": "technical-problems",
             "options": [
               {
@@ -117,7 +117,7 @@
             ],
             "validations": {
               "required": {
-                "error": "Select whether you experienced any technical problems",
+                "error": "Select whether you had any technical problems or barriers",
                 "value": true
               }
             }
@@ -152,13 +152,13 @@
       "description": "Examples include a button not working, an error message you could not resolve, or difficulty using a screen reader or other assistive technology."
     },
     {
-      "title": "What is one thing we could do to improve this form?",
+      "title": "What is one thing we could do to improve this service?",
       "stepId": "areas-for-improvement",
       "elements": [
         {
           "ref": "components/additional-details",
           "overrides": {
-            "label": "What is one thing we could do to improve this form?",
+            "label": "What is one thing we could do to improve this service?",
             "fieldId": "areas-for-improvement",
             "validations": {
               "required": {
@@ -173,7 +173,7 @@
           }
         }
       ],
-      "description": "You can comment on anything, such as the questions, wording, layout, or how easy the form was to use."
+      "description": "You can comment on anything, such as the questions, wording, layout, or how easy it was to use."
     },
     {
       "title": "Thank you for your feedback",
@@ -187,7 +187,7 @@
   "title": "Help us improve this service",
   "formId": "exit-survey",
   "createdAt": "2026-05-07T00:00:00Z",
-  "updatedAt": "2026-10-08T14:07:10.800Z",
+  "updatedAt": "2026-12-16T17:31:14.000Z",
   "processors": [
     {
       "type": "email",

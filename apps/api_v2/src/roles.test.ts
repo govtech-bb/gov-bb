@@ -617,6 +617,7 @@ describe("GET /editor/roles", () => {
         PERMISSIONS["pages:publish"],
         PERMISSIONS["categories:manage"],
         PERMISSIONS["collections:manage"],
+        PERMISSIONS["forms:maintain"],
       ],
       everyone: false,
     });

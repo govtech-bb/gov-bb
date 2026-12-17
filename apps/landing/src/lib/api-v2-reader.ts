@@ -22,7 +22,7 @@ import { REASONS, logFallback, message } from './api-v2-log'
 export const API_V2_TIMEOUT_MS = 750
 
 const FAILURES_TO_OPEN = 3
-const OPEN_MS = 30_000
+export const OPEN_MS = 30_000
 
 /** After three failures in a row, api_v2 isn't called for 30 s. */
 export function createApiV2Breaker() {
@@ -145,6 +145,8 @@ export async function readPublic<T>(
  * The transport alone, classed and logged as `readPublic` is, with no breaker:
  * page reads, whose cache checks and records it (api-v2-cache.ts), reviewer
  * reads, which bypass it, and the site-version check, which only checks it.
+ * A `timeout` or `network` failure is tried once more before it is the
+ * read's (#4337), but not for a quiet read or while the breaker is open.
  */
 export async function readApiV2<T, A = never>(
   base: string,
@@ -161,69 +163,80 @@ export async function readApiV2<T, A = never>(
     answer,
   }: ApiV2ReadOptions<A> = {},
 ): Promise<ApiV2Read<T> | A> {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
   const log: typeof logFallback = quiet ? () => {} : logFallback
 
-  try {
-    const response = await fetchImpl(`${base}${path}`, {
-      redirect,
-      signal: controller.signal,
-      ...((landingToken || previewToken) && {
-        headers: {
-          ...(landingToken && { 'x-landing-token': landingToken }),
-          ...(previewToken && { 'x-preview-token': previewToken }),
-        },
-      }),
-    })
+  // A `timeout` or `network` miss is tried once more (#4337), unless the read
+  // is quiet or the breaker has opened meanwhile: one blip shouldn't show a
+  // visitor the unavailable page. Only the last attempt logs, and the caller
+  // counts the read once.
+  for (let attempt = 1; ; attempt++) {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
 
-    const own = await answer?.(response, controller.signal)
-    if (own !== undefined) return own
+    try {
+      const response = await fetchImpl(`${base}${path}`, {
+        redirect,
+        signal: controller.signal,
+        ...((landingToken || previewToken) && {
+          headers: {
+            ...(landingToken && { 'x-landing-token': landingToken }),
+            ...(previewToken && { 'x-preview-token': previewToken }),
+          },
+        }),
+      })
 
-    const cacheControl = response.headers.get('cache-control')
+      const own = await answer?.(response, controller.signal)
+      if (own !== undefined) return own
 
-    if (response.status === 404) {
-      // Release the socket: an unread body pins a keep-alive connection.
-      await response.body?.cancel()
+      const cacheControl = response.headers.get('cache-control')
 
-      return { kind: 'miss', reason: 'not_found', cacheControl }
-    }
+      if (response.status === 404) {
+        // Release the socket: an unread body pins a keep-alive connection.
+        await response.body?.cancel()
 
-    if (response.status !== 200) {
-      await response.body?.cancel()
-      // A 4xx is api_v2 answering (a page url over its 512-char limit, a
-      // collection key it refuses), so a visitor can't trip the breaker with
-      // junk input. 408/429 say api_v2 (or a proxy) is busy, not that the
-      // request was wrong.
-      if (
-        response.status >= 400 &&
-        response.status < 500 &&
-        response.status !== 408 &&
-        response.status !== 429
-      ) {
-        log('rejected', logUrl, { status: response.status })
-
-        return { kind: 'miss', reason: 'rejected', cacheControl }
+        return { kind: 'miss', reason: 'not_found', cacheControl }
       }
-      log('status', logUrl, { status: response.status })
 
-      return { kind: 'miss', reason: 'status' }
+      if (response.status !== 200) {
+        await response.body?.cancel()
+        // A 4xx is api_v2 answering (a page url over its 512-char limit, a
+        // collection key it refuses), so a visitor can't trip the breaker with
+        // junk input. 408/429 say api_v2 (or a proxy) is busy, not that the
+        // request was wrong.
+        if (
+          response.status >= 400 &&
+          response.status < 500 &&
+          response.status !== 408 &&
+          response.status !== 429
+        ) {
+          log('rejected', logUrl, { status: response.status })
+
+          return { kind: 'miss', reason: 'rejected', cacheControl }
+        }
+        log('status', logUrl, { status: response.status })
+
+        return { kind: 'miss', reason: 'status' }
+      }
+
+      const body: unknown = await response.json().catch(() => undefined)
+      const parsed = schema.safeParse(body)
+
+      if (parsed.success)
+        return { kind: 'ok', value: parsed.data, cacheControl }
+      if (controller.signal.aborted)
+        throw new Error('timed out reading the body')
+      log('malformed', logUrl)
+
+      return { kind: 'miss', reason: 'malformed' }
+    } catch (error) {
+      const reason = controller.signal.aborted ? 'timeout' : 'network'
+      // The shared breaker: in production the page cache's breaker too.
+      if (attempt === 1 && !quiet && !apiV2Breaker.isOpen(Date.now())) continue
+      log(reason, logUrl, { error: message(error) })
+
+      return { kind: 'miss', reason }
+    } finally {
+      clearTimeout(timer)
     }
-
-    const body: unknown = await response.json().catch(() => undefined)
-    const parsed = schema.safeParse(body)
-
-    if (parsed.success) return { kind: 'ok', value: parsed.data, cacheControl }
-    if (controller.signal.aborted) throw new Error('timed out reading the body')
-    log('malformed', logUrl)
-
-    return { kind: 'miss', reason: 'malformed' }
-  } catch (error) {
-    const reason = controller.signal.aborted ? 'timeout' : 'network'
-    log(reason, logUrl, { error: message(error) })
-
-    return { kind: 'miss', reason }
-  } finally {
-    clearTimeout(timer)
   }
 }

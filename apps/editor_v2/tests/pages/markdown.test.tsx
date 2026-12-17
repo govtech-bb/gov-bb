@@ -4,10 +4,12 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parse } from "yaml";
 import {
+  $createLineBreakNode,
   $createParagraphNode,
   $createTextNode,
   $getRoot,
   $isElementNode,
+  $isParagraphNode,
   $isTextNode,
   $nodesOfType,
   HISTORY_PUSH_TAG,
@@ -21,15 +23,18 @@ import {
   $generateNodesFromSerializedNodes,
   $insertGeneratedNodes,
 } from "@lexical/clipboard";
+import { compileContentMarkdown, parseContentMarkdown } from "@govtech-bb/govbbmarkd";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { govbbPageCodec, govbbPageEditor } from "../../src/presets/govbb-page";
 import { $pageMetadata, $setPageMetadata } from "../../src/pages/metadata";
 import { PagePreview } from "../../src/pages/preview";
 import { PageComponentNode } from "../../src/pages/blocks/node";
+import { PageMutedNode } from "../../src/pages/modules/muted";
 import { createEmptyPage } from "../../src/pages/converters";
 import { parsePageMarkdown } from "../../src/pages/markdown";
 import manifest from "../fixtures/pages/manifest.json";
 import { estatePages } from "../helpers/estate-pages";
+import { asSavedStart } from "../helpers/saved-start";
 
 const frozenSourceOnly = new Set([
   "apply-to-use-state-land.md",
@@ -101,7 +106,7 @@ function checkPagePreservation(path: string, source: string, expectsSourceOnly: 
     );
     const edited = editor.getEditorState().toJSON();
     const saved = visual(govbbPageCodec.encode(edited));
-    expect(saved.root.children.slice(1)).toEqual(edited.root.children.slice(1));
+    expect(saved.root.children.slice(1)).toEqual(asSavedStart(edited.root.children.slice(1)));
   } finally {
     editor.dispose();
   }
@@ -184,6 +189,64 @@ test.each([
     ).toHaveLength(4);
 });
 
+test("the imported StormReady writes a highlight added to it, and a paragraph muted in it, as directives", () => {
+  const estate: { pages: { url: string; body_markdown: string }[] } = JSON.parse(
+    readFileSync(new URL("../../../api_v2/src/seed-data/estate.json", import.meta.url), "utf8"),
+  );
+
+  const source = estate.pages.find(
+    (page) => page.url === "/health-and-emergency-services/stormready",
+  )?.body_markdown;
+
+  if (!source) throw new Error("Missing the imported StormReady page");
+  const editor = createHeadlessEditor(govbbPageEditor, visual(source));
+
+  try {
+    editor.update(
+      () => {
+        const highlights = $getRoot()
+          .getChildren()
+          .find((node) => node instanceof PageComponentNode && node.getKind() === "highlights");
+
+        if (!$isElementNode(highlights)) throw new Error("Expected the highlights");
+        highlights.append(
+          new PageComponentNode("highlight").append(
+            new PageComponentNode("highlight-title").append($createTextNode("Shelter")),
+            new PageComponentNode("highlight-text").append($createTextNode("Know your nearest.")),
+          ),
+        );
+        $getRoot().append(new PageMutedNode().append($createTextNode("Updated each season.")));
+      },
+      { discrete: true },
+    );
+    const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
+
+    expect(saved).toContain(':::highlight{title="Shelter"}\nKnow your nearest.\n:::\n::::');
+    expect(saved).toContain(":::muted\nUpdated each season.\n:::");
+    expect(saved).toContain(":::muted{caption}\nThe checklist lets you tick items off");
+    expect(saved).not.toMatch(/<\/?(?:highlights?|muted)\b/);
+    expect(parseContentMarkdown(saved).errors).toEqual([]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("muted text holding only a line break, which shows nothing, is written as an empty line", () => {
+  const editor = createHeadlessEditor(govbbPageEditor, visual("Intro\n"));
+
+  try {
+    editor.update(() => $getRoot().append(new PageMutedNode().append($createLineBreakNode())), {
+      discrete: true,
+    });
+    const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
+
+    expect(saved).not.toContain(":::muted");
+    expect(govbbPageCodec.prepare(saved).mode).toBe("visual");
+  } finally {
+    editor.dispose();
+  }
+});
+
 test("muted text keeps whether it's a caption, and highlights their titles and plain text", () => {
   const source =
     '<muted caption>Small print</muted>\n\n<muted>Keep **trying**.</muted>\n\n<highlights>\n<highlight title="Water">Store 3 gallons<br>per person.</highlight>\n<highlight title="Documents">Keep your ID dry.</highlight>\n</highlights>\n';
@@ -227,12 +290,18 @@ test("muted text keeps whether it's a caption, and highlights their titles and p
 });
 
 test.each([
-  "- <muted>Small print</muted>\n- Plain\n",
-  '1. Prepare\n\n   <highlights>\n   <highlight title="Water">Store 3 gallons.</highlight>\n   </highlights>\n',
-  ':::notice\n<muted>Small print</muted>\n\n<highlights>\n<highlight title="Water">Store 3 gallons.</highlight>\n</highlights>\n:::\n',
+  ["- <muted>Small print</muted>\n- Plain\n", "- :::muted\n  Small print\n  :::\n- Plain\n"],
+  [
+    '1. Prepare\n\n   <highlights>\n   <highlight title="Water">Store 3 gallons.</highlight>\n   </highlights>\n',
+    '1. Prepare\n\n   ::::highlights\n   :::highlight{title="Water"}\n   Store 3 gallons.\n   :::\n   ::::\n',
+  ],
+  [
+    ':::notice\n<muted>Small print</muted>\n\n<highlights>\n<highlight title="Water">Store 3 gallons.</highlight>\n</highlights>\n:::\n',
+    ':::::notice\n:::muted\nSmall print\n:::\n\n::::highlights\n:::highlight{title="Water"}\nStore 3 gallons.\n:::\n::::\n:::::\n',
+  ],
 ])(
-  "muted text and highlights inside another block keep their HTML through an edit: %j",
-  (source) => {
+  "muted text and highlights inside another block are written as directives after an edit: %j",
+  (source, saved) => {
     const editor = createHeadlessEditor(govbbPageEditor, visual(source));
 
     try {
@@ -240,12 +309,105 @@ test.each([
         () => $getRoot().append($createParagraphNode().append($createTextNode("Added."))),
         { discrete: true },
       );
-      expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(`${source}\nAdded.\n`);
+      expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(`${saved}\nAdded.\n`);
+      expect(visual(saved).root.children.slice(1)).toEqual(visual(source).root.children.slice(1));
     } finally {
       editor.dispose();
     }
   },
 );
+
+test.each([
+  "> <muted>Note</muted>\n",
+  "> Quoted\n>\n> <muted caption>Small print</muted>\n",
+  "> - <muted>Note</muted>\n> - Plain\n",
+])(
+  "muted text in a quotation keeps its HTML, which a quotation can hold, through an edit elsewhere: %j",
+  (quote) => {
+    const editor = createHeadlessEditor(govbbPageEditor, visual(`Intro\n\n${quote}`));
+
+    try {
+      editor.update(
+        () => {
+          const intro = $getRoot().getChildren().find($isParagraphNode);
+
+          if (!intro) throw new Error("Expected the intro");
+          intro.append($createTextNode(" edited"));
+        },
+        { discrete: true },
+      );
+      const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
+
+      expect(saved).toBe(`Intro edited\n\n${quote}`);
+      expect(visual(saved).root.children.slice(1)).toEqual(
+        editor.getEditorState().toJSON().root.children.slice(1),
+      );
+    } finally {
+      editor.dispose();
+    }
+  },
+);
+
+// Without the Markdown writer's `&amp;` for an ambiguous `&` in a directive attribute (#4298), the title would be saved
+// as `Terms &copy;`, which reopens as `Terms ©`
+test("a highlight title holding a character reference keeps it as text after save and reopen", () => {
+  const source =
+    'Intro\n\n::::highlights\n:::highlight{title="Terms &amp;copy;"}\nRead them.\n:::\n::::\n';
+
+  const editor = createHeadlessEditor(govbbPageEditor, visual(source));
+
+  try {
+    editor.update(
+      () => {
+        const intro = $getRoot().getChildren().find($isParagraphNode);
+
+        if (!intro) throw new Error("Expected the intro");
+        intro.append($createTextNode(" edited"));
+      },
+      { discrete: true },
+    );
+    const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
+
+    expect(saved).toBe(source.replace("Intro", "Intro edited"));
+    expect(visual(saved).root.children.slice(1)).toEqual(
+      editor.getEditorState().toJSON().root.children.slice(1),
+    );
+    expect(JSON.stringify(visual(saved))).toContain('"text":"Terms &copy;"');
+  } finally {
+    editor.dispose();
+  }
+});
+
+// A `<br>` would show as text on a page compiled in escape mode; the editor writes Markdown hard breaks (#4299)
+test("a line break in muted text is a Markdown hard break, not `<br>` shown as text", () => {
+  const editor = createHeadlessEditor(govbbPageEditor, visual("Intro\n"));
+
+  try {
+    editor.update(
+      () =>
+        $getRoot().append(
+          new PageMutedNode().append(
+            $createTextNode("Line one"),
+            $createLineBreakNode(),
+            $createTextNode("Line two"),
+          ),
+        ),
+      { discrete: true },
+    );
+    const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
+    const compiled = compileContentMarkdown(saved);
+
+    expect(saved).toContain(":::muted\nLine one\\\nLine two\n:::");
+
+    if (!compiled.ok) throw compiled.errors[0];
+    expect(JSON.stringify(compiled.value.hast)).not.toContain("<br");
+    expect(visual(saved).root.children.slice(1)).toEqual(
+      editor.getEditorState().toJSON().root.children.slice(1),
+    );
+  } finally {
+    editor.dispose();
+  }
+});
 
 test("highlights added after a list item's text are a block of the item, as “/” adds them", () => {
   const editor = createHeadlessEditor(govbbPageEditor, visual("- Prepare\n"));
@@ -270,7 +432,7 @@ test("highlights added after a list item's text are a block of the item, as “/
     );
     const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
     expect(saved).toBe(
-      '- Prepare\n\n  <highlights>\n  <highlight title="Water">Store 3 gallons.</highlight>\n  </highlights>\n',
+      '- Prepare\n\n  ::::highlights\n  :::highlight{title="Water"}\n  Store 3 gallons.\n  :::\n  ::::\n',
     );
     expect(visual(saved).root.children[1]).toMatchObject({
       type: "list",
@@ -281,7 +443,7 @@ test("highlights added after a list item's text are a block of the item, as “/
   }
 });
 
-test("edited muted text and highlights are written back as the HTML landing renders", () => {
+test("edited muted text and highlights are written back as directives", () => {
   const editor = createHeadlessEditor(
     govbbPageEditor,
     visual(
@@ -306,7 +468,7 @@ test("edited muted text and highlights are written back as the HTML landing rend
     );
     const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
     expect(saved).toBe(
-      '<muted caption>Small print & more</muted>\n\n<highlights>\n<highlight title="Food &amp; &quot;water&quot;">Store &lt;3&gt; gallons.</highlight>\n</highlights>\n',
+      ':::muted{caption}\nSmall print & more\n:::\n\n::::highlights\n:::highlight{title="Food & &#x22;water&#x22;"}\nStore <3> gallons.\n:::\n::::\n',
     );
     expect(visual(saved).root.children.slice(1)).toEqual(
       editor.getEditorState().toJSON().root.children.slice(1),
@@ -342,7 +504,11 @@ test("birth instructions keep headings, paragraphs and Start actions inside thei
         const start = first.getChildren()[2];
 
         if (!(start instanceof PageComponentNode)) throw new Error("Missing Start button");
-        expect(start.getKind()).toBe("start");
+        expect(start.getKind()).toBe("action");
+        expect(start.getAttributes()).toEqual({
+          target: "form",
+          href: "/family-birth-relationships/get-birth-certificate/start",
+        });
         expect(second.getChildren().map((node) => node.getType())).toEqual([
           "heading",
           "paragraph",
@@ -365,11 +531,11 @@ test("editing a nested Start label and destination preserves its list item throu
   try {
     editor.update(
       () => {
-        const start = $nodesOfType(PageComponentNode).find((node) => node.getKind() === "start");
+        const start = $nodesOfType(PageComponentNode).find((node) => node.getKind() === "action");
         const label = start?.getFirstChild();
 
         if (!start || !$isTextNode(label)) throw new Error("Missing Start label");
-        start.setAttributes({ href: "/apply?next=online&ready=true" });
+        start.setAttributes({ target: "form", href: "/apply?next=online&ready=true" });
         label.setTextContent("Apply online now");
       },
       { discrete: true, tag: HISTORY_PUSH_TAG },
@@ -385,17 +551,20 @@ test("editing a nested Start label and destination preserves its list item throu
       { type: "paragraph", children: [{ type: "text", value: "Apply in person" }] },
     ]);
     expect(saved).toContain(
-      '<a data-start-link href="/apply?next=online&amp;ready=true"><strong>Apply online now</strong></a>',
+      ':::action{target="form" href="/apply?next=online&ready=true"}\n   **Apply online now**\n   :::',
     );
     const reopened = createHeadlessEditor(govbbPageEditor, visual(saved));
 
     try {
       reopened.getEditorState().read(
         () => {
-          const start = $nodesOfType(PageComponentNode).find((node) => node.getKind() === "start");
+          const start = $nodesOfType(PageComponentNode).find((node) => node.getKind() === "action");
           const item = start?.getParent();
           const list = item?.getParent();
-          expect(start?.getAttributes()).toEqual({ href: "/apply?next=online&ready=true" });
+          expect(start?.getAttributes()).toEqual({
+            target: "form",
+            href: "/apply?next=online&ready=true",
+          });
           expect(start?.getTextContent()).toBe("Apply online now");
           expect($isListItemNode(item)).toBe(true);
           expect($isListNode(list) && list.getListType()).toBe("number");
@@ -414,6 +583,159 @@ test("editing a nested Start label and destination preserves its list item throu
     editor.dispatchCommand(REDO_COMMAND, undefined);
     await Promise.resolve();
     expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(saved);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("a Start button to the page's start page opens visually and saves as written", () => {
+  const source =
+    'Apply online.\n\n:::action{target="form" href="/x/get-birth-certificate/start"}\nComplete the **online** form\n:::\n';
+
+  const editor = createHeadlessEditor(govbbPageEditor, visual(source));
+
+  try {
+    expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(source);
+    editor.update(
+      () => {
+        const label = $nodesOfType(PageComponentNode)
+          .find((node) => node.getKind() === "action")
+          ?.getLastChild();
+
+        if (!$isTextNode(label)) throw new Error("Missing Start label");
+        label.setTextContent(" form now");
+      },
+      { discrete: true },
+    );
+    expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(
+      source.replace(" form\n", " form now\n"),
+    );
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("an HTML Start marker with an address saves as the action form", () => {
+  const editor = createHeadlessEditor(
+    govbbPageEditor,
+    visual('Apply online.\n\n<a data-start-link href="/x/start"><strong>Start</strong> now</a>\n'),
+  );
+
+  try {
+    // Saving an unchanged page keeps its source; any edit writes the page afresh.
+    editor.update(() => $getRoot().getAllTextNodes()[0]!.setTextContent("Apply."), {
+      discrete: true,
+    });
+    expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(
+      'Apply.\n\n:::action{target="form" href="/x/start"}\n**Start** now\n:::\n',
+    );
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("a Start button's address keeps character references through save and reopen", () => {
+  const editor = createHeadlessEditor(
+    govbbPageEditor,
+    visual('Apply online.\n\n<a data-start-link href="/apply/start?lang=en&amp;copy">Start</a>\n'),
+  );
+
+  try {
+    editor.update(() => $getRoot().getAllTextNodes()[0]!.setTextContent("Apply."), {
+      discrete: true,
+    });
+    const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
+    const reopened = createHeadlessEditor(govbbPageEditor, visual(saved));
+
+    try {
+      reopened.getEditorState().read(
+        () =>
+          expect(
+            $nodesOfType(PageComponentNode)
+              .find((node) => node.getKind() === "action")
+              ?.getAttributes(),
+          ).toEqual({ target: "form", href: "/apply/start?lang=en&copy" }),
+        { editor: reopened },
+      );
+    } finally {
+      reopened.dispose();
+    }
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("an HTML Start marker with an empty address keeps it until it is corrected", () => {
+  const editor = createHeadlessEditor(
+    govbbPageEditor,
+    visual('Apply online.\n\n<a data-start-link href="">Start now</a>\n'),
+  );
+
+  try {
+    editor.update(() => $getRoot().getAllTextNodes()[0]!.setTextContent("Apply."), {
+      discrete: true,
+    });
+    expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(
+      'Apply.\n\n<a data-start-link href="">Start now</a>\n',
+    );
+  } finally {
+    editor.dispose();
+  }
+});
+
+// A quotation holds only inline content, and an action needs a label: either way the marker is kept as written.
+test.each([
+  ["in a quotation", '> <a data-start-link href="/x/start">Start now</a>\n'],
+  ["with an empty label", '<a data-start-link href="/x/start"></a>\n'],
+  ["with a blank label", '<a data-start-link href="/x/start">   </a>\n'],
+  ["with a blank bold label", '<a data-start-link href="/x/start"><strong> </strong></a>\n'],
+  [
+    "with a no-break space label",
+    '<a data-start-link href="/x/start">&nbsp;</a>\n',
+    '<a data-start-link href="/x/start">&#xa0;</a>\n',
+  ],
+])(
+  "an HTML Start marker with an address %s stays a marker through save and reopen",
+  (_, marker, written = marker) => {
+    const editor = createHeadlessEditor(govbbPageEditor, visual(`Apply online.\n\n${marker}`));
+
+    try {
+      editor.update(() => $getRoot().getAllTextNodes()[0]!.setTextContent("Apply."), {
+        discrete: true,
+      });
+      const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
+
+      expect(saved).toBe(`Apply.\n\n${written}`);
+      expect(govbbPageCodec.encode(visual(saved))).toBe(saved);
+    } finally {
+      editor.dispose();
+    }
+  },
+);
+
+// Only a quotation's own lines are inline: a list in it holds blocks, so its Start buttons are actions.
+test.each([
+  [
+    "in an action group in a quoted list",
+    '> - :::actions\n>   ::action[Start]{target="form"}\n>   :::\n',
+    '> - ::::actions\n>   :::action{target="form"}\n>   Start\n>   :::\n>   ::::\n',
+  ],
+  [
+    "with an address in a quoted list",
+    '> - <a data-start-link href="/x/start">Start</a>\n',
+    '> - :::action{target="form" href="/x/start"}\n>   Start\n>   :::\n',
+  ],
+])("a Start button %s saves as an action and reopens", (_, button, written) => {
+  const editor = createHeadlessEditor(govbbPageEditor, visual(`Intro\n\n${button}`));
+
+  try {
+    editor.update(() => $getRoot().getAllTextNodes()[0]!.setTextContent("Intro."), {
+      discrete: true,
+    });
+    const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
+
+    expect(saved).toBe(`Intro.\n\n${written}`);
+    expect(govbbPageCodec.encode(visual(saved))).toBe(saved);
   } finally {
     editor.dispose();
   }
@@ -440,7 +762,7 @@ test("start-page form association and intentionally absent description remain di
     const source = govbbPageCodec.encode(editor.getEditorState().toJSON());
     expect(source).toContain("form_id: get-birth-certificate");
     expect(source).not.toContain("description:");
-    expect(source).toContain("<a data-start-link>Start</a>");
+    expect(source).toContain(':::action{target="form"}\nStart\n:::');
   } finally {
     editor.dispose();
   }
@@ -710,7 +1032,7 @@ test("notices, nested details, action groups and Start labels round-trip safely"
 
         const start = $getRoot()
           .getChildren()
-          .find((node) => node instanceof PageComponentNode && node.getKind() === "start");
+          .find((node) => node instanceof PageComponentNode && node.getKind() === "action");
 
         expect(start?.getTextContent()).toBe("A &quot; B");
       },

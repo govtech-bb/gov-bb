@@ -1,7 +1,7 @@
 # 0129 — Deployed content databases are loaded once, then written only by the editor
 
 **Date:** 2026-10-13
-**Status:** Accepted (amended 2026-11-02 — once per environment, #3238; amended 2026-11-24 — `sync-estate` before cutover, #3711)
+**Status:** Accepted (amended 2026-11-02 — once per environment, #3238; amended 2026-11-24 — `sync-estate` before cutover, #3711; amended 2026-12-16 — `resave-legacy-html` after cutover, #4313)
 
 ## Context
 
@@ -123,3 +123,32 @@ deletes editors' work. So one scripted sync is allowed, with these limits:
   same `estate.json`. A dry run is the default.
 
 The runbook is "Drift before cutover" in `apps/api_v2/README.md`.
+
+## Amendment (2026-12-16) — `resave-legacy-html` after cutover (#4313)
+
+Landing will escape raw HTML in page bodies (#3609), so every deployed
+database must first hold none. On 16 Dec 2026 sandbox, past its cutover,
+had raw HTML in 93 pages: Start markers, `<br>`, and StormReady's
+highlights and muted text. The editor now saves each of them as Markdown,
+but only after a real edit to the body, so the fix was to re-save each page
+by hand. A forced re-import is ruled out by point 2: editors have written to
+sandbox.
+
+So one more scripted writer is allowed, after cutover too, with these
+limits:
+
+- **The database's own content, not the snapshot.** `pnpm --filter
+  @govtech-bb/editor-v2 resave-legacy-html` reads each page's working copy
+  from api_v2 and changes only a body that holds raw HTML. It converts that
+  body with the editor's own code, as a save after a real edit writes it.
+  Nothing comes from `estate.json`, so point 4 still holds: there is no sync
+  from markdown into a database.
+- **Through the editor API, as a person.** As `sync-estate` does, it writes
+  only with `PUT /pages/:id` and `POST /pages/:id/revision/submit`, signed in
+  with the operator's editor session. A change to a public page is a pending
+  revision that an approver other than the operator publishes (ADR 0134).
+  It never creates or deletes a page.
+- **Never over a change under review.** A page whose revision is submitted
+  is left as it is. A dry run is the default.
+
+The runbook is "Re-saving the pages it lists" in `apps/api_v2/README.md`.

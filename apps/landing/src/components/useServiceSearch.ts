@@ -20,8 +20,8 @@ interface ServiceSearchOptions {
   emptyTo?: '/services'
   /** api_v2's search documents the page already has: a start, refreshed on edits. */
   documents?: readonly ApiV2SearchDocument[]
-  /** Reads api_v2's search documents. */
-  loadDocuments?: () => Promise<readonly ApiV2SearchDocument[]>
+  /** Reads api_v2's search documents: null when api_v2 can't give them. */
+  loadDocuments?: () => Promise<readonly ApiV2SearchDocument[] | null>
 }
 
 export function useServiceSearch({
@@ -36,8 +36,15 @@ export function useServiceSearch({
   loadDocuments = loadApiV2SearchDocuments,
 }: ServiceSearchOptions) {
   const navigate = useNavigate()
-  const [documents, setDocuments] = useState(givenDocuments)
-  const hits = suggesting ? suggest(text, viewer, overlay, documents) : []
+  const [documents, setDocuments] = useState<
+    readonly ApiV2SearchDocument[] | null | undefined
+  >(givenDocuments)
+  // With api_v2 down, no suggestions rather than ones from the static pages
+  // alone (ADR 0146); the page around the field still shows.
+  const hits =
+    suggesting && documents !== null
+      ? suggest(text, viewer, overlay, documents)
+      : []
 
   // api_v2's pages: the same list while it is fresh, so a failed or outdated
   // read, or the page's own copy, is replaced on a later edit. Call it on

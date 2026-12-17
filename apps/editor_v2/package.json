@@ -13,6 +13,7 @@
     "test:types": "tsc --noEmit",
     "build": "vite build",
     "check:boundaries": "node scripts/check-boundaries.ts",
+    "resave-legacy-html": "node scripts/resave-legacy-html.ts",
     "check:coverage": "vitest run scripts/check-native-form-coverage.test.ts tests/forms/native-capability-fixtures.test.ts",
     "generate:demo": "EDITOR_GENERATE_DEMO=1 vitest run docs/examples/editor-system.test.ts"
   },

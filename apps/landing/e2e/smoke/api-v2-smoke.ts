@@ -11,6 +11,13 @@
  * nothing.
  */
 
+import { compileContentMarkdown } from '@govtech-bb/govbbmarkd'
+import { isDataStartLink } from '@govtech-bb/govbbmarkd/form-links'
+import type { ElementContent } from 'hast'
+import type { z } from 'zod'
+import { CollectionRecords } from '@/lib/api-v2-collections'
+import { pharmacyList } from '@/routes/health-and-emergency-services/find-an-open-pharmacy/-lib/pharmacy-records'
+
 export interface SmokeEnv {
   /** Landing origin under test, e.g. the `v2-rewrite` Amplify preview. */
   landing: string
@@ -91,14 +98,163 @@ export async function fetchCatalogUrls(
 /**
  * Landing's feature-route pages, one per `src/routes/<url>/-meta.ts` (the same
  * files build-seed-data.ts reads). api_v2 lists them (#3256) so search and
- * listings find them, but landing renders them from their own routes, so they
- * never carry `x-content-source` (#3759). Takes paths relative to `src/routes`.
+ * listings find them, but landing renders them from their own routes, not the
+ * catch-all (#3759). Their `x-content-source` reports the tool's own reads,
+ * which tools.live.pw.ts checks (#3211), so the catch-all checks leave them
+ * out. Takes paths relative to `src/routes`.
  */
 export function featureRouteUrls(routeFiles: string[]): string[] {
   return routeFiles
     .map((file) => file.replaceAll('\\', '/'))
     .filter((file) => file.endsWith('/-meta.ts'))
     .map((file) => `/${file.slice(0, -'/-meta.ts'.length)}`)
+}
+
+/**
+ * Landing's interactive tool pages (#3211, ADR 0140), each with its api_v2
+ * page: the page its gate reads, so the tool is public only when that page
+ * is. Landing renders a tool from its own route, which sends
+ * `x-content-source` for its gate's read and its data's
+ * (src/lib/tool-source.ts). `slugFrom` says how a `$slug` is filled.
+ * api-v2-smoke.test.ts checks the list against the routes that send the
+ * header, so a new tool can't be left out.
+ */
+export interface ToolPage {
+  url: string
+  page: string
+  slugFrom?: SlugSource
+}
+
+/**
+ * Where a `$slug` tool's slug comes from: the collection whose records name
+ * its pages, and the keys of the records landing renders a page for, in
+ * order. Landing's own mapper picks them, so a record it skips is never used.
+ */
+export interface SlugSource {
+  collection: string
+  slugs: (records: z.infer<typeof CollectionRecords>['records']) => string[]
+}
+
+const SHELTER = '/health-and-emergency-services/find-an-emergency-shelter'
+const PHARMACY = '/health-and-emergency-services/find-an-open-pharmacy'
+
+export const TOOL_PAGES: ToolPage[] = [
+  // No gate: landing never reads this page, and the header is the holidays
+  // read's alone. The page record is still required, because it puts the
+  // calendar in listings and search.
+  { url: '/bank-holiday-calendar', page: '/bank-holiday-calendar' },
+  {
+    url: '/business-trade/crop-over-permits/form',
+    page: '/business-trade/crop-over-permits',
+  },
+  { url: SHELTER, page: SHELTER },
+  { url: `${SHELTER}/find`, page: SHELTER },
+  { url: `${SHELTER}/guidance`, page: SHELTER },
+  { url: `${PHARMACY}/find`, page: PHARMACY },
+  {
+    url: `${PHARMACY}/$slug`,
+    page: PHARMACY,
+    slugFrom: {
+      collection: 'pharmacies',
+      slugs: (records) => pharmacyList(records).pharmacies.map((p) => p.slug),
+    },
+  },
+  {
+    url: '/health-and-emergency-services/stormready/checklist',
+    page: '/health-and-emergency-services/stormready/checklist',
+  },
+  {
+    url: '/health-and-emergency-services/water-outages',
+    page: '/health-and-emergency-services/water-outages',
+  },
+  {
+    url: '/money-financial-support/calculate-severance-pay/form',
+    page: '/money-financial-support/calculate-severance-pay',
+  },
+  {
+    url: '/money-financial-support/national-insurance-for-self-employed-workers/form',
+    page: '/money-financial-support/national-insurance-for-self-employed-workers',
+  },
+  {
+    url: '/pensions-and-gratuities/calculate-your-pension/form',
+    page: '/pensions-and-gratuities/calculate-your-pension',
+  },
+]
+
+/**
+ * The url a `src/routes` file serves, as the file router names it:
+ * `a/route.tsx` and `a/index.tsx` are `/a`, `a/form.tsx` is `/a/form`.
+ */
+export function routeFileUrl(file: string): string {
+  const path = file
+    .replaceAll('\\', '/')
+    .replace(/\.tsx$/, '')
+    .replace(/(^|\/)(route|index)$/, '')
+  return `/${path}`.replace(/\/$/, '') || '/'
+}
+
+/**
+ * The url to open for a tool. A `$slug` takes the first slug landing renders a
+ * page for, less one a sibling tool route owns: `find` opens the pharmacy
+ * finder, not a pharmacy.
+ */
+export async function toolUrl(
+  tool: ToolPage,
+  apiV2: string,
+  fetchImpl: Fetch = fetch,
+): Promise<string> {
+  if (!tool.slugFrom) return tool.url
+  const path = `/collections/${tool.slugFrom.collection}/records`
+  const response = await fetchImpl(`${apiV2}${path}`)
+  if (!response.ok) throw new Error(`GET ${path} returned ${response.status}`)
+  const body = CollectionRecords.safeParse(await response.json())
+  if (!body.success) throw new Error(`GET ${path}: not a records list`)
+  const routes = new Set(TOOL_PAGES.map(({ url }) => url))
+  const slug = tool.slugFrom
+    .slugs(body.data.records)
+    .find((key) => !routes.has(tool.url.replace('$slug', key)))
+  if (slug === undefined)
+    throw new Error(`GET ${path}: no record landing renders a page for`)
+  return tool.url.replace('$slug', encodeURIComponent(slug))
+}
+
+/**
+ * Who landing must serve a tool to: the public when its api_v2 page is in the
+ * public catalog, a preview reviewer when only the preview catalog has it,
+ * and nobody (null) when api_v2 has no page for it.
+ */
+export function toolAudience(
+  tool: ToolPage,
+  publicPages: ReadonlySet<string>,
+  previewPages: ReadonlySet<string>,
+): 'public' | 'preview' | null {
+  if (publicPages.has(tool.page)) return 'public'
+  return previewPages.has(tool.page) ? 'preview' : null
+}
+
+/**
+ * Landing's preview cookie, as `name=value`, for the token a reviewer opens a
+ * page with. Asked through `fetchImpl`, not a Playwright request, so the token
+ * never reaches a trace CI uploads.
+ */
+export async function previewCookie(
+  landing: string,
+  token: string,
+  fetchImpl: Fetch = fetch,
+): Promise<string> {
+  const response = await fetchImpl(
+    `${landing}/?preview=${encodeURIComponent(token)}`,
+    { redirect: 'manual' },
+  )
+  const cookie = response.headers
+    .getSetCookie()
+    .map((header) => header.split(';')[0])
+    .find((pair) => pair.startsWith('preview='))
+  if (!cookie)
+    throw new Error(
+      `landing set no preview cookie (HTTP ${response.status}): the token is not its PREVIEW_SECRET`,
+    )
+  return cookie
 }
 
 /** The pages #3140 checks: the pinned floor plus the catalog, less `skip`. */
@@ -143,8 +299,9 @@ export async function fetchPage(
 /**
  * Why a landing response does not prove the page came from api_v2, or null
  * when it does. Only a fresh `api_v2` passes: `api_v2-stale` means api_v2
- * failed and landing served a kept copy, and `static`/`static-fallback` (or no
- * header) mean api_v2 wasn't used at all (contract in src/lib/api-v2-page.ts).
+ * failed and landing served a kept copy, a 503 that it failed with none kept
+ * (ADR 0146), and `static` (or no header) that api_v2 wasn't used at all
+ * (contract in src/lib/api-v2-page.ts). Only a tool sends `static-fallback`.
  */
 export function contentSourceProblem(
   status: number,
@@ -156,29 +313,40 @@ export function contentSourceProblem(
   return null
 }
 
-/** A `<a data-start-link …>` in a page body: its href and data-form-id, if any. */
+/** A Start link in a page body: its href and data-form-id, if any. */
 interface StartLink {
   href?: string
   formId?: string
 }
 
-const START_LINK = /<a\b[^>]*\bdata-start-link\b[^>]*>/gi
-// Leading whitespace so `href` never matches `data-href`.
-const attr = (tag: string, name: string) =>
-  new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(tag)
-// Text landing never renders as links: HTML comments and fenced code.
-const UNRENDERED = /<!--[\s\S]*?-->|^(```|~~~)[\s\S]*?^\1/gm
-
+/**
+ * The Start links landing renders from a body, whether written as
+ * `:::action{target="form" …}` or as an `<a data-start-link …>` marker:
+ * compiled as landing compiles it (utils/markdown/processor.ts), so comments
+ * and code are skipped. A body that doesn't compile has none.
+ */
 export function startLinks(markdown: string): StartLink[] {
-  const rendered = markdown.replace(UNRENDERED, '')
-  return [...rendered.matchAll(START_LINK)].map(([tag]) => {
-    const href = attr(tag, 'href')
-    const formId = attr(tag, 'data-form-id')
-    return {
-      ...(href && { href: href[1] ?? href[2] }),
-      ...(formId && { formId: formId[1] ?? formId[2] }),
-    }
+  const result = compileContentMarkdown(markdown, {
+    html: 'legacy',
+    frontmatter: false,
   })
+  if (!result.ok) return []
+  const links: StartLink[] = []
+  const visit = (node: ElementContent) => {
+    if (node.type !== 'element') return
+    if (isDataStartLink(node)) {
+      const { href, dataFormId } = node.properties
+      links.push({
+        ...(typeof href === 'string' && { href }),
+        ...(typeof dataFormId === 'string' && { formId: dataFormId }),
+      })
+    }
+    node.children.forEach(visit)
+  }
+  result.value.hast.children.forEach((node) => {
+    if (node.type !== 'doctype') visit(node)
+  })
+  return links
 }
 
 /**

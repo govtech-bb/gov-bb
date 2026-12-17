@@ -48,6 +48,122 @@ describe("compileContentMarkdown", () => {
       children: [],
     });
   });
+  it.each(["escape", "legacy"] as const)(
+    "compiles highlights and muted text to the elements landing draws, in %s mode",
+    (html) => {
+      const compiled = (source: string) => {
+        const result = compileContentMarkdown(source, { html });
+        if (!result.ok) throw result.errors[0];
+        return result.value.hast.children;
+      };
+      expect(
+        compiled(
+          '::::highlights\n:::highlight{title="Water"}\nStore water.\\\nFill baths.\n:::\n::::',
+        ),
+      ).toMatchObject([
+        {
+          type: "element",
+          tagName: "highlights",
+          properties: {},
+          children: [
+            {
+              type: "element",
+              tagName: "highlight",
+              properties: { title: "Water" },
+              children: expect.arrayContaining([
+                expect.objectContaining({
+                  type: "text",
+                  value: "Store water.",
+                }),
+                expect.objectContaining({ type: "element", tagName: "br" }),
+              ]),
+            },
+          ],
+        },
+      ]);
+      expect(compiled(":::muted{caption}\nTap **here**.\n:::")).toMatchObject([
+        {
+          type: "element",
+          tagName: "muted",
+          properties: { caption: "" },
+          children: [
+            { type: "text", value: "Tap " },
+            { type: "element", tagName: "strong" },
+            { type: "text", value: "." },
+          ],
+        },
+      ]);
+      expect(compiled(":::muted\nGrey text.\n:::")).toMatchObject([
+        {
+          type: "element",
+          tagName: "muted",
+          properties: {},
+          children: [{ type: "text", value: "Grey text." }],
+        },
+      ]);
+    },
+  );
+
+  it("resolves references and footnotes in muted text with the rest of the document", () => {
+    const result = compileContentMarkdown(
+      "First[^a].\n\n:::muted\nSee [the guide][g].[^b]\n:::\n\n[g]: /guide\n[^a]: One.\n[^b]: Two.",
+    );
+    if (!result.ok) throw result.errors[0];
+    const muted = result.value.hast.children.find(
+      (node) => node.type === "element" && node.tagName === "muted",
+    );
+    expect(muted).toMatchObject({
+      children: [
+        { type: "text", value: "See " },
+        { type: "element", tagName: "a", properties: { href: "/guide" } },
+        { type: "text", value: "." },
+        {
+          type: "element",
+          tagName: "sup",
+          children: [
+            expect.objectContaining({
+              properties: expect.objectContaining({
+                href: "#user-content-fn-b",
+              }),
+              children: [{ type: "text", value: "2" }],
+            }),
+          ],
+        },
+      ],
+    });
+  });
+
+  it.each(["escape", "legacy"] as const)(
+    'compiles target="form" with an href to the start link the HTML marker gives (%s)',
+    (html) => {
+      const withoutPositions = (value: unknown) =>
+        JSON.parse(
+          JSON.stringify(value, (key, field: unknown) =>
+            key === "position" ? undefined : field,
+          ),
+        );
+      const marker = compileContentMarkdown(
+        '<a data-start-link href="/x/start">Complete the <strong>online</strong> form</a>',
+        { html: "legacy" },
+      );
+      const action = compileContentMarkdown(
+        ':::action{target="form" href="/x/start"}\nComplete the **online** form\n:::',
+        html === "legacy" ? { html } : {},
+      );
+      if (!marker.ok || !action.ok) throw new Error("Expected valid Markdown");
+      // The marker sat in a paragraph of its own; the action is the link alone.
+      const [paragraph] = marker.value.hast.children;
+      if (paragraph?.type !== "element" || paragraph.tagName !== "p")
+        throw new Error("Expected the marker's paragraph");
+      expect(withoutPositions(action.value.hast.children)).toEqual(
+        withoutPositions(paragraph.children),
+      );
+      expect(action.value.hast.children[0]).toMatchObject({
+        tagName: "a",
+        properties: { dataStartLink: "", href: "/x/start" },
+      });
+    },
+  );
   it("escapes raw HTML by default and requires an explicit legacy opt-in", () => {
     const source = "<script>alert(1)</script>\n\n<notice>Keep this</notice>";
     const escaped = compileContentMarkdown(source);
@@ -278,6 +394,32 @@ describe("analyzeContentMarkdown", () => {
     expect(result.text).toBe(
       "Apply now What you need Bring ID. Fee BBD 50 Charges Service Cost Copy 10",
     );
+  });
+
+  it("keeps a space between adjacent highlights and muted paragraphs, whose text has no paragraph of its own", () => {
+    const result = analyzeContentMarkdown(
+      [
+        "::::highlights",
+        ':::highlight{title="Before"}',
+        "Prepare for the storm.",
+        ":::",
+        ':::highlight{title="During"}',
+        "Keep indoors.",
+        ":::",
+        "::::",
+        "",
+        ":::muted",
+        "Updated in June.",
+        ":::",
+        "",
+        ":::muted{caption}",
+        "Ask the DEM.",
+        ":::",
+      ].join("\n"),
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.text).toContain("storm. Keep");
+    expect(result.text).toContain("June. Ask");
   });
 
   it("understands setext headings, references, entities and footnotes without indexing code examples", () => {

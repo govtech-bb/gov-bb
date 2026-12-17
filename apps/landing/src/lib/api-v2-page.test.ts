@@ -334,7 +334,8 @@ describe('fetchApiV2Page', () => {
         }) as unknown as Response,
     ) as unknown as typeof fetch
     const pending = fetchApiV2Page(BASE, '/x', stalledBody)
-    await vi.advanceTimersByTimeAsync(API_V2_TIMEOUT_MS)
+    // The read and its one retry (#4337).
+    await vi.advanceTimersByTimeAsync(2 * API_V2_TIMEOUT_MS)
     expect(await pending).toEqual({ kind: 'miss', reason: 'timeout' })
   })
 
@@ -354,7 +355,8 @@ describe('fetchApiV2Page', () => {
         }),
     ) as unknown as typeof fetch
     const pending = fetchApiV2Page(BASE, '/x', neverResolves)
-    await vi.advanceTimersByTimeAsync(API_V2_TIMEOUT_MS)
+    // The read and its one retry (#4337).
+    await vi.advanceTimersByTimeAsync(2 * API_V2_TIMEOUT_MS)
     expect(await pending).toEqual({ kind: 'miss', reason: 'timeout' })
     expect(logged(error)).toMatchObject({
       event: 'api_v2_fallback',
@@ -382,7 +384,8 @@ describe('fetchApiV2Page', () => {
         }) as unknown as Response,
     ) as unknown as typeof fetch
     const pending = fetchApiV2Page(BASE, '/x', stalledBody)
-    await vi.advanceTimersByTimeAsync(API_V2_TIMEOUT_MS)
+    // The read and its one retry (#4337).
+    await vi.advanceTimersByTimeAsync(2 * API_V2_TIMEOUT_MS)
     expect(await pending).toEqual({ kind: 'miss', reason: 'timeout' })
   })
 
@@ -847,6 +850,123 @@ describe('loadApiV2Page', () => {
     )
     expect(reviewer.kind).toBe('page')
   })
+
+  /** api_v2 with a change to a live page: the changed page to a reviewer
+   *  (no-store), the live page to the public (cacheable). */
+  function openChangeApi() {
+    return vi.fn<typeof fetch>(async (_url, init) =>
+      new Headers(init?.headers).get('x-preview-token') === 'secret'
+        ? jsonResponse(
+            200,
+            pageBody({
+              frontmatter: { title: 'Proposed title' },
+              revision: {
+                status: 'submitted',
+                changes: [{ field: 'title', live: 'Live', proposed: 'P' }],
+              },
+            }),
+            { 'Cache-Control': 'no-store' },
+          )
+        : jsonResponse(200, pageBody({ frontmatter: { title: 'Live' } }), {
+            'Cache-Control': 'public, max-age=60',
+          }),
+    )
+  }
+
+  it('never gives the public a page with a change a reviewer saw (#4333)', async () => {
+    const cache = createApiV2Cache(createApiV2Breaker())
+    const fetchImpl = openChangeApi()
+    const load = (token?: string) =>
+      loadApiV2Page(cache, BASE, '/x', undefined, token, fetchImpl)
+
+    // The reviewer reads first, so a cache that kept their page would give it
+    // to the public next.
+    expect(await load('secret')).toMatchObject({
+      kind: 'page',
+      page: {
+        frontmatter: { title: 'Proposed title' },
+        revision: { status: 'submitted' },
+      },
+    })
+    for (let read = 0; read < 2; read++) {
+      const visitor = await load()
+      expect(visitor).toMatchObject({
+        kind: 'page',
+        page: { frontmatter: { title: 'Live' } },
+      })
+      if (visitor.kind === 'page')
+        expect(visitor.page).not.toHaveProperty('revision')
+    }
+    // And the public's cached live page isn't given to the reviewer.
+    expect(await load('secret')).toMatchObject({
+      page: { revision: { status: 'submitted' } },
+    })
+    // Both reviewer reads went to api_v2; the second public read was cached.
+    expect(fetchImpl).toHaveBeenCalledTimes(3)
+  })
+
+  it('gives a reviewer what the change highlights, naming the live category from the public read (#4334)', async () => {
+    const crumb = (name: string, url: string) => ({ name, url })
+    const fetchImpl = vi.fn<typeof fetch>(async (_url, init) =>
+      new Headers(init?.headers).get('x-preview-token') === 'secret'
+        ? jsonResponse(
+            200,
+            pageBody({
+              body_markdown: 'New.',
+              category: 'travel',
+              breadcrumbs: [crumb('Travel', '/travel'), crumb('B', '/x')],
+              revision: {
+                status: 'draft',
+                changes: [
+                  { field: 'category_id', live: 'id-1', proposed: 'id-2' },
+                  { field: 'body_markdown', live: 'Old.', proposed: 'New.' },
+                ],
+              },
+            }),
+            { 'Cache-Control': 'no-store' },
+          )
+        : jsonResponse(
+            200,
+            pageBody({
+              body_markdown: 'Old.',
+              breadcrumbs: [crumb('Family', '/family'), crumb('B', '/x')],
+            }),
+            { 'Cache-Control': 'public, max-age=60' },
+          ),
+    )
+    const cache = createApiV2Cache(createApiV2Breaker())
+    const load = (token?: string) =>
+      loadApiV2Page(cache, BASE, '/x', undefined, token, fetchImpl)
+
+    expect(await load('secret')).toMatchObject({
+      kind: 'page',
+      page: {
+        review: {
+          blocks: [{ index: 0, before: 'Old.', after: 'New.' }],
+          removed: [],
+          fields: [{ label: 'Category', before: 'Family', after: 'Travel' }],
+        },
+      },
+    })
+    const visitor = await load()
+    expect(visitor.kind === 'page' && visitor.page).not.toHaveProperty('review')
+    // The reviewer's live read was the public's, so the visitor's came from the cache.
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+  })
+
+  it("reads only the reviewer's page for a change that doesn't move it (#4334)", async () => {
+    const fetchImpl = openChangeApi()
+    const result = await loadApiV2Page(
+      createApiV2Cache(createApiV2Breaker()),
+      BASE,
+      '/x',
+      undefined,
+      'secret',
+      fetchImpl,
+    )
+    expect(result).toMatchObject({ page: { review: { title: 'Live' } } })
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('fromApiV2', () => {
@@ -892,6 +1012,65 @@ describe('fromApiV2', () => {
       categories: ['family-birth-relationships'],
       visibility: 'public',
       form_id: 'register-birth',
+    })
+  })
+
+  it("carries a reviewer's change with its status and changed fields (#4333)", async () => {
+    const revision = {
+      status: 'draft' as const,
+      updated_at: '2026-12-16T10:00:00.000Z',
+      changes: [
+        { field: 'title', live: 'Old title', proposed: 'Register a birth' },
+        { field: 'keywords', live: ['a'], proposed: null },
+      ],
+    }
+    const page = await fromApiV2(pageBody({ revision }))
+    expect(page.revision).toEqual(revision)
+  })
+
+  it('adds no revision to a page api_v2 sends without one', async () => {
+    expect(await fromApiV2(pageBody())).not.toHaveProperty('revision')
+  })
+
+  it.each([
+    ['a status a reviewer is never sent', { status: 'rejected', changes: [] }],
+    ['no status', { changes: [] }],
+    ['not an object', 'submitted'],
+  ])('drops a revision with %s, keeping the page', async (_, revision) => {
+    const result = await resolveApiV2Page(BASE, '/x', async () =>
+      jsonResponse(200, { ...pageBody(), revision }),
+    )
+    expect(result.kind).toBe('page')
+    if (result.kind === 'page')
+      expect(result.page).not.toHaveProperty('revision')
+  })
+
+  it('keeps a change whose live value is missing, as JSON leaves out undefined', async () => {
+    const result = await resolveApiV2Page(BASE, '/x', async () =>
+      jsonResponse(200, {
+        ...pageBody(),
+        revision: {
+          status: 'draft',
+          changes: [{ field: 'description', proposed: 'New' }],
+        },
+      }),
+    )
+    expect(result).toMatchObject({
+      kind: 'page',
+      page: { revision: { changes: [{ field: 'description' }] } },
+    })
+  })
+
+  it('keeps a revision whose changes it cannot read, with none listed', async () => {
+    const result = await resolveApiV2Page(BASE, '/x', async () =>
+      jsonResponse(200, {
+        ...pageBody(),
+        revision: { status: 'draft', changes: 'title' },
+      }),
+    )
+    expect(result).toMatchObject({
+      kind: 'page',
+      page: { revision: { status: 'draft', changes: [] } },
     })
   })
 

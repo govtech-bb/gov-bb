@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ServicesRouteModule from './services'
 import type * as RegistryModule from '../content/registry'
+import { isApiV2Unavailable } from '../lib/api-v2-unavailable'
 
 const siteMocks = vi.hoisted(() => ({
   getApiV2CatalogEntries: vi.fn(),
@@ -70,6 +71,23 @@ describe('/services loader (#3244)', () => {
       ])
     },
   )
+
+  // #4337: never an empty or static list while api_v2 is down.
+  it('shows the unavailable page when api_v2 has no catalog to give', async () => {
+    siteMocks.getApiV2CatalogEntries.mockResolvedValue(null)
+    const err = await load({ kind: 'found', categories: [] }).catch(
+      (e: unknown) => e,
+    )
+    expect(isApiV2Unavailable(err)).toBe(true)
+  })
+
+  it('shows the unavailable page when the call for the catalog fails', async () => {
+    siteMocks.getApiV2CatalogEntries.mockRejectedValue(new Error('offline'))
+    const err = await load({ kind: 'found', categories: [] }).catch(
+      (e: unknown) => e,
+    )
+    expect(isApiV2Unavailable(err)).toBe(true)
+  })
 
   it('leaves the static list in place when api_v2 is off', async () => {
     expect(await load({ kind: 'disabled' })).toBeNull()

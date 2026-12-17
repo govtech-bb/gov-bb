@@ -91,7 +91,7 @@ ranking, indexing jobs and embeddings.
 `renderMarkdownNodes(hast.children, components?)` renders the validated tree
 with `ButtonGroup`, `LinkButton`, `ShowHide`, `SummaryList` and table components.
 Host overrides apply recursively, including links inside tables and summary
-values. The renderer includes retained GovBB contacts, highlights and muted HTML.
+values. The renderer draws highlights and muted text, and retains GovBB contacts HTML.
 The host supplies routing, form availability, analytics and any other
 application-specific HTML components. Import `bakeStartLinkFormId` and
 `hideStartLinks` from `@govtech-bb/govbbmarkd/form-links` for the shared form-link

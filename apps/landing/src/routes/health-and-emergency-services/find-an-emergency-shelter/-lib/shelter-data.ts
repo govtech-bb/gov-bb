@@ -22,6 +22,8 @@ import { CollectionRecords } from '@/lib/api-v2-collections'
 import type { RecordValue } from '@/lib/api-v2-collections'
 import { apiV2Base, landingToken } from '@/lib/api-v2-page'
 import { readPublic } from '@/lib/api-v2-reader'
+import { readSource, weakestSource } from '@/lib/tool-source'
+import type { Sourced } from '@/lib/tool-source'
 import { EMERGENCY_SHELTERS, PARISHES } from '../-data/emergency-shelters'
 import type { Shelter } from '../-data/emergency-shelters'
 import {
@@ -221,8 +223,9 @@ export function phoneDirectoryFromRecords(records: Records): PhoneGroup[] {
 }
 
 /**
- * One collection's records, mapped, or `inCode` when they can't be read. A
- * missing collection logs a warning here; `readPublic` logs every failure.
+ * One collection's records, mapped, or `inCode` when they can't be read, with
+ * the read's source. A missing collection logs a warning here; `readPublic`
+ * logs every failure.
  */
 async function readCollection<T>(
   base: string,
@@ -231,7 +234,7 @@ async function readCollection<T>(
   inCode: T,
   fetchImpl: typeof fetch,
   token: string | undefined,
-): Promise<T> {
+): Promise<Sourced<T>> {
   const path = `/collections/${key}/records`
   const result = await readPublic(
     base,
@@ -240,7 +243,8 @@ async function readCollection<T>(
     fetchImpl,
     token,
   )
-  if (result.kind === 'ok') return fromRecords(result.value.records)
+  if (result.kind === 'ok')
+    return { data: fromRecords(result.value.records), source: 'api_v2' }
   if (result.reason === 'not_found') {
     console.warn(
       JSON.stringify({
@@ -250,7 +254,7 @@ async function readCollection<T>(
       }),
     )
   }
-  return inCode
+  return { data: inCode, source: readSource(result) }
 }
 
 /** The finder's shelters: the in-code ones when api_v2 isn't configured. */
@@ -258,8 +262,8 @@ export async function resolveShelters(
   base: string | null,
   fetchImpl: typeof fetch = fetch,
   token?: string,
-): Promise<Shelter[]> {
-  if (!base) return EMERGENCY_SHELTERS
+): Promise<Sourced<Shelter[]>> {
+  if (!base) return { data: EMERGENCY_SHELTERS, source: 'static' }
   return readCollection(
     base,
     'emergency-shelters',
@@ -270,13 +274,13 @@ export async function resolveShelters(
   )
 }
 
-/** The guidance page's data: the in-code data when api_v2 isn't configured. */
+/** The guidance page's data: the in-code data when api_v2 isn't configured. Its source is the weakest of its four reads. */
 export async function resolveShelterGuidance(
   base: string | null,
   fetchImpl: typeof fetch = fetch,
   token?: string,
-): Promise<ShelterGuidance> {
-  if (!base) return IN_CODE_GUIDANCE
+): Promise<Sourced<ShelterGuidance>> {
+  if (!base) return { data: IN_CODE_GUIDANCE, source: 'static' }
   const [shelters, districtChairs, hurricaneTerms, phoneDirectory] =
     await Promise.all([
       resolveShelters(base, fetchImpl, token),
@@ -305,7 +309,20 @@ export async function resolveShelterGuidance(
         token,
       ),
     ])
-  return { shelters, districtChairs, hurricaneTerms, phoneDirectory }
+  return {
+    data: {
+      shelters: shelters.data,
+      districtChairs: districtChairs.data,
+      hurricaneTerms: hurricaneTerms.data,
+      phoneDirectory: phoneDirectory.data,
+    },
+    source: weakestSource(
+      shelters.source,
+      districtChairs.source,
+      hurricaneTerms.source,
+      phoneDirectory.source,
+    ),
+  }
 }
 
 /** Server function: `resolveShelters` against the configured api_v2. */

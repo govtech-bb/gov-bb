@@ -10,7 +10,15 @@
  */
 
 import { z } from "zod";
-import { Frontmatter, type PageId, type Visibility } from "./page";
+import {
+  changesOf,
+  FieldChange,
+  Frontmatter,
+  OPEN_REVISION_STATUSES,
+  type PageFields,
+  type PageId,
+  type Visibility,
+} from "./page";
 
 /** Who is reading: the public, or a reviewer holding the preview token. */
 export type Viewer = "public" | "preview";
@@ -47,6 +55,67 @@ export interface ResolvablePage {
   readonly updatedAt: Date;
 }
 
+/** A page's open change, a draft or one waiting for review, as a reviewer's read needs it. */
+export interface OpenRevision {
+  readonly status: (typeof OPEN_REVISION_STATUSES)[number];
+  readonly fields: PageFields;
+  readonly updatedAt: Date;
+}
+
+/** The fields whose change moves a page's `content_updated_at`. */
+const CONTENT_FIELDS: readonly (keyof PageFields)[] = [
+  "title",
+  "description",
+  "body_markdown",
+  "frontmatter",
+  "form_id",
+];
+
+/** The fields an author sets, as the live page has them. */
+export function liveFieldsOf(page: ResolvablePage): PageFields {
+  return {
+    url: page.url,
+    category_id: page.categoryId,
+    parent_id: page.parentId,
+    title: page.title,
+    description: page.description,
+    visibility: page.visibility,
+    form_id: page.formId,
+    body_markdown: page.bodyMarkdown,
+    frontmatter: page.frontmatter,
+  };
+}
+
+/**
+ * The page as publishing `revision` would make it, kept at its live url: a
+ * reviewer opens the change where the page is now, even when it moves it.
+ */
+export function withRevision(
+  page: ResolvablePage,
+  revision: OpenRevision,
+): ResolvablePage {
+  const { fields } = revision;
+  // As the database's trigger moves it: only for a change to the content.
+  const contentChanged = changesOf(liveFieldsOf(page), fields).some(
+    ({ field }) => CONTENT_FIELDS.includes(field),
+  );
+  return {
+    ...page,
+    title: fields.title,
+    description: fields.description,
+    visibility: fields.visibility,
+    categoryId: fields.category_id,
+    parentId: fields.parent_id,
+    formId: fields.form_id,
+    bodyMarkdown: fields.body_markdown,
+    frontmatter: fields.frontmatter,
+    contentUpdatedAt: contentChanged
+      ? revision.updatedAt
+      : page.contentUpdatedAt,
+    updatedAt: revision.updatedAt,
+  };
+}
+
 /** A page above another, as its trail and its visibility need it. */
 export interface Ancestor {
   readonly url: string;
@@ -59,6 +128,27 @@ export const Breadcrumb = z.object({ name: z.string(), url: z.string() });
 
 /** One level of the trail to a page. */
 export type Breadcrumb = z.infer<typeof Breadcrumb>;
+
+/** A page's open change, as a reviewer's read of the live page carries it. */
+export const ReviewedRevision = z
+  .object({
+    status: z.enum(OPEN_REVISION_STATUSES),
+    updated_at: z.iso.datetime().describe("When the change was last saved."),
+    changes: z
+      .array(FieldChange)
+      .describe(
+        "The fields whose proposed value differs from the live page's, in " +
+          "field order, as the editor's `GET /pages/{id}/revision` lists them.",
+      ),
+  })
+  .describe(
+    "Set only for a reviewer, when the page has a change that is a draft or " +
+      "waiting for review. The page's other fields are then the change's, " +
+      "served at the live url even when the change moves the page.",
+  );
+
+/** A page's open change, as a reviewer sees it. */
+export type ReviewedRevision = z.infer<typeof ReviewedRevision>;
 
 /** A page as the site reads it. */
 export const PublicPage = z.object({
@@ -127,6 +217,7 @@ export const PublicPage = z.object({
   updated_at: z.iso
     .datetime()
     .describe("The page's last save, visibility changes included."),
+  revision: ReviewedRevision.optional(),
 });
 
 /** A page as the site reads it. */

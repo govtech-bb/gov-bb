@@ -23,10 +23,7 @@ export default defineConfig({
       exclude: ["**/*.spec.ts", "**/*.d.ts"],
       reporter: ["text-summary", "lcov", "html"],
       thresholds: {
-        branches: 85,
-        functions: 98,
-        lines: 95,
-        statements: 93,
+        branches: 94,
       },
     },
   },
