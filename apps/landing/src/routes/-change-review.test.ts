@@ -10,6 +10,7 @@ import {
 } from '@tanstack/react-router/ssr/server'
 import type { ApiV2Page, PageRevision } from '../lib/api-v2-page'
 import type { ViewLevel } from '../lib/frontmatter'
+import type { ServiceStatusEntry } from '../lib/service-status'
 // Type-only, so it erases at runtime and the route loads after the mocks.
 import type * as ContentRouteModule from './$'
 import { processMarkdown } from '../utils/markdown/processor'
@@ -24,13 +25,18 @@ vi.mock('../lib/api-v2-page', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   ...v2Mocks,
 }))
+const formMocks = vi.hoisted(() => ({
+  getAvailableForms: vi.fn<() => Promise<string[]>>(),
+  getClosedForms: vi.fn<() => Promise<string[]>>(),
+  checkFormAccessible: vi.fn<() => Promise<boolean>>(),
+}))
 vi.mock('../lib/available-forms', () => ({
-  getAvailableForms: async () => [],
+  getAvailableForms: formMocks.getAvailableForms,
   getMaintenanceForms: async () => [],
-  getClosedForms: async () => [],
+  getClosedForms: formMocks.getClosedForms,
 }))
 vi.mock('../lib/preview-form-access', () => ({
-  checkFormAccessible: async () => false,
+  checkFormAccessible: formMocks.checkFormAccessible,
 }))
 
 const BANNER = 'This page has a change that is not published yet'
@@ -48,7 +54,7 @@ async function page(
     hast: (await processMarkdown(body)).hast,
     hideStartLinks: false,
     breadcrumbs: [],
-    ...(revision && { revision }),
+    ...(revision && { revision, publicSees: true }),
   }
 }
 
@@ -59,15 +65,22 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  formMocks.getAvailableForms.mockResolvedValue([])
+  formMocks.getClosedForms.mockResolvedValue([])
+  formMocks.checkFormAccessible.mockResolvedValue(false)
   vi.stubEnv('VITE_API_V2_URL', 'http://api.example')
 })
 
 /** The document for the page at `level`, as landing's server sends it. */
-async function serve(level: ViewLevel) {
+async function serve(
+  level: ViewLevel,
+  query = '',
+  serviceStatuses: ServiceStatusEntry[] = [],
+) {
   // The context `__root.tsx` gives every route.
   const context = {
     level,
-    serviceStatuses: [],
+    serviceStatuses,
     categoryTree: { kind: 'disabled' },
   }
   const loader = Route.options.loader as (a: unknown) => Promise<unknown>
@@ -85,7 +98,7 @@ async function serve(level: ViewLevel) {
     component: Route.options.component,
   })
   const response = await createRequestHandler({
-    request: new Request('http://localhost/family/register-a-birth'),
+    request: new Request(`http://localhost/family/register-a-birth${query}`),
     createRouter: () =>
       createRouter({ routeTree: root.addChildren([content]) }),
   })(defaultStreamHandler)
@@ -118,7 +131,7 @@ describe('a change to a live page (#4333)', () => {
       expect(response.body).toContain(BANNER)
       expect(response.body).toContain(statusCopy)
       expect(response.body).toContain('The public still sees the current page.')
-      expect(response.body).toContain('href="?preview=exit"')
+      expect(response.body).toContain('href="?preview=exit-page"')
       expect(response.cacheControl).toBe('private, no-store')
     },
   )
@@ -136,6 +149,7 @@ describe('a change to a live page (#4333)', () => {
       page: {
         ...changed,
         frontmatter: { ...changed.frontmatter, visibility: 'preview' },
+        publicSees: false,
       },
       cacheControl: 'no-store',
     })
@@ -145,6 +159,82 @@ describe('a change to a live page (#4333)', () => {
     expect(response.body).not.toContain('The public still sees')
     // Not the Preview page banner as well, which would disagree.
     expect(response.body).not.toContain('Under review')
+    // The public gets a 404 here, so stopping goes home.
+    expect(response.body).toContain('href="?preview=exit"')
+  })
+
+  it("stops previewing on the same page, keeping the page's query (#4369)", async () => {
+    v2Mocks.getApiV2Page.mockResolvedValue({
+      kind: 'page',
+      page: await page('New title', 'The proposed text.', {
+        status: 'submitted',
+        changes: [],
+      }),
+      cacheControl: 'no-store',
+    })
+    const response = await serve('preview', '?tab=fees')
+    expect(response.body).toContain('href="?tab=fees&amp;preview=exit-page"')
+  })
+
+  describe('on a `/start` step (#4369)', () => {
+    async function startStep(
+      changes: PageRevision['changes'],
+      serviceStatuses: ServiceStatusEntry[] = [],
+    ) {
+      const changed = await page('Apply', 'The proposed text.', {
+        status: 'submitted',
+        changes,
+      })
+      v2Mocks.getApiV2Page.mockResolvedValue({
+        kind: 'page',
+        page: {
+          ...changed,
+          slug: 'register-a-birth/start',
+          frontmatter: { ...changed.frontmatter, form_id: 'birth-form' },
+        },
+        cacheControl: 'no-store',
+      })
+      return serve('preview', '', serviceStatuses)
+    }
+
+    it('stays on the step when the public can open its form', async () => {
+      formMocks.getAvailableForms.mockResolvedValue(['birth-form'])
+      const response = await startStep([])
+      expect(response.body).toContain('href="?preview=exit-page"')
+    })
+
+    // The reviewer's token opens the form; the public gets a 404.
+    it('goes home when its form is not public', async () => {
+      formMocks.checkFormAccessible.mockResolvedValue(true)
+      const response = await startStep([])
+      expect(response.body).toContain(BANNER)
+      expect(response.body).toContain('href="?preview=exit"')
+    })
+
+    it('goes home when the change swaps in a public form for one that is not', async () => {
+      formMocks.getAvailableForms.mockResolvedValue(['birth-form'])
+      const response = await startStep([
+        { field: 'form_id', live: 'old-form', proposed: 'birth-form' },
+      ])
+      expect(response.body).toContain('href="?preview=exit"')
+    })
+
+    it('goes home when a service status disables its form', async () => {
+      formMocks.getAvailableForms.mockResolvedValue(['birth-form'])
+      const response = await startStep([], [['birth-form', 'form_disabled']])
+      expect(response.body).toContain(BANNER)
+      expect(response.body).toContain('href="?preview=exit"')
+    })
+
+    it('goes home when the change swaps a closed form for an open one', async () => {
+      formMocks.getAvailableForms.mockResolvedValue(['old-form', 'birth-form'])
+      formMocks.getClosedForms.mockResolvedValue(['old-form'])
+      const response = await startStep([
+        { field: 'form_id', live: 'old-form', proposed: 'birth-form' },
+      ])
+      expect(response.body).toContain(BANNER)
+      expect(response.body).toContain('href="?preview=exit"')
+    })
   })
 
   it('highlights the change and lists what the page does not show (#4334)', async () => {

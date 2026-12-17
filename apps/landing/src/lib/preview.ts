@@ -21,11 +21,17 @@ import type { ViewLevel } from './frontmatter'
  * stripped, so the secret never lingers in the URL or browser history.
  * `?preview=exit` clears the cookie and sends the visitor home (the page they
  * were on may be gated and would otherwise 404 under them).
+ * `?preview=exit-page` clears it too but stays on the page: the review banner
+ * links to it from a live page with an open change, which the public can see
+ * (#4369).
  *
  * httpOnly means client JS cannot forge the grant — a level can only be granted
  * by presenting the matching token to the server.
  */
 export const COOKIE_NAME = 'preview'
+
+/** The `?preview=` value that ends a review on the same page (#4369). */
+export const EXIT_TO_PAGE = 'exit-page'
 
 /** Reviewer grant cookie lifetime: 4 hours, in seconds. */
 export const COOKIE_MAX_AGE_SECONDS = 4 * 60 * 60
@@ -84,8 +90,13 @@ export function decideViewLevel({
     const next = new URLSearchParams(search)
     next.delete('preview')
     const qs = next.toString()
-    const cleanUrl = qs ? `${pathname}?${qs}` : pathname
+    // A path that starts `//` would send the browser to another host.
+    const path = pathname.startsWith('//') ? '/' : pathname
+    const cleanUrl = qs ? `${path}?${qs}` : path
 
+    if (previewParam === EXIT_TO_PAGE) {
+      return { level: 'public', redirectTo: cleanUrl, cookie: 'clear' }
+    }
     if (previewSecret && previewParam === previewSecret) {
       return { level: 'preview', redirectTo: cleanUrl, cookie: 'preview' }
     }
