@@ -83,7 +83,7 @@ sandbox. A second approver publishes each recipe change.**
    of prod's published recipes, and editor_v2 does not save recipes there.
    The copy does not include form config, which each environment keeps
    for itself (ADR 0059).
-3. **Only api v1 reads the table.** It reads every recipe through
+3. **Only api v1 reads the table to serve forms.** It reads every recipe through
    `GET /form-recipes` with `FORM_RECIPES_SECRET`, once a minute. A recipe is
    never served to an anonymous caller, because it holds who a submission is
    emailed to. When api_v2 cannot answer, api v1 keeps the recipes it is
@@ -136,17 +136,23 @@ sandbox. A second approver publishes each recipe change.**
    string, not as an object, with `snapshot_version` 2. `jsonb` keeps a
    string exactly, so the snapshot keeps the text and its key order. The
    snapshot also has `recipe_sha256`, and a restore refuses a snapshot
-   whose text does not match it. So the restored text is the text that
-   was live, byte for byte, and api v1 runs its rules in the same order. A
+   whose text does not match it. So a restore that keeps the visibility
+   gives the text that was live, byte for byte, and api v1 runs its rules
+   in the same order. A
    restore follows ADR 0135: it is a new change, it goes into a draft
    revision as any save does, and another approver publishes it
    (Decision 7).
    - **A restore keeps the form's current visibility**, as for a page.
-     `meta.visibility` is in the recipe text, so the restore sets it to
-     the form's current value and computes `recipe_sha256` for the new
-     text. Parsing the text keeps its key order, so the restore changes
-     only that value. A restore cannot reopen a form that is in
-     maintenance.
+     `meta.visibility` is in the recipe text. When the snapshot's value
+     differs from the form's current one, the restore parses the text,
+     sets the current value, writes the text with plain `JSON.stringify`,
+     not `serializeRecipe()`, and computes `recipe_sha256` for the new
+     text. Parsing keeps the key order, so the rules run in the same
+     order, but the whitespace can change. A restore cannot reopen a form
+     that is in maintenance.
+   - **`under_maintenance` is not part of the recipe.** The `forms` column
+     (#4035) is changed directly, with no review (#4036). A restore, a
+     publish and the nightly copy leave it as it is.
    - Only an entry that holds a version of the form can be restored. As
      ADR 0135 sets for a page, a review step, a deletion, a redacted entry
      or an entry with an older snapshot gets 409 `not_restorable`. The new
@@ -161,17 +167,21 @@ sandbox. A second approver publishes each recipe change.**
    checks the token on each request, and reads the revision from api_v2
    with the token
    and `FORM_RECIPES_SECRET`. It then does to the draft what it does to a
-   live recipe (Decision 5), so the preview shows what citizens will get.
+   live recipe (Decision 5), so the preview shows what citizens will get,
+   except that a valid token skips the visibility gate, as the draft path
+   does today. So a new form, or one in maintenance, can be previewed. A
+   tombstone still applies: a disabled form returns 410 even with a valid
+   token.
    The preview keeps the rules of ADR 0026: an unset secret turns preview
    off, the compare is constant-time, the response is `no-store`, and
    reading a draft writes nothing. A preview also follows ADR 0075: it is
    view-only until the test-submission harness that ADR 0075 asks for
    exists, with its own ADR. Until then, the forms app disables Submit on a
    preview, and api v1 refuses a preview submission with a 400. With the
-   harness, a preview submission can make a submission record. The record
-   is marked as a test, and the submission runs no processors, as a smoke
-   submission does (ADR 0087). So nobody is emailed, nothing is paid and no
-   case is made. Because a preview runs no processors, it also
+   harness, a preview submission can make a submission record. What a
+   preview submission stores and runs is decided in the harness's ADR. It
+   must never email a citizen, take a payment or make a real case. Because
+   a preview runs no processors, it also
    does not show whether the recipe still matches the form config: the
    publish check does that (Decision 7). A preview inside editor_v2 can
    help while an editor works, but an approver checks the forms app
@@ -212,7 +222,7 @@ sandbox. A second approver publishes each recipe change.**
   Storing the text in the snapshot (Decision 8) changes neither.
 - **Preview only inside editor_v2, as for pages.** A page preview only
   renders markdown. A form preview also needs what api v1 does to a recipe:
-  hydration, the visibility gate and payment config. A preview built only
+  hydration and payment config. A preview built only
   in editor_v2 could show something citizens do not get.
 - **Preview with one shared secret, as ADR 0026 does today.** Anyone with
   the secret could read every draft, and a draft can hold email addresses
@@ -231,7 +241,7 @@ sandbox. A second approver publishes each recipe change.**
   for forms, a check against form config before a publish (Decision 7), a
   new `forms` history trigger (Decision 8), a restore endpoint, a preview
   link and a draft read for api v1 (Decision 9). All of these come before
-  the switch in prod (#3217).
+  the switch in prod (#4131).
 - editor_v2 stores what `serializeRecipe()` returns (Decision 1), so an
   editor's first save of an imported form can reorder its keys. On
   2026-12-16 this would reorder the validation rules of 22 forms, which can
@@ -239,7 +249,10 @@ sandbox. A second approver publishes each recipe change.**
   change before an approver publishes it.
 - A recipe change made in prod reaches staging and sandbox the next night,
   not before. A change cannot be tried in staging before it goes to prod.
-  The forms app preview (Decision 9) takes that place.
+  The forms app preview (Decision 9) shows how the form looks and behaves,
+  but it cannot be submitted. Until the test-submission harness exists, a
+  changed recipe's submission and processors first run in prod, on a real
+  submission.
 - Once editors save recipes in an environment, the files no longer hold
   their changes. `RECIPE_SOURCE=files`, and api v1's cold-start fallback to
   the files, then serve recipes without those changes.
@@ -252,8 +265,26 @@ sandbox. A second approver publishes each recipe change.**
 
 ## Open questions
 
+These must have answers before the switch in prod (#4131):
+
+- **Where does form config live?** `form_config` is in api v1's database,
+  but editor_v2 talks to api_v2. The publish check (Decision 7) reads form
+  config, and the nightly copy leaves it alone.
+- **How does a new form get its first revision?** It has no `forms` row,
+  and `forms.recipe` is `NOT NULL`, so its first draft revision has no row
+  to belong to. One answer: a revision can exist without a row, and the
+  first publish creates the row. Who can delete a form is open too. #4148
+  and #4230 need this answer.
+- **How long does a preview link last, and how does a reviewer get from a
+  start page to a draft form?**
+
 These are about the nightly copy (Decision 2). They must have answers
 before the copy first runs:
+
+- **How does the copy read prod's recipes, and where does it run?**
+  Decision 3 gives `GET /form-recipes` to api v1 only. If the copy used it,
+  something outside prod would hold prod's `FORM_RECIPES_SECRET`, which
+  opens every recipe and the addresses its submissions are emailed to.
 
 - **Which processors belong to the recipe, and which to form config?** A
   value that differs between environments, such as a payment code or a
@@ -266,6 +297,3 @@ before the copy first runs:
 - **What does a form that is new in prod do in staging and sandbox?** It
   arrives with no form config row there. Today a form with no processors
   takes no payment, so a paid form would be free.
-- **Where does form config live?** `form_config` is in api v1's database,
-  but editor_v2 talks to api_v2. The publish check (Decision 7) reads form
-  config too, so it needs this answer before editors publish in prod.
