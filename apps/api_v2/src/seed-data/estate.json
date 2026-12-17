@@ -2152,12 +2152,12 @@
       "category": "youth-development-leadership",
       "parent": null,
       "title": "Pathways Employability Programme",
-      "description": "A job-attachment and mentorship programme for unemployed young people aged 16 to 24, with support from social workers and counsellors.",
+      "description": "A job-attachment and mentorship programme for unemployed young people aged 18 to 24, with support from social workers and counsellors.",
       "visibility": "preview",
       "form_id": "youth-opportunity-pathways",
       "content_slug": "youth-and-community/youth-development-leadership/pathways",
       "published_at": "2026-05-20T00:00:00.000Z",
-      "body_markdown": "A job-attachment and mentorship programme for unemployed young people aged 16 to 24, with support from social workers and counsellors.\n\n## Overview\n\nJob attachment and mentorship programme. Life and job skills, work ethic, employment opportunities. Includes psycho-social support from social workers and counsellors. Targets unemployed youth not in full-time education.\n\n## Who can apply\n\n- Ages 16–24\n- Interest in employment, mentorship, career\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n:::action{target=\"form\"}\nStart now\n:::\n\n## More information\n\n[Go to the official site for Pathways Employability Programme](https://youthaffairs.gov.bb/programme-channels/pathways/)",
+      "body_markdown": "A job-attachment and mentorship programme for unemployed young people aged 18 to 24, with support from social workers and counsellors.\n\n## Overview\n\nJob attachment and mentorship programme. Life and job skills, work ethic, employment opportunities. Includes psycho-social support from social workers and counsellors. Targets unemployed youth not in full-time education.\n\n## Who can apply\n\n- Ages 18–24\n- Interest in employment, mentorship, career\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n:::action{target=\"form\"}\nStart now\n:::\n\n## More information\n\n[Go to the official site for Pathways Employability Programme](https://youthaffairs.gov.bb/programme-channels/pathways/)",
       "frontmatter": {
         "stage": "alpha",
         "service_type": "digital"

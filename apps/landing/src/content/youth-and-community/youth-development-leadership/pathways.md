@@ -1,6 +1,6 @@
 ---
 title: "Pathways Employability Programme"
-description: "A job-attachment and mentorship programme for unemployed young people aged 16 to 24, with support from social workers and counsellors."
+description: "A job-attachment and mentorship programme for unemployed young people aged 18 to 24, with support from social workers and counsellors."
 stage: "alpha"
 publish_date: 2026-05-20
 category: youth-and-community
@@ -10,7 +10,7 @@ service_type: digital
 form_id: youth-opportunity-pathways
 ---
 
-A job-attachment and mentorship programme for unemployed young people aged 16 to 24, with support from social workers and counsellors.
+A job-attachment and mentorship programme for unemployed young people aged 18 to 24, with support from social workers and counsellors.
 
 ## Overview
 
@@ -18,7 +18,7 @@ Job attachment and mentorship programme. Life and job skills, work ethic, employ
 
 ## Who can apply
 
-- Ages 16–24
+- Ages 18–24
 - Interest in employment, mentorship, career
 
 ## How to apply
