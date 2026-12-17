@@ -104,6 +104,9 @@ export class RecipeFileLoaderService implements OnModuleInit, OnModuleDestroy {
   // formId → SHA-256 of the file's text, for the comparison with api_v2's
   // stored recipes (#3214). It describes the files, whatever `recipes` holds.
   private fileSha256 = new Map<string, string>();
+  // Forms api_v2 flags as under maintenance (#4037), installed with the
+  // recipes they came with. Empty while the files are served.
+  private maintenanceFormIds: ReadonlySet<string> = new Set();
 
   // Dev-only hot-reload watcher (see startWatching). Undefined outside
   // development or if the watch fails to attach.
@@ -276,11 +279,21 @@ export class RecipeFileLoaderService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Serve `recipes` in place of what was loaded. The caller has already put
-   * each one through `parseRecipe`.
+   * Serve `recipes` in place of what was loaded, with the forms api_v2 flags
+   * as under maintenance. The caller has already put each recipe through
+   * `parseRecipe`.
    */
-  replaceAll(recipes: ReadonlyMap<string, ServiceContractRecipe>): void {
+  replaceAll(
+    recipes: ReadonlyMap<string, ServiceContractRecipe>,
+    underMaintenance: ReadonlySet<string>,
+  ): void {
     this.recipes = new Map(recipes);
+    this.maintenanceFormIds = new Set(underMaintenance);
+  }
+
+  /** The forms api_v2 flags as under maintenance (#4037); empty while the files are served. */
+  underMaintenance(): ReadonlySet<string> {
+    return this.maintenanceFormIds;
   }
 
   /**

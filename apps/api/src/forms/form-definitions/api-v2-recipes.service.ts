@@ -30,13 +30,15 @@ export type ApiV2RecipesMode = "files" | "shadow" | "api_v2";
 const RECIPE_SOURCES = new Set(["files", "db", "both", "shadow", "api_v2"]);
 
 // api_v2's `GET /form-recipes`. `sha256` is the hash of the recipe's text as
-// api_v2 stores it, which is the file's text.
+// api_v2 stores it, which is the file's text. `under_maintenance` (#4035) is
+// required: a form with no flag must not open by default.
 const storedFormRecipes = z.object({
   forms: z.array(
     z.object({
       form_id: z.string().min(1),
       sha256: z.string().min(1),
       recipe: z.unknown(),
+      under_maintenance: z.boolean(),
     }),
   ),
 });
@@ -242,7 +244,12 @@ export class ApiV2RecipesService
         forms.map((form) => ({ formId: form.form_id, sha256: form.sha256 })),
       );
     } else {
-      this.recipeFileLoader.replaceAll(candidate);
+      this.recipeFileLoader.replaceAll(
+        candidate,
+        new Set(
+          forms.filter((form) => form.under_maintenance).map((f) => f.form_id),
+        ),
+      );
       this.installed = { forms: candidate.size, at: new Date() };
       // Contracts built from the previous set are stale (EmailBodyBuilder).
       this.events.emit("form-recipes.installed");
