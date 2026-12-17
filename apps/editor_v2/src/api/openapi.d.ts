@@ -2329,7 +2329,7 @@ export interface paths {
         };
         /**
          * List internal page link targets
-         * @description Every stored page path, including drafts, previews and uncategorised pages, plus unambiguous bare-slug redirects. For editor link checks, not a promise that a page is public. Requires an employee session.
+         * @description Every stored page path, including drafts, previews and uncategorised pages, plus unambiguous bare-slug redirects, plus each tool route the site serves from code (such as a calculator's /form) whose page is stored. For editor link checks, not a promise that a page is public. Requires an employee session.
          */
         get: {
             parameters: {
