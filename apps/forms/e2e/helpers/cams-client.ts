@@ -12,11 +12,9 @@
  * scoped to a NON-PROD CaMS (J4 runs on staging; see ADR 0087's environment
  * scope), so a test case is removable and never a real one.
  *
- * PROPOSED CONTRACT. CaMS exposes only `POST /api/cases` today; the read and
- * delete endpoints below (`GET`/`DELETE /api/cases/{code}`) are the machine
- * contract J4 needs and are not provisioned yet. The CI job soft-skips until
- * the key (and these endpoints) exist, so this helper is dormant, not wrong —
- * keep it in step with what CaMS provisions.
+ * The read and delete endpoints below (`GET`/`DELETE /api/cases/{code}`) are
+ * live (case-management#821) and J4 is a real gate (#4008) exercising them on
+ * every staging deploy — keep this helper in step with what CaMS provisions.
  */
 
 /** A CaMS case as J4 needs to read it back. Narrow on purpose — the contract
