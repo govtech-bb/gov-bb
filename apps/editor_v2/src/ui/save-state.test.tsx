@@ -108,7 +108,7 @@ test("a failed save shows why, with Try again and Download a copy", async () => 
   const buttons = [...strip.querySelectorAll("button")];
 
   expect(strip.textContent).toContain("We could not save this page.");
-  // The status beside the title reads it out, so it isn't an alert as well
+  // The status in the bar reads it out, so it isn't an alert as well
   expect(strip.getAttribute("role")).toBe("none");
   expect(buttons.map((button) => button.textContent)).toEqual(["Try again", "Download a copy"]);
   await act(async () => buttons[0]!.click());

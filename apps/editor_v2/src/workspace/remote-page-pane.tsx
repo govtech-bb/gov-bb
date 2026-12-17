@@ -74,6 +74,7 @@ export function RemotePagePane({
   onSession,
   sessions,
   nav,
+  actions,
 }: {
   api: EditorApi;
   id: string;
@@ -82,6 +83,8 @@ export function RemotePagePane({
   sessions?: DocumentSessions;
   /** Page navigation at the start of the bar, such as the service sidebar toggle or site-page history. */
   nav?: ReactNode;
+  /** What the page itself can do, such as its history and deleting it: a menu in its bar. */
+  actions?: ReactNode;
 }) {
   const opened = useRef(false);
   const [generation, setGeneration] = useState(0);
@@ -131,6 +134,7 @@ export function RemotePagePane({
       active={active}
       onSession={onSession}
       nav={nav}
+      actions={actions}
       readError={page.error ?? categories.error}
       reading={page.isFetching || categories.isFetching}
       retryRead={() => {
@@ -157,6 +161,7 @@ function RemotePageEditor({
   active,
   onSession,
   nav,
+  actions,
   readError,
   reading,
   retryRead,
@@ -169,6 +174,7 @@ function RemotePageEditor({
   active: boolean;
   onSession: SessionListener;
   nav?: ReactNode;
+  actions?: ReactNode;
   readError: Error | null;
   reading: boolean;
   retryRead: () => void;
@@ -778,7 +784,7 @@ function RemotePageEditor({
   const readStatus = readError instanceof ApiFailure ? readError.status : undefined;
   const readRefused = readStatus === 401 || readStatus === 403 || readStatus === 404;
 
-  // Its alert beside the title says so in a word or two
+  // Its alert beside Save says so in a word or two
   const readLabel =
     readStatus === 401
       ? "Session ended"
@@ -999,9 +1005,11 @@ function RemotePageEditor({
           store={store}
           active={active}
           nav={nav}
+          actions={actions}
           server={standing()}
           publish={
-            // Keep focus when a completed save leaves nothing to save, or a newer version blocks editing.
+            // Keep focus when a completed save leaves nothing to save, or a newer version blocks editing. Waiting so,
+            // it's a quiet grey rather than a faded teal, which reads as broken beside where the page stands
             <Button
               variant="accent"
               pending={savePending || checking || submitPending || discardPending || reloading}
@@ -1009,6 +1017,7 @@ function RemotePageEditor({
                 !unsaved || stale || blocked || readOnly || outcome?.kind === "missing" || undefined
               }
               onClick={() => void checkedSave()}
+              className="aria-disabled:not-data-pending:bg-tint aria-disabled:not-data-pending:text-muted aria-disabled:not-data-pending:opacity-100"
             >
               {publishes ? "Publish changes" : "Save"}
             </Button>

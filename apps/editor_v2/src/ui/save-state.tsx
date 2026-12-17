@@ -103,7 +103,7 @@ function SaveStateStatus(props: SaveStateProps) {
 
 /**
  * A failed save: why, and the way out, Try again and Download a copy. Edge to edge under the document's bar, or boxed
- * in a dialog. The status beside the title reads it out, even from under a dialog, so this doesn't too.
+ * in a dialog. The status in the bar reads it out, even from under a dialog, so this doesn't too.
  */
 function SaveStateFailure({
   status,

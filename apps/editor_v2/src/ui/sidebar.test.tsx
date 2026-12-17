@@ -56,17 +56,15 @@ function Service() {
               Entry page
             </Sidebar.Item>
             <Sidebar.Item render={<a href="#fees" />}>Fees</Sidebar.Item>
+            <Sidebar.Action icon={<svg />} onClick={added}>
+              Add page
+            </Sidebar.Action>
           </Sidebar.Group>
           <Sidebar.Separator />
           <Sidebar.Group>
             <Sidebar.Item render={<a href="#form" />}>Application form</Sidebar.Item>
           </Sidebar.Group>
           <Sidebar.Empty>Add an entry page to explain this service.</Sidebar.Empty>
-          <Sidebar.Actions>
-            <button type="button" onClick={added}>
-              Add document
-            </button>
-          </Sidebar.Actions>
         </Sidebar.Content>
       </Sidebar.Root>
     </>
@@ -169,13 +167,13 @@ test("on a narrow screen, Pages opens it as a drawer that closes once a row is c
   await vi.waitFor(() => expect(toggle().getAttribute("aria-expanded")).toBe("false"));
 });
 
-test("in the drawer, an action runs and the drawer closes so what it opens is in reach", async () => {
+test("in the drawer, a group's action runs and the drawer closes so what it opens is in reach", async () => {
   wide = false;
   await render();
   await act(async () => toggle().click());
 
   const add = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
-    (button) => button.textContent === "Add document",
+    (button) => button.textContent === "Add page",
   )!;
 
   await act(async () => add.click());
