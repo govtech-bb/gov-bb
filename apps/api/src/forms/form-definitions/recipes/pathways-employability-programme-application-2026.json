@@ -1,48 +1,31 @@
 {
   "steps": [
     {
-      "title": "Informed Consent",
-      "stepId": "informed-consent",
-      "elements": [
-        {
-          "ref": "components/generic-radio",
-          "overrides": {
-            "hint": "The Division of Youth Affairs, Prime Minister's Office, will use the information you provide solely for the purposes of planning, evaluating, and improving its programmes and initiatives. By completing this form, you consent to the collection and use of your responses for these purposes. You may withdraw your consent at any time by contacting the Ministry.",
-            "label": "Would you like to continue applying?",
-            "fieldId": "continue-applying",
-            "options": [
-              {
-                "label": "Yes, I would like to continue applying.",
-                "value": "yes"
-              },
-              {
-                "label": "No, I do not wish to continue applying.",
-                "value": "no"
-              }
-            ],
-            "validations": {
-              "required": {
-                "error": "Please indicate whether you wish to continue applying",
-                "value": true
-              }
-            }
-          }
-        }
-      ]
-    },
-    {
-      "title": "Demographic Information",
+      "title": "Your details",
       "stepId": "demographic-information",
       "elements": [
         {
           "ref": "components/first-name",
           "overrides": {
-            "label": "First Name",
             "fieldId": "applicant-first-name",
+            "label": "First name",
             "validations": {
               "required": {
-                "error": "Enter your first name",
-                "value": true
+                "value": true,
+                "error": "First name is required"
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/middle-name",
+          "overrides": {
+            "fieldId": "applicant-middle-names",
+            "label": "Middle name or names",
+            "hint": "Enter all middle names in order",
+            "validations": {
+              "required": {
+                "value": false
               }
             }
           }
@@ -50,21 +33,101 @@
         {
           "ref": "components/last-name",
           "overrides": {
-            "label": "Last Name",
             "fieldId": "applicant-last-name",
+            "label": "Last name",
             "validations": {
               "required": {
-                "error": "Enter your last name",
-                "value": true
+                "value": true,
+                "error": "Last name is required"
               }
             }
           }
         },
         {
-          "ref": "components/generic-radio",
+          "ref": "components/date-of-birth",
           "overrides": {
-            "label": "Gender",
+            "fieldId": "applicant-dob",
+            "label": "Date of birth",
+            "hint": "For example, 27 03 2004",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Date of birth is required"
+              },
+              "pastOrToday": {
+                "value": true,
+                "error": "Date of birth must be in the past"
+              },
+              "min": {
+                "value": 17,
+                "transform": "yearsSince",
+                "error": "You are too young to apply for the Pathways Employability Programme. Check the date of birth is correct."
+              },
+              "max": {
+                "value": 30,
+                "transform": "yearsSince",
+                "error": "Your age means you cannot apply for the Pathways Employability Programme, which is for people aged 18 to 24. Check the date of birth is correct."
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/content",
+          "overrides": {
+            "fieldId": "age-eligibility-notice",
+            "variant": "inset",
+            "content": "Your age may make you ineligible for the Pathways Employability Programme, which is for people aged 18 to 24. You can still apply.",
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "demographic-information",
+                "targetFieldId": "applicant-dob",
+                "operator": "gte",
+                "value": "25",
+                "transform": "yearsSince"
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "demographic-information",
+                "targetFieldId": "applicant-dob",
+                "operator": "lte",
+                "value": "30",
+                "transform": "yearsSince"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/content",
+          "overrides": {
+            "fieldId": "under-18-notice",
+            "variant": "inset",
+            "content": "You can apply if you are 17, but you must be 18 before you start the job attachment part of the programme.",
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "demographic-information",
+                "targetFieldId": "applicant-dob",
+                "operator": "gte",
+                "value": "17",
+                "transform": "yearsSince"
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "demographic-information",
+                "targetFieldId": "applicant-dob",
+                "operator": "lt",
+                "value": "18",
+                "transform": "yearsSince"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-select",
+          "overrides": {
             "fieldId": "applicant-gender",
+            "label": "Gender",
             "options": [
               {
                 "label": "Female",
@@ -85,52 +148,140 @@
             ],
             "validations": {
               "required": {
-                "error": "Please select your gender",
-                "value": true
+                "value": true,
+                "error": "Gender is required"
               }
             }
           }
         },
         {
-          "ref": "components/generic-number",
+          "ref": "components/generic-text",
           "overrides": {
-            "hint": "Please enter your current age",
-            "label": "Age",
-            "fieldId": "applicant-age",
+            "fieldId": "applicant-gender-other",
+            "label": "Describe your gender",
             "validations": {
               "required": {
-                "error": "Please enter your age",
-                "value": true
+                "value": false
               }
-            }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "demographic-information",
+                "targetFieldId": "applicant-gender",
+                "operator": "equal",
+                "value": "other"
+              }
+            ]
           }
         },
         {
-          "ref": "components/date-of-birth",
+          "ref": "components/national-id-number",
           "overrides": {
-            "label": "Date of Birth",
-            "fieldId": "applicant-dob",
+            "fieldId": "national-registration-number",
+            "ui": {
+              "width": "medium"
+            },
             "validations": {
               "required": {
-                "error": "Enter your date of birth",
+                "value": true,
+                "error": "Barbados National Identification (ID) number is required"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "optionalIf",
+                "targetStepId": "demographic-information",
+                "targetFieldId": "passport-toggle",
+                "operator": "equal",
                 "value": true
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/show-hide",
+          "overrides": {
+            "fieldId": "passport-toggle",
+            "label": "Use passport number instead",
+            "hint": "If you don't have a Barbados National Identification (ID) number, you can use your passport number instead."
+          }
+        },
+        {
+          "ref": "components/passport-number",
+          "overrides": {
+            "fieldId": "applicant-passport-number",
+            "label": "Passport number",
+            "ui": {
+              "width": "medium"
+            },
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Passport number is required"
               },
-              "pastOrToday": {
-                "error": "Date of birth must be in the past",
+              "minLength": {
+                "value": 6,
+                "error": "Passport number must be at least 6 characters"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "demographic-information",
+                "targetFieldId": "passport-toggle",
+                "operator": "equal",
                 "value": true
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/content",
+          "overrides": {
+            "fieldId": "tamis-nis-notice",
+            "variant": "text",
+            "content": "You must give your TAMIS and National Insurance numbers before the programme starts. If you do not have them yet, leave them blank. The Employability Unit can help you get them."
+          }
+        },
+        {
+          "ref": "components/tamis-number",
+          "overrides": {
+            "fieldId": "applicant-tamis-number",
+            "label": "TAMIS number",
+            "hint": "Your tax number from the Barbados Revenue Authority (BRA)",
+            "ui": {
+              "width": "medium"
+            },
+            "validations": {
+              "required": {
+                "value": false
               }
             }
           }
         },
         {
-          "ref": "components/name",
+          "ref": "components/national-insurance-number",
           "overrides": {
-            "label": "Country of Birth",
-            "fieldId": "country-of-birth",
+            "fieldId": "applicant-nis-number",
+            "label": "National Insurance number",
+            "hint": "6 digits, with no spaces or dashes",
             "validations": {
               "required": {
-                "error": "Enter your country of birth",
-                "value": true
+                "value": false
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/country",
+          "overrides": {
+            "fieldId": "country-of-birth",
+            "label": "Country of birth",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Country of birth is required"
               }
             }
           }
@@ -138,8 +289,8 @@
         {
           "ref": "components/generic-radio",
           "overrides": {
-            "label": "Nationality",
             "fieldId": "applicant-nationality",
+            "label": "Nationality",
             "options": [
               {
                 "label": "Barbadian",
@@ -168,16 +319,39 @@
             ],
             "validations": {
               "required": {
-                "error": "Please select your nationality",
-                "value": true
+                "value": true,
+                "error": "Nationality is required"
               }
             }
           }
         },
         {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "applicant-nationality-other",
+            "label": "Tell us your nationality",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Your nationality is required"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "demographic-information",
+                "targetFieldId": "applicant-nationality",
+                "operator": "equal",
+                "value": "other"
+              }
+            ]
+          }
+        },
+        {
           "ref": "components/marital-status",
           "overrides": {
-            "label": "Marital Status",
+            "fieldId": "applicant-marital-status",
+            "label": "Marital status",
             "options": [
               {
                 "label": "Single",
@@ -198,295 +372,57 @@
             ],
             "validations": {
               "required": {
-                "error": "Please select your marital status",
-                "value": true
+                "value": true,
+                "error": "Marital status is required"
               }
             }
           }
         },
         {
-          "ref": "components/name",
+          "ref": "components/generic-text",
           "overrides": {
+            "fieldId": "applicant-religion",
             "label": "Religion",
-            "fieldId": "applicant-religion"
-          }
-        }
-      ]
-    },
-    {
-      "title": "Contact Information",
-      "stepId": "contact-information",
-      "elements": [
-        {
-          "ref": "components/address",
-          "overrides": {
-            "label": "Address",
-            "fieldId": "applicant-address",
             "validations": {
               "required": {
-                "error": "Enter your address",
-                "value": true
+                "value": false
               }
-            }
-          }
-        },
-        {
-          "ref": "components/parish",
-          "overrides": {
-            "label": "Parish",
-            "fieldId": "applicant-parish",
-            "options": [
-              {
-                "label": "Christ Church",
-                "value": "christ-church"
-              },
-              {
-                "label": "St. Andrew",
-                "value": "st-andrew"
-              },
-              {
-                "label": "St. George",
-                "value": "st-george"
-              },
-              {
-                "label": "St. James",
-                "value": "st-james"
-              },
-              {
-                "label": "St. John",
-                "value": "st-john"
-              },
-              {
-                "label": "St. Joseph",
-                "value": "st-joseph"
-              },
-              {
-                "label": "St. Lucy",
-                "value": "st-lucy"
-              },
-              {
-                "label": "St. Michael",
-                "value": "st-michael"
-              },
-              {
-                "label": "St. Peter",
-                "value": "st-peter"
-              },
-              {
-                "label": "St. Philip",
-                "value": "st-philip"
-              },
-              {
-                "label": "St. Thomas",
-                "value": "st-thomas"
-              }
-            ],
-            "validations": {
-              "required": {
-                "error": "Please select your parish",
-                "value": true
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/telephone",
-          "overrides": {
-            "fieldId": "applicant-telephone"
-          }
-        },
-        {
-          "ref": "components/email",
-          "overrides": {
-            "label": "Email Address",
-            "fieldId": "applicant-email",
-            "validations": {
-              "email": {
-                "error": "Enter a valid email address",
-                "value": true
-              },
-              "required": {
-                "error": "Enter your email address",
-                "value": true
-              }
+            },
+            "ui": {
+              "width": "medium"
             }
           }
         }
       ]
     },
     {
-      "title": "Current Status",
-      "stepId": "current-status",
-      "elements": [
+      "title": "Do you have the right to work in Barbados?",
+      "stepId": "right-to-work",
+      "behaviours": [
         {
-          "ref": "components/confirmation",
-          "overrides": {
-            "hint": "Select all that apply",
-            "label": "I am currently:",
-            "fieldId": "currently-employed-fulltime",
-            "options": [
-              {
-                "label": "Employed (Full-time)",
-                "value": "employed-fulltime"
-              }
-            ],
-            "validations": {
-              "required": {
-                "value": false
-              }
-            }
-          }
+          "type": "stepConditionalOn",
+          "targetStepId": "demographic-information",
+          "targetFieldId": "applicant-nationality",
+          "operator": "exists",
+          "value": true
         },
         {
-          "ref": "components/confirmation",
-          "overrides": {
-            "label": " ",
-            "fieldId": "currently-employed-parttime",
-            "options": [
-              {
-                "label": "Employed (Part-time)",
-                "value": "employed-parttime"
-              }
-            ],
-            "validations": {
-              "required": {
-                "value": false
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/confirmation",
-          "overrides": {
-            "label": " ",
-            "fieldId": "currently-self-employed",
-            "options": [
-              {
-                "label": "Self-employed",
-                "value": "self-employed"
-              }
-            ],
-            "validations": {
-              "required": {
-                "value": false
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/confirmation",
-          "overrides": {
-            "label": " ",
-            "fieldId": "currently-unemployed",
-            "options": [
-              {
-                "label": "Unemployed",
-                "value": "unemployed"
-              }
-            ],
-            "validations": {
-              "required": {
-                "value": false
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/confirmation",
-          "overrides": {
-            "label": " ",
-            "fieldId": "currently-in-school-fulltime",
-            "options": [
-              {
-                "label": "In School (Full-time)",
-                "value": "in-school-fulltime"
-              }
-            ],
-            "validations": {
-              "required": {
-                "value": false
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/confirmation",
-          "overrides": {
-            "label": " ",
-            "fieldId": "currently-in-school-parttime",
-            "options": [
-              {
-                "label": "In School (Part-time)",
-                "value": "in-school-parttime"
-              }
-            ],
-            "validations": {
-              "required": {
-                "value": false
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/name",
-          "overrides": {
-            "hint": "If none of the above apply, please describe your current status",
-            "label": "Other (please specify)",
-            "fieldId": "currently-other",
-            "validations": {
-              "required": {
-                "value": false
-              }
-            }
-          }
+          "type": "stepConditionalOn",
+          "targetStepId": "demographic-information",
+          "targetFieldId": "applicant-nationality",
+          "operator": "notEqual",
+          "value": "barbadian"
         }
-      ]
-    },
-    {
-      "title": "Required Information",
-      "stepId": "required-information",
+      ],
       "elements": [
-        {
-          "ref": "components/national-id-number",
-          "overrides": {
-            "ui": {
-              "width": "short"
-            },
-            "hint": "All information in this section is mandatory upon commencement of the programme. Assistance is available if you require help obtaining documentation.",
-            "fieldId": "national-registration-number",
-            "validations": {
-              "required": {
-                "error": "Barbados National Identification (ID) number is required",
-                "value": true
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/tamis-number",
-          "overrides": {
-            "ui": {
-              "width": "short"
-            },
-            "label": "TAMIS Number",
-            "fieldId": "applicant-tamis-number"
-          }
-        },
-        {
-          "ref": "components/national-insurance-number",
-          "overrides": {
-            "ui": {
-              "width": "short"
-            },
-            "label": "National Insurance Number (NIS)",
-            "fieldId": "applicant-nis-number"
-          }
-        },
         {
           "ref": "components/generic-radio",
           "overrides": {
-            "label": "Do you have an active bank account or credit union account?",
-            "fieldId": "has-bank-account",
+            "fieldId": "eligible-to-work-in-barbados",
+            "label": "Do you have the right to work in Barbados?",
+            "ui": {
+              "hideLabel": true
+            },
             "options": [
               {
                 "label": "Yes",
@@ -499,321 +435,48 @@
             ],
             "validations": {
               "required": {
-                "error": "Please indicate whether you have an active bank or credit union account",
-                "value": true
+                "value": true,
+                "error": "Select yes if you have the right to work in Barbados"
+              },
+              "pattern": {
+                "value": "^yes$",
+                "error": "You must have the right to work in Barbados to apply for this programme"
               }
             }
+          }
+        },
+        {
+          "ref": "components/content",
+          "overrides": {
+            "fieldId": "not-eligible-to-work-notice",
+            "variant": "warning",
+            "content": "You must have the right to work in Barbados to apply for the Pathways Employability Programme.\n\nIf you have questions, contact the Employability Unit at pathways@barbados.gov.bb or call (246) 535-3863.",
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "right-to-work",
+                "targetFieldId": "eligible-to-work-in-barbados",
+                "operator": "equal",
+                "value": "no"
+              }
+            ]
           }
         }
       ]
     },
     {
-      "title": "Academic Records & Employment History",
-      "stepId": "academic-and-employment",
+      "title": "Your contact details",
+      "stepId": "contact-information",
       "elements": [
         {
-          "ref": "components/additional-details",
+          "ref": "components/address",
           "overrides": {
-            "ui": {
-              "width": "long"
-            },
-            "hint": "Please list your qualifications below. Include the grade awarded, the Examining Body and the date awarded. E.g. Math CXC – Grade 2 – 2020 | or | BSc. Management (Upper Second Class Honours) – UWI Cave Hill – 2020",
-            "label": "Academic Qualifications",
-            "fieldId": "academic-qualifications",
+            "fieldId": "applicant-address",
+            "label": "Address line 1",
             "validations": {
               "required": {
-                "error": "Please list your academic qualifications",
-                "value": true
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/additional-details",
-          "overrides": {
-            "ui": {
-              "width": "long"
-            },
-            "hint": "Please list your employment history below. Include name of employer, the position and the start–end date. E.g. Chef – Hilton Resort Barbados – April 2019 – April 2021",
-            "label": "Employment History",
-            "fieldId": "employment-history",
-            "validations": {
-              "required": {
-                "error": "Please list your employment history",
-                "value": true
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/additional-details",
-          "overrides": {
-            "ui": {
-              "width": "long"
-            },
-            "hint": "Please list your job interests in order of preference (maximum 3). E.g. 1. Chef  2. Sales Clerk  3. Accounting",
-            "label": "Job Interests",
-            "fieldId": "job-interests",
-            "validations": {
-              "required": {
-                "error": "Please list your job interests",
-                "value": true
-              }
-            }
-          }
-        }
-      ]
-    },
-    {
-      "title": "Medical History",
-      "stepId": "medical-history",
-      "elements": [
-        {
-          "ref": "components/confirmation",
-          "overrides": {
-            "hint": "Are you suffering from any of the following medical conditions? Select all that apply. All medical information is handled in strict confidence and used solely for participant welfare and reasonable accommodation.",
-            "label": "Medical Conditions",
-            "fieldId": "medical-asthma",
-            "options": [
-              {
-                "label": "Asthma",
-                "value": "asthma"
-              }
-            ],
-            "validations": {
-              "required": {
-                "value": false
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/confirmation",
-          "overrides": {
-            "label": " ",
-            "fieldId": "medical-epilepsy",
-            "options": [
-              {
-                "label": "Epilepsy",
-                "value": "epilepsy"
-              }
-            ],
-            "validations": {
-              "required": {
-                "value": false
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/confirmation",
-          "overrides": {
-            "label": " ",
-            "fieldId": "medical-hypertension",
-            "options": [
-              {
-                "label": "Hypertension",
-                "value": "hypertension"
-              }
-            ],
-            "validations": {
-              "required": {
-                "value": false
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/confirmation",
-          "overrides": {
-            "label": " ",
-            "fieldId": "medical-diabetes",
-            "options": [
-              {
-                "label": "Diabetes",
-                "value": "diabetes"
-              }
-            ],
-            "validations": {
-              "required": {
-                "value": false
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/confirmation",
-          "overrides": {
-            "label": " ",
-            "fieldId": "medical-allergies",
-            "options": [
-              {
-                "label": "Allergies",
-                "value": "allergies"
-              }
-            ],
-            "validations": {
-              "required": {
-                "value": false
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/confirmation",
-          "overrides": {
-            "label": " ",
-            "fieldId": "medical-physical-disability",
-            "options": [
-              {
-                "label": "Physical Disability",
-                "value": "physical-disability"
-              }
-            ],
-            "validations": {
-              "required": {
-                "value": false
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/confirmation",
-          "overrides": {
-            "label": " ",
-            "fieldId": "medical-learning-disability",
-            "options": [
-              {
-                "label": "Learning Disability",
-                "value": "learning-disability"
-              }
-            ],
-            "validations": {
-              "required": {
-                "value": false
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/confirmation",
-          "overrides": {
-            "label": " ",
-            "fieldId": "medical-behavioural-challenges",
-            "options": [
-              {
-                "label": "Behavioural Challenges",
-                "value": "behavioural-challenges"
-              }
-            ],
-            "validations": {
-              "required": {
-                "value": false
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/confirmation",
-          "overrides": {
-            "label": " ",
-            "fieldId": "medical-mental-health",
-            "options": [
-              {
-                "label": "Mental Health Challenges",
-                "value": "mental-health-challenges"
-              }
-            ],
-            "validations": {
-              "required": {
-                "value": false
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/confirmation",
-          "overrides": {
-            "label": " ",
-            "fieldId": "medical-none",
-            "options": [
-              {
-                "label": "None",
-                "value": "none"
-              }
-            ],
-            "validations": {
-              "required": {
-                "value": false
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/name",
-          "overrides": {
-            "label": "Other medical condition (please specify)",
-            "fieldId": "medical-other",
-            "validations": {
-              "required": {
-                "value": false
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/additional-details",
-          "overrides": {
-            "ui": {
-              "width": "long"
-            },
-            "hint": "What medication(s) do you take, if any?",
-            "label": "Current Medications",
-            "fieldId": "current-medications"
-          }
-        }
-      ]
-    },
-    {
-      "title": "Emergency Contact Information",
-      "stepId": "emergency-contact",
-      "elements": [
-        {
-          "ref": "components/first-name",
-          "overrides": {
-            "label": "Emergency Contact First Name",
-            "fieldId": "emergency-first-name",
-            "validations": {
-              "required": {
-                "error": "Enter the emergency contact's first name",
-                "value": true
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/last-name",
-          "overrides": {
-            "label": "Emergency Contact Last Name",
-            "fieldId": "emergency-last-name",
-            "validations": {
-              "required": {
-                "error": "Enter the emergency contact's last name",
-                "value": true
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/name",
-          "overrides": {
-            "hint": "E.g. parent, grand-parent, guardian",
-            "label": "Relationship to Applicant",
-            "fieldId": "emergency-relationship",
-            "validations": {
-              "required": {
-                "error": "Enter your relationship to this contact",
-                "value": true
+                "value": true,
+                "error": "Address line 1 is required"
               }
             }
           }
@@ -821,20 +484,24 @@
         {
           "ref": "components/address",
           "overrides": {
-            "hint": "Leave blank if the same as your address",
-            "label": "Emergency Contact Address (if different from above)",
-            "fieldId": "emergency-address"
+            "fieldId": "applicant-address-line-2",
+            "label": "Address line 2",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            }
           }
         },
         {
-          "ref": "components/telephone",
+          "ref": "components/parish",
           "overrides": {
-            "label": "Emergency contact telephone number",
-            "fieldId": "emergency-telephone",
+            "fieldId": "applicant-parish",
+            "label": "Parish",
             "validations": {
               "required": {
-                "error": "Emergency contact telephone number is required",
-                "value": true
+                "value": true,
+                "error": "Parish is required"
               }
             }
           }
@@ -842,12 +509,48 @@
         {
           "ref": "components/email",
           "overrides": {
-            "label": "Emergency Contact Email Address",
-            "fieldId": "emergency-email",
+            "fieldId": "applicant-email",
+            "label": "Email address",
             "validations": {
+              "required": {
+                "value": true,
+                "error": "Email address is required"
+              },
               "email": {
-                "error": "Enter a valid email address",
-                "value": true
+                "value": true,
+                "error": "Enter an email address in the correct format, like name@example.com"
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/telephone",
+          "overrides": {
+            "fieldId": "applicant-telephone",
+            "label": "Telephone number",
+            "ui": {
+              "width": "medium"
+            },
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Telephone number is required"
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/telephone",
+          "overrides": {
+            "fieldId": "applicant-other-telephone",
+            "label": "Other telephone number",
+            "hint": "",
+            "ui": {
+              "width": "medium"
+            },
+            "validations": {
+              "required": {
+                "value": false
               }
             }
           }
@@ -855,49 +558,768 @@
       ]
     },
     {
-      "title": "Additional Information",
-      "stepId": "additional-information",
+      "title": "Your school or work",
+      "stepId": "current-status",
+      "elements": [
+        {
+          "ref": "components/generic-checkbox",
+          "overrides": {
+            "fieldId": "applicant-current-status",
+            "label": "What are you doing at the moment?",
+            "hint": "Select all that apply.",
+            "options": [
+              {
+                "label": "Working full-time",
+                "value": "working-full-time"
+              },
+              {
+                "label": "Working part-time",
+                "value": "working-part-time"
+              },
+              {
+                "label": "Self-employed",
+                "value": "self-employed"
+              },
+              {
+                "label": "Unemployed",
+                "value": "unemployed"
+              },
+              {
+                "label": "At school full-time",
+                "value": "at-school-full-time"
+              },
+              {
+                "label": "At school part-time",
+                "value": "at-school-part-time"
+              },
+              {
+                "label": "Other",
+                "value": "other"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "What you are doing at the moment is required"
+              },
+              "exclusiveGroups": {
+                "value": [
+                  [
+                    "unemployed"
+                  ],
+                  [
+                    "working-full-time",
+                    "working-part-time",
+                    "self-employed"
+                  ]
+                ],
+                "error": "Select 'Unemployed', or select 'Working full-time', 'Working part-time' or 'Self-employed', not both"
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "current-status-other",
+            "label": "Tell us what you are doing",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "What you are doing is required"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "current-status",
+                "targetFieldId": "applicant-current-status",
+                "operator": "in",
+                "value": [
+                  "other"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "has-bank-account",
+            "label": "Do you have an active bank or credit union account?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select yes if you have an active bank or credit union account"
+              }
+            },
+            "hint": "Your stipend is paid into a bank or credit union account. If you do not have one now, you will need to get one before you can receive the stipend."
+          }
+        }
+      ]
+    },
+    {
+      "title": "Your qualifications",
+      "stepId": "has-qualifications-check",
       "elements": [
         {
           "ref": "components/generic-radio",
           "overrides": {
-            "label": "How did you hear about the Pathways Employability Programme?",
-            "fieldId": "heard-about-pathways",
+            "fieldId": "has-qualifications",
+            "label": "Do you have any qualifications?",
             "options": [
               {
-                "label": "Division of Youth Affairs Website",
-                "value": "dya-website"
+                "label": "Yes",
+                "value": "yes"
               },
               {
-                "label": "Division of Youth Affairs Facebook",
-                "value": "dya-facebook"
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select yes if you have any qualifications"
+              }
+            },
+            "hint": "For example, CXC subjects, a certificate, a diploma or a degree"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Your qualification details",
+      "stepId": "qualifications",
+      "elements": [
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "hint": "For example, Maths or BSc Management",
+            "label": "Subject or name",
+            "fieldId": "subject",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Subject or name is required"
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "hint": "For example, CXC or UWI Cave Hill",
+            "label": "Who awarded it",
+            "fieldId": "examining-body",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Enter who awarded the qualification"
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "hint": "For example, grade 2, pass, competent or upper second class honours. If you do not have your results yet, enter 'pending'.",
+            "label": "Grade",
+            "fieldId": "grade",
+            "validations": {
+              "required": {
+                "error": "Grade is required",
+                "value": true
+              }
+            },
+            "ui": {
+              "width": "medium"
+            }
+          }
+        },
+        {
+          "ref": "components/generic-number",
+          "overrides": {
+            "ui": {
+              "width": "short"
+            },
+            "label": "Year awarded",
+            "fieldId": "year",
+            "validations": {
+              "required": {
+                "error": "Year awarded is required",
+                "value": true
+              },
+              "maxYear": {
+                "error": "Year awarded cannot be in the future",
+                "currentYear": true
+              },
+              "minYear": {
+                "value": 1990,
+                "error": "Year awarded must be 1990 or later"
+              },
+              "pattern": {
+                "value": "^\\d{4}$",
+                "error": "Enter the year awarded as 4 digits, like 2020"
+              }
+            },
+            "hint": "For example, 2020"
+          }
+        }
+      ],
+      "behaviours": [
+        {
+          "type": "repeatable",
+          "min": 1,
+          "max": 10,
+          "addAnotherLabel": "Do you want to add another qualification?",
+          "instanceLabel": "Qualification"
+        },
+        {
+          "type": "stepConditionalOn",
+          "targetStepId": "has-qualifications-check",
+          "targetFieldId": "has-qualifications",
+          "operator": "equal",
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "title": "Jobs you have had",
+      "stepId": "has-jobs-check",
+      "elements": [
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "has-jobs",
+            "label": "Have you had a job before?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
               },
               {
-                "label": "Division of Youth Affairs Instagram",
-                "value": "dya-instagram"
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select yes if you have had a job before"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "Your job details",
+      "stepId": "jobs",
+      "elements": [
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "employer",
+            "label": "Employer",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Employer is required"
+              }
+            },
+            "hint": "For example, Hilton Resort Barbados"
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "job-title",
+            "label": "Job title",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Job title is required"
+              }
+            },
+            "hint": "For example, chef",
+            "ui": {
+              "width": "medium"
+            }
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "start-date",
+            "label": "Start date",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Start date is required"
+              }
+            },
+            "hint": "For example, April 2019",
+            "ui": {
+              "width": "medium"
+            }
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "end-date",
+            "label": "End date",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            },
+            "hint": "Leave blank if you still work there",
+            "ui": {
+              "width": "medium"
+            }
+          }
+        }
+      ],
+      "behaviours": [
+        {
+          "type": "repeatable",
+          "min": 1,
+          "max": 10,
+          "addAnotherLabel": "Do you want to add another job?",
+          "instanceLabel": "Job"
+        },
+        {
+          "type": "stepConditionalOn",
+          "targetStepId": "has-jobs-check",
+          "targetFieldId": "has-jobs",
+          "operator": "equal",
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "title": "What jobs are you interested in?",
+      "stepId": "job-interests",
+      "elements": [
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "job-interest-1",
+            "label": "First choice",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "First choice is required"
+              }
+            },
+            "ui": {
+              "width": "medium"
+            },
+            "hint": "List up to 3, starting with the one you want most. For example, chef, sales clerk or accountant."
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "job-interest-2",
+            "label": "Second choice",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            },
+            "ui": {
+              "width": "medium"
+            }
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "job-interest-3",
+            "label": "Third choice",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            },
+            "ui": {
+              "width": "medium"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "Your health",
+      "stepId": "medical-history",
+      "elements": [
+        {
+          "ref": "components/content",
+          "overrides": {
+            "fieldId": "health-privacy",
+            "variant": "text",
+            "content": "Only authorised programme staff will see this. They use it to look after your welfare, make reasonable adjustments for you and manage risks. They will not share it without your permission, unless the law requires them to."
+          }
+        },
+        {
+          "ref": "components/generic-checkbox",
+          "overrides": {
+            "fieldId": "medical-conditions",
+            "label": "Do you have any of these?",
+            "hint": "Select all that apply.",
+            "options": [
+              {
+                "label": "Asthma",
+                "value": "asthma"
               },
               {
-                "label": "Youth Commissioner / Ministry Staff",
+                "label": "Epilepsy",
+                "value": "epilepsy"
+              },
+              {
+                "label": "High blood pressure (hypertension)",
+                "value": "hypertension"
+              },
+              {
+                "label": "Diabetes",
+                "value": "diabetes"
+              },
+              {
+                "label": "Allergies",
+                "value": "allergies"
+              },
+              {
+                "label": "A physical disability",
+                "value": "physical-disability"
+              },
+              {
+                "label": "A learning disability",
+                "value": "learning-disability"
+              },
+              {
+                "label": "Behavioural challenges",
+                "value": "behavioural-challenges"
+              },
+              {
+                "label": "Mental health challenges",
+                "value": "mental-health-challenges"
+              },
+              {
+                "label": "Other",
+                "value": "other"
+              },
+              {
+                "label": "None of these",
+                "value": "none"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select any medical conditions you have, or select None of these"
+              },
+              "exclusiveGroups": {
+                "value": [
+                  [
+                    "none"
+                  ],
+                  [
+                    "asthma",
+                    "epilepsy",
+                    "hypertension",
+                    "diabetes",
+                    "allergies",
+                    "physical-disability",
+                    "learning-disability",
+                    "behavioural-challenges",
+                    "mental-health-challenges",
+                    "other"
+                  ]
+                ],
+                "error": "Select 'None of these', or select your medical conditions, not both"
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/additional-details",
+          "overrides": {
+            "fieldId": "medical-other",
+            "label": "Tell us about the condition",
+            "ui": {
+              "width": "long"
+            },
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Tell us about the condition"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "medical-history",
+                "targetFieldId": "medical-conditions",
+                "operator": "in",
+                "value": [
+                  "other"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/additional-details",
+          "overrides": {
+            "fieldId": "current-medications",
+            "label": "List any medication you take",
+            "ui": {
+              "width": "long"
+            },
+            "validations": {
+              "required": {
+                "value": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "Your emergency contact",
+      "stepId": "emergency-contact",
+      "elements": [
+        {
+          "ref": "components/first-name",
+          "overrides": {
+            "fieldId": "emergency-first-name",
+            "label": "First name",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "First name is required"
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/last-name",
+          "overrides": {
+            "fieldId": "emergency-last-name",
+            "label": "Last name",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Last name is required"
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "emergency-relationship",
+            "label": "What is their relationship to you?",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Their relationship to you is required"
+              }
+            },
+            "hint": "For example, parent, grandparent or guardian"
+          }
+        },
+        {
+          "ref": "components/telephone",
+          "overrides": {
+            "fieldId": "emergency-telephone",
+            "label": "Telephone number",
+            "ui": {
+              "width": "medium"
+            },
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Telephone number is required"
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/telephone",
+          "overrides": {
+            "fieldId": "emergency-other-telephone",
+            "label": "Other telephone number",
+            "hint": "",
+            "ui": {
+              "width": "medium"
+            },
+            "validations": {
+              "required": {
+                "value": false
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/email",
+          "overrides": {
+            "fieldId": "emergency-email",
+            "label": "Email address",
+            "validations": {
+              "required": {
+                "value": false
+              },
+              "email": {
+                "value": true,
+                "error": "Enter an email address in the correct format, like name@example.com"
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "emergency-same-address",
+            "label": "Is their address the same as yours?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select yes if their address is the same as yours"
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/address",
+          "overrides": {
+            "fieldId": "emergency-address",
+            "label": "Address line 1",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Address line 1 is required"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "emergency-contact",
+                "targetFieldId": "emergency-same-address",
+                "operator": "equal",
+                "value": "no"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/address",
+          "overrides": {
+            "fieldId": "emergency-address-line-2",
+            "label": "Address line 2",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "emergency-contact",
+                "targetFieldId": "emergency-same-address",
+                "operator": "equal",
+                "value": "no"
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/parish",
+          "overrides": {
+            "fieldId": "emergency-parish",
+            "label": "Parish",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Parish is required"
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "emergency-contact",
+                "targetFieldId": "emergency-same-address",
+                "operator": "equal",
+                "value": "no"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "How did you hear about Pathways?",
+      "stepId": "additional-information",
+      "elements": [
+        {
+          "ref": "components/generic-select",
+          "overrides": {
+            "fieldId": "heard-about-pathways",
+            "label": "How did you hear about Pathways?",
+            "ui": {
+              "hideLabel": true,
+              "width": "medium"
+            },
+            "options": [
+              {
+                "label": "Social media",
+                "value": "dya-social-media"
+              },
+              {
+                "label": "A youth commissioner or Ministry staff",
                 "value": "youth-commissioner-staff"
               },
               {
-                "label": "Advertisement (i.e. Radio/Television)",
+                "label": "An advert on radio or television",
                 "value": "advertisement"
               },
               {
-                "label": "Brochure/Flyer",
+                "label": "A brochure or flyer",
                 "value": "brochure-flyer"
               },
               {
-                "label": "Email Promotion",
+                "label": "An email",
                 "value": "email-promotion"
               },
               {
-                "label": "Family member",
+                "label": "A family member",
                 "value": "family-member"
               },
               {
-                "label": "Friend",
+                "label": "A friend",
                 "value": "friend"
               },
               {
@@ -907,49 +1329,86 @@
             ],
             "validations": {
               "required": {
-                "error": "Please tell us how you heard about the programme",
-                "value": true
-              }
-            }
-          }
-        }
-      ]
-    },
-    {
-      "title": "Publicity Consent",
-      "stepId": "publicity-consent",
-      "elements": [
-        {
-          "ref": "components/confirmation",
-          "overrides": {
-            "hint": "There may be cases where your photo is taken for marketing and promotional purposes. Your photo/video/story may be used in printed marketing materials, on social media pages, in the media, in advertising, and by partner organisations promoting the work of the Division of Youth Affairs, for up to three years. You may withdraw consent at any time by contacting mysce.pti@barbados.gov.bb.\n\nI understand my right to ask to see any information held about me by the Division of Youth Affairs. I understand that while the Division of Youth Affairs will make every effort to ensure all media coverage is positive, it does not have final control over how a journalist or social media user may portray me.",
-            "label": "Publicity Consent",
-            "fieldId": "publicity-consent-give",
-            "options": [
-              {
-                "label": "I give consent for my photo, video or written case study to be used for marketing and promotional purposes",
-                "value": "consent-given"
-              }
-            ],
-            "validations": {
-              "required": {
-                "error": "Please indicate your publicity consent preference",
-                "value": true
+                "value": true,
+                "error": "How you heard about Pathways is required"
               }
             }
           }
         },
         {
-          "ref": "components/confirmation",
+          "ref": "components/generic-text",
           "overrides": {
-            "label": " ",
-            "fieldId": "publicity-consent-decline",
-            "options": [
+            "fieldId": "heard-about-pathways-other",
+            "label": "Tell us how you heard about it",
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "How you heard about it is required"
+              }
+            },
+            "behaviours": [
               {
-                "label": "I do not give consent",
-                "value": "consent-declined"
+                "type": "fieldConditionalOn",
+                "targetStepId": "additional-information",
+                "targetFieldId": "heard-about-pathways",
+                "operator": "equal",
+                "value": "other"
               }
             ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Photos, videos and stories",
+      "stepId": "publicity-consent",
+      "elements": [
+        {
+          "ref": "components/content",
+          "overrides": {
+            "fieldId": "informed-consent-notice",
+            "variant": "text",
+            "content": "The Division of Youth Affairs, Prime Minister's Office, will use the information you provide solely for the purposes of planning, evaluating, and improving its programmes and initiatives. By completing this form, you consent to the collection and use of your responses for these purposes. You may withdraw your consent at any time by contacting the Ministry. All information collected will be treated with the utmost confidentiality and used only in accordance with applicable data protection and privacy standards."
+          }
+        },
+        {
+          "ref": "components/content",
+          "overrides": {
+            "fieldId": "data-protection-notice",
+            "variant": "text",
+            "content": "You have the right to ask to see any information the Division of Youth Affairs holds about you. The Division will give you this information in line with Barbados data protection law.\n\nThe Division will only share your information with other organisations if you agree, or if the law requires it.\n\nTo withdraw your consent, ask to see your information or ask a question about your application, contact the Employability Unit:\n\n- Telephone: (246) 535-3863\n- Email: pathways@barbados.gov.bb\n\nThe Unit's staff are Ms Elizabeth Bowen (Programme Coordinator), Mrs Shemeika Williams and Mr Liam Parris-Bowen."
+          }
+        },
+        {
+          "ref": "components/content",
+          "overrides": {
+            "fieldId": "publicity-uses",
+            "variant": "text",
+            "content": "During the programme, the Division of Youth Affairs may take photos or videos of you, or write about your experience. It may use them:\n\n- in leaflets and other printed materials\n- on the Division of Youth Affairs social media pages\n- in newspapers or on TV\n- in its printed or online advertising\n- in a marketing campaign or appeal. If it is about you, the Division will contact you first.\n- through other organisations that promote its work, such as schools, colleges, funders and private businesses\n- in materials promoting King’s Trust Group and the Division of Youth Affairs\n\nThe Division will use them for up to 3 years. To ask it to stop, email mysce.pti@barbados.gov.bb.\n\nThe Division tries to make sure all coverage of you is positive, but it cannot control how a journalist or social media user shows you."
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "publicity-consent",
+            "label": "Do you agree to the Division using your photo, video or story?",
+            "options": [
+              {
+                "label": "Yes, I agree",
+                "value": "yes"
+              },
+              {
+                "label": "No, I do not agree",
+                "value": "no"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Select whether you agree to the Division using your photo, video or story"
+              }
+            },
+            "hint": "Your answer will not affect your application."
           }
         }
       ]
@@ -971,8 +1430,8 @@
             ],
             "validations": {
               "required": {
-                "error": "You must confirm the declaration to continue.",
-                "value": true
+                "value": true,
+                "error": "You must confirm the declaration to continue."
               }
             }
           }
@@ -980,21 +1439,21 @@
       ]
     },
     {
-      "title": "Application Submitted",
+      "title": "Application submitted",
       "stepId": "submission-confirmation",
       "elements": [],
-      "markdownContent": "## What happens next\n\nThank you for applying to the Pathways Employability Programme. We have received your application and you will receive a confirmation email at the address you provided. If you have any questions, please contact the Employability Unit at pathways@barbados.gov.bb or call (246) 535-3863."
+      "markdownContent": "We have sent you a confirmation email.\n\n## What happens next\n\nAn officer from the Employability Unit will call you to arrange a screening interview. This is to check the programme is right for you. You do not need to bring any documents.\n\nInterviews take place before the programme starts. If you are accepted, an officer will call you to let you know.\n\nMake sure you can be reached on the telephone number you gave us.\n\n## If you need help\n\nContact the Employability Unit:\n\n- Telephone: (246) 535-3863\n- Email: pathways@barbados.gov.bb\n\nHave your reference number ready when you contact them."
     }
   ],
-  "title": "Pathways Employability Programme: Application Form (2026)",
+  "title": "Apply for the Pathways Employability Programme",
   "formId": "pathways-employability-programme-application-2026",
   "createdAt": "2026-01-01T00:00:00Z",
-  "updatedAt": "2026-11-16T10:49:46.798Z",
+  "updatedAt": "2026-12-17T13:11:45.000Z",
   "processors": [
     {
       "type": "email",
       "config": {
-        "subject": "Your Pathways Employability Programme Application Has Been Received",
+        "subject": "We have received your Pathways Employability Programme application",
         "recipientField": "contact-information.applicant-email"
       }
     }
