@@ -17,6 +17,7 @@ If this file conflicts in a merge, don't resolve it by hand: run `pnpm adr-index
 | ADR | Decision |
 | --- | --- |
 | [0142](0142-form-recipes-live-in-the-api-v2-database.md) | Form recipes live in the api_v2 database |
+| [0147](0147-content-is-written-in-prod-and-copied-down.md) | Content is written in prod and copied down to staging and sandbox |
 
 ## Accepted
 
@@ -146,7 +147,6 @@ If this file conflicts in a merge, don't resolve it by hand: run `pnpm adr-index
 | [0144](0144-tests-check-behaviour-at-the-cheapest-layer-that-can-see-it.md) | Tests check behaviour at the cheapest layer that can see it |
 | [0145](0145-the-preview-token-shows-a-reviewer-a-live-pages-open-change.md) | The preview token shows a reviewer a live page's open change |
 | [0146](0146-landing-shows-an-api-v2-outage-never-the-static-markdown.md) | Landing shows an api_v2 outage, never the static markdown |
-| [0147](0147-content-is-written-in-prod-and-copied-down.md) | Content is written in prod and copied down to staging and sandbox (proposed) |
 
 ## Superseded
 
