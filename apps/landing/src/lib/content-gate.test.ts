@@ -26,6 +26,7 @@ describe('gateOnContentUrl with VITE_API_V2_URL set', () => {
     v2Mocks.getApiV2Page.mockResolvedValue(page('public'))
     await expect(gateOnContentUrl(NIS, PUBLIC)).resolves.toEqual({
       serviceLevel: 'public',
+      contentSource: 'api_v2',
     })
     expect(v2Mocks.getApiV2Page).toHaveBeenCalledWith({ data: `/${NIS}` })
   })
@@ -34,7 +35,7 @@ describe('gateOnContentUrl with VITE_API_V2_URL set', () => {
     v2Mocks.getApiV2Page.mockResolvedValue(page('preview'))
     await expect(
       gateOnContentUrl(NIS, { level: 'preview', serviceStatuses: [] }),
-    ).resolves.toEqual({ serviceLevel: 'preview' })
+    ).resolves.toEqual({ serviceLevel: 'preview', contentSource: 'api_v2' })
   })
 
   it('ignores the service_status overlay: the page row decides', async () => {
@@ -44,7 +45,16 @@ describe('gateOnContentUrl with VITE_API_V2_URL set', () => {
         level: 'public',
         serviceStatuses: [[NIS, 'disabled']],
       }),
-    ).resolves.toEqual({ serviceLevel: 'public' })
+    ).resolves.toEqual({ serviceLevel: 'public', contentSource: 'api_v2' })
+  })
+
+  // #3211: the tool's `x-content-source` names a kept copy.
+  it('gives a page the cache kept after a failure as api_v2-stale', async () => {
+    v2Mocks.getApiV2Page.mockResolvedValue({ ...page('public'), stale: true })
+    await expect(gateOnContentUrl(NIS, PUBLIC)).resolves.toEqual({
+      serviceLevel: 'public',
+      contentSource: 'api_v2-stale',
+    })
   })
 
   // The catch-all's classification (#4044): a `static-fallback` miss is a
@@ -80,7 +90,7 @@ describe('gateOnContentUrl with VITE_API_V2_URL unset', () => {
     vi.stubEnv('VITE_API_V2_URL', '')
     await expect(
       gateOnContentUrl('business-trade/crop-over-permits', PUBLIC),
-    ).resolves.toEqual({ serviceLevel: 'public' })
+    ).resolves.toEqual({ serviceLevel: 'public', contentSource: 'static' })
     await expect(
       gateOnContentUrl('business-trade/crop-over-permits', {
         level: 'public',

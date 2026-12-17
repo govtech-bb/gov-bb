@@ -1,6 +1,7 @@
 import { createFileRoute, Outlet } from '@tanstack/react-router'
 import { PageShell } from '../../../components/PageShell'
 import { gateOnContentUrl } from '@/lib/content-gate'
+import { toolHeaders } from '@/lib/tool-source'
 import { META } from './-meta'
 
 // Layout for the Find an emergency shelter pages: provides the page chrome
@@ -14,6 +15,7 @@ export const Route = createFileRoute(
 )({
   staticData: { breadcrumbMode: 'location' },
   beforeLoad: ({ context }) => gateOnContentUrl(META.url, context),
+  headers: ({ match }) => toolHeaders(match.context.contentSource),
   component: () => (
     <PageShell>
       <Outlet />
