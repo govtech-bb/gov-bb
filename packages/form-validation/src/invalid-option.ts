@@ -69,7 +69,8 @@ function message(field: Primitive): string {
 
 /**
  * The error for an answer that is not one of a choice field's options, or
- * `null` when the answer is listed, blank, or the field has no options (#3666).
+ * `null` when the answer is listed, blank, or the field is not a choice field
+ * (#3666). A choice field with no options refuses every answer.
  * Browsers only offer listed options, so this meets a hand-made submission or
  * a draft saved before an option was renamed or removed.
  */

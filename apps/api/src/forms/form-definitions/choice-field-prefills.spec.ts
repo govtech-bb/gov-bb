@@ -10,12 +10,18 @@ import {
 import { parishValue } from "@/geocode/geocode-result";
 
 // #3666: a choice field's answer must be one of its options, on the browser
-// and on the API. Two values reach a choice field without the applicant
-// picking them: a recipe's `defaultValue`, and the parish an address lookup
-// fills from the geocoder. If either were off the list, every applicant on
-// that form would be refused with no way to pick it, so pin both on the
-// hydrated recipes (options can come from the registry, not the recipe).
+// and on the API. Some values reach a choice field without the applicant
+// picking them: a recipe's `defaultValue`, the parish an address lookup fills
+// from the geocoder, and the parish the API fills from the coordinate before
+// validating (catchment routing, parish-boundaries.geojson). If any were off
+// the list, every applicant on that form would be refused with no way to pick
+// it, so pin them on the hydrated recipes (options can come from the
+// registry, not the recipe).
 const RECIPES_DIR = path.resolve(__dirname, "recipes");
+const PARISH_BOUNDARIES = path.resolve(
+  __dirname,
+  "../../catchment/parish-boundaries.geojson",
+);
 
 const PARISH_NAMES = [
   "Christ Church",
@@ -70,9 +76,15 @@ describe("values the platform writes into choice fields (#3666)", () => {
     expect(offList).toEqual([]);
   });
 
-  it("every parish the geocoder can write is an option of the field it fills", () => {
-    const values = PARISH_NAMES.map(parishValue);
-    expect(values).not.toContain("");
+  it("every parish the geocoder or the boundaries can write is an option of the field it fills", () => {
+    const geocoded = PARISH_NAMES.map(parishValue);
+    expect(geocoded).not.toContain("");
+    const bounded = (
+      JSON.parse(fs.readFileSync(PARISH_BOUNDARIES, "utf8")) as {
+        features: { properties: { parish: string } }[];
+      }
+    ).features.map((f) => f.properties.parish);
+    const values = [...new Set([...geocoded, ...bounded])];
 
     const filled = hydrated.flatMap((form) =>
       form.steps.flatMap((step) =>
