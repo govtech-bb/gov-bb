@@ -24,9 +24,13 @@ export class S3SnapshotBucket implements SnapshotBucket {
     });
   }
 
-  async get({ bucket, key }: BucketAddress): Promise<string> {
+  async get({ bucket, key, versionId }: BucketAddress): Promise<string> {
     const object = await this.client.send(
-      new GetObjectCommand({ Bucket: bucket, Key: key }),
+      new GetObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        ...(versionId ? { VersionId: versionId } : {}),
+      }),
     );
     if (!object.Body) throw new Error(`s3://${bucket}/${key} is empty`);
     return object.Body.transformToString("utf8");

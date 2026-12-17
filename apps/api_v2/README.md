@@ -801,7 +801,11 @@ form recipes and a collection's field list.
    ```
 
    `--from` also takes an https address or `s3://<bucket>/<key>`, and
-   `--out` takes `s3://<bucket>/<key>` too. The one JSON line it prints is the
+   `--out` takes `s3://<bucket>/<key>` too (and is required in production,
+   where stdout is the task's log). `?versionId=<id>` on a bucket address
+   reads an earlier snapshot, which is how a copy is undone. `--expect
+   <hash>` makes the copy refuse unless the snapshot is the one a dry run
+   reported on. The one JSON line it prints is the
    record of the run: how many categories, pages, redirects and records it
    created, updated, deleted and left alone, how many pending revisions it
    removed, and anything it skipped. A second run of the same snapshot
@@ -809,7 +813,9 @@ form recipes and a collection's field list.
 
 `CONTENT_COPIED_FROM=prod` marks an environment as a copy. Staging and
 sandbox set it; **prod never does**. Without it `import-content` refuses, so
-nothing can be copied over prod, and with it `export-content` refuses. The
+a copy cannot land on prod by mistake, and with it `export-content` refuses.
+It is a guard against mistakes, not against someone who can start tasks in
+prod with their own settings or reach its database. The
 editor shows a notice on every screen where it is set.
 
 Deployed, neither command is typed by hand. Each environment has a task
@@ -825,7 +831,7 @@ Neither command migrates, and both refuse a database that is behind their
 build: the API migrates its own database when it starts. They read only the
 database settings and `CONTENT_COPIED_FROM` (`parseCopyConfig`), so a copy
 task holds the database secret and no other. The import gives each statement
-a minute and the whole run fifteen, because it holds the content tables
+a minute and the whole run nine, because it holds the content tables
 against writes until it commits.
 
 Locally, `pnpm --filter @govtech-bb/api-v2 export-content` and

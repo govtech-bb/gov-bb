@@ -48,13 +48,20 @@ copy replaces.**
    today.
 5. **The copy replaces the target's content.** It creates what is missing,
    updates what differs, deletes what the snapshot lacks and removes the
-   target's pending revisions, in one transaction. The history records each
+   target's pending revisions, in one transaction. Deleting a page takes its
+   revision history with it, so a page the copy removes loses that history
+   in the target. The history records each
    change as `system`, and the command prints one JSON line that is the
    record of the run. A dry run is available.
 6. **One variable marks a copy.** `CONTENT_COPIED_FROM=prod` is set in
    staging and sandbox and never in prod. `import-content` refuses to run
-   without it, and refuses a snapshot from anywhere else, so nothing can be
-   copied over prod. `export-content` refuses to run where it is set. The
+   without it, and refuses a snapshot from anywhere else, so a copy cannot
+   land on prod by mistake. `export-content` refuses to run where it is set.
+   This guards against mistakes, not against a person who can start tasks
+   in prod with their own command and settings, or reach its database: they
+   can write to prod without these commands. Making the export task unable
+   to write at all needs a read-only database user for it, which is not
+   built. The
    editor reads it from `GET /editor/me` and tells everyone that what they
    save there will be replaced.
 7. **The schema still moves up.** Migrations and collection field lists
@@ -88,7 +95,15 @@ copy replaces.**
   should get drafts too is switched on in alpha-infra if the team wants it.
 - **How the snapshot crosses accounts.** Prod's task writes the snapshot to
   a bucket in prod (`--out s3://...`) that staging's and sandbox's tasks may
-  only read (`--from s3://...`). Built in alpha-infra, not yet applied.
+  only read (`--from s3://...`), and that nothing but the export task may
+  write. The import trusts what it is pointed at: `--from` takes any file,
+  https address or bucket address, so whoever can start the import in
+  staging or sandbox can apply any snapshot that says it is from prod. That
+  is accepted for environments whose content is a disposable copy.
+- **Records the target refuses.** A record the target's collection will not
+  accept is reported and left as it was, and the run still succeeds. Whether
+  that should raise an alarm is open: it is common, because code reaches
+  staging before prod, and it leaves that record quietly stale.
 - **How often.** On demand first, then on a schedule once the team has
   watched a few runs.
 - **Form recipes.** ADR 0142 moves recipes into the same database, and a

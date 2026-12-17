@@ -3,8 +3,9 @@
 # Run it by hand from main. It starts that environment's content import task
 # (alpha-infra modules/api-v2-content-copy) and waits for it. The task reads
 # the snapshot prod's export wrote and makes the environment's content match
-# it, replacing whatever was saved there. It cannot touch prod: the import
-# refuses anywhere CONTENT_COPIED_FROM is not set, and prod never sets it.
+# it, replacing whatever was saved there. It has no access to prod, and the
+# import refuses anywhere CONTENT_COPIED_FROM is not set, which prod never
+# sets.
 #
 # It is a dry run unless "apply" is ticked. A dry run reports what a copy
 # would change and writes nothing.
@@ -29,6 +30,10 @@ on:
         description: Apply the copy. Leave unticked for a dry run that writes nothing.
         type: boolean
         default: false
+      expect:
+        description: With apply, the snapshot hash the dry run printed. The copy refuses if the snapshot has changed since.
+        type: string
+        required: false
 
 permissions:
   id-token: write # assume the deploy role via OIDC
@@ -55,6 +60,7 @@ jobs:
       TASK_FAMILY: api-v2-content-import-${{ inputs.environment }}
       LOG_GROUP: /ecs/api-v2-${{ inputs.environment }}
       APPLY: ${{ inputs.apply }}
+      EXPECT: ${{ inputs.expect }}
     steps:
       - name: Only from main
         if: github.ref != 'refs/heads/main'
@@ -86,7 +92,15 @@ jobs:
             --output json)
           if [ "$APPLY" = "true" ]; then
             MODE="copy"
-            OVERRIDES='{}'
+            if [ -n "$EXPECT" ]; then
+              if ! [[ "$EXPECT" =~ ^[0-9a-f]{40}$ ]]; then
+                echo "::error::expect must be the 40 character snapshot hash a dry run printed."
+                exit 1
+              fi
+              OVERRIDES=$(jq -c --arg hash "$EXPECT" '{containerOverrides: [{name: .name, command: (.command + ["--expect", $hash])}]}' <<<"$CONTAINER")
+            else
+              OVERRIDES='{}'
+            fi
           else
             MODE="dry run"
             OVERRIDES=$(jq -c '{containerOverrides: [{name: .name, command: (.command + ["--dry-run"])}]}' <<<"$CONTAINER")
@@ -103,7 +117,10 @@ jobs:
             --output text)
           echo "Content import ($MODE) started: $TASK_ARN"
 
-          aws ecs wait tasks-stopped --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN"
+          # The waiter gives up after ten minutes; the import stops itself at
+          # nine, so one wait is enough. A second covers a slow start.
+          aws ecs wait tasks-stopped --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN" ||
+            aws ecs wait tasks-stopped --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN"
 
           EXIT_CODE=$(aws ecs describe-tasks \
             --cluster "$ECS_CLUSTER" \

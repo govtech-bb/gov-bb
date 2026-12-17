@@ -653,15 +653,6 @@ jobs:
           EXPECTED_TASK_DEF: ${{ steps.deploy.outputs.task-definition-arn }}
         run: bash .github/scripts/verify-ecs-deployment.sh
 
-      # :latest only once the rollout is verified, so it always names the
-      # image that is serving. The content copy tasks run :latest (alpha-infra
-      # modules/api-v2-content-copy), and must never run a build that was
-      # rolled back. tofu's task definition points at :latest too.
-      - name: Tag the running image as latest
-        env:
-          IMAGE: ${{ steps.ecr-login.outputs.registry }}/${{ env.ECR_REPOSITORY }}
-        run: docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:$GITHUB_SHA"
-
       # /health/db proves the database answers; /categories proves a database
       # read through the public routes. The sandbox job also checks a seeded
       # page, which waits here until staging's content is imported.
@@ -671,6 +662,16 @@ jobs:
           for path in /health/db /docs/openapi.json /categories; do
             URL="$API_V2_URL$path" LABEL="api_v2 $path" bash .github/scripts/smoke-test-url.sh
           done
+
+      # :latest only once the rollout is verified and the smoke checks pass,
+      # so it always names an image that is serving and healthy. The content
+      # copy tasks run :latest (alpha-infra modules/api-v2-content-copy), and
+      # must never run a build that was rolled back. tofu's task definition
+      # points at :latest too.
+      - name: Tag the running image as latest
+        env:
+          IMAGE: ${{ steps.ecr-login.outputs.registry }}/${{ env.ECR_REPOSITORY }}
+        run: docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:$GITHUB_SHA"
 
   # Copy this release's form recipe files into api_v2's `forms` table (epic
   # #3156, #3217) by running the image's `import-forms` as a one-off task, as

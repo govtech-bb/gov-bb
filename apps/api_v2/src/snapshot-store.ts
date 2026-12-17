@@ -6,7 +6,8 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 
-export type BucketAddress = { bucket: string; key: string };
+/** `versionId` reads one earlier version of the object; writes ignore it. */
+export type BucketAddress = { bucket: string; key: string; versionId?: string };
 
 /** The two things copy-down asks of a bucket. */
 export type SnapshotBucket = {
@@ -20,11 +21,17 @@ export type SnapshotBucket = {
  */
 export function parseBucketAddress(address: string): BucketAddress | undefined {
   if (!address.startsWith("s3://")) return undefined;
-  const match = /^s3:\/\/([^/]+)\/(.+)$/.exec(address);
+  const match = /^s3:\/\/([^/]+)\/([^?]+)(?:\?versionId=(.+))?$/.exec(address);
   if (!match?.[1] || !match[2]) {
-    throw new Error(`${address}: expected s3://<bucket>/<key>`);
+    throw new Error(
+      `${address}: expected s3://<bucket>/<key> or s3://<bucket>/<key>?versionId=<id>`,
+    );
   }
-  return { bucket: match[1], key: match[2] };
+  return {
+    bucket: match[1],
+    key: match[2],
+    ...(match[3] ? { versionId: match[3] } : {}),
+  };
 }
 
 /**

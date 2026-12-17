@@ -19,6 +19,7 @@ import { createHash } from "node:crypto";
 import { and, eq, inArray, sql, TransactionRollbackError } from "drizzle-orm";
 import { z } from "zod";
 import { writeSearchChunks } from "./adapters/postgres-pages";
+import { CONTENT_LOCK_KEY } from "./adapters/postgres-transaction";
 import type { Database } from "./db";
 import { parseRecord, type CollectionSchema } from "./modules/collection";
 import {
@@ -209,6 +210,7 @@ export async function exportContent(
   return db.transaction(
     async (tx) => {
       let pages = (await readPages(tx)).map(bare);
+      let heldBack = new Set<string>();
       if (leaveOut) {
         const held = HELD_BACK[leaveOut];
         const kept = new Set<string>();
@@ -225,14 +227,20 @@ export async function exportContent(
             kept.add(page.url);
           }
         }
+        const all = new Set(pages.map((page) => page.url));
         pages = pages.filter((page) => kept.has(page.url));
+        for (const url of kept) all.delete(url);
+        heldBack = all;
       }
-      const redirects = await tx
-        .select({
-          source_url: pageRedirects.sourceUrl,
-          destination_url: pageRedirects.destinationUrl,
-        })
-        .from(pageRedirects);
+      // A redirect to a page that was held back would name that page.
+      const redirects = (
+        await tx
+          .select({
+            source_url: pageRedirects.sourceUrl,
+            destination_url: pageRedirects.destinationUrl,
+          })
+          .from(pageRedirects)
+      ).filter((redirect) => !heldBack.has(redirect.destination_url));
       const keys = await tx
         .select({ key: dataCollections.key })
         .from(dataCollections);
@@ -336,9 +344,7 @@ export async function applyContent(
   };
   try {
     await db.transaction(async (tx) => {
-      await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtext('content_pages.parent_id'))`,
-      );
+      await tx.execute(sql`select pg_advisory_xact_lock(${CONTENT_LOCK_KEY})`);
       await tx.execute(
         sql`lock table content_pages in share row exclusive mode`,
       );

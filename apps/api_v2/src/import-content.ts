@@ -1,6 +1,6 @@
 /**
  * Content import, the second half of copy-down:
- * `node dist/src/import-content.js --from <file, https url or s3://bucket/key> [--dry-run]`.
+ * `node dist/src/import-content.js --from <file, https url or s3://bucket/key> [--dry-run] [--expect <snapshot hash>]`.
  *
  * Runs inside the deployed image with the API's database settings, in an
  * environment whose content is a copy (staging, sandbox). It makes this
@@ -8,14 +8,17 @@
  * whatever was saved here: see `applyContent()`.
  *
  * It refuses unless `CONTENT_COPIED_FROM` names the snapshot's source. Prod
- * never sets that variable, so nothing can be copied over prod.
+ * never sets that variable, so a copy cannot land on prod by mistake. It is
+ * a guard against mistakes, not against someone who can start tasks in prod
+ * with their own settings, or reach its database: they could write to it
+ * without this command.
  */
 import { parseArgs } from "node:util";
 import { S3SnapshotBucket } from "./adapters/snapshot-bucket";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { parseCopyConfig } from "./config";
-import { applyContent, ContentSnapshot } from "./content-copy";
+import { applyContent, ContentSnapshot, snapshotHash } from "./content-copy";
 import { connect, createPool } from "./db";
 import { pendingMigrations } from "./migrate";
 import { readSnapshot } from "./snapshot-store";
@@ -28,6 +31,7 @@ async function main(): Promise<void> {
     options: {
       from: { type: "string" },
       "dry-run": { type: "boolean", default: false },
+      expect: { type: "string" },
     },
   });
   if (!values.from) {
@@ -74,6 +78,16 @@ async function main(): Promise<void> {
     process.exitCode = 1;
     return;
   }
+  // `--expect` ties a copy to the snapshot a dry run reported on: an export
+  // can land between the two.
+  const hash = snapshotHash(snapshot);
+  if (values.expect !== undefined && values.expect !== hash) {
+    console.error(
+      `The snapshot is ${hash}, not ${values.expect}: it has changed since it was checked. Run a dry run again. Refusing.`,
+    );
+    process.exitCode = 1;
+    return;
+  }
   if (snapshot.pages.length === 0) {
     console.error(
       "The snapshot has no pages; applying it would delete every page here. Refusing.",
@@ -84,14 +98,14 @@ async function main(): Promise<void> {
 
   // The copy holds the content tables against writes until it commits, so it
   // must never hang: each statement, lock waits included, gets a minute, and
-  // the whole run a quarter of an hour. Exiting drops the connection, and
+  // the whole run nine minutes, inside the ten the workflow waits for it. Exiting drops the connection, and
   // Postgres then rolls back a transaction that had not committed.
   setTimeout(() => {
     console.error(
-      "The copy did not finish in 15 minutes. Stopping; a copy that had not committed is rolled back.",
+      "The copy did not finish in 9 minutes. Stopping; a copy that had not committed is rolled back.",
     );
     process.exit(1);
-  }, 15 * 60_000).unref();
+  }, 9 * 60_000).unref();
   const created = createPool(config.database, console, {
     queryTimeoutMs: 60_000,
   });

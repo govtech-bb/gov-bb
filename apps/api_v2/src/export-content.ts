@@ -57,6 +57,12 @@ async function main(): Promise<void> {
     return;
   }
 
+  // Deployed, stdout is the task's log: the snapshot does not belong there.
+  if (config.database.production && !values.out) {
+    console.error("--out <file or s3://bucket/key> is required in production");
+    process.exitCode = 1;
+    return;
+  }
   const created = createPool(config.database, console, {
     queryTimeoutMs: 60_000,
   });

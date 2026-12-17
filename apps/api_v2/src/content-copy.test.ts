@@ -134,6 +134,24 @@ describe("exportContent", () => {
     ]);
   });
 
+  it("leaves out a redirect that points at a page it held back", async () => {
+    const source = await database(ESTATE);
+    await source.execute(
+      sql`insert into page_redirects (source_url, destination_url) values
+            ('/money/old-secret', '/money/unannounced'),
+            ('/money/old', '/money/pay-tax'),
+            ('/money/elsewhere', 'https://example.test/')`,
+    );
+    const snapshot = await exportContent(source, {
+      name: "prod",
+      leaveOut: "drafts",
+    });
+    expect(snapshot.redirects.map((r) => r.source_url).sort()).toEqual([
+      "/money/elsewhere",
+      "/money/old",
+    ]);
+  });
+
   it("can leave out everything the public cannot already read", async () => {
     const source = await database({
       ...ESTATE,
@@ -474,6 +492,39 @@ describe("applyContent", () => {
         sql`select 1 from collection_records where collection_key = ${first!.collection_key} and record_key = ${first!.record_key}`,
       ),
     ).toHaveLength(1);
+  });
+
+  it("leaves a record the target will not accept as it was, and says so", async () => {
+    const source = await database(ESTATE);
+    const target = await database(ESTATE);
+    const [first] = await rows<{
+      collection_key: string;
+      record_key: string;
+      data: Record<string, unknown>;
+    }>(
+      source,
+      sql`select collection_key, record_key, data from collection_records order by 1, 2 limit 1`,
+    );
+    // Prod's record changes into a shape the target's field list refuses.
+    await source.execute(
+      sql`update collection_records set data = '{"not_a_field": true}'::jsonb
+           where collection_key = ${first!.collection_key} and record_key = ${first!.record_key}`,
+    );
+
+    const report = await applyContent(
+      target,
+      await exportContent(source, { name: "prod" }),
+      { dryRun: false },
+    );
+
+    expect(report.records_refused).toHaveLength(1);
+    expect(report.records_refused[0]).toContain(first!.record_key);
+    expect(
+      await rows(
+        target,
+        sql`select data from collection_records where collection_key = ${first!.collection_key} and record_key = ${first!.record_key}`,
+      ),
+    ).toEqual([{ data: first!.data }]);
   });
 
   it("never touches people, roles or history already written", async () => {

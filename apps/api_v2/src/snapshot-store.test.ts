@@ -41,6 +41,18 @@ describe("parseBucketAddress", () => {
     });
   });
 
+  it("reads a version of the object when the address names one", () => {
+    expect(
+      parseBucketAddress(
+        "s3://content-prod/snapshots/latest.json?versionId=abc.123",
+      ),
+    ).toEqual({
+      bucket: "content-prod",
+      key: "snapshots/latest.json",
+      versionId: "abc.123",
+    });
+  });
+
   it("says a file path is not a bucket address", () => {
     expect(parseBucketAddress("/tmp/prod-content.json")).toBeUndefined();
     expect(parseBucketAddress("https://example.test/a.json")).toBeUndefined();
