@@ -28,8 +28,11 @@ export function FormMaintenance({ api, formId }: { api: EditorApi; formId: strin
   // Setting the flag is idempotent, so trying again after an unanswered request is safe
   const change = useMutation({
     mutationFn: (underMaintenance: boolean) => api.setFormMaintenance(formId, underMaintenance),
-    onSuccess: (saved) => {
-      client.setQueryData(formQuery(api, formId).queryKey, saved);
+    onSuccess: async (saved) => {
+      const { queryKey } = formQuery(api, formId);
+      // A read sent before the change mustn't land after it and show the old state
+      await client.cancelQueries({ queryKey });
+      client.setQueryData(queryKey, saved);
       setConfirming(false);
       toast(saved.under_maintenance ? "Form taken down" : "Form brought back", {
         description: "It can take about 2 minutes to change on the site.",
@@ -38,36 +41,46 @@ export function FormMaintenance({ api, formId }: { api: EditorApi; formId: strin
   });
 
   const missing = form.error instanceof ApiFailure && form.error.status === 404;
+  const noForm = "No form has this ID, so it can’t be taken down here. Check the form ID.";
 
-  if (form.isPending || missing || form.isError)
+  // A failed refetch keeps the state it read last; only a 404 says the form has gone
+  if (!form.data || missing)
     return (
-      <FieldText label="Form">
-        {form.isPending ? (
+      <FieldText label="Status">
+        {missing ? (
+          noForm
+        ) : form.isPending ? (
           <span className="text-muted">Checking…</span>
-        ) : missing ? (
-          "No form has this ID, so it can’t be taken down here. Check the form ID."
         ) : (
-          "We couldn’t check whether this form is open. Try again later."
+          apiFailureMessages(
+            form.error,
+            "We couldn’t check whether this form is open. Try again later.",
+            (field) => field,
+          ).join(" ")
         )}
       </FieldText>
     );
 
   const down = form.data.under_maintenance;
 
-  const messages = apiFailureMessages(
-    change.error,
-    "The form couldn’t be changed. Try again.",
-    (field) => field,
-  );
+  const messages =
+    change.error instanceof ApiFailure && change.error.status === 404
+      ? [noForm]
+      : apiFailureMessages(
+          change.error,
+          "The form couldn’t be changed. Try again.",
+          (field) => field,
+        );
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <FieldText label="Form">
+      <FieldText label="Status">
         <span className="flex items-center gap-2">
           <StatusDot tone={down ? "warning" : "success"} />
           {down ? "Under maintenance" : "Open"}
         </span>
-        {!maintainer && (
+        {/* Not while the permissions load: an approver would be told it's only for approvers */}
+        {!maintainer && (permissions || unchecked) && (
           <span className="block text-muted">
             {unchecked
               ? "We couldn’t check your permissions, so the form can’t be taken down or brought back until we can."

@@ -32,18 +32,23 @@ afterAll(() => server.close());
 
 type Me = paths["/editor/me"]["get"]["responses"][200]["content"]["application/json"];
 
+// How many times the editor read who is signed in
+let meReads = 0;
+
 /** The signed-in employee: an approver holds `forms:maintain`, an editor doesn't. */
 const signedIn = (permissions: Me["permissions"]) =>
-  http.get("/editor/me", ({ response }) =>
-    response(200).json({
+  http.get("/editor/me", ({ response }) => {
+    meReads++;
+
+    return response(200).json({
       id: "me",
       email: "me@govtech.bb",
       name: "Me",
       roles: ["reader"],
       permissions,
       tourCompletedAt: null,
-    }),
-  );
+    });
+  });
 
 const form = (underMaintenance: boolean) =>
   http.get("/forms/{formId}", ({ params, response }) =>
@@ -51,6 +56,7 @@ const form = (underMaintenance: boolean) =>
   );
 
 async function show() {
+  meReads = 0;
   const api = createEditorApi("http://localhost:3020");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
 
@@ -70,6 +76,8 @@ const text = () => document.body.textContent ?? "";
 
 const button = (label: string) =>
   [...document.querySelectorAll("button")].find((item) => item.textContent === label);
+
+const dialog = () => document.querySelector('[role="alertdialog"]');
 
 test("says whether the page's form is open or under maintenance", async () => {
   server.use(signedIn(["content:read"]), form(false));
@@ -104,6 +112,7 @@ test("an approver confirms taking the form down, and the form shows as under mai
   await waitFor(() => expect(text()).toContain("Under maintenance"));
   expect(sent).toEqual([{ formId: "apply-for-a-permit", under_maintenance: true }]);
   expect(button("Bring form back…")).toBeDefined();
+  await waitFor(() => expect(dialog()).toBeNull());
 });
 
 test("an approver brings a form back from maintenance", async () => {
@@ -134,6 +143,8 @@ test("an approver brings a form back from maintenance", async () => {
 test("someone without forms:maintain sees the state and why they can't change it", async () => {
   server.use(signedIn(["content:read", "pages:edit"]), form(true));
   await show();
+  // Once the permissions have been read, not while they load
+  await waitFor(() => expect(meReads).toBe(1));
   await waitFor(() => expect(text()).toContain("Under maintenance"));
   expect(text()).toContain("Only approvers can take a form down or bring it back.");
   expect(document.querySelector("button")).toBeNull();
@@ -175,4 +186,53 @@ test("a refused change says why in the dialog and keeps the form's state", async
   expect(button("Take form down")).toBeDefined();
   expect(text()).toContain("Open");
   expect(text()).not.toContain("Under maintenance");
+  // Asked again, the dialog starts without the last attempt's error
+  await act(async () => button("Cancel")?.click());
+  await waitFor(() => expect(dialog()).toBeNull());
+  await act(async () => button("Take form down…")?.click());
+  await waitFor(() => expect(dialog()).not.toBeNull());
+  expect(text()).not.toContain("You don't have permission");
+});
+
+test("a change to a form that has gone since it was read says so", async () => {
+  server.use(
+    signedIn(["content:read", "forms:maintain"]),
+    form(false),
+    http.put("/forms/{formId}/maintenance", ({ response }) =>
+      response(404).json({ error: "not_found", message: "No form with id apply-for-a-permit" }),
+    ),
+  );
+
+  await show();
+  await waitFor(() => expect(button("Take form down…")).toBeDefined());
+  await act(async () => button("Take form down…")?.click());
+  await act(async () => button("Take form down")?.click());
+  await waitFor(() => expect(text()).toContain("No form has this ID"));
+});
+
+test("while the permissions load, nobody is told the control is only for approvers", async () => {
+  const me = Promise.withResolvers<void>();
+
+  server.use(
+    http.get("/editor/me", async ({ response }) => {
+      await me.promise;
+
+      return response(200).json({
+        id: "me",
+        email: "me@govtech.bb",
+        name: "Me",
+        roles: ["approver"],
+        permissions: ["content:read", "forms:maintain"],
+        tourCompletedAt: null,
+      });
+    }),
+    form(false),
+  );
+
+  await show();
+  await waitFor(() => expect(text()).toContain("Open"));
+  expect(text()).not.toContain("Only approvers");
+  expect(button("Take form down…")).toBeUndefined();
+  await act(async () => me.resolve());
+  await waitFor(() => expect(button("Take form down…")).toBeDefined());
 });

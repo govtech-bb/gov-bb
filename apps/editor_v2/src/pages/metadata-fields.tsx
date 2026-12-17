@@ -21,7 +21,6 @@ import {
   useSyncExternalStore,
   type ChangeEvent,
   type KeyboardEvent,
-  type ReactNode,
 } from "react";
 import { parseDocument } from "yaml";
 import { HISTORY_START_TAG } from "@/editor";
@@ -320,8 +319,6 @@ export type PageSettingsOptions = {
   errors?: Readonly<Record<string, string>>;
   /** Why visibility is shown but not offered, such as that only approvers can change it. */
   visibilityLocked?: string;
-  /** The page's form and whether citizens can start it, shown with how the page is published. */
-  form?: ReactNode;
 };
 
 /** The page's settings, in sections for its side panel: how it's published, its details and where it's filed. */
@@ -333,7 +330,6 @@ export function PageSettings({
   savedVisibility,
   errors = {},
   visibilityLocked,
-  form,
 }: PageSettingsOptions) {
   const { metadata, yaml, editable, update, historyKeys } = useMetadataUpdate();
   const document = parseDocument(yaml);
@@ -469,7 +465,6 @@ export function PageSettings({
             <bdi className="wrap-anywhere">{lastEditedBy.name ?? "a former employee"}</bdi>
           </FieldText>
         )}
-        {form}
       </SidePanel.Section>
       <SidePanel.Section title="Details">
         {document.has("url") &&

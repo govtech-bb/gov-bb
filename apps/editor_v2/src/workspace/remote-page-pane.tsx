@@ -1044,6 +1044,12 @@ function RemotePageEditor({
             onRetry: () => void known.refetch(),
           }}
           previewContext={previewContext}
+          // The saved page's form: one typed into Form ID isn't the page's until it's saved
+          form={
+            base.page.form_id && (
+              <FormMaintenance key={base.page.form_id} api={api} formId={base.page.form_id} />
+            )
+          }
           settings={{
             ...(base.page.parent_id === null &&
               base.page.category_id !== null && {
@@ -1058,10 +1064,6 @@ function RemotePageEditor({
               : unchecked
                 ? "We couldn’t check your permissions, so who can see this page can’t be changed until we can."
                 : "Only approvers can change who can see this page.",
-            // The saved page's form: one typed into Form ID isn't the page's until it's saved
-            form: base.page.form_id && (
-              <FormMaintenance key={base.page.form_id} api={api} formId={base.page.form_id} />
-            ),
             errors: Object.fromEntries(errors.map((error) => [error.field, error.message])),
           }}
         />
