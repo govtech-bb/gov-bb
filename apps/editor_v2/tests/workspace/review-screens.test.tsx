@@ -23,6 +23,9 @@ import { permissionsOf } from "../helpers/employee";
 
 const PAGE = "44444444-4444-4444-8444-444444444444";
 
+/** The public site the editor links to. */
+const SITE = "https://site.example.test";
+
 const VERSION = "2026-10-28T12:00:00.000Z";
 
 const entry: ReviewQueueEntry = {
@@ -214,7 +217,7 @@ async function render(
   });
 
   await act(() => router.load());
-  const api = createEditorApi("https://api.example.test");
+  const api = createEditorApi("https://api.example.test", SITE);
 
   const rerender = () =>
     act(async () =>
@@ -367,6 +370,42 @@ test("someone who isn't an approver can compare the change but isn't offered a d
   expect(button("Approve and publish")).toBeUndefined();
   expect(button("Reject")).toBeUndefined();
   expect(text()).toContain("An approver will publish or reject this change.");
+});
+
+const COPY_LINK = "Copy review link";
+
+test.each(["draft", "submitted"] as const)(
+  "a %s change copies a review link to the page's live address, even when the change moves it",
+  async (status) => {
+    const { server } = await render("review", ["editor"]);
+    server.replace({
+      ...revision,
+      status,
+      preview_token: "review token/1",
+      fields: { ...revision.fields, url: "/money/severance" },
+      changes: [{ field: "url", live: entry.url, proposed: "/money/severance" }],
+    });
+    await act(async () => client.invalidateQueries());
+    await until(() => expect(button(COPY_LINK)).toBeDefined());
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+
+    await press(COPY_LINK);
+
+    expect(writeText).toHaveBeenCalledWith(`${SITE}${entry.url}?preview=review%20token%2F1`);
+    await until(() => expect(text()).toContain("Review link copied"));
+    expect(text()).toContain(
+      "Anyone with the link can see changes that aren't published yet, without signing in.",
+    );
+  },
+);
+
+test("a change without a token offers no review link", async () => {
+  await render("review");
+  await shown();
+
+  expect(text()).toContain("Waiting for review");
+  expect(button(COPY_LINK)).toBeUndefined();
 });
 
 test("an approver publishes the change at the version they reviewed, and returns to the queue", async () => {

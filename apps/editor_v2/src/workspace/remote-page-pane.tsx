@@ -62,6 +62,7 @@ import {
 } from "./unsaved-work";
 import { UnsavedWorkOffer } from "./unsaved-work-offer";
 import { DiscardChangeDialog } from "./discard-change";
+import { CopyReviewLink, liveUrl, reviewLink } from "./review-link";
 import { serviceOf } from "./service-pages";
 
 type SessionListener = (id: string, session: PageSession | undefined) => void;
@@ -228,6 +229,9 @@ function RemotePageEditor({
     !!me &&
     !!revision &&
     (revision.submitted_by === me || revision.contributors.includes(me));
+
+  const reviewHref =
+    revision && reviewLink(api, liveUrl(revision), server.pending_revision?.preview_token);
 
   const service = serviceOf(services, server);
 
@@ -916,13 +920,14 @@ function RemotePageEditor({
       tone="info"
       layout="strip"
       actions={
-        (approver || discardable) && (
+        (approver || discardable || reviewHref) && (
           <>
             {approver && (
               <TextLink render={<Link to="/reviews/$pageId" params={{ pageId: server.id }} />}>
                 Review this change
               </TextLink>
             )}
+            {reviewHref && <CopyReviewLink href={reviewHref} />}
             {discardAction()}
           </>
         )
@@ -952,6 +957,7 @@ function RemotePageEditor({
         !readOnly && (
           <>
             {submitAction("Submit for review")}
+            {reviewHref && <CopyReviewLink href={reviewHref} />}
             {discardAction()}
           </>
         )

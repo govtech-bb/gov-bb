@@ -38,6 +38,9 @@ const page: ApiPage = {
   last_edited_by: null,
 };
 
+/** The public site the editor links to. */
+const SITE = "https://site.example.test";
+
 const router = createRouter({
   routeTree: createRootRoute(),
   history: createMemoryHistory({ initialEntries: ["/services"] }),
@@ -87,7 +90,7 @@ async function mountPage(
       return request(url, init);
     }),
   );
-  const api = createEditorApi("http://localhost:3020");
+  const api = createEditorApi("http://localhost:3020", SITE);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   let session: PageSession | undefined;
   await renderInPage(
@@ -2145,6 +2148,88 @@ test.each([
     expect(reads.some((url) => url.endsWith("/revision"))).toBe(false);
   },
 );
+
+const COPY_LINK = "Copy review link";
+
+/** Opens a page with a change open on it that moves the page; `token` is the review link's, as the API gives it. */
+async function mountMovedChange(status: "draft" | "submitted", token?: string) {
+  const moved = "/family/birth-certificate/costs";
+
+  const h = await mountPage(
+    async (url) =>
+      url.endsWith("/revision")
+        ? Response.json({
+            ...openChange(status, { contributors: ["other"] }),
+            fields: { ...proposed, url: moved, parent_id: live.parent_id },
+            changes: [{ field: "url", live: live.url, proposed: moved }],
+            ...(token && { preview_token: token }),
+          })
+        : Response.json({
+            ...proposed,
+            url: moved,
+            pending_revision: { status, comment: null, ...(token && { preview_token: token }) },
+          }),
+    ["editor"],
+  );
+
+  await act(async () => {
+    await vi.waitFor(() =>
+      expect(h.client.getQueryData(revisionQuery(h.api, live.id).queryKey)).toBeDefined(),
+    );
+  });
+
+  return h;
+}
+
+test.each(["draft", "submitted"] as const)(
+  "a %s change copies a review link to the page's live address, saying who it lets see the change",
+  async (status) => {
+    await mountMovedChange(status, "review token/1");
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+
+    await act(async () => button(COPY_LINK)!.click());
+
+    expect(writeText).toHaveBeenCalledWith(`${SITE}${live.url}?preview=review%20token%2F1`);
+    await act(async () => {
+      await vi.waitFor(() => expect(document.body.textContent).toContain("Review link copied"));
+    });
+    expect(document.body.textContent).toContain(
+      "Anyone with the link can see changes that aren't published yet, without signing in.",
+    );
+  },
+);
+
+test("a review link that can't be copied says so", async () => {
+  await mountMovedChange("draft", "review-token");
+  vi.stubGlobal("navigator", {
+    ...navigator,
+    clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
+  });
+
+  await act(async () => button(COPY_LINK)!.click());
+  await act(async () => {
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain("The review link couldn't be copied"),
+    );
+  });
+});
+
+test.each(["draft", "submitted"] as const)(
+  "a %s change without a token offers no review link",
+  async (status) => {
+    await mountMovedChange(status);
+
+    expect(document.body.textContent).toContain(status === "submitted" ? WAITING : PENDING);
+    expect(button(COPY_LINK)).toBeUndefined();
+  },
+);
+
+test("a page with no change open offers no review link", async () => {
+  await mountPage(async () => Response.json(live));
+  await act(async () => {});
+  expect(button(COPY_LINK)).toBeUndefined();
+});
 
 test("a change discarded after confirming leaves the page at its live content, out of review", async () => {
   // Most often an editor who isn't an approver
