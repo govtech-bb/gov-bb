@@ -69,7 +69,7 @@ async function fillDetails(page: Page, nationality: string): Promise<string> {
   await selectDropdown(page, step, "applicant-gender", "female");
   await fillField(page, step, "national-registration-number", "990101-0001");
   await selectDropdown(page, step, "country-of-birth", "jamaica");
-  await selectRadio(page, step, "applicant-nationality", nationality);
+  await selectDropdown(page, step, "applicant-nationality", nationality);
   return step;
 }
 
