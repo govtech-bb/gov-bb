@@ -10,6 +10,7 @@ import {
 } from '@tanstack/react-router/ssr/server'
 import type { ApiV2Page, PageRevision } from '../lib/api-v2-page'
 import type { ViewLevel } from '../lib/frontmatter'
+import type { ServiceStatusEntry } from '../lib/service-status'
 // Type-only, so it erases at runtime and the route loads after the mocks.
 import type * as ContentRouteModule from './$'
 import { processMarkdown } from '../utils/markdown/processor'
@@ -26,12 +27,13 @@ vi.mock('../lib/api-v2-page', async (importOriginal) => ({
 }))
 const formMocks = vi.hoisted(() => ({
   getAvailableForms: vi.fn<() => Promise<string[]>>(),
+  getClosedForms: vi.fn<() => Promise<string[]>>(),
   checkFormAccessible: vi.fn<() => Promise<boolean>>(),
 }))
 vi.mock('../lib/available-forms', () => ({
   getAvailableForms: formMocks.getAvailableForms,
   getMaintenanceForms: async () => [],
-  getClosedForms: async () => [],
+  getClosedForms: formMocks.getClosedForms,
 }))
 vi.mock('../lib/preview-form-access', () => ({
   checkFormAccessible: formMocks.checkFormAccessible,
@@ -64,16 +66,21 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.clearAllMocks()
   formMocks.getAvailableForms.mockResolvedValue([])
+  formMocks.getClosedForms.mockResolvedValue([])
   formMocks.checkFormAccessible.mockResolvedValue(false)
   vi.stubEnv('VITE_API_V2_URL', 'http://api.example')
 })
 
 /** The document for the page at `level`, as landing's server sends it. */
-async function serve(level: ViewLevel, query = '') {
+async function serve(
+  level: ViewLevel,
+  query = '',
+  serviceStatuses: ServiceStatusEntry[] = [],
+) {
   // The context `__root.tsx` gives every route.
   const context = {
     level,
-    serviceStatuses: [],
+    serviceStatuses,
     categoryTree: { kind: 'disabled' },
   }
   const loader = Route.options.loader as (a: unknown) => Promise<unknown>
@@ -187,7 +194,10 @@ describe('a change to a live page (#4333)', () => {
   )
 
   describe('on a `/start` step (#4369)', () => {
-    async function startStep(changes: PageRevision['changes']) {
+    async function startStep(
+      changes: PageRevision['changes'],
+      serviceStatuses: ServiceStatusEntry[] = [],
+    ) {
       const changed = await page('Apply', 'The proposed text.', {
         status: 'submitted',
         changes,
@@ -201,7 +211,7 @@ describe('a change to a live page (#4333)', () => {
         },
         cacheControl: 'no-store',
       })
-      return serve('preview')
+      return serve('preview', '', serviceStatuses)
     }
 
     it('stays on the step when the public can open its form', async () => {
@@ -223,6 +233,23 @@ describe('a change to a live page (#4333)', () => {
       const response = await startStep([
         { field: 'form_id', live: 'old-form', proposed: 'birth-form' },
       ])
+      expect(response.body).toContain('href="?preview=exit"')
+    })
+
+    it('goes home when a service status disables its form', async () => {
+      formMocks.getAvailableForms.mockResolvedValue(['birth-form'])
+      const response = await startStep([], [['birth-form', 'form_disabled']])
+      expect(response.body).toContain(BANNER)
+      expect(response.body).toContain('href="?preview=exit"')
+    })
+
+    it('goes home when the change swaps a closed form for an open one', async () => {
+      formMocks.getAvailableForms.mockResolvedValue(['old-form', 'birth-form'])
+      formMocks.getClosedForms.mockResolvedValue(['old-form'])
+      const response = await startStep([
+        { field: 'form_id', live: 'old-form', proposed: 'birth-form' },
+      ])
+      expect(response.body).toContain(BANNER)
       expect(response.body).toContain('href="?preview=exit"')
     })
   })
