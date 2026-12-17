@@ -17,7 +17,6 @@ If this file conflicts in a merge, don't resolve it by hand: run `pnpm adr-index
 | ADR | Decision |
 | --- | --- |
 | [0142](0142-form-recipes-live-in-the-api-v2-database.md) | Form recipes live in the api_v2 database |
-| [0144](0144-tests-check-behaviour-at-the-cheapest-layer-that-can-see-it.md) | Tests check behaviour at the cheapest layer that can see it |
 
 ## Accepted
 
@@ -144,6 +143,7 @@ If this file conflicts in a merge, don't resolve it by hand: run `pnpm adr-index
 | [0140](0140-interactive-tools-keep-their-code-in-landing-and-read-their-data-from-api-v2.md) | Interactive tools keep their code in landing and read their data from api_v2 |
 | [0141](0141-hidden-answers-count-as-empty-when-conditions-are-judged.md) | Hidden answers count as empty when conditions are judged |
 | [0143](0143-editor-v2-replaces-the-form-builder-apps-which-are-frozen-now.md) | editor_v2 replaces the form builder apps, which are frozen now |
+| [0144](0144-tests-check-behaviour-at-the-cheapest-layer-that-can-see-it.md) | Tests check behaviour at the cheapest layer that can see it |
 
 ## Superseded
 
