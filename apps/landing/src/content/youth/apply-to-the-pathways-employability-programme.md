@@ -26,6 +26,21 @@ You can apply if you:
 - have less than 1 year of work experience
 - have not taken part in Pathways before
 
+## How we use your information
+
+The Division of Youth Affairs, Prime Minister's Office, will use the information you provide solely for the purposes of planning, evaluating, and improving its programmes and initiatives. By completing this form, you consent to the collection and use of your responses for these purposes. You may withdraw your consent at any time by contacting the Ministry. All information collected will be treated with the utmost confidentiality and used only in accordance with applicable data protection and privacy standards.
+
+You have the right to ask to see any information the Division of Youth Affairs holds about you. The Division will give you this information in line with Barbados data protection law.
+
+The Division will only share your information with other organisations if you agree, or if the law requires it.
+
+To withdraw your consent, ask to see your information or ask a question about your application, contact the Employability Unit:
+
+- Telephone: [(246) 535-3863](tel:+12465353863)
+- Email: [pathways@barbados.gov.bb](mailto:pathways@barbados.gov.bb)
+
+The Unit's staff are Ms Elizabeth Bowen (Programme Coordinator), Mrs Shemeika Williams and Mr Liam Parris-Bowen.
+
 ## How to apply
 
 Complete the short application form to register your interest. Your progress is saved automatically.
