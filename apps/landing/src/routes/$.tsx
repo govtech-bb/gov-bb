@@ -36,7 +36,7 @@ import type {
   PageRevision,
   SerializedContentPage,
 } from '../lib/api-v2-page'
-import { REASONS } from '../lib/api-v2-log'
+import { apiV2Unavailable, throwIfApiV2Failed } from '../lib/api-v2-unavailable'
 import { contactRefs, getContactRecords } from '../lib/api-v2-collections'
 import type { ContactRecords } from '../lib/api-v2-collections'
 import {
@@ -154,8 +154,8 @@ export const Route = createFileRoute('/$')({
     const splat = (params._splat ?? '').replace(/^\/+|\/+$/g, '')
     const segments = splat.split('/').filter(Boolean)
 
-    // A known category's failed listing is an error. Without a readable tree,
-    // the address may instead be a page; preserve page fallback, never a
+    // A known category's failed listing is an outage (ADR 0146). Without a
+    // readable tree, the address may instead be a page; try it, never a
     // static category listing (ADR 0132).
     const tree = context.categoryTree
     const apiMode = tree.kind !== 'disabled'
@@ -180,8 +180,8 @@ export const Route = createFileRoute('/$')({
       }
 
       if (address.kind !== 'not_category') {
-        categoryFailure = new Error(
-          `Category listing ${address.kind} for /${splat}`,
+        categoryFailure = apiV2Unavailable(
+          `category listing ${address.kind} for /${splat}`,
         )
         if (tree.kind === 'found') throw categoryFailure
       }
@@ -204,8 +204,10 @@ export const Route = createFileRoute('/$')({
     }
 
     // api_v2 first (#2944): it serves public pages, and preview pages to a
-    // reviewer with the grant (#2961), so any miss but its 404 (or no api_v2
-    // configured) falls back to the static registry page. A known
+    // reviewer with the grant (#2961). A failed read is the unavailable page
+    // or the error page, never the static markdown (ADR 0146); its 404 is a
+    // 404 (#4325). Only unset or skipped api_v2, or a url it rejected, falls
+    // back to the static registry page. A known
     // subcategory listing is never an api_v2 page, so it skips the round
     // trip (#2950); `findPage` still runs first, keeping today's precedence.
     // Unset VITE_API_V2_URL skips it too (#3127), so client navigations make
@@ -227,6 +229,7 @@ export const Route = createFileRoute('/$')({
         headers: { 'Cache-Control': 'no-store' },
       })
     }
+    if (v2.kind === 'miss') throwIfApiV2Failed(v2.reason, `/${splat}`)
     const v2Page = v2.kind === 'page' ? v2.page : undefined
     // api_v2's 404 is its answer, not a gap to fill (#4325): it also sends one
     // for a page an approver withdrew, which the markdown would bring back.
@@ -368,6 +371,8 @@ export const Route = createFileRoute('/$')({
       const v2Parent = import.meta.env.VITE_API_V2_URL
         ? await getApiV2Page({ data: `/${pagePath}` })
         : ({ kind: 'miss', reason: 'skipped' } as const)
+      if (v2Parent.kind === 'miss')
+        throwIfApiV2Failed(v2Parent.reason, `/${pagePath}`)
       let target: string | undefined
       if (v2Parent.kind === 'redirect') {
         // A page api_v2 has moved: try its step at the new address, which
@@ -406,11 +411,6 @@ export const Route = createFileRoute('/$')({
     if (redirectTo) {
       throw redirect({ href: `/${redirectTo}`, statusCode: 301 })
     }
-
-    // api_v2 failed and nothing else can stand in, so the page may well exist:
-    // the error page (500), not a 404 (#4044).
-    if (v2.kind === 'miss' && REASONS[v2.reason].source === 'static-fallback')
-      throw new Error(`api_v2 ${v2.reason} for /${splat}`)
 
     throw notFound()
   },
