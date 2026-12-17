@@ -4,6 +4,7 @@ import { HelpfulBox } from '../components/HelpfulBox'
 import { ServiceSearch } from '../components/ServiceSearch'
 import { isDigitalService, isVisible, PAGES } from '../content/registry'
 import { getApiV2CatalogEntries } from '../lib/api-v2-site'
+import { apiV2Unavailable } from '../lib/api-v2-unavailable'
 import { sitePath } from '../lib/breadcrumb-trail'
 import { pageHead } from '../lib/page-head'
 import { deriveVisibilityOverlay } from '../lib/service-status'
@@ -16,20 +17,24 @@ export const Route = createFileRoute('/services')({
       { path: '/services' },
     ),
   // api_v2 mode replaces the static list (ADR 0132); the catalog is A to Z.
-  loader: async ({ context }) =>
-    context.categoryTree.kind === 'disabled'
-      ? null
-      : (await getApiV2CatalogEntries())
-          .filter((p) => p.stage === 'alpha')
-          .map((p) => {
-            const href = sitePath(p.url)
-            return {
-              title: p.title,
-              href,
-              slug: href.slice(1),
-              digital: p.digital,
-            }
-          }),
+  // With no catalog to show, the unavailable page, never the static list
+  // (ADR 0146).
+  loader: async ({ context }) => {
+    if (context.categoryTree.kind === 'disabled') return null
+    const catalog = await getApiV2CatalogEntries()
+    if (!catalog) throw apiV2Unavailable('catalog for /services')
+    return catalog
+      .filter((p) => p.stage === 'alpha')
+      .map((p) => {
+        const href = sitePath(p.url)
+        return {
+          title: p.title,
+          href,
+          slug: href.slice(1),
+          digital: p.digital,
+        }
+      })
+  },
   component: ServicesPage,
 })
 

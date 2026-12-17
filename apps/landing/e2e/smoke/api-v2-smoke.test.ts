@@ -79,7 +79,9 @@ describe('contentSourceProblem', () => {
   it.each([
     // api_v2 failed and landing served a kept copy.
     [200, 'api_v2-stale', 'x-content-source: api_v2-stale'],
-    // api_v2 failed or sent bad content: static markdown instead.
+    // api_v2 failed with no kept copy: the unavailable page (ADR 0146).
+    [503, undefined, 'HTTP 503'],
+    // A tool's in-code data because its read failed (ADR 0140).
     [200, 'static-fallback', 'x-content-source: static-fallback'],
     // api_v2 unset or emptied: it answered "no page", so static served it.
     [200, 'static', 'x-content-source: static'],

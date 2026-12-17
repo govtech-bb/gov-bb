@@ -410,7 +410,8 @@ describe('fetchCachedCategoryTree', () => {
     expect(await pending).toEqual({ kind: 'unavailable' })
     reply = json(200, { categories: TREE })
     expect(await load()).toEqual({ kind: 'unavailable' })
-    expect(requests).toHaveLength(1)
+    // The one read and its retry (#4337); the next request made none.
+    expect(requests).toHaveLength(2)
   })
 
   it('keeps different API bases separate and disabled mode makes no request', async () => {

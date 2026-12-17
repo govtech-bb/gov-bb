@@ -294,7 +294,8 @@ describe('resolveStormReadyChecklist', () => {
         ),
     )
     const checklist = resolveStormReadyChecklist(BASE, fetchImpl)
-    await vi.advanceTimersByTimeAsync(API_V2_TIMEOUT_MS)
+    // The read and its one retry (#4337).
+    await vi.advanceTimersByTimeAsync(2 * API_V2_TIMEOUT_MS)
     await expect(checklist).resolves.toEqual({
       data: STORMREADY_CHECKLIST,
       source: 'static-fallback',

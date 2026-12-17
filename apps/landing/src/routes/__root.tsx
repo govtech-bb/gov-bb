@@ -13,6 +13,10 @@ import Header from '../components/Header'
 import { ErrorPage } from '../components/ErrorPage'
 import { trackEvent, UMAMI_SCRIPT_ATTRIBUTES } from '../lib/analytics'
 import { categoryTreeQuery } from '../lib/api-v2-categories'
+import {
+  UNAVAILABLE_HEADERS,
+  isApiV2Unavailable,
+} from '../lib/api-v2-unavailable'
 import { aboutBarbadosListed } from '../lib/listed-categories'
 import { COOKIE_MAX_AGE_SECONDS, resolveViewLevel } from '../lib/preview'
 import {
@@ -147,6 +151,12 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 
     return { level, serviceStatuses, categoryTree: tree }
   },
+  // Any route's api_v2 outage (ADR 0146): never stored, and retried after the
+  // breaker's open window. src/server.ts makes the response a 503.
+  headers: ({ matches }) =>
+    matches.some((match) => isApiV2Unavailable(match.error))
+      ? UNAVAILABLE_HEADERS
+      : undefined,
   head: ({ matches }) => ({
     meta: [
       { charSet: 'utf-8' },
