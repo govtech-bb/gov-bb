@@ -107,9 +107,10 @@ type LoaderData =
       /** Whether the form's application window has closed (#1936) — for the
        * closed notice and hiding the online application method. */
       applicationClosed: boolean
-      /** Whether the public gets a 404 here because this `/start` step's live
-       * form isn't public (#4369) — for the review banner's exit. */
-      startFormHidden: boolean
+      /** Whether the public gets this page, so the review banner's "Stop
+       * previewing" stays on it (#4369): api_v2 gives the public the page,
+       * and for a `/start` step the public can open its live form. */
+      exitToPage: boolean
       /** The page's effective level (with the status overlay), or an api_v2
        * page's own visibility (#3246) — for the review banner and `noindex`. */
       level: ViewLevel
@@ -313,6 +314,7 @@ export const Route = createFileRoute('/$')({
         (!publicForms.includes(liveFormId) ||
           disabledFormIds.has(liveFormId) ||
           closedForms.has(liveFormId))
+      const exitToPage = v2Page?.publicSees === true && !startFormHidden
       availableForms = availableForms.filter((id) => !closedForms.has(id))
       // The `/start` sub-page IS the online-application step. When its form is
       // non-public (preview/maintenance/status-disabled) it is hidden the same
@@ -342,7 +344,7 @@ export const Route = createFileRoute('/$')({
         availableForms,
         underMaintenance,
         applicationClosed,
-        startFormHidden,
+        exitToPage,
         contactRecords,
         description: await pageDescription(page, v2Page !== undefined),
         level: v2Page
@@ -570,7 +572,7 @@ function ContentRoute() {
         startSubPageVisible={data.startSubPageVisible}
         underMaintenance={data.underMaintenance}
         applicationClosed={data.applicationClosed}
-        startFormHidden={data.startFormHidden}
+        exitToPage={data.exitToPage}
         contactRecords={data.contactRecords}
         revision={data.page?.revision}
         review={data.page?.review}
@@ -638,7 +640,7 @@ function PageView({
   startSubPageVisible,
   underMaintenance,
   applicationClosed,
-  startFormHidden,
+  exitToPage,
   contactRecords,
   revision,
   review,
@@ -652,7 +654,7 @@ function PageView({
   startSubPageVisible: boolean
   underMaintenance: boolean
   applicationClosed: boolean
-  startFormHidden: boolean
+  exitToPage: boolean
   contactRecords: ContactRecords
   /** A change not published yet, shown to a reviewer (#4333). */
   revision?: PageRevision
@@ -682,7 +684,7 @@ function PageView({
         <ChangeReviewBanner
           revision={revision}
           level={level}
-          startFormHidden={startFormHidden}
+          exitToPage={exitToPage}
           review={review}
         />
       ) : level !== 'public' ? (

@@ -964,9 +964,53 @@ describe('loadApiV2Page', () => {
       'secret',
       fetchImpl,
     )
-    expect(result).toMatchObject({ page: { review: { title: 'Live' } } })
+    expect(result).toMatchObject({
+      page: { review: { title: 'Live' }, publicSees: true },
+    })
     expect(fetchImpl).toHaveBeenCalledTimes(1)
   })
+
+  // The changed page's visibility isn't the live one's here: the public
+  // read says whether the public gets the page (#4369).
+  it.each([
+    ['parent_id', 200, true],
+    ['parent_id', 404, false],
+    ['visibility', 200, true],
+    ['visibility', 404, false],
+  ] as const)(
+    'for a change to %s, tells a reviewer whether the public gets the page from its read (%i)',
+    async (field, status, publicSees) => {
+      const fetchImpl = vi.fn<typeof fetch>(async (_url, init) =>
+        new Headers(init?.headers).get('x-preview-token') === 'secret'
+          ? jsonResponse(
+              200,
+              pageBody({
+                revision: {
+                  status: 'draft',
+                  changes: [{ field, live: 'a', proposed: 'b' }],
+                },
+              }),
+              { 'Cache-Control': 'no-store' },
+            )
+          : status === 200
+            ? jsonResponse(200, pageBody(), {
+                'Cache-Control': 'public, max-age=60',
+              })
+            : jsonResponse(404, { error: 'not_found' }),
+      )
+      const result = await loadApiV2Page(
+        createApiV2Cache(createApiV2Breaker()),
+        BASE,
+        '/x',
+        undefined,
+        'secret',
+        fetchImpl,
+      )
+      expect(result).toMatchObject({ page: { publicSees } })
+      // One public read, shared with the review's.
+      expect(fetchImpl).toHaveBeenCalledTimes(2)
+    },
+  )
 })
 
 describe('fromApiV2', () => {
