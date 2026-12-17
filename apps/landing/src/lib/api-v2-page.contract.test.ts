@@ -100,6 +100,19 @@ const PAGE: { [K in keyof PageResponse]-?: FieldOf<PageResponse[K]> } = {
   category: { type: 'string', optional: true, nullable: true },
   subcategory: { type: 'string', optional: true, nullable: true },
   visibility: optStr,
+  revision: {
+    type: 'object',
+    optional: true,
+    properties: {
+      status: str,
+      updated_at: optStr,
+      // `live` and `proposed` are any JSON value, so the spec gives no type.
+      changes: {
+        type: 'array',
+        items: { type: 'object', properties: { field: str } },
+      },
+    },
+  },
 }
 
 /** Every way `schema` fails to give landing what `field` expects. */

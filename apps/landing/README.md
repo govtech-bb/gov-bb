@@ -382,6 +382,15 @@ The `preview` level is unlocked by a token matching a server-only env var
 A wrong token is simply stripped from the URL, leaving any existing grant
 intact.
 
+### Reviewing a change to a live page
+
+With the grant, a live page that has a change not published yet (a draft or
+submitted revision in api_v2) shows the changed page at its live address, under
+a banner that says the change is not published and gives its status (#4333).
+The public still gets the live page. Every page a reviewer is served carries
+`Cache-Control: private, no-store`, and landing's api_v2 page cache never holds
+a reviewer's read, so no shared cache can give a reviewer's page to the public.
+
 ### Exiting
 
 Visit `?preview=exit` on any URL. This clears the cookie and

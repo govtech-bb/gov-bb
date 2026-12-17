@@ -1,0 +1,147 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
+import {
+  createRequestHandler,
+  defaultStreamHandler,
+} from '@tanstack/react-router/ssr/server'
+import type { ApiV2Page, PageRevision } from '../lib/api-v2-page'
+import type { ViewLevel } from '../lib/frontmatter'
+// Type-only, so it erases at runtime and the route loads after the mocks.
+import type * as ContentRouteModule from './$'
+import { processMarkdown } from '../utils/markdown/processor'
+
+/**
+ * A reviewer's view of a change to a live page (#4333): the `$` route,
+ * rendered on the server as a document, with api_v2's page read stubbed.
+ */
+
+const v2Mocks = vi.hoisted(() => ({ getApiV2Page: vi.fn() }))
+vi.mock('../lib/api-v2-page', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ...v2Mocks,
+}))
+vi.mock('../lib/available-forms', () => ({
+  getAvailableForms: async () => [],
+  getMaintenanceForms: async () => [],
+  getClosedForms: async () => [],
+}))
+vi.mock('../lib/preview-form-access', () => ({
+  checkFormAccessible: async () => false,
+}))
+
+const BANNER = 'This page has a change that is not published yet'
+
+async function page(
+  title: string,
+  body: string,
+  revision?: PageRevision,
+): Promise<ApiV2Page> {
+  return {
+    slug: 'register-a-birth',
+    url: 'family/register-a-birth',
+    frontmatter: { title, categories: ['family'], visibility: 'public' },
+    body,
+    hast: (await processMarkdown(body)).hast,
+    hideStartLinks: false,
+    breadcrumbs: [],
+    ...(revision && { revision }),
+  }
+}
+
+let Route: typeof ContentRouteModule.Route
+beforeAll(async () => {
+  ;({ Route } = await import('./$'))
+}, 60_000)
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.stubEnv('VITE_API_V2_URL', 'http://api.example')
+})
+
+/** The document for the page at `level`, as landing's server sends it. */
+async function serve(level: ViewLevel) {
+  // The context `__root.tsx` gives every route.
+  const context = {
+    level,
+    serviceStatuses: [],
+    categoryTree: { kind: 'disabled' },
+  }
+  const loader = Route.options.loader as (a: unknown) => Promise<unknown>
+  const headers = Route.options.headers as (
+    a: unknown,
+  ) => Record<string, string> | undefined
+  const root = createRootRoute()
+  const content = createRoute({
+    getParentRoute: () => root,
+    path: '$',
+    loader: ({ params }) => loader({ params, context }),
+    headers: ({ loaderData }) => headers({ loaderData, match: { context } }),
+    component: Route.options.component,
+  })
+  const response = await createRequestHandler({
+    request: new Request('http://localhost/family/register-a-birth'),
+    createRouter: () =>
+      createRouter({ routeTree: root.addChildren([content]) }),
+  })(defaultStreamHandler)
+  return {
+    status: response.status,
+    cacheControl: response.headers.get('Cache-Control'),
+    body: await response.text(),
+  }
+}
+
+describe('a change to a live page (#4333)', () => {
+  it.each([
+    ['draft', 'The change is still being written.'],
+    ['submitted', 'The change is waiting for approval.'],
+  ] as const)(
+    'shows a reviewer the changed page and a banner for a %s change',
+    async (status, statusCopy) => {
+      v2Mocks.getApiV2Page.mockResolvedValue({
+        kind: 'page',
+        page: await page('New title', 'The proposed text.', {
+          status,
+          changes: [{ field: 'title', live: 'Old title', proposed: 'New' }],
+        }),
+        cacheControl: 'no-store',
+      })
+      const response = await serve('preview')
+      expect(response.status).toBe(200)
+      expect(response.body).toContain('New title')
+      expect(response.body).toContain('The proposed text.')
+      expect(response.body).toContain(BANNER)
+      expect(response.body).toContain(statusCopy)
+      expect(response.body).toContain('href="?preview=exit"')
+      expect(response.cacheControl).toBe('private, no-store')
+    },
+  )
+
+  it('shows the public the live page with no banner', async () => {
+    v2Mocks.getApiV2Page.mockResolvedValue({
+      kind: 'page',
+      page: await page('Old title', 'The live text.'),
+      cacheControl: 'public, max-age=60',
+    })
+    const response = await serve('public')
+    expect(response.status).toBe(200)
+    expect(response.body).toContain('The live text.')
+    expect(response.body).not.toContain(BANNER)
+    expect(response.body).not.toContain('preview=exit')
+    expect(response.cacheControl).toBeNull()
+  })
+
+  it('never lets a shared cache keep a reviewer page, change or not', async () => {
+    v2Mocks.getApiV2Page.mockResolvedValue({
+      kind: 'page',
+      page: await page('Old title', 'The live text.'),
+      cacheControl: 'no-store',
+    })
+    const response = await serve('preview')
+    expect(response.body).not.toContain(BANNER)
+    expect(response.cacheControl).toBe('private, no-store')
+  })
+})
