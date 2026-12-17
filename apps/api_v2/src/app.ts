@@ -210,6 +210,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
         people: options.people,
         tour: options.tour,
         editorOrigin: config.editorOrigin,
+        previewSecret: options.previewSecret,
       });
       await api.register(authRoutes, {
         auth: options.auth,
