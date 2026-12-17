@@ -202,6 +202,23 @@ export const FieldChange = z.object({
 /** One field a revision changes. */
 export type FieldChange = z.infer<typeof FieldChange>;
 
+/**
+ * The site's preview token, for an editor to build a page's review link
+ * (#4335). Only an editor's read of an open (`draft` or `submitted`) change
+ * carries it, and only when the site has one.
+ */
+const PreviewToken = z
+  .string()
+  .optional()
+  .describe(
+    "The site's preview token, for the page's review link: its live url " +
+      "with `?preview=<token>`. Present only while the change is a draft or " +
+      "waits for review, and the site has a preview token. It is the one " +
+      "token the whole site shares: anyone holding it can see every " +
+      "preview page and form, and every open change. Share it only with " +
+      "the reviewer.",
+  );
+
 /** A pending revision, with what it changes against the live page. */
 export const RevisionView = PendingRevision.extend({
   version: EditVersion,
@@ -211,6 +228,7 @@ export const RevisionView = PendingRevision.extend({
       "The fields whose proposed value differs from the live page's, in " +
         "field order. Empty when the revision matches the live page.",
     ),
+  preview_token: PreviewToken,
 });
 
 /** A pending revision, with what it changes. */
@@ -247,6 +265,7 @@ export const EditorPage = PageDocument.extend({
         .string()
         .nullable()
         .describe("Why an approver rejected it; null unless rejected."),
+      preview_token: PreviewToken,
     })
     .nullable()
     .describe(
