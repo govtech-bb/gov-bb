@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TOOL_ROUTES } from "../modules/category";
 import {
   groupServices,
   serviceAt,
@@ -85,15 +86,19 @@ export class EditorIndex {
     const slugs = new Map<string, number>();
     for (const page of pages.value)
       slugs.set(page.slug, (slugs.get(page.slug) ?? 0) + 1);
+    const stored = new Set(pages.value.map((page) => page.url));
     return ok(
       [
-        ...new Set(
-          pages.value.flatMap((page) =>
+        ...new Set([
+          ...pages.value.flatMap((page) =>
             slugs.get(page.slug) === 1
               ? [page.url, `/${page.slug}`]
               : [page.url],
           ),
-        ),
+          ...TOOL_ROUTES.filter((tool) => stored.has(tool.page)).map(
+            (tool) => tool.route,
+          ),
+        ]),
       ].sort(),
     );
   }
