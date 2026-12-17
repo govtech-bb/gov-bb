@@ -251,7 +251,7 @@ export interface paths {
                                 status: "draft" | "submitted" | "rejected";
                                 /** @description Why an approver rejected it; null unless rejected. */
                                 comment: string | null;
-                                /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. Anyone holding it can see every open change, so share it only with the reviewer. */
+                                /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer. */
                                 preview_token?: string;
                             } | null;
                         };
@@ -1154,7 +1154,7 @@ export interface paths {
                                 status: "draft" | "submitted" | "rejected";
                                 /** @description Why an approver rejected it; null unless rejected. */
                                 comment: string | null;
-                                /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. Anyone holding it can see every open change, so share it only with the reviewer. */
+                                /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer. */
                                 preview_token?: string;
                             } | null;
                         };
@@ -1348,7 +1348,7 @@ export interface paths {
                                 status: "draft" | "submitted" | "rejected";
                                 /** @description Why an approver rejected it; null unless rejected. */
                                 comment: string | null;
-                                /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. Anyone holding it can see every open change, so share it only with the reviewer. */
+                                /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer. */
                                 preview_token?: string;
                             } | null;
                         };
@@ -1865,7 +1865,7 @@ export interface paths {
                                 live: unknown;
                                 proposed: unknown;
                             }[];
-                            /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. Anyone holding it can see every open change, so share it only with the reviewer. */
+                            /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer. */
                             preview_token?: string;
                         };
                     };
@@ -5384,7 +5384,7 @@ export interface paths {
                                 status: "draft" | "submitted" | "rejected";
                                 /** @description Why an approver rejected it; null unless rejected. */
                                 comment: string | null;
-                                /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. Anyone holding it can see every open change, so share it only with the reviewer. */
+                                /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer. */
                                 preview_token?: string;
                             } | null;
                         };
@@ -5624,7 +5624,7 @@ export interface paths {
                                 live: unknown;
                                 proposed: unknown;
                             }[];
-                            /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. Anyone holding it can see every open change, so share it only with the reviewer. */
+                            /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer. */
                             preview_token?: string;
                         };
                     };
@@ -5846,7 +5846,7 @@ export interface paths {
                                 live: unknown;
                                 proposed: unknown;
                             }[];
-                            /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. Anyone holding it can see every open change, so share it only with the reviewer. */
+                            /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer. */
                             preview_token?: string;
                         };
                     };
@@ -6053,7 +6053,7 @@ export interface paths {
                                 status: "draft" | "submitted" | "rejected";
                                 /** @description Why an approver rejected it; null unless rejected. */
                                 comment: string | null;
-                                /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. Anyone holding it can see every open change, so share it only with the reviewer. */
+                                /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer. */
                                 preview_token?: string;
                             } | null;
                         };
@@ -6280,7 +6280,7 @@ export interface paths {
                                 status: "draft" | "submitted" | "rejected";
                                 /** @description Why an approver rejected it; null unless rejected. */
                                 comment: string | null;
-                                /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. Anyone holding it can see every open change, so share it only with the reviewer. */
+                                /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer. */
                                 preview_token?: string;
                             } | null;
                         };

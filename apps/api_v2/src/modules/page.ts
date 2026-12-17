@@ -213,8 +213,10 @@ const PreviewToken = z
   .describe(
     "The site's preview token, for the page's review link: its live url " +
       "with `?preview=<token>`. Present only while the change is a draft or " +
-      "waits for review, and the site has a preview token. Anyone holding " +
-      "it can see every open change, so share it only with the reviewer.",
+      "waits for review, and the site has a preview token. It is the one " +
+      "token the whole site shares: anyone holding it can see every " +
+      "preview page and form, and every open change. Share it only with " +
+      "the reviewer.",
   );
 
 /** A pending revision, with what it changes against the live page. */

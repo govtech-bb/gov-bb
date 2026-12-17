@@ -159,6 +159,40 @@ describe("an editor's read of a page with an open change", () => {
       preview_token: SECRET,
     });
   });
+
+  it("carries it on a restore into the open change, and not once the change is published or discarded", async () => {
+    const page = await livePage();
+    const waiting = await submitted(page);
+    const published = await requestAs(app, TEST_EMPLOYEE, {
+      method: "POST",
+      url: `/pages/${page.id}/revision/publish`,
+      payload: { expected_version: waiting.version },
+    });
+    expect(published.statusCode).toBe(200);
+    expect(published.body).not.toContain(SECRET);
+
+    // Restoring the page as it was created opens a new change.
+    const restored = await requestAs(app, TEST_EDITOR, {
+      method: "POST",
+      url: `/pages/${page.id}/history/1/restore`,
+      payload: { expected_version: published.json().version },
+    });
+    expect(restored.statusCode).toBe(200);
+    expect(restored.json().pending_revision).toEqual({
+      status: "draft",
+      comment: null,
+      preview_token: SECRET,
+    });
+
+    const discarded = await requestAs(app, TEST_EDITOR, {
+      method: "POST",
+      url: `/pages/${page.id}/revision/discard`,
+      payload: { expected_version: restored.json().version },
+    });
+    expect(discarded.statusCode).toBe(200);
+    expect(discarded.json().pending_revision).toBeNull();
+    expect(discarded.body).not.toContain(SECRET);
+  });
 });
 
 describe("the preview token is left out", () => {
@@ -175,15 +209,14 @@ describe("the preview token is left out", () => {
   it("when the change was rejected", async () => {
     const page = await livePage();
     const waiting = await submitted(page);
-    const decided = expectOk(
-      await services.editing.reject(
-        page.id,
-        "Check the fee",
-        waiting.version,
-        TEST_EMPLOYEE,
-      ),
-    );
-    expect(decided.status).toBe("rejected");
+    const decided = await requestAs(app, TEST_EMPLOYEE, {
+      method: "POST",
+      url: `/pages/${page.id}/revision/reject`,
+      payload: { expected_version: waiting.version, comment: "Check the fee" },
+    });
+    expect(decided.statusCode).toBe(200);
+    expect(decided.json().status).toBe("rejected");
+    expect(decided.body).not.toContain(SECRET);
 
     const opened = await open(page.id);
     expect(opened.json().pending_revision).toEqual({

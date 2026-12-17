@@ -19,6 +19,7 @@ import {
   type PageRejected,
   type RevisionNotFound,
   type RevisionStateConflict,
+  type PendingRevision,
   type RevisionView,
 } from "../modules/page";
 import { Redacted } from "../modules/redacted";
@@ -83,7 +84,7 @@ function pageRefused(
 }
 
 /** Whether a revision in `status` is open, so its review link works. */
-const isOpen = (status: string | undefined) =>
+const isOpen = (status: PendingRevision["status"]) =>
   OPEN_REVISION_STATUSES.some((open) => open === status);
 
 /** Authenticated editor operations, behind an employee session and the editor's Origin. */

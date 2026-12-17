@@ -547,7 +547,7 @@
                           "type": "string"
                         },
                         "preview_token": {
-                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. Anyone holding it can see every open change, so share it only with the reviewer.",
+                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
                           "type": "string"
                         }
                       },
@@ -2179,7 +2179,7 @@
                           "type": "string"
                         },
                         "preview_token": {
-                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. Anyone holding it can see every open change, so share it only with the reviewer.",
+                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
                           "type": "string"
                         }
                       },
@@ -2616,7 +2616,7 @@
                           "type": "string"
                         },
                         "preview_token": {
-                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. Anyone holding it can see every open change, so share it only with the reviewer.",
+                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
                           "type": "string"
                         }
                       },
@@ -3600,7 +3600,7 @@
                       "description": "The fields whose proposed value differs from the live page's, in field order. Empty when the revision matches the live page."
                     },
                     "preview_token": {
-                      "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. Anyone holding it can see every open change, so share it only with the reviewer.",
+                      "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
                       "type": "string"
                     }
                   },
@@ -9907,7 +9907,7 @@
                           "type": "string"
                         },
                         "preview_token": {
-                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. Anyone holding it can see every open change, so share it only with the reviewer.",
+                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
                           "type": "string"
                         }
                       },
@@ -10429,7 +10429,7 @@
                       "description": "The fields whose proposed value differs from the live page's, in field order. Empty when the revision matches the live page."
                     },
                     "preview_token": {
-                      "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. Anyone holding it can see every open change, so share it only with the reviewer.",
+                      "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
                       "type": "string"
                     }
                   },
@@ -10906,7 +10906,7 @@
                       "description": "The fields whose proposed value differs from the live page's, in field order. Empty when the revision matches the live page."
                     },
                     "preview_token": {
-                      "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. Anyone holding it can see every open change, so share it only with the reviewer.",
+                      "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
                       "type": "string"
                     }
                   },
@@ -11318,7 +11318,7 @@
                           "type": "string"
                         },
                         "preview_token": {
-                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. Anyone holding it can see every open change, so share it only with the reviewer.",
+                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
                           "type": "string"
                         }
                       },
@@ -11783,7 +11783,7 @@
                           "type": "string"
                         },
                         "preview_token": {
-                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. Anyone holding it can see every open change, so share it only with the reviewer.",
+                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
                           "type": "string"
                         }
                       },
