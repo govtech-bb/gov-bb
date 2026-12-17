@@ -41,10 +41,11 @@ const isBlank = (value: unknown): boolean =>
 function isListed(field: Primitive, value: unknown, listed: Set<string>) {
   const one = (item: unknown) => typeof item === "string" && listed.has(item);
   if (Array.isArray(value)) {
-    return field.htmlType === "checkbox" ||
-      field.htmlType === "checkbox-accordion"
-      ? value.every(one)
-      : false;
+    return (
+      (field.htmlType === "checkbox" ||
+        field.htmlType === "checkbox-accordion") &&
+      value.every(one)
+    );
   }
   // A checkbox with one option (a declaration) sends that option as a string.
   return field.htmlType !== "checkbox-accordion" && one(value);

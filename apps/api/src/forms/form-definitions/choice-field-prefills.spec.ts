@@ -16,7 +16,9 @@ import { parishValue } from "@/geocode/geocode-result";
 // validating (catchment routing, parish-boundaries.geojson). If any were off
 // the list, every applicant on that form would be refused with no way to pick
 // it, so pin them on the hydrated recipes (options can come from the
-// registry, not the recipe).
+// registry, not the recipe). This reads the recipe files and the builtin
+// catalog only: recipes served from api_v2 (ADR 0142) and custom components
+// stored in the database are not covered here.
 const RECIPES_DIR = path.resolve(__dirname, "recipes");
 const PARISH_BOUNDARIES = path.resolve(
   __dirname,

@@ -1,3 +1,4 @@
+import { applyFieldOverrides } from "@govtech-bb/form-types";
 import type { Primitive } from "@govtech-bb/form-types";
 import { validate, validateFieldEntries } from "./index";
 
@@ -157,11 +158,9 @@ describe("an answer that is not one of the field's options (#3666)", () => {
   });
 
   it("accepts the 'other' that includeOther serves (#3949)", () => {
-    // The validator reads the options as served, after applyFieldOverrides
-    // appended "Other". Without the flag the served list has no "other".
-    const served = field("select", {
-      options: [...OPTIONS, { label: "Other", value: "other" }],
-    });
+    // The validator reads the options as served: applyFieldOverrides appends
+    // "Other" only when the flag is set.
+    const served = applyFieldOverrides(field("select"), { includeOther: true });
     expect(codes(served, "other")).toEqual([]);
     expect(codes(field("select"), "other")).toEqual(["invalid_option"]);
   });
