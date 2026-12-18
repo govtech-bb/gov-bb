@@ -165,6 +165,9 @@ async function main(): Promise<void> {
         apiOrigin: config.auth.apiOrigin,
         editorOrigin: config.auth.editorOrigin,
         basePath: config.auth.apiBasePath,
+        ...(config.contentCopiedFrom
+          ? { contentCopiedFrom: config.contentCopiedFrom }
+          : {}),
       },
       ...(config.previewSecret ? { previewSecret: config.previewSecret } : {}),
       ...(config.landingSecret ? { landingSecret: config.landingSecret } : {}),

@@ -17,6 +17,7 @@ If this file conflicts in a merge, don't resolve it by hand: run `pnpm adr-index
 | ADR | Decision |
 | --- | --- |
 | [0142](0142-form-recipes-live-in-the-api-v2-database.md) | Form recipes live in the api_v2 database |
+| [0147](0147-content-is-written-in-prod-and-copied-down.md) | Content is written in prod and copied down to staging and sandbox |
 
 ## Accepted
 

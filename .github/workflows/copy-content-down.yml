@@ -1,0 +1,150 @@
+# Copies prod's content down to staging or sandbox (ADR 0147).
+#
+# Run it by hand from main. It starts that environment's content import task
+# (alpha-infra modules/api-v2-content-copy) and waits for it. The task reads
+# the snapshot prod's export wrote and makes the environment's content match
+# it, replacing whatever was saved there. It has no access to prod, and the
+# import refuses anywhere CONTENT_COPIED_FROM is not set, which prod never
+# sets.
+#
+# It is a dry run unless "apply" is ticked. A dry run reports what a copy
+# would change and writes nothing. To apply, paste the snapshot hash the dry
+# run printed into "expect", so every copy is tied to a dry run somebody read.
+#
+# This workflow does not run prod's export. Until prod has a deploy role this
+# repository may use, start the export as alpha-infra's runbook describes
+# (docs/runbooks/api-v2-content-copy.md).
+
+name: Copy content down
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to copy prod's content to
+        type: choice
+        required: true
+        options:
+          - staging
+          - sandbox
+      apply:
+        description: Apply the copy. Leave unticked for a dry run that writes nothing.
+        type: boolean
+        default: false
+      expect:
+        description: Needed with apply. The snapshot hash the dry run printed, so the copy is the one somebody read. It refuses if the snapshot has changed since.
+        type: string
+        required: false
+      allow_deletes:
+        description: With apply, let the copy delete more than a tenth of the pages there. Only after reading the dry run.
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write # assume the deploy role via OIDC
+  contents: read
+
+# One copy per environment at a time; never cancel one mid-flight.
+concurrency:
+  group: copy-content-down-${{ inputs.environment }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ca-central-1
+
+jobs:
+  copy:
+    name: Copy prod's content to ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # No `environment:` here: it would change the OIDC subject to
+    # repo:...:environment:<name>, which the deploy roles do not trust.
+    env:
+      ECS_CLUSTER: ${{ inputs.environment == 'staging' && 'simple-service-builder-staging' || 'modular-forms-sandbox' }}
+      ECS_SERVICE: api-v2-${{ inputs.environment }}
+      TASK_FAMILY: api-v2-content-import-${{ inputs.environment }}
+      LOG_GROUP: /ecs/api-v2-${{ inputs.environment }}
+      APPLY: ${{ inputs.apply }}
+      EXPECT: ${{ inputs.expect }}
+      ALLOW_DELETES: ${{ inputs.allow_deletes }}
+    steps:
+      - name: Only from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run this from main, so the copy is the reviewed one."
+          exit 1
+
+      # Sandbox's api_v2 deploy role is not a secret (deploy-api-v2-sandbox.yml).
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@254c19bd240aabef8777f48595e9d2d7b972184b # v6.2.1
+        with:
+          role-to-assume: ${{ inputs.environment == 'staging' && secrets.AWS_ROLE_ARN_STAGING || 'arn:aws:iam::672203047922:role/api-v2-github-actions-sandbox' }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # The task runs on the api_v2 service's subnets and security group, so
+      # the database admits it. Its command is the task definition's own;
+      # a dry run adds one flag to it. Nothing else is overridden.
+      - name: Run the content import
+        run: |
+          set -euo pipefail
+          NETWORK=$(aws ecs describe-services \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
+            --query 'services[0].networkConfiguration' \
+            --output json)
+          CONTAINER=$(aws ecs describe-task-definition \
+            --task-definition "$TASK_FAMILY" \
+            --query 'taskDefinition.containerDefinitions[0]' \
+            --output json)
+          if [ "$APPLY" = "true" ]; then
+            MODE="copy"
+            if ! [[ "$EXPECT" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::To apply, run a dry run first and paste the 40 character snapshot hash it printed into expect."
+              exit 1
+            fi
+            EXTRA=$(jq -nc --arg hash "$EXPECT" --arg deletes "$ALLOW_DELETES" '["--expect", $hash] + (if $deletes == "true" then ["--allow-deletes"] else [] end)')
+            OVERRIDES=$(jq -c --argjson extra "$EXTRA" '{containerOverrides: [{name: .name, command: (.command + $extra)}]}' <<<"$CONTAINER")
+          else
+            MODE="dry run"
+            OVERRIDES=$(jq -c '{containerOverrides: [{name: .name, command: (.command + ["--dry-run"])}]}' <<<"$CONTAINER")
+          fi
+          NAME=$(jq -r '.name' <<<"$CONTAINER")
+
+          TASK_ARN=$(aws ecs run-task \
+            --cluster "$ECS_CLUSTER" \
+            --task-definition "$TASK_FAMILY" \
+            --launch-type FARGATE \
+            --network-configuration "$NETWORK" \
+            --overrides "$OVERRIDES" \
+            --query 'tasks[0].taskArn' \
+            --output text)
+          echo "Content import ($MODE) started: $TASK_ARN"
+
+          # The waiter gives up after ten minutes; the import stops itself at
+          # nine, so one wait is enough. A second covers a slow start.
+          aws ecs wait tasks-stopped --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN" ||
+            aws ecs wait tasks-stopped --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN"
+
+          EXIT_CODE=$(aws ecs describe-tasks \
+            --cluster "$ECS_CLUSTER" \
+            --tasks "$TASK_ARN" \
+            --query "tasks[0].containers[?name=='$NAME'].exitCode | [0]" \
+            --output text)
+          LOGS="aws logs tail $LOG_GROUP --log-stream-name-prefix content-import/ --since 30m"
+          if [ "$EXIT_CODE" = "2" ]; then
+            echo "::error::The copy was applied, but some records did not fit this environment's collection fields and were left as they were. The log names them: $LOGS"
+            exit 1
+          fi
+          if [ "$EXIT_CODE" != "0" ]; then
+            echo "::error::The content import ($MODE) failed (exit $EXIT_CODE). It says why in one line: $LOGS"
+            exit 1
+          fi
+          {
+            echo "### Content import ($MODE) finished"
+            echo
+            echo "What it created, updated, deleted and left alone is the one JSON line in its log:"
+            echo
+            echo '```sh'
+            echo "$LOGS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
