@@ -23,13 +23,19 @@ You can apply if you:
 
 - are aged 18 to 25
 - are allowed to work in Barbados
-- have a TAMIS number and an NIS number
+- have a TAMIS number (your tax number from the Barbados Revenue Authority) and a National Insurance number
 
-You can still apply if you do not have a TAMIS or NIS number yet. You must have both before the programme starts.
+If you are 17, or aged 26 to 30, you can still apply, but your age may mean you cannot take part.
+
+You can still apply if you do not have a TAMIS or National Insurance number yet. You must have both before the programme starts.
 
 ## Before you start
 
 You need a CV to upload. It must be a PDF or Word file, up to 5 MB.
+
+## Cost
+
+There is no cost to apply.
 
 ## How we use your information
 
@@ -53,3 +59,9 @@ Complete the application form. Your progress is saved automatically.
 :::action{target="form"}
 Start now
 :::
+
+## What happens after you apply
+
+Places are limited, so applying does not mean you will get a place.
+
+If your application is approved, someone from the Employability Unit will call you about the next steps.
