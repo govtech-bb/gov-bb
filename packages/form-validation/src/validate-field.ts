@@ -83,6 +83,11 @@ export function validateFieldEntries(
     if (msg !== null) entries.push({ code: type, message: msg });
   }
 
+  // A number in the wrong format can't be judged against a range, so its
+  // format message is the only one shown, as date fields put format first.
+  const formatError = entries.find((e) => e.code === "pattern");
+  if (htmlType === "number" && formatError) return [formatError];
+
   return entries;
 }
 
