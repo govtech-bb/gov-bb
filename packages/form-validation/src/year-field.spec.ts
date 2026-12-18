@@ -24,7 +24,6 @@ const withPattern = {
 } as Primitive;
 
 // The BYAC shape: no pattern, so minYear's message is what catches a short year.
-// "-5" isn't covered: generic-number's `min: 0` still adds its own message.
 const IN_FULL =
   "Enter the year you started primary school in full, for example 2015";
 const withoutPattern = {
@@ -67,10 +66,48 @@ describe("a year number field with a 4-digit pattern", () => {
 });
 
 describe("a year number field with no pattern", () => {
-  it.each(["85", "202", "1"])(
+  it.each(["85", "202", "1", "-5"])(
     "shows only the minYear message for %j, not 'in the future'",
     (value) => {
       expect(validateField(withoutPattern, value, {})).toEqual([IN_FULL]);
     },
   );
+});
+
+describe("a year number field with a minimum read from another field", () => {
+  const AFTER_START =
+    "Year you left must be the same as or after the year you started";
+  const endYear = {
+    ...withoutPattern,
+    fieldId: "end",
+    validations: {
+      ...withoutPattern.validations,
+      min: { referenceFieldId: "start", error: AFTER_START },
+    },
+  } as Primitive;
+
+  it("shows only the minYear message for a short year", () => {
+    expect(validateField(endYear, "85", {}, { start: "2015" })).toEqual([
+      IN_FULL,
+    ]);
+  });
+
+  it("still says a full year is before the start year", () => {
+    expect(validateField(endYear, "2010", {}, { start: "2015" })).toEqual([
+      AFTER_START,
+    ]);
+  });
+});
+
+describe("a year number field with only maxYear", () => {
+  const maxOnly = {
+    fieldId: "y",
+    label: "Year",
+    htmlType: "number",
+    validations: { maxYear: { currentYear: true, error: FUTURE } },
+  } as Primitive;
+
+  it("still refuses a short year", () => {
+    expect(validateField(maxOnly, "85", {})).toEqual([FUTURE]);
+  });
 });

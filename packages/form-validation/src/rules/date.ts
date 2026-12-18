@@ -152,15 +152,12 @@ export const onOrBeforeRunner: RuleRunner = (value, config, allValues) => {
   return d <= ref ? null : msg;
 };
 
-// Extract a year from either a date value (date fields) or a bare year (number
-// fields store a plain number or numeric string). A short whole number like
-// "85" is read as year 85, not refused, so it fails minYear but not maxYear: a
-// recipe with no `pattern` relies on minYear's message to catch it (#4373).
-// Returns null when the value yields no usable year, so the caller can fail
-// the rule.
+// Extract a 4-digit year from either a date value (date fields) or a bare year
+// (number fields store a plain number or numeric string). Returns null when the
+// value yields no usable year, so the caller can fail the rule.
 const toYear = (value: unknown): number | null => {
   if (typeof value === "number" && Number.isInteger(value)) return value;
-  if (typeof value === "string" && /^\s*-?\d+\s*$/.test(value))
+  if (typeof value === "string" && /^\s*\d{4}\s*$/.test(value))
     return Number(value.trim());
   const d = parseDate(value);
   return d ? d.getUTCFullYear() : null;
