@@ -110,6 +110,17 @@ describe("a year number field with only maxYear", () => {
   it("still refuses a short year", () => {
     expect(validateField(maxOnly, "85", {})).toEqual([FUTURE]);
   });
+
+  it("keeps every message when it fails beside another rule", () => {
+    const withMin = {
+      ...maxOnly,
+      validations: {
+        ...maxOnly.validations,
+        min: { value: 0, error: "Too small" },
+      },
+    } as Primitive;
+    expect(validateField(withMin, "-5", {})).toEqual([FUTURE, "Too small"]);
+  });
 });
 
 describe("a number field with no format or year rule", () => {
