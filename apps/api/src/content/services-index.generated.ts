@@ -769,6 +769,13 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
     visibility: "preview",
   },
   {
+    slug: "youth/apply-to-the-get-hired-programme",
+    title: "Apply to the Get Hired programme",
+    category: "youth",
+    formId: "get-hired-programme-application",
+    visibility: "preview",
+  },
+  {
     slug: "youth/apply-to-the-pathways-employability-programme",
     title: "Pathways Employability Programme",
     category: "youth",
