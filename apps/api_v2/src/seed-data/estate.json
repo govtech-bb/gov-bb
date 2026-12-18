@@ -2036,22 +2036,6 @@
       }
     },
     {
-      "url": "/youth-and-community/skills-trades-vocational-training/btu",
-      "category": "skills-trades-vocational-training",
-      "parent": null,
-      "title": "Block Transformation Unit (BTU)",
-      "description": "Free vocational training in over 20 trades — from motor vehicle engineering and cookery to construction and healthcare — through Project Dawn.",
-      "visibility": "preview",
-      "form_id": "youth-opportunity-btu",
-      "content_slug": "youth-and-community/skills-trades-vocational-training/btu",
-      "published_at": "2026-05-20T00:00:00.000Z",
-      "body_markdown": "Free vocational training in over 20 trades — from motor vehicle engineering and cookery to construction and healthcare — through Project Dawn.\n\n## Overview\n\nCommunity development unit under the Division of Youth and Culture. Focused on transforming neighbourhood blocks through youth-led engagement.\n\n## Who can apply\n\n- Interest in community, development\n\n## Sub-programmes\n\n### Project Dawn\n\nFree vocational training in 20+ courses: Motor Vehicle Engineering, Professional Housekeeping, Basic Trade Cookery, Bar Operations, hospitality, beauty, construction, healthcare.\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n:::action{target=\"form\"}\nStart now\n:::\n\n## More information\n\n[Go to the official site for Block Transformation Unit (BTU)](https://youthaffairs.gov.bb/about/about-the-block-transformation-unit/)",
-      "frontmatter": {
-        "stage": "alpha",
-        "service_type": "digital"
-      }
-    },
-    {
       "url": "/youth-and-community/skills-trades-vocational-training/cap",
       "category": "skills-trades-vocational-training",
       "parent": null,
@@ -2158,6 +2142,22 @@
       "content_slug": "youth-and-community/youth-development-leadership/ydp",
       "published_at": "2026-05-20T00:00:00.000Z",
       "body_markdown": "An umbrella of workshops, projects and learning initiatives for young people aged 9 to 29 in communities across the island.\n\n## Overview\n\nProgramming channel of the Division of Youth Affairs to engage and empower youth across communities. Hosts initiatives like Bridge to the Future, Youth Achieving Results, Web Design for Entrepreneurs, Cyber Security Training, and Bright Sparks Educational Project.\n\n## Who can apply\n\n- Ages 9–29\n- Interest in community, education, skills\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n:::action{target=\"form\"}\nStart now\n:::\n\n## More information\n\n[Go to the official site for Youth Development Programme](https://linktr.ee/myscebb)",
+      "frontmatter": {
+        "stage": "alpha",
+        "service_type": "digital"
+      }
+    },
+    {
+      "url": "/youth/apply-to-project-dawn",
+      "category": "youth",
+      "parent": null,
+      "title": "Apply for Project Dawn",
+      "description": "Apply for Project Dawn, a training programme in skills such as plumbing, welding, cookery and hair braiding, run by the Block Transformation Unit (BTU).",
+      "visibility": "preview",
+      "form_id": "project-dawn-application",
+      "content_slug": "youth/apply-to-project-dawn",
+      "published_at": "2026-12-17T00:00:00.000Z",
+      "body_markdown": "Use this service to apply for Project Dawn, a training programme run by the Block Transformation Unit (BTU).\n\nThe BTU is part of the Division of Youth Affairs.\n\n## Who can apply\n\nYou can apply if you are:\n\n- aged 16 to 35\n- not already enrolled in an institution, such as the Samuel Jackman Prescod Institute or Barbados Community College\n\nIf you are outside this age range, you can still apply. The BTU looks at these applications case by case, for example if an agency or school refers you.\n\nYou can apply if you are unemployed. You may also be able to join if you have a minimum wage job. The BTU gives preference to people who need the opportunity most.\n\n## What you learn\n\nYou choose a course at one of these institutions:\n\n- Barbados Community College (Hospitality Institute), for example basic trade cookery or bar operations\n- Barbados Vocational Training Board, for example welding or barbering\n- Samuel Jackman Prescod Institute, for example plumbing or auxiliary nursing\n\nYou must be 18 or older to take bar operations.\n\nYou need a licence to take:\n\n- backhoe operations\n- excavator operations\n- heavy duty truck driving\n\nYou also learn life skills, such as how to manage money and anger.\n\nCourses last from 12 weeks to a year. A course may not continue if too few people join it.\n\nYou get BDS $25 for each class you attend.\n\n## When courses start\n\nThere are 3 intakes a year:\n\n- January or February\n- June\n- September or October\n\n## Before you start\n\nYou will need:\n\n- your Barbados National Identification (ID) number\n- the institution and course you want most, and up to 2 other choices\n- contact details for an emergency contact\n- details of any medical conditions, allergies, disabilities or medication\n\nYou do not need to upload any documents.\n\n## Cost\n\nThere is no cost for this service.\n\n## How to apply\n\n:::action{target=\"form\"}\nStart now\n:::\n\n## What happens after you apply\n\nThe BTU gives out places on a first come, first served basis. Your place depends on your choices and which courses have space.\n\nIf you get a place, the BTU will call you and invite you to orientation.\n\n## If you need help\n\nContact the Block Transformation Unit about Project Dawn.\n\nEmail: [ydp.blockcommittee@barbados.gov.bb](mailto:ydp.blockcommittee@barbados.gov.bb)\n\n[Find out more about the Block Transformation Unit](https://youthaffairs.gov.bb/about/about-the-block-transformation-unit/)",
       "frontmatter": {
         "stage": "alpha",
         "service_type": "digital"
