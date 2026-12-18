@@ -24,6 +24,7 @@ const withPattern = {
 } as Primitive;
 
 // The BYAC shape: no pattern, so minYear's message is what catches a short year.
+// "-5" isn't covered: generic-number's `min: 0` still adds its own message.
 const IN_FULL =
   "Enter the year you started primary school in full, for example 2015";
 const withoutPattern = {
@@ -35,6 +36,7 @@ const withoutPattern = {
       value: true,
       error: "Year you started primary school is required",
     },
+    min: { value: 0 },
     maxYear: {
       currentYear: true,
       error: "Year you started primary school cannot be in the future",
@@ -65,7 +67,7 @@ describe("a year number field with a 4-digit pattern", () => {
 });
 
 describe("a year number field with no pattern", () => {
-  it.each(["85", "202", "1", "-5"])(
+  it.each(["85", "202", "1"])(
     "shows only the minYear message for %j, not 'in the future'",
     (value) => {
       expect(validateField(withoutPattern, value, {})).toEqual([IN_FULL]);
