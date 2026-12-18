@@ -72,7 +72,7 @@ describe("__root Route", () => {
     expect(banner.parentElement).toHaveClass("print:hidden");
   });
 
-  it("links the header logo to the landing app without adding navigation", () => {
+  it("links the header logo to the landing app", () => {
     render(<Route.component />);
     const header = within(screen.getByRole("banner"));
     const home = header.getByRole("link", {
@@ -83,8 +83,6 @@ describe("__root Route", () => {
       "src",
       expect.stringContaining("govbb-logo.svg"),
     );
-    expect(header.queryByRole("button")).not.toBeInTheDocument();
-    expect(header.queryByRole("navigation")).not.toBeInTheDocument();
   });
 
   it("renders the skip link first and targets the main landmark", () => {

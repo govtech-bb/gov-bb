@@ -10,8 +10,10 @@
         "production",
         "^production",
         { "env": "VITE_API_URL" },
+        { "env": "VITE_CHAT_URL" },
         { "env": "VITE_LANDING_URL" },
         { "env": "VITE_PAYMENT_ALLOWED_ORIGINS" },
+        { "env": "VITE_TRACKER_URL" },
         { "env": "VITE_UMAMI_SRC" },
         { "env": "VITE_UMAMI_WEBSITE_ID" }
       ]
