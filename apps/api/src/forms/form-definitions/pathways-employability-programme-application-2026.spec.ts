@@ -329,6 +329,8 @@ it.each([
   [["unemployed", "working-full-time"], false],
   [["unemployed", "self-employed"], false],
   [["unemployed", "at-school-full-time"], true],
+  [["unemployed", "vocational-training"], true],
+  [["working-full-time", "vocational-training"], true],
   [["working-full-time", "working-part-time"], true],
 ])("checks 'Unemployed' is not ticked with work: %j", async (ticked, ok) => {
   const c = await contract();

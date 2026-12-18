@@ -615,6 +615,10 @@
                 "value": "at-school-part-time"
               },
               {
+                "label": "Doing vocational training or a course, for example City and Guilds or NVQ",
+                "value": "vocational-training"
+              },
+              {
                 "label": "Other",
                 "value": "other"
               }
@@ -1454,7 +1458,7 @@
   "title": "Apply for the Pathways Employability Programme",
   "formId": "pathways-employability-programme-application-2026",
   "createdAt": "2026-01-01T00:00:00Z",
-  "updatedAt": "2026-12-17T20:34:34.000Z",
+  "updatedAt": "2026-12-18T11:16:54.000Z",
   "processors": [
     {
       "type": "email",
