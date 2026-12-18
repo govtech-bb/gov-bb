@@ -89,14 +89,15 @@ export function validateFieldEntries(
     if (msg !== null) entries.push({ code: type, message: msg });
   }
 
-  // A number field shows one message, as date fields do. A value in the wrong
-  // format can't be judged against a range, and a year that fails both year
-  // rules is unreadable, which minYear's message is written for (#4373).
-  if (htmlType === "number" && entries.length > 1) {
+  // When a number field fails its format or a year rule, that one message is
+  // shown, as date fields show one. A value in the wrong format can't be judged
+  // against a range, and a year that fails both year rules is unreadable, which
+  // minYear's message is written for (#4373).
+  if (htmlType === "number") {
     const first = NUMBER_ERROR_PRIORITY.map((code) =>
       entries.find((e) => e.code === code),
     ).find((e) => e !== undefined);
-    return [first ?? entries[0]!];
+    if (first) return [first];
   }
 
   return entries;

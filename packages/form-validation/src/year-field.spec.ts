@@ -111,3 +111,18 @@ describe("a year number field with only maxYear", () => {
     expect(validateField(maxOnly, "85", {})).toEqual([FUTURE]);
   });
 });
+
+describe("a number field with no format or year rule", () => {
+  it("still shows every failing message", () => {
+    const amount = {
+      fieldId: "amount",
+      label: "Amount",
+      htmlType: "number",
+      validations: {
+        min: { value: 1, error: "Too small" },
+        max: { value: 10, error: "Too big" },
+      },
+    } as Primitive;
+    expect(validateField(amount, "abc", {})).toEqual(["Too small", "Too big"]);
+  });
+});
