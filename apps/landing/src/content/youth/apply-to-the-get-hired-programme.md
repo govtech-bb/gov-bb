@@ -23,11 +23,8 @@ You can apply if you:
 
 - are aged 18 to 25 (you can apply at 17 if you'll be 18 before the job attachment starts)
 - are allowed to work in Barbados
-- have a TAMIS number (your tax number from the Barbados Revenue Authority) and a National Insurance number
 
 If you are aged 26 to 30, you can still apply, but your age may mean you cannot take part.
-
-You can still apply if you do not have a TAMIS or National Insurance number yet. You must have both before the programme starts.
 
 ## What happens after you apply
 
@@ -37,7 +34,13 @@ If your application is approved, someone from the Employability Unit will call y
 
 ## Before you start
 
-You need a CV to upload. It must be a PDF or Word file smaller than 5 MB.
+You will need:
+
+- a CV to upload. It must be a PDF or Word file smaller than 5 MB.
+- a TAMIS number (your tax number from the Barbados Revenue Authority)
+- a National Insurance number
+
+You can still apply if you do not have a TAMIS or National Insurance number yet. You must have both before the programme starts.
 
 ## Cost
 
@@ -53,13 +56,11 @@ Start now
 
 ## How we use your information
 
-The Division of Youth Affairs, Prime Minister's Office, will use the information you provide solely for the purposes of planning, evaluating, and improving its programmes and initiatives. By completing the application form, you consent to the collection and use of your responses for these purposes. You may withdraw your consent at any time by contacting the Employability Unit. All information collected will be treated with the utmost confidentiality and used only in accordance with applicable data protection and privacy standards.
+The Division of Youth Affairs, Prime Minister's Office, will use the information you provide solely for the purposes of planning, evaluating, and improving its programmes and initiatives. By completing this form, you consent to the collection and use of your responses for these purposes. You may withdraw your consent at any time by exiting the form. All information collected will be treated with the utmost confidentiality and used only in accordance with applicable data protection and privacy standards.
 
-You have the right to ask to see any information the Division of Youth Affairs and King's Trust International hold about you. They will give you this information in line with Barbados and UK data protection law.
+The Division of Youth Affairs/KTI will only pass your information on to third parties with your consent or where we are required to do so by law. You can write to us if you would like to see any information which we hold about you. We will provide this information in line with the current Barbados/UK Data Protection legislation.
 
-They will only share your information with other organisations if you agree, or if the law requires it.
-
-To withdraw your consent, ask to see your information or ask a question about your application, contact the Employability Unit:
+If you experience any difficulties completing this form, or if you have questions regarding the application process, please contact the Employability Unit:
 
 - Telephone: [(246) 535-3863](tel:+12465353863)
 - Email: [mysce.pti@barbados.gov.bb](mailto:mysce.pti@barbados.gov.bb)
