@@ -29,6 +29,12 @@ If you are aged 26 to 30, you can still apply, but your age may mean you cannot 
 
 You can still apply if you do not have a TAMIS or National Insurance number yet. You must have both before the programme starts.
 
+## What happens after you apply
+
+Places are limited, so applying does not mean you will get a place.
+
+If your application is approved, someone from the Employability Unit will call you about the next steps.
+
 ## Before you start
 
 You need a CV to upload. It must be a PDF or Word file smaller than 5 MB.
@@ -36,6 +42,14 @@ You need a CV to upload. It must be a PDF or Word file smaller than 5 MB.
 ## Cost
 
 There is no cost to apply.
+
+## How to apply
+
+Complete the application form. Your progress is saved automatically.
+
+:::action{target="form"}
+Start now
+:::
 
 ## How we use your information
 
@@ -51,17 +65,3 @@ To withdraw your consent, ask to see your information or ask a question about yo
 - Email: [mysce.pti@barbados.gov.bb](mailto:mysce.pti@barbados.gov.bb)
 
 The Unit's staff are Ms Elizabeth Bowen (Programme Coordinator), Mrs Shemeika Williams, Mr Liam Parris-Bowen, Ms Keedrea Roett and Ms Lynriel Hunte.
-
-## How to apply
-
-Complete the application form. Your progress is saved automatically.
-
-:::action{target="form"}
-Start now
-:::
-
-## What happens after you apply
-
-Places are limited, so applying does not mean you will get a place.
-
-If your application is approved, someone from the Employability Unit will call you about the next steps.
