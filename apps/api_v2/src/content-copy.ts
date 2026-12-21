@@ -297,6 +297,8 @@ export type SeedNames = {
   pages: ReadonlySet<string>;
   /** `collection/record_key`. */
   records: ReadonlySet<string>;
+  /** Collection keys. */
+  collections: ReadonlySet<string>;
 };
 
 /** What an export may hold back. */
@@ -439,7 +441,11 @@ export type CopyReport = {
   /** sha1 of the snapshot's content (`snapshotHash`). */
   snapshot: string;
   dry_run: boolean;
-  /** Drafts and submitted changes the target held, now gone. */
+  /**
+   * Drafts, submitted changes and rejected changes the target held, now
+   * gone. A rejected one goes too: the editor shows it again once the draft
+   * that replaced it is removed.
+   */
   pending_changes_removed: number;
   categories: Tally;
   pages: Tally;
@@ -449,6 +455,11 @@ export type CopyReport = {
   collections_created: string[];
   /** Collections the target lacks whose definition it would not accept. */
   collections_skipped: string[];
+  /**
+   * Collections the target had and the snapshot lacks, removed with their
+   * records. One this build's seed defines is kept: it arrived with code.
+   */
+  collections_deleted: string[];
   /**
    * What the target has, the snapshot lacks, and the copy left alone: it is
    * in this build's seed and the source has never had it, so it arrived
@@ -481,6 +492,7 @@ function buildSeed(): SeedNames {
         ),
       ),
     ),
+    collections: new Set(COLLECTIONS.map((collection) => collection.key)),
   };
   return buildSeedCache;
 }
@@ -525,6 +537,7 @@ export async function applyContent(
     records: tally(),
     collections_created: [],
     collections_skipped: [],
+    collections_deleted: [],
     kept_ahead_of_source: { pages: [], categories: [], records: [] },
     over_delete_limit: false,
     records_refused: [],
@@ -539,10 +552,22 @@ export async function applyContent(
       await tx.execute(
         sql`lock table content_pages in share row exclusive mode`,
       );
+      // Record and collection writes take no content lock, so hold the
+      // editor's off until this commits, as `importCollections` does and in
+      // its order. Otherwise a record an editor deletes while the copy
+      // updates it is reported as written and is not there.
+      await tx.execute(
+        sql`lock table collection_records, data_collections in exclusive mode`,
+      );
 
       const removed = await tx
         .delete(pageRevisions)
-        .where(inArray(pageRevisions.status, [...OPEN_REVISION_STATUSES]))
+        .where(
+          inArray(pageRevisions.status, [
+            ...OPEN_REVISION_STATUSES,
+            "rejected",
+          ]),
+        )
         .returning({ id: pageRevisions.id });
       report.pending_changes_removed = removed.length;
 
@@ -768,6 +793,19 @@ export async function applyContent(
       const haveCollections = new Map(
         (await tx.select().from(dataCollections)).map((row) => [row.key, row]),
       );
+      // A collection the snapshot lacks was made in an editor and is gone
+      // from the source, or came with an earlier copy that is being undone.
+      const wanted = new Set(snapshot.collections.map(({ key }) => key));
+      for (const key of [...haveCollections.keys()].sort()) {
+        if (wanted.has(key) || seed.collections.has(key)) continue;
+        const records = await tx
+          .delete(collectionRecords)
+          .where(eq(collectionRecords.collectionKey, key))
+          .returning({ id: collectionRecords.id });
+        report.records.deleted += records.length;
+        await tx.delete(dataCollections).where(eq(dataCollections.key, key));
+        report.collections_deleted.push(key);
+      }
       for (const collection of snapshot.collections) {
         let target = haveCollections.get(collection.key);
         if (!target) {
