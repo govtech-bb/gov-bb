@@ -1,5 +1,8 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { evaluateFormConditions } from "@govtech-bb/form-conditions";
+import {
+  evaluateFormConditions,
+  type ConditionResult,
+} from "@govtech-bb/form-conditions";
 import { validate as validateFields } from "@govtech-bb/form-validation";
 import type {
   ServiceContract,
@@ -50,11 +53,14 @@ function relaxRequired(primitive: Primitive): Primitive {
 //
 // A step whose visibility rests on an answer the payload leaves out is skipped
 // too: the API cannot tell whether the applicant was shown it, and not every
-// client sends every answer it showed.
+// client sends every answer it showed. Unless that answer sits on a hidden step,
+// or is a hidden field on a step the payload sends: then the walk has already
+// judged it empty, so the API knows the step was shown (#4001). This assumes
+// whatever hides the target is itself a required answer the payload must send.
 function withOmittedSteps(
   contract: ServiceContract,
   instances: StepInstance[],
-  hiddenStepIds: Set<string>,
+  cond: ConditionResult,
   values: SubmissionValues,
 ): StepInstance[] {
   const submittedStepIds = new Set(instances.map((i) => i.stepId));
@@ -67,16 +73,21 @@ function withOmittedSteps(
       (stepValues as Record<string, unknown>)[fieldId] !== undefined
     );
   };
+  const isJudgedEmpty = (stepId: string, fieldId: string) =>
+    cond.hiddenStepIds.has(stepId) ||
+    (stepId in values &&
+      cond.hiddenFieldsByInstance.get(stepId)?.[0]?.has(fieldId) === true);
   const omitted = contract.steps
     .filter(
       (step) =>
         !submittedStepIds.has(step.stepId) &&
-        !hiddenStepIds.has(step.stepId) &&
+        !cond.hiddenStepIds.has(step.stepId) &&
         !step.behaviours?.some(
           (b) =>
             b.type === "repeatable" ||
             (b.type === "stepConditionalOn" &&
-              !isAnswered(b.targetStepId, b.targetFieldId)),
+              !isAnswered(b.targetStepId, b.targetFieldId) &&
+              !isJudgedEmpty(b.targetStepId, b.targetFieldId)),
         ),
     )
     .map((step) => ({
@@ -126,7 +137,7 @@ export class SubmissionPipelineService {
     const instancesToValidate = withOmittedSteps(
       contract,
       expanded.instances,
-      cond.hiddenStepIds,
+      cond,
       dto.values,
     );
 
