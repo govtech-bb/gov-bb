@@ -232,9 +232,6 @@ export class SubmissionPipelineService {
   }
 
   /**
-   * Resolve the recipe to submit against. `findByFormId` (with
-   * `includeProcessors`) resolves from published FILE recipes only (outside
-   * dev) and throws a NotFoundException when the form isn't a published file.
    * `bypassVisibility` lets an authorized ?preview= submission resolve a
    * published-but-flagged (non-public) recipe so it submits normally (#1682).
    *
