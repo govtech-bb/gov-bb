@@ -910,6 +910,16 @@ jobs:
           echo "❌ Amplify $APP_LABEL build did not finish within 15 minutes"
           exit 1
 
+  # api_v2 and editor_v2 (#3119). Their steps live in the reusable
+  # deploy-api-v2-sandbox.yml and deploy-editor-v2-sandbox.yml. They deploy
+  # with their own role (api-v2-github-actions-sandbox), whose OIDC trust
+  # matches this workflow's `ref:refs/heads/main` subject, so neither job may
+  # set `environment:`.
+  #
+  # In promote-to-staging's needs since staging runs both (#3130): a v2
+  # failure here holds back the whole staging deploy, as any other target's
+  # does. A red run is not the next affected base, so everything changed since
+  # the last green run (v2 included) deploys again on the next merge.
   deploy-api-v2:
     name: Deploy api_v2
     needs: setup
