@@ -22,7 +22,8 @@ import {
   applyContent,
   ContentSnapshot,
   copyExitCode,
-  snapshotHash,
+  refuseImportInto,
+  refuseSnapshot,
 } from "./content-copy";
 import { connect, createPool } from "./db";
 import { pendingMigrations } from "./migrate";
@@ -53,10 +54,10 @@ async function main(): Promise<void> {
     return;
   }
   const config = parsed.value;
-  if (config.contentCopiedFrom === undefined) {
-    console.error(
-      "CONTENT_COPIED_FROM is not set, so this environment's content is not a copy and nothing may replace it. Refusing.",
-    );
+  // Before the snapshot is read; `refuseSnapshot` checks it again.
+  const notACopy = refuseImportInto(config);
+  if (notACopy !== undefined) {
+    console.error(notACopy);
     process.exitCode = 1;
     return;
   }
@@ -77,27 +78,12 @@ async function main(): Promise<void> {
     process.exitCode = 1;
     return;
   }
-  if (snapshot.source !== config.contentCopiedFrom) {
-    console.error(
-      `The snapshot is from ${snapshot.source}; this environment copies from ${config.contentCopiedFrom}. Refusing.`,
-    );
-    process.exitCode = 1;
-    return;
-  }
-  // `--expect` ties a copy to the snapshot a dry run reported on: an export
-  // can land between the two.
-  const hash = snapshotHash(snapshot);
-  if (values.expect !== undefined && values.expect !== hash) {
-    console.error(
-      `The snapshot is ${hash}, not ${values.expect}: it has changed since it was checked. Run a dry run again. Refusing.`,
-    );
-    process.exitCode = 1;
-    return;
-  }
-  if (snapshot.pages.length === 0) {
-    console.error(
-      "The snapshot has no pages; applying it would delete every page here. Refusing.",
-    );
+  const refusal = refuseSnapshot(snapshot, {
+    contentCopiedFrom: config.contentCopiedFrom,
+    expect: values.expect,
+  });
+  if (refusal !== undefined) {
+    console.error(refusal);
     process.exitCode = 1;
     return;
   }

@@ -11,6 +11,10 @@ import {
   copyExitCode,
   exportContent,
   goneKey,
+  refuseExportFrom,
+  refuseImportInto,
+  refuseSnapshot,
+  snapshotHash,
   type ContentSnapshot,
 } from "./content-copy";
 import type { Database } from "./db";
@@ -201,6 +205,81 @@ describe("copyExitCode", () => {
 
   it("is 0 for a dry run, which only reports", () => {
     expect(copyExitCode(report(["contacts/police"], true))).toBe(0);
+  });
+});
+
+describe("where a copy may run", () => {
+  const snapshot = (over: Partial<ContentSnapshot> = {}): ContentSnapshot =>
+    ({
+      source: "prod",
+      exported_at: "2026-01-05T00:00:00.000Z",
+      categories: [],
+      pages: [{ url: "/money/pay-tax" }],
+      redirects: [],
+      collections: [],
+      gone: [],
+      ...over,
+    }) as ContentSnapshot;
+
+  it("refuses to import where CONTENT_COPIED_FROM is not set, which is how prod is kept", () => {
+    expect(refuseImportInto({})).toContain("CONTENT_COPIED_FROM is not set");
+  });
+
+  it("lets an import start where the content is a copy", () => {
+    expect(refuseImportInto({ contentCopiedFrom: "prod" })).toBeUndefined();
+  });
+
+  it("refuses any snapshot where CONTENT_COPIED_FROM is not set", () => {
+    expect(refuseSnapshot(snapshot(), {})).toContain(
+      "CONTENT_COPIED_FROM is not set",
+    );
+  });
+
+  it("refuses a snapshot from somewhere other than the environment this one copies from", () => {
+    expect(
+      refuseSnapshot(snapshot({ source: "staging" }), {
+        contentCopiedFrom: "prod",
+      }),
+    ).toContain(
+      "The snapshot is from staging; this environment copies from prod",
+    );
+  });
+
+  it("refuses a snapshot that is not the one a dry run reported on", () => {
+    const refusal = refuseSnapshot(snapshot(), {
+      contentCopiedFrom: "prod",
+      expect: "0000000000000000000000000000000000000000",
+    });
+
+    expect(refusal).toContain("it has changed since it was checked");
+  });
+
+  it("refuses a snapshot with no pages, which would delete every page", () => {
+    expect(
+      refuseSnapshot(snapshot({ pages: [] }), { contentCopiedFrom: "prod" }),
+    ).toContain("The snapshot has no pages");
+  });
+
+  it("accepts the source's snapshot, with or without the hash a dry run gave", () => {
+    const from = snapshot();
+
+    expect(refuseSnapshot(from, { contentCopiedFrom: "prod" })).toBeUndefined();
+    expect(
+      refuseSnapshot(from, {
+        contentCopiedFrom: "prod",
+        expect: snapshotHash(from),
+      }),
+    ).toBeUndefined();
+  });
+
+  it("refuses to export from an environment whose content is itself a copy", () => {
+    expect(refuseExportFrom({ contentCopiedFrom: "prod" })).toContain(
+      "export from there instead",
+    );
+  });
+
+  it("lets an export run where content is written", () => {
+    expect(refuseExportFrom({})).toBeUndefined();
   });
 });
 

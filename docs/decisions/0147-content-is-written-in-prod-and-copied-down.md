@@ -57,7 +57,11 @@ copy replaces.**
    it would break the tool in the place it is meant to be tested. The
    snapshot carries a hashed list of everything prod's history has seen and
    no longer shows, so a page prod deleted, moved or holds as a draft is
-   still removed. The report names what was kept. A copy that would delete
+   still removed. Hashing keeps a held-back page's content, and a plain
+   list of names, out of the snapshot. It does not hide a url that can be
+   guessed: the hash is unsalted, because the target has to compute the
+   same key from its own seed, so anyone who can read the bucket can
+   confirm a guess. The report names what was kept. A copy that would delete
    more than a tenth of the target's pages refuses unless it is allowed to. Deleting a page takes its
    revision history with it, so a page the copy removes loses that history
    in the target. The history records each

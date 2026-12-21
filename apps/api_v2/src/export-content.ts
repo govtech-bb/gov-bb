@@ -12,7 +12,7 @@
 import { parseArgs } from "node:util";
 import { S3SnapshotBucket } from "./adapters/snapshot-bucket";
 import { parseCopyConfig } from "./config";
-import { exportContent, snapshotHash } from "./content-copy";
+import { exportContent, refuseExportFrom, snapshotHash } from "./content-copy";
 import { connect, createPool } from "./db";
 import { pendingMigrations } from "./migrate";
 import { writeSnapshot } from "./snapshot-store";
@@ -49,10 +49,9 @@ async function main(): Promise<void> {
     return;
   }
   const config = parsed.value;
-  if (config.contentCopiedFrom !== undefined) {
-    console.error(
-      `This environment's content is a copy of ${config.contentCopiedFrom}'s (CONTENT_COPIED_FROM); export from there instead.`,
-    );
+  const refusal = refuseExportFrom(config);
+  if (refusal !== undefined) {
+    console.error(refusal);
     process.exitCode = 1;
     return;
   }

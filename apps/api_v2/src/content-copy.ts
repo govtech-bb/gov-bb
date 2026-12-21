@@ -116,8 +116,11 @@ export const ContentSnapshot = z.object({
   /**
    * `goneKey()` of every page url and record the source's history shows and
    * the snapshot does not hold: deleted, moved, or held back. Hashed, so a
-   * held-back page is not named. The target keeps a seed page or record
-   * only when it is absent from here.
+   * held-back page's content and a list of names do not travel. The hash
+   * is unsalted, because the target computes the same key from its own
+   * seed, so someone who can read the snapshot can confirm a url they
+   * guess. The target keeps a seed page or record only when it is absent
+   * from here.
    */
   gone: z.array(z.string()),
 });
@@ -241,6 +244,47 @@ export function copyExitCode(
   return report.records_refused.length + report.collections_skipped.length > 0
     ? 2
     : 0;
+}
+
+/** Where a copy runs: the environment's `CONTENT_COPIED_FROM`, if it has one. */
+type CopiedFrom = { readonly contentCopiedFrom?: string | undefined };
+
+/**
+ * Why an import may not run here at all, or nothing. Content is written
+ * where `CONTENT_COPIED_FROM` is unset (prod), so nothing may replace it.
+ */
+export function refuseImportInto(config: CopiedFrom): string | undefined {
+  if (config.contentCopiedFrom === undefined)
+    return "CONTENT_COPIED_FROM is not set, so this environment's content is not a copy and nothing may replace it. Refusing.";
+  return undefined;
+}
+
+/**
+ * Why this snapshot may not be applied here, or nothing. `expect` ties a
+ * copy to the snapshot a dry run reported on: an export can land between
+ * the two.
+ */
+export function refuseSnapshot(
+  snapshot: ContentSnapshot,
+  target: CopiedFrom & { readonly expect?: string | undefined },
+): string | undefined {
+  const notACopy = refuseImportInto(target);
+  if (notACopy !== undefined) return notACopy;
+  if (snapshot.source !== target.contentCopiedFrom)
+    return `The snapshot is from ${snapshot.source}; this environment copies from ${target.contentCopiedFrom}. Refusing.`;
+  const hash = snapshotHash(snapshot);
+  if (target.expect !== undefined && target.expect !== hash)
+    return `The snapshot is ${hash}, not ${target.expect}: it has changed since it was checked. Run a dry run again. Refusing.`;
+  if (snapshot.pages.length === 0)
+    return "The snapshot has no pages; applying it would delete every page here. Refusing.";
+  return undefined;
+}
+
+/** Why an export may not run here, or nothing: a copy is not a source. */
+export function refuseExportFrom(config: CopiedFrom): string | undefined {
+  if (config.contentCopiedFrom !== undefined)
+    return `This environment's content is a copy of ${config.contentCopiedFrom}'s (CONTENT_COPIED_FROM); export from there instead.`;
+  return undefined;
 }
 
 /** How `gone` names a page url or a `collection/record_key`. */

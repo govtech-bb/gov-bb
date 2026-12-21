@@ -416,6 +416,25 @@ test("an environment whose content is a copy says that saves there are replaced"
   );
 });
 
+test("an environment where content is written shows no notice about copies", async () => {
+  await mountWorkspace("/services/service/fees", {
+    publicIds: ["fees"],
+    me: async () =>
+      Response.json({
+        id: "me",
+        email: "author@govtech.bb",
+        name: "Author",
+        roles: ["reader", "editor"],
+        permissions: ["content:read", "pages:edit"],
+        contentCopiedFrom: null,
+      }),
+  });
+
+  // The page has loaded with the roles read, so the notice would be up by now
+  await until(() => expect(document.body.textContent).toContain("Delete page"));
+  expect(document.body.textContent).not.toContain("Anything you save here is replaced");
+});
+
 test("the workspace opens with the roles read, so a read-only notice is there from the start", async () => {
   const answer = Promise.withResolvers<void>();
 

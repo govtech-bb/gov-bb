@@ -132,7 +132,7 @@ jobs:
             --output text)
           LOGS="aws logs tail $LOG_GROUP --log-stream-name-prefix content-import/ --since 30m"
           if [ "$EXIT_CODE" = "2" ]; then
-            echo "::error::The copy was applied, but some records did not fit this environment's collection fields and were left as they were. The log names them: $LOGS"
+            echo "::error::The copy was applied, but some records or collections did not fit this environment and were left out. The log names them: $LOGS"
             exit 1
           fi
           if [ "$EXIT_CODE" != "0" ]; then
