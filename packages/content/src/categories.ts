@@ -57,6 +57,11 @@ export const CATEGORY_TAXONOMY: Array<Category> = [
       "Estimate your public sector pension and find out about retirement ages and pensionable service",
   },
   {
+    slug: "youth",
+    title: "Youth",
+    description: "Programmes and opportunities for young people in Barbados",
+  },
+  {
     slug: "travel-id-citizenship",
     title: "Travel, ID and citizenship",
     description: "Travel, drive or prove your identity and status",
@@ -106,11 +111,6 @@ export const CATEGORY_TAXONOMY: Array<Category> = [
           "Explore the national flag, coat of arms, anthem, pledge and flower.",
       },
     ],
-  },
-  {
-    slug: "youth",
-    title: "Youth",
-    description: "Programmes and opportunities for young people in Barbados",
   },
 ];
 

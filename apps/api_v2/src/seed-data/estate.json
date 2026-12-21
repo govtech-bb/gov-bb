@@ -36,53 +36,60 @@
       "position": 4
     },
     {
+      "slug": "youth",
+      "title": "Youth",
+      "description": "Programmes and opportunities for young people in Barbados",
+      "parent": null,
+      "position": 5
+    },
+    {
       "slug": "travel-id-citizenship",
       "title": "Travel, ID and citizenship",
       "description": "Travel, drive or prove your identity and status",
       "parent": null,
-      "position": 5
+      "position": 6
     },
     {
       "slug": "business-trade",
       "title": "Business and trade",
       "description": "Start, manage or grow a business, and understand legal and tax obligations",
       "parent": null,
-      "position": 6
+      "position": 7
     },
     {
       "slug": "public-safety",
       "title": "Public safety",
       "description": "Reporting crime, raising a concern and safeguarding",
       "parent": null,
-      "position": 7
+      "position": 8
     },
     {
       "slug": "education",
       "title": "Education",
       "description": "Apply for school places and exams, claim education grants, and manage your child’s schooling",
       "parent": null,
-      "position": 8
+      "position": 9
     },
     {
       "slug": "health-and-emergency-services",
       "title": "Health and emergency services",
       "description": "Prepare for hurricane season, find an emergency shelter, and reach key emergency contacts",
       "parent": null,
-      "position": 9
+      "position": 10
     },
     {
       "slug": "housing",
       "title": "Housing",
       "description": "Apply for National Housing Corporation homes and land, use State land, and exercise tenant rights to buy a freehold",
       "parent": null,
-      "position": 10
+      "position": 11
     },
     {
       "slug": "about-barbados",
       "title": "About Barbados",
       "description": "Learn about the history and heritage of Barbados",
       "parent": null,
-      "position": 11
+      "position": 12
     },
     {
       "slug": "history",
@@ -97,13 +104,6 @@
       "description": "Explore the national flag, coat of arms, anthem, pledge and flower.",
       "parent": "about-barbados",
       "position": 1
-    },
-    {
-      "slug": "youth",
-      "title": "Youth",
-      "description": "Programmes and opportunities for young people in Barbados",
-      "parent": null,
-      "position": 12
     }
   ],
   "pages": [
