@@ -186,7 +186,7 @@ describe("saving a page", () => {
       },
     });
 
-    // A page that already holds HTML can still be saved until its body changes
+    // The editor leaves an unchanged legacy body to the API, which keeps a draft saveable
     const legacy = { ...page, body_markdown: withHtml };
     expect(
       preparePageSave(
