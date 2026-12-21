@@ -8,7 +8,18 @@ import { z } from "zod";
 import type { Database } from "./db";
 import { migrate, MIGRATIONS_FOLDER, readJournal } from "./migrate";
 import * as schema from "./schema";
-import { createEmptyDb, createTestDb } from "./test-db";
+import { seed } from "./seed";
+import { withDefaults } from "./modules/page";
+import {
+  aPage,
+  createEmptyDb,
+  createTestDb,
+  createTestServices,
+  expectOk,
+  registerEmployees,
+  SELF_APPROVAL,
+  TEST_EMPLOYEE,
+} from "./test-db";
 
 const JOURNAL = readJournal();
 const ALL = JOURNAL.map((entry) => entry.tag);
@@ -638,6 +649,126 @@ describe("migrate", () => {
                        where p.url = '${holidays}'`)
         ).rows,
       ).toEqual([{ slug: "business-trade" }]);
+
+      // So is a pending one, on a page this no longer moves.
+      await exec(`update page_revisions
+                     set fields = jsonb_set(fields, '{category_id}',
+                           to_jsonb((select id::text from categories where slug = 'work-employment')))
+                   where status = 'submitted'
+                     and page_id = (select id from content_pages where url = '${holidays}')`);
+      await exec(migration);
+      expect(
+        (await filed()).filter(
+          (r) => r.url === holidays && r.status === "submitted",
+        ),
+      ).toEqual([
+        row(holidays, "business-trade", "submitted", "work-employment"),
+      ]);
+    } finally {
+      await close();
+    }
+  });
+
+  // The migration changes the live page, as an approver would, and an open
+  // revision must still be the page's to decide (#4010).
+  it.each(["reject", "publish"] as const)(
+    "lets an approver %s a change submitted before the bank holiday calendar left its category (#4010)",
+    async (decision) => {
+      const { db, pool, close } = await freshDb();
+      try {
+        await migrate(pool);
+        await registerEmployees(db, [TEST_EMPLOYEE]);
+        const { editing } = createTestServices(db, SELF_APPROVAL);
+        const [work] = await db
+          .insert(schema.categories)
+          .values({ slug: "work-employment", title: "Work" })
+          .returning();
+        const live = expectOk(
+          await editing.create(
+            aPage({ url: "/bank-holiday-calendar", category_id: work?.id }),
+            TEST_EMPLOYEE,
+          ),
+        );
+        const draft = expectOk(
+          await editing.save(
+            live.id,
+            withDefaults(aPage({ ...live, title: "Bank holidays in 2027" })),
+            live.version,
+            TEST_EMPLOYEE,
+          ),
+        );
+        expectOk(await editing.submit(live.id, draft.version, TEST_EMPLOYEE));
+
+        await pool.query(
+          readFileSync(
+            join(MIGRATIONS_FOLDER, "0012_bank_holidays_site_page.sql"),
+            "utf8",
+          ),
+        );
+
+        const waiting = expectOk(await editing.open(live.id));
+        expect(waiting).toMatchObject({
+          category_id: null,
+          title: "Bank holidays in 2027",
+          pending_revision: { status: "submitted" },
+        });
+        if (decision === "reject") {
+          const rejected = expectOk(
+            await editing.reject(
+              live.id,
+              "Not yet.",
+              waiting.version,
+              TEST_EMPLOYEE,
+            ),
+          );
+          expect(rejected).toMatchObject({
+            status: "rejected",
+            comment: "Not yet.",
+            fields: { category_id: null },
+          });
+        } else {
+          expect(
+            expectOk(
+              await editing.publish(live.id, waiting.version, TEST_EMPLOYEE),
+            ),
+          ).toMatchObject({
+            category_id: null,
+            title: "Bank holidays in 2027",
+            pending_revision: null,
+          });
+        }
+      } finally {
+        await close();
+      }
+    },
+  );
+
+  it("changes nothing on a database seeded since, where the calendar is already a site page (#4010)", async () => {
+    const { db, pool, close } = await createTestDb();
+    try {
+      await seed(db);
+      const state = async () =>
+        (
+          await pool.query(`select url, category_id, xmin::text from content_pages
+                             union all select id::text, null, xmin::text from page_revisions
+                             order by 1`)
+        ).rows;
+      const before = await state();
+      expect(before).toContainEqual(
+        expect.objectContaining({
+          url: "/bank-holiday-calendar",
+          category_id: null,
+        }),
+      );
+
+      await pool.query(
+        readFileSync(
+          join(MIGRATIONS_FOLDER, "0012_bank_holidays_site_page.sql"),
+          "utf8",
+        ),
+      );
+
+      expect(await state()).toEqual(before);
     } finally {
       await close();
     }

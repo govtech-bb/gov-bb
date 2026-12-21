@@ -4,23 +4,46 @@
 -- address. The editor cannot make that change: a page with a category must
 -- keep one, so it cannot become a site page. So this does it.
 -- A save sends the page's category, so an open revision would write it back
--- when published: open and rejected revisions change too, as in 0010.
--- Only a page still filed under Work and employment changes, so it runs again
--- as a no-op, keeps a category an editor has chosen since, and leaves a
+-- when published: its open and rejected revisions that still say Work and
+-- employment change too, as in 0010.
+-- Changing the live page moves its `updated_at`, and a revision is the page's
+-- current one only while its `live_updated_at` matches. So a revision that
+-- was current before this keeps up with the page, and an approver can still
+-- reject or publish it, as before the move.
+-- It changes nothing unless it moves the page, which it does only while the
+-- page is still under Work and employment. So it runs again as a no-op,
+-- keeps a category an editor has chosen since, live or pending, and leaves a
 -- database without the page alone. The page's history records the change as
 -- `system`, as for any change.
-UPDATE "content_pages" AS "page"
-SET "category_id" = NULL
-FROM "categories" AS "category"
-WHERE "page"."url" = '/bank-holiday-calendar'
-  AND "page"."category_id" = "category"."id"
-  AND "category"."slug" = 'work-employment';
---> statement-breakpoint
+WITH "before" AS (
+  SELECT "page"."id", "page"."category_id", "page"."updated_at"
+  FROM "content_pages" AS "page"
+  JOIN "categories" AS "category" ON "category"."id" = "page"."category_id"
+  WHERE "page"."url" = '/bank-holiday-calendar'
+    AND "category"."slug" = 'work-employment'
+), "moved" AS (
+  UPDATE "content_pages" AS "page"
+  SET "category_id" = NULL
+  FROM "before"
+  WHERE "page"."id" = "before"."id"
+  RETURNING "page"."id", "page"."updated_at"
+)
 UPDATE "page_revisions" AS "revision"
-SET "fields" = jsonb_set("revision"."fields", '{category_id}', 'null')
-FROM "content_pages" AS "page", "categories" AS "category"
-WHERE "revision"."page_id" = "page"."id"
-  AND "page"."url" = '/bank-holiday-calendar'
+SET "fields" = CASE
+      WHEN "revision"."fields" ->> 'category_id' = "before"."category_id"::text
+        THEN jsonb_set("revision"."fields", '{category_id}', 'null')
+      ELSE "revision"."fields"
+    END,
+    "live_updated_at" = CASE
+      WHEN "revision"."live_updated_at" = "before"."updated_at"
+        THEN "moved"."updated_at"
+      ELSE "revision"."live_updated_at"
+    END
+FROM "before"
+JOIN "moved" ON "moved"."id" = "before"."id"
+WHERE "revision"."page_id" = "before"."id"
   AND "revision"."status" IN ('draft', 'submitted', 'rejected')
-  AND "revision"."fields" ->> 'category_id' = "category"."id"::text
-  AND "category"."slug" = 'work-employment';
+  AND (
+    "revision"."fields" ->> 'category_id' = "before"."category_id"::text
+    OR "revision"."live_updated_at" = "before"."updated_at"
+  );
