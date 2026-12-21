@@ -1,5 +1,5 @@
 ---
-title: "Pathways Employability Programme"
+title: "Apply to the Pathways Employability Programme"
 description: "A 4-month programme that helps young people aged 18 to 24 get ready for work and find a job attachment."
 stage: "alpha"
 publish_date: 2026-05-20
