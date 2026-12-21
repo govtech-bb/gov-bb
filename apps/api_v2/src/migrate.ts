@@ -75,6 +75,24 @@ async function readAppliedMigrationTimes(
   return new Set(rows.map(({ created_at }) => Number(created_at)));
 }
 
+/**
+ * The migrations this build has that the database does not, oldest first.
+ * It only reads. For a command that must not change the schema: a copy task
+ * can run a newer image than the API that is serving, and migrating then
+ * would move the database ahead of the running API.
+ */
+export async function pendingMigrations(pool: Pool): Promise<string[]> {
+  const client = await pool.connect();
+  try {
+    const applied = await readAppliedMigrationTimes(client);
+    return readJournal()
+      .filter(({ when }) => !applied.has(when))
+      .map(({ tag }) => tag);
+  } finally {
+    client.release();
+  }
+}
+
 /** Apply pending migrations in one transaction, using the pool's query limits. */
 export async function migrate(pool: Pool): Promise<string[]> {
   const journal = readJournal();
