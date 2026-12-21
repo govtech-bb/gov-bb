@@ -1,4 +1,9 @@
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  notFound,
+  redirect,
+  useNavigate,
+} from "@tanstack/react-router";
 import { canDropPreviewToken } from "../../../lib/preview-url";
 import {
   getVisibleSteps,
@@ -8,7 +13,13 @@ import {
   contractQueryOptions,
   formMetaQueryOptions,
 } from "@forms/lib";
-import { FormRenderer, FormError, ApplicationClosed } from "@forms/components";
+import {
+  FormRenderer,
+  FormError,
+  ApplicationClosed,
+  NotFound,
+} from "@forms/components";
+import { ErrorPage } from "../../../components/error-page";
 import { isFormClosed } from "@govtech-bb/form-types";
 import {
   formSearchParamSchema,
@@ -61,6 +72,28 @@ import {
 export const Route = createFileRoute("/forms/$formId/")({
   component: RouteComponent,
   errorComponent: FormError,
+  validateSearch: (search): FormSearchParams =>
+    formSearchParamSchema.parse(search),
+  beforeLoad: ({ location }) => {
+    // Old builder links must never open the live, submittable form.
+    if (Object.hasOwn(location.search, "draft")) {
+      throw notFound({ data: "expired-draft" });
+    }
+  },
+  notFoundComponent: ({ data }) =>
+    data === "expired-draft" ? (
+      <ErrorPage
+        title="This form preview has expired"
+        intro="This link was for a draft that is no longer available."
+        suggestions={[
+          "To review the form, ask the sender for a new preview link.",
+          "To apply, look up the service in the directory.",
+        ]}
+        primary={{ label: "Browse services", href: `${LANDING_URL}/services` }}
+      />
+    ) : (
+      <NotFound />
+    ),
   /**
    * Two-tier caching loader:
    *
@@ -113,8 +146,6 @@ export const Route = createFileRoute("/forms/$formId/")({
     preview: search.preview,
     source: search.source,
   }),
-  validateSearch: (search): FormSearchParams =>
-    formSearchParamSchema.parse(search),
   head: ({ loaderData }) => ({
     meta: [
       {
