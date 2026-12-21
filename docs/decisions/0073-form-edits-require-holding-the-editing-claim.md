@@ -1,7 +1,7 @@
 # 0073 — Editing an existing form requires holding its fresh editing claim
 
 **Date:** 2026-06-08
-**Status:** Accepted (restored 2026-11-30, scoped 2026-12-07) for `apps/form_builder`, until it is retired (#3222). It is not guidance for editor_v2 (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that Accepted
+**Status:** Deprecated (#3222): removed with `apps/form_builder` (ADR 0143). Restored 2026-11-30, scoped 2026-12-07. Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that Accepted
 
 ## Context
 

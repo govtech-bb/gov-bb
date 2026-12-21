@@ -1236,11 +1236,19 @@ VALUES (
   rather than failing the submission. (A genuine DB outage is not a resolved
   miss: it retries via SQS rather than silently misrouting to the default.)
 - Because the prefix is reserved, **`config` cannot be used as a step id**.
-- **Creating the production row:** rows are authored in the form builder (it
-  writes `form_config` + `mda_contact` directly to the production DB — added in
-  a later session). Until a row exists for a migrated recipe, production
-  behaves exactly as before the migration: the notification goes to the default
-  inbox.
+- **Setting up production notifications:** there is no editor for these rows.
+  Ask a developer with production database access to make the following change
+  in the API v1 database, in one transaction. Keep production addresses and
+  IDs out of recipes and shared migrations.
+  1. Reuse the correct `mda_contact` row or create one with `label`, `title`,
+     `telephone`, public `email` and private `mda_email`. Check `ministry_key`
+     too if the form routes webhooks.
+  2. Insert a `form_config` row with the recipe's `formId` as `form_id` and the
+     contact's `id` as `mda_contact_id`. If the row exists, update only the
+     contact link so you preserve its payment configuration.
+  3. Join the two rows on `form_config.mda_contact_id = mda_contact.id` and
+     verify the recipient for that form before committing. Without a valid
+     link and a nonblank `mda_email`, notifications go to the default inbox.
 
 #### Optional per-instance `label`
 
