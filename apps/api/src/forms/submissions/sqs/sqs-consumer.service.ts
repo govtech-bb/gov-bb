@@ -282,21 +282,28 @@ export class SqsConsumerService
     }
 
     // Processing succeeded — acknowledge by deleting the message. A failure here
-    // means the dispatch already happened but the queue ack didn't: SQS will
-    // redeliver the un-deleted message and the processor reruns. That is NOT a
-    // delivery failure, so never alert "delivery failed / redrive the DLQ" on it
-    // (#4429) — log it as a queue-ack failure. (The rerun-on-redelivery can
-    // itself resend; that pre-existing idempotency gap is tracked separately.)
+    // means the dispatch already happened but the queue ack didn't. That is NOT a
+    // delivery failure, so never alert "delivery failed / redrive the DLQ" (#4429)
+    // — log it as a queue-ack failure. The consequence depends on the attempt:
+    // below maxReceiveCount SQS redelivers the un-deleted message and the
+    // processor reruns; ON the terminal attempt the un-deleted message instead
+    // dead-letters even though it was already processed — so redriving it would
+    // resend an accepted dispatch. (The rerun/redrive resend is a pre-existing
+    // idempotency gap tracked separately.)
     try {
       await this.deleteMessage(queueUrl, message.ReceiptHandle!);
       this.logger.log(
         `Completed processor="${processorType}" index=${processorIndex} submissionId="${submissionId}"`,
       );
     } catch (deleteErr) {
+      const outcome =
+        receiveCount >= this.config.maxReceiveCount
+          ? "it will now dead-letter although it was already processed — do NOT redrive it (that would resend)"
+          : "SQS will redeliver it and the processor will rerun";
       this.logger.error(
         `Processor="${processorType}" succeeded but DeleteMessage failed for ` +
           `submissionId="${submissionId}" index=${processorIndex} — queue ` +
-          `acknowledgement failure (not a delivery failure); SQS will redeliver`,
+          `acknowledgement failure (not a delivery failure); ${outcome}`,
         deleteErr,
       );
     }
