@@ -97,12 +97,19 @@ export function renderCheckboxAccordionField(
     commitChange,
   } = ctx;
 
-  const selected: string[] = (f.state.value as string[] | undefined) ?? [];
+  // A draft can hold a string from when this was a one-option checkbox.
+  const selected = [f.state.value ?? []].flat() as string[];
 
+  // A draft saved before an option was removed can hold a value with no box
+  // to untick, which keeps the field invalid (#3666), so a tick drops it.
+  const listed = new Set(
+    field.groups?.flatMap((group) => group.options.map((o) => o.value)),
+  );
   const toggle = (item: string) => {
-    const next = selected.includes(item)
-      ? selected.filter((v) => v !== item)
-      : [...selected, item];
+    const kept = selected.filter((v) => listed.has(v));
+    const next = kept.includes(item)
+      ? kept.filter((v) => v !== item)
+      : [...kept, item];
     commitChange(next);
   };
 

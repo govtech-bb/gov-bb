@@ -62,7 +62,9 @@ import {
 } from "./unsaved-work";
 import { UnsavedWorkOffer } from "./unsaved-work-offer";
 import { DiscardChangeDialog } from "./discard-change";
+import { CopyReviewLink, liveUrl, reviewLink } from "./review-link";
 import { serviceOf } from "./service-pages";
+import { PageForm, useLiveFormId } from "./form-maintenance";
 
 type SessionListener = (id: string, session: PageSession | undefined) => void;
 
@@ -218,7 +220,10 @@ function RemotePageEditor({
 
   const revision = useQuery({
     ...revisionQuery(api, server.id),
-    enabled: changeOpen && !!me && !!permissions?.includes("pages:edit"),
+    // Also for the review link, which an approver who doesn't edit can copy
+    enabled:
+      changeOpen &&
+      ((!!me && !!permissions?.includes("pages:edit")) || !!server.pending_revision?.preview_token),
   }).data;
 
   // Only whoever submitted the change or saved to it may take it back; the API refuses anyone else
@@ -228,6 +233,12 @@ function RemotePageEditor({
     !!me &&
     !!revision &&
     (revision.submitted_by === me || revision.contributors.includes(me));
+
+  const reviewHref =
+    revision && reviewLink(api, liveUrl(revision), server.pending_revision?.preview_token);
+
+  // The latest read, not the page as it was opened: a form ID change published meanwhile is citizens' now
+  const liveForm = useLiveFormId(api, server);
 
   const service = serviceOf(services, server);
 
@@ -916,13 +927,14 @@ function RemotePageEditor({
       tone="info"
       layout="strip"
       actions={
-        (approver || discardable) && (
+        (approver || discardable || reviewHref) && (
           <>
             {approver && (
               <TextLink render={<Link to="/reviews/$pageId" params={{ pageId: server.id }} />}>
                 Review this change
               </TextLink>
             )}
+            {reviewHref && <CopyReviewLink href={reviewHref} />}
             {discardAction()}
           </>
         )
@@ -952,6 +964,7 @@ function RemotePageEditor({
         !readOnly && (
           <>
             {submitAction("Submit for review")}
+            {reviewHref && <CopyReviewLink href={reviewHref} />}
             {discardAction()}
           </>
         )
@@ -1043,6 +1056,12 @@ function RemotePageEditor({
             onRetry: () => void known.refetch(),
           }}
           previewContext={previewContext}
+          // The live page's form: one typed into Form ID, or proposed by an open change, isn't citizens' yet
+          form={
+            liveForm.formId !== null && (
+              <PageForm api={api} formId={liveForm.formId} error={liveForm.error} />
+            )
+          }
           settings={{
             ...(base.page.parent_id === null &&
               base.page.category_id !== null && {

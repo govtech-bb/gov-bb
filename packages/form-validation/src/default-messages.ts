@@ -52,6 +52,10 @@ export function defaultValidationMessage(
       return "Enter a valid date";
     case "incomplete_date":
       return "Enter a complete date";
+    // Synthetic code from invalidOptionEntry (#3666), used when the field has
+    // no required message that names the question.
+    case "invalid_option":
+      return "Your earlier answer is no longer an option. Select an answer from the list.";
     default:
       return "Invalid value";
   }

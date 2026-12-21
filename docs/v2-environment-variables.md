@@ -47,7 +47,7 @@ These are set on the Amplify app and read at build time, so a change needs a REL
 | Variable | Required | Value / notes |
 |---|---|---|
 | `VITE_API_ORIGIN` | yes | The api_v2 base URL, **with `/v2`**. `amplify.yml` fails the build when it is unset |
-| `VITE_LANDING_ORIGIN` | optional | The site origin, so each service in the Services list links to its page |
+| `VITE_LANDING_ORIGIN` | optional | The site origin, so each service in the Services list links to its page, and an editor can copy a page's review link. Unset, there is no "Copy review link" button |
 
 ## landing
 

@@ -23,7 +23,7 @@ Run [api_v2](../api_v2/README.md) with its Google authentication configuration f
 
 For local development without Google sign-in, run `pnpm dev-session` in `apps/api_v2` (see [its README](../api_v2/README.md#run-locally)). It prints a `document.cookie = …` line: paste it into the browser console of this tab and reload. The cookie belongs to `localhost`, so it reaches the API on its own port too. The session is a real one, checked as a Google sign-in's is, and holds the roles `--as` names. Nobody approves their own change, so to try review, sign in as an editor in one browser profile and as an approver in another.
 
-`VITE_LANDING_ORIGIN` is the optional public site origin. When set, each service's path in the Services list links to its page there.
+`VITE_LANDING_ORIGIN` is the optional public site origin. When set, each service's path in the Services list links to its page there, and a page with an open change has a "Copy review link" button. Without it, there is no button.
 
 Authentication gates the workspace. Leaving unsaved work, signing out or an expired-session redirect asks before discarding it; pending saves block departure. Cancel keeps the working copy and undo history. After a reload or crash, the page opens from the API with a choice to restore or discard its browser recovery copy. Discard asks for confirmation. Recovery needs working browser storage, so save or download work you cannot afford to lose.
 

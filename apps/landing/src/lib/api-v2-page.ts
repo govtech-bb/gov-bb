@@ -167,6 +167,9 @@ export type ApiV2Page = SerializedContentPage & {
   revision?: PageRevision
   /** What that change highlights, against the live page (#4334). */
   review?: PageReview
+  /** Whether the public gets the page at this address, beside a change
+   * (#4369). */
+  publicSees?: boolean
 }
 
 /**
@@ -495,21 +498,26 @@ export function loadApiV2Page(
       const page = { ...result.page, revision: result.page.revision }
       // The live page, read as the public reads it, names where a change
       // that moves the page moves it from (#4334).
-      const readLive = async () => {
-        const live = await loadApiV2Page(
+      let live: Promise<ApiV2Page | undefined> | undefined
+      const readLive = () =>
+        (live ??= loadApiV2Page(
           cache,
           base,
           url,
           landingToken,
           undefined,
           fetchImpl,
-        )
-        return live.kind === 'page' ? live.page : undefined
-      }
-      return {
-        ...result,
-        page: { ...page, review: await reviewOf(page, readLive) },
-      }
+        ).then((read) => (read.kind === 'page' ? read.page : undefined)))
+      const review = await reviewOf(page, readLive)
+      // Whether the public gets this page (#4369). api_v2's visibility is the
+      // changed page's, which is the live one's unless the change moves the
+      // page or sets its visibility: then the public read says.
+      const publicSees = page.revision.changes.some(
+        ({ field }) => field === 'parent_id' || field === 'visibility',
+      )
+        ? (await readLive()) !== undefined
+        : page.frontmatter.visibility === 'public'
+      return { ...result, page: { ...page, review, publicSees } }
     })
   return cache.get(url, () =>
     resolveApiV2Page(base, url, fetchImpl, landingToken),

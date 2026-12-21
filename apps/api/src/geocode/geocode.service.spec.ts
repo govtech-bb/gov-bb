@@ -6,7 +6,9 @@ import {
 } from "@nestjs/common";
 import { of } from "rxjs";
 import type { HttpService } from "@nestjs/axios";
-import { GeocodeProvider, GeocodeResult } from "./geocode-result";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { GeocodeProvider, GeocodeResult, parishValue } from "./geocode-result";
 import { buildProviders, GeocodeService } from "./geocode.service";
 
 const result = (
@@ -480,5 +482,35 @@ describe("buildProviders", () => {
     expect(() => names({ GEOCODE_PROVIDERS: "google,mapbox" })).toThrow(
       /unknown geocoding provider "mapbox"/,
     );
+  });
+});
+
+// validate-recipes checks every address lookup's parish field against the
+// parish values in parish-boundaries.geojson (#3666). The geocoder writes into
+// the same field, so it must write only those values.
+describe("parishValue", () => {
+  it("maps every parish to a value in the parish boundaries", () => {
+    const bounded = (
+      JSON.parse(
+        fs.readFileSync(
+          path.resolve(__dirname, "../catchment/parish-boundaries.geojson"),
+          "utf8",
+        ),
+      ) as { features: { properties: { parish: string } }[] }
+    ).features.map((f) => f.properties.parish);
+    const parishes = [
+      "Christ Church",
+      "Saint Andrew",
+      "Saint George",
+      "Saint James",
+      "Saint John",
+      "Saint Joseph",
+      "Saint Lucy",
+      "Saint Michael",
+      "Saint Peter",
+      "Saint Philip",
+      "Saint Thomas",
+    ];
+    expect(parishes.map(parishValue).sort()).toEqual([...bounded].sort());
   });
 });

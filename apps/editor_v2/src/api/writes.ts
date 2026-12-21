@@ -415,7 +415,12 @@ export const writes = {
           ...sent.base.page,
           version: revision.version,
           updated_at: revision.updated_at,
-          pending_revision: { status: revision.status, comment: revision.comment },
+          pending_revision: {
+            status: revision.status,
+            comment: revision.comment,
+            // The review link stays on the page once it's submitted
+            ...(revision.preview_token && { preview_token: revision.preview_token }),
+          },
         },
         markdown: sent.base.markdown,
       };
