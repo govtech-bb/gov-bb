@@ -100,7 +100,7 @@ const ENTRY_MARKDOWN = [
   "- apply online",
   "- apply by post",
   "",
-  `:::action{href="${START}"}`,
+  `:::action{target="form" href="${START}"}`,
   "Start now",
   ":::",
 ].join("\n");
@@ -453,7 +453,7 @@ describe("GET /pages?url=", () => {
       url: START,
       parent_id: parent.id,
       form_id: "severance",
-      body_markdown: ':::action{form="severance"}\nStart now\n:::',
+      body_markdown: ':::action{target="form"}\nStart now\n:::',
     });
 
     const response = await read(START);

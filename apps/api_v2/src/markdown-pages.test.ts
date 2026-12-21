@@ -145,9 +145,12 @@ describe("Markdown page publication", () => {
           },
         ],
       });
-      expect(
-        (await app.inject({ url: "/pages?url=/services/test" })).statusCode,
-      ).toBe(404);
+      // The editor's list holds preview pages, which the public read hides
+      const paths = await app.inject({
+        url: "/editor/page-paths",
+        headers: TEST_HEADERS,
+      });
+      expect(paths.json()).not.toContain("/services/test");
     },
   );
 
