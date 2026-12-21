@@ -21,17 +21,17 @@ You can take part more than once.
 
 You can apply if you:
 
-- are aged 18 to 25
+- are aged 18 to 25 (you can apply at 17 if you'll be 18 before the job attachment starts)
 - are allowed to work in Barbados
 - have a TAMIS number (your tax number from the Barbados Revenue Authority) and a National Insurance number
 
-If you are 17, or aged 26 to 30, you can still apply, but your age may mean you cannot take part.
+If you are aged 26 to 30, you can still apply, but your age may mean you cannot take part.
 
 You can still apply if you do not have a TAMIS or National Insurance number yet. You must have both before the programme starts.
 
 ## Before you start
 
-You need a CV to upload. It must be a PDF or Word file, up to 5 MB.
+You need a CV to upload. It must be a PDF or Word file smaller than 5 MB.
 
 ## Cost
 
