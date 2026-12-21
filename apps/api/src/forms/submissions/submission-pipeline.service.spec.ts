@@ -773,8 +773,8 @@ describe("SubmissionPipelineService", () => {
         await expect(service.run(dto)).resolves.toBeDefined();
       });
 
-      // Its own field conditions were judged against nothing, so a hidden field
-      // there says nothing about what the applicant saw.
+      // The hidden field's condition reads an answer on the same left-out step,
+      // so it was judged against nothing and says nothing about what was shown.
       it("still accepts it when the hidden field's step is left out too", async () => {
         definitionsService.findByFormId.mockResolvedValue(
           mockContract({
@@ -814,6 +814,103 @@ describe("SubmissionPipelineService", () => {
         };
 
         await expect(service.run(dto)).resolves.toBeDefined();
+      });
+
+      // Here the hidden field's condition reads an answer the payload sends, so
+      // it is judged empty even though its own step is left out.
+      it("rejects it when the hidden field's step is left out but what hid it was sent", async () => {
+        definitionsService.findByFormId.mockResolvedValue(
+          mockContract({
+            steps: [
+              {
+                stepId: "personal-info",
+                elements: [primitiveText("first-name", true)],
+                behaviours: [],
+              },
+              {
+                stepId: "applicant-details",
+                elements: [
+                  primitiveText("applicant-dob"),
+                  {
+                    ...primitiveText("disability-eligibility"),
+                    behaviours: [
+                      {
+                        type: "fieldConditionalOn",
+                        targetStepId: "personal-info",
+                        targetFieldId: "first-name",
+                        operator: "equal",
+                        value: "Nobody",
+                      },
+                    ],
+                  },
+                ],
+                behaviours: [],
+              },
+              disabilitySupport,
+            ],
+          } as unknown as Partial<ServiceContract>),
+        );
+        const dto = {
+          ...baseDto(),
+          values: { "personal-info": { "first-name": "Marcus" } },
+        };
+
+        await expect(service.run(dto)).rejects.toMatchObject({
+          response: {
+            errors: {
+              "disability-support": { "has-disability": expect.any(Array) },
+            },
+          },
+        });
+      });
+
+      // An isHidden field is never shown, whatever its conditions read.
+      it("rejects it when the hidden field is always hidden, even if its condition reads a missing answer", async () => {
+        definitionsService.findByFormId.mockResolvedValue(
+          mockContract({
+            steps: [
+              {
+                stepId: "personal-info",
+                elements: [primitiveText("first-name", true)],
+                behaviours: [],
+              },
+              {
+                stepId: "applicant-details",
+                elements: [
+                  primitiveText("applicant-dob"),
+                  {
+                    ...primitiveText("disability-eligibility"),
+                    isHidden: true,
+                    behaviours: [
+                      {
+                        type: "fieldConditionalOn",
+                        targetStepId: "applicant-details",
+                        targetFieldId: "applicant-dob",
+                        operator: "gte",
+                        value: "25",
+                        transform: "yearsSince",
+                      },
+                    ],
+                  },
+                ],
+                behaviours: [],
+              },
+              disabilitySupport,
+            ],
+          } as unknown as Partial<ServiceContract>),
+        );
+        const dto = {
+          ...baseDto(),
+          values: { "personal-info": { "first-name": "Marcus" } },
+        };
+
+        await expect(service.run(dto)).rejects.toMatchObject({
+          response: {
+            errors: {
+              "disability-support": { "has-disability": expect.any(Array) },
+            },
+          },
+        });
       });
     });
   });

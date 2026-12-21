@@ -53,11 +53,12 @@ function relaxRequired(primitive: Primitive): Primitive {
 //
 // A step whose visibility rests on an answer the payload leaves out is skipped
 // too: the API cannot tell whether the applicant was shown it, and not every
-// client sends every answer it showed. Unless that answer sits on a hidden step,
-// or is a hidden field on a step the payload sends, and every answer that hid
-// it is known too: then the walk has judged it empty from what was sent, so the
-// API knows the step was shown (#4001). A target hidden only because something
-// further back is missing was judged against nothing, and is still skipped.
+// client sends every answer it showed. Unless that answer is hidden (on a hidden
+// step, or a hidden field) and every answer that hid it is known: answered, or
+// itself judged empty the same way. Then the walk has judged it empty from what
+// was sent, so the API knows the step was shown (#4001). A target hidden only
+// because something further back is missing was judged against nothing, and is
+// still skipped.
 function withOmittedSteps(
   contract: ServiceContract,
   instances: StepInstance[],
@@ -99,10 +100,7 @@ function withOmittedSteps(
           isKnown(b.targetStepId, b.targetFieldId),
       );
     }
-    if (
-      !(stepId in values) ||
-      cond.hiddenFieldsByInstance.get(stepId)?.[0]?.has(fieldId) !== true
-    )
+    if (cond.hiddenFieldsByInstance.get(stepId)?.[0]?.has(fieldId) !== true)
       return false;
     const field = step.elements.find((e) => e.fieldId === fieldId);
     if (!field) return false;
