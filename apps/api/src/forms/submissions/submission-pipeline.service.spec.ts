@@ -519,28 +519,29 @@ describe("SubmissionPipelineService", () => {
     });
 
     // A client need not send every answer it showed, so when the answer a step
-    // rests on is simply missing from a shown step, the API cannot tell whether
-    // the applicant saw the step and must not demand its answers.
+    // rests on is simply missing from a shown step, and nothing hides it, the
+    // API cannot tell whether the applicant saw the step and must not demand
+    // its answers.
     it("accepts an omitted step whose condition rests on an answer the payload leaves out", async () => {
       definitionsService.findByFormId.mockResolvedValue(
         mockContract({
           steps: [
             {
-              stepId: "applicant-details",
+              stepId: "about-you",
               elements: [
-                primitiveText("applicant-dob", true),
-                primitiveText("disability-eligibility"),
+                primitiveText("first-name", true),
+                primitiveText("has-support-worker"),
               ],
               behaviours: [],
             },
             {
-              stepId: "disability-support",
-              elements: [primitiveText("has-disability", true)],
+              stepId: "support-needs",
+              elements: [primitiveText("support-details", true)],
               behaviours: [
                 {
                   type: "stepConditionalOn",
-                  targetStepId: "applicant-details",
-                  targetFieldId: "disability-eligibility",
+                  targetStepId: "about-you",
+                  targetFieldId: "has-support-worker",
                   operator: "notEqual",
                   value: "yes",
                 },
@@ -551,11 +552,12 @@ describe("SubmissionPipelineService", () => {
       );
       const dto = {
         ...baseDto(),
-        values: { "applicant-details": { "applicant-dob": "2006-06-15" } },
+        values: { "about-you": { "first-name": "Marcus" } },
       };
 
       await expect(service.run(dto)).resolves.toBeDefined();
     });
+
     describe("an omitted step whose condition reads a hidden answer (#4001)", () => {
       const disabilitySupport = {
         stepId: "disability-support",
