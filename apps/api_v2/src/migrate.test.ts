@@ -706,7 +706,8 @@ describe("migrate", () => {
           ),
         );
 
-        const waiting = expectOk(await editing.open(live.id));
+        const waiting =
+          expectOk(await editing.open(live.id)) ?? expect.unreachable("page");
         expect(waiting).toMatchObject({
           category_id: null,
           title: "Bank holidays in 2027",
