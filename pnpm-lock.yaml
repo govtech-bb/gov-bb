@@ -74,7 +74,6 @@ overrides:
   cross-spawn@<7.1.0: ^7.1.0
 
 patchedDependencies:
-  '@tanstack/ai-bedrock@0.3.7': af7fd937fb12d7650b65a9e7cfce6d81000b4fe92b9399d89b0c973a452656e0
   gray-matter@4.0.3: 7a5a424a03f8338d1ec9ebde7cd7a2693cbe4fb0e2e06a244dde1d660eace862
 
 importers:
