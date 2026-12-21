@@ -33,6 +33,10 @@ export function preparePageSave(
       ? []
       : parseContentMarkdown(body, { frontmatter: false, rawHtml: "error" }).errors;
 
+  // A changed body is the trimmed end of the Markdown, so count the frontmatter and blank lines above it
+  const shown = markdown.trimEnd();
+  const offset = shown.slice(0, shown.length - body.length).split(/\r\n|\r|\n/).length - 1;
+
   if (bodyErrors.length)
     return {
       ok: false,
@@ -40,7 +44,7 @@ export function preparePageSave(
         kind: "invalid",
         errors: bodyErrors.map((error) => ({
           field: "body_markdown",
-          message: `Line ${error.line}, column ${error.column}: ${error.message}`,
+          message: `Line ${error.line + offset}, column ${error.column}: ${error.message}`,
         })),
       },
     };

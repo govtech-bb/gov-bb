@@ -150,7 +150,7 @@ describe("saving a page", () => {
         errors: [
           {
             field: "body_markdown",
-            message: expect.stringMatching(/^Line 2, column 1: .*needs a title/),
+            message: expect.stringMatching(/^Line 8, column 1: .*needs a title/),
           },
         ],
       },
@@ -180,7 +180,7 @@ describe("saving a page", () => {
           {
             field: "body_markdown",
             message:
-              "Line 3, column 12: GovBB Markdown: Markdown can't contain HTML. Use a block instead.",
+              "Line 8, column 12: GovBB Markdown: Markdown can't contain HTML. Use a block instead.",
           },
         ],
       },
