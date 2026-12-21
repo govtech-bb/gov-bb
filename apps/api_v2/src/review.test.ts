@@ -361,6 +361,7 @@ describe("publishing a revision", () => {
     ':::action{href="javascript:run()"}\nRun\n:::',
     ":::unknown-component\nBody\n:::",
     ":::details[Help]\nUnclosed content",
+    "<script>alert(1)</script>",
   ])(
     "refuses stored invalid Markdown on approval without changing live content: %s",
     async (body) => {

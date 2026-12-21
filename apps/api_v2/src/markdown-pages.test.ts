@@ -126,16 +126,85 @@ describe("Markdown page publication", () => {
     });
   });
 
-  it("preserves legacy HTML and start markers on public writes", async () => {
-    const legacy =
-      '<a data-start-link>Start now</a>\n\n<div class="legacy">Existing content.</div>';
-    const created = await app.inject({
+  it.each(["public", "preview"])(
+    "refuses raw HTML on a %s create and creates nothing",
+    async (visibility) => {
+      const response = await app.inject({
+        method: "POST",
+        url: "/pages",
+        headers: TEST_HEADERS,
+        payload: page("One<br>two", visibility),
+      });
+      expect(response.statusCode).toBe(422);
+      expect(response.json()).toMatchObject({
+        error: "validation_failed",
+        errors: [
+          {
+            field: "body_markdown",
+            message: expect.stringMatching(/^Line 1, column 4: /),
+          },
+        ],
+      });
+      expect(
+        (await app.inject({ url: "/pages?url=/services/test" })).statusCode,
+      ).toBe(404);
+    },
+  );
+
+  it("refuses raw HTML on an update and leaves the page unchanged", async () => {
+    const created = (
+      await app.inject({
+        method: "POST",
+        url: "/pages",
+        headers: TEST_HEADERS,
+        payload: page(source),
+      })
+    ).json();
+    const read = () =>
+      app.inject({ url: `/pages/${created.id}`, headers: TEST_HEADERS });
+    const before = (await read()).json();
+    const response = await app.inject({
+      method: "PUT",
+      url: `/pages/${created.id}`,
+      headers: TEST_HEADERS,
+      payload: {
+        ...created,
+        expected_version: created.version,
+        body_markdown: "<a data-start-link>Start now</a>",
+      },
+    });
+    expect(response.statusCode).toBe(422);
+    expect(response.json().errors).toEqual([
+      {
+        field: "body_markdown",
+        message: expect.stringMatching(/^Line 1, column 1: /),
+      },
+      {
+        field: "body_markdown",
+        message: expect.stringMatching(/^Line 1, column 29: /),
+      },
+    ]);
+    expect((await read()).json()).toEqual(before);
+  });
+
+  it("accepts a < that is not HTML", async () => {
+    const response = await app.inject({
       method: "POST",
       url: "/pages",
       headers: TEST_HEADERS,
-      payload: page(legacy),
+      payload: page("5 < 6"),
     });
-    expect(created.statusCode).toBe(201);
-    expect(created.json().body_markdown).toBe(legacy);
+    expect(response.statusCode).toBe(201);
+  });
+
+  it("keeps raw HTML in a draft", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/pages",
+      headers: TEST_HEADERS,
+      payload: page("One<br>two", "draft"),
+    });
+    expect(response.statusCode).toBe(201);
+    expect(response.json().body_markdown).toBe("One<br>two");
   });
 });
