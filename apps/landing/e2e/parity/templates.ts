@@ -19,7 +19,7 @@ export const TEMPLATES = [
   // host yet; both checks skip these while they answer 404.
   {
     name: 'subcategory-index',
-    path: '/about-barbados/national-symbols',
+    path: '/about-barbados',
     source: 'api_v2',
   },
   {
