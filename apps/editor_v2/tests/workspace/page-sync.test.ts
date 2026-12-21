@@ -167,6 +167,36 @@ describe("saving a page", () => {
     ).toBe(true);
   });
 
+  it("refuses a changed body holding HTML on the line that holds it, but saves an unchanged legacy body", () => {
+    const withHtml = "First line\n\nSecond line<br>";
+
+    expect(
+      preparePageSave(base, pageToMarkdown({ ...page, body_markdown: withHtml }, []), []),
+    ).toEqual({
+      ok: false,
+      outcome: {
+        kind: "invalid",
+        errors: [
+          {
+            field: "body_markdown",
+            message:
+              "Line 3, column 12: GovBB Markdown: Markdown can't contain HTML. Use a block instead.",
+          },
+        ],
+      },
+    });
+
+    // A page that already holds HTML can still be saved until its body changes
+    const legacy = { ...page, body_markdown: withHtml };
+    expect(
+      preparePageSave(
+        { page: legacy, markdown: pageToMarkdown(legacy, []) },
+        pageToMarkdown({ ...legacy, title: "Renamed" }, []),
+        [],
+      ).ok,
+    ).toBe(true);
+  });
+
   it("saves real body edits, shares undo with details, and keeps that body on later detail saves", async () => {
     const original = { ...page, body_markdown: "\nFirst line  \nSecond line\n\n" };
     let base = { page: original, markdown: pageToMarkdown(original, []) };

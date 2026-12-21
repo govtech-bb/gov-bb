@@ -31,7 +31,7 @@ export function preparePageSave(
   const bodyErrors =
     body === base.page.body_markdown
       ? []
-      : parseContentMarkdown(body, { frontmatter: false }).errors;
+      : parseContentMarkdown(body, { frontmatter: false, rawHtml: "error" }).errors;
 
   if (bodyErrors.length)
     return {
