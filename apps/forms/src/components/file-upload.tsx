@@ -476,7 +476,9 @@ export default function FileUpload({
           // smaller copy once the row is gone.
           shrinkQueue.current = job.then(() => undefined);
           const result = await job;
-          if (!result) return;
+          // Cancel can land during the last encode, after shrinkPhoto's own
+          // checks: that attempt is neither counted nor sent.
+          if (!result || run.signal.aborted) return;
           trackEvent("form-file-shrink", {
             form: formId ?? "",
             category: formCategory(formId ?? ""),
@@ -486,7 +488,6 @@ export default function FileUpload({
             after_kb: Math.round(result.size / 1024),
             outcome: result.outcome,
           });
-          if (run.signal.aborted) return;
           runsRef.current.delete(id);
           if (result.file) {
             toSend = result.file;

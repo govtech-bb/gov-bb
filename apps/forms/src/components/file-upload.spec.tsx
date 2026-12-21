@@ -647,6 +647,11 @@ describe("FileUpload", () => {
       expect(mockSendFile).not.toHaveBeenCalled();
       expect(onFileChange).not.toHaveBeenCalled();
       expect(screen.queryByRole("button", { name: /photo\.jpg/ })).toBeNull();
+      // Cancelled during its last encode, it must not count as rescued.
+      expect(mockTrackEvent).not.toHaveBeenCalledWith(
+        "form-file-shrink",
+        expect.anything(),
+      );
     });
 
     // Each photo is read at full size while it is made smaller, so several at
