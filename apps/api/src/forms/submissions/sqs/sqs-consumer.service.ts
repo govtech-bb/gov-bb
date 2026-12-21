@@ -236,14 +236,12 @@ export class SqsConsumerService
     }
 
     // --- 3. Execute ---
+    // The delete is deliberately OUTSIDE this try: a DeleteMessage failure after
+    // a successful process is a queue-ack problem, not a delivery failure.
+    // Wrapping them together misreported an accepted send as a delivery failure
+    // and advised a DLQ redrive — i.e. resend an accepted email (#4429).
     try {
       await processor.process(this.toEvent(payload));
-
-      // Success — remove from queue.
-      await this.deleteMessage(queueUrl, message.ReceiptHandle!);
-      this.logger.log(
-        `Completed processor="${processorType}" index=${processorIndex} submissionId="${submissionId}"`,
-      );
     } catch (err) {
       // A NonRetryableError is a permanent config error: retrying it
       // would only churn into the DLQ. Surface it loudly, then delete the
@@ -280,6 +278,27 @@ export class SqsConsumerService
       if (receiveCount >= this.config.maxReceiveCount) {
         await this.alertTerminalFailure(payload, receiveCount, "delivery", err);
       }
+      return;
+    }
+
+    // Processing succeeded — acknowledge by deleting the message. A failure here
+    // means the dispatch already happened but the queue ack didn't: SQS will
+    // redeliver the un-deleted message and the processor reruns. That is NOT a
+    // delivery failure, so never alert "delivery failed / redrive the DLQ" on it
+    // (#4429) — log it as a queue-ack failure. (The rerun-on-redelivery can
+    // itself resend; that pre-existing idempotency gap is tracked separately.)
+    try {
+      await this.deleteMessage(queueUrl, message.ReceiptHandle!);
+      this.logger.log(
+        `Completed processor="${processorType}" index=${processorIndex} submissionId="${submissionId}"`,
+      );
+    } catch (deleteErr) {
+      this.logger.error(
+        `Processor="${processorType}" succeeded but DeleteMessage failed for ` +
+          `submissionId="${submissionId}" index=${processorIndex} — queue ` +
+          `acknowledgement failure (not a delivery failure); SQS will redeliver`,
+        deleteErr,
+      );
     }
   }
 
