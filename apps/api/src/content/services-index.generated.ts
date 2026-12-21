@@ -649,4 +649,11 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
     formId: "pathways-employability-programme-application-2026",
     visibility: "preview",
   },
+  {
+    slug: "youth/national-community-cultural-training-programme",
+    title: "Register for the National Community Cultural Training Programme",
+    category: "youth",
+    formId: "cultural-training-registration-2026-2027",
+    visibility: "preview",
+  },
 ];
