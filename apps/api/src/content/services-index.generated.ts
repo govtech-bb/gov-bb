@@ -777,7 +777,7 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
   },
   {
     slug: "youth/apply-to-the-pathways-employability-programme",
-    title: "Pathways Employability Programme",
+    title: "Apply to the Pathways Employability Programme",
     category: "youth",
     formId: "pathways-employability-programme-application-2026",
     visibility: "preview",
