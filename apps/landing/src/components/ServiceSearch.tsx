@@ -12,8 +12,8 @@ interface ServiceSearchProps {
   defaultValue?: string
   /** api_v2's search documents the page already has: a start, refreshed on edits. */
   documents?: readonly ApiV2SearchDocument[]
-  /** Reads api_v2's search documents. */
-  loadDocuments?: () => Promise<readonly ApiV2SearchDocument[]>
+  /** Reads api_v2's search documents: null when api_v2 can't give them. */
+  loadDocuments?: () => Promise<readonly ApiV2SearchDocument[] | null>
 }
 
 export function ServiceSearch({

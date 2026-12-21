@@ -13,6 +13,11 @@ import type { ContentPage } from '../content/registry'
 import type { ViewLevel } from '../lib/frontmatter'
 import type * as CategoryApiModule from '../lib/api-v2-categories'
 import { REASONS } from '../lib/api-v2-log'
+import {
+  isApiV2Unavailable,
+  unavailableHeaders,
+  withUnavailableStatus,
+} from '../lib/api-v2-unavailable'
 // Type-only, so it erases at runtime and the route still loads lazily, after
 // the mocks below are in place.
 import type * as ContentRouteModule from './$'
@@ -59,12 +64,12 @@ const accessMocks = vi.hoisted(() => ({
 }))
 vi.mock('../lib/preview-form-access', () => accessMocks)
 
-// api_v2 is asked first (#2944); a miss falls back to the registry, so the
-// static-page tests above keep their behaviour.
+// api_v2 is asked first (#2944); any miss but its 404 falls back to the
+// registry (#4325), so the static-page tests above keep their behaviour.
 const v2Mocks = vi.hoisted(() => ({
   getApiV2Page: vi.fn(async (): Promise<unknown> => ({
     kind: 'miss',
-    reason: 'not_found',
+    reason: 'unconfigured',
   })),
 }))
 vi.mock('../lib/api-v2-page', async (importOriginal) => ({
@@ -111,7 +116,10 @@ beforeEach(() => {
   mocks.urlLevel.mockReturnValue('public')
   mocks.resolveBareSlugRedirect.mockReturnValue(undefined)
   mocks.resolveMovedPageRedirect.mockReturnValue(undefined)
-  v2Mocks.getApiV2Page.mockResolvedValue({ kind: 'miss', reason: 'not_found' })
+  v2Mocks.getApiV2Page.mockResolvedValue({
+    kind: 'miss',
+    reason: 'unconfigured',
+  })
   categoryMocks.getApiV2CategoryListing.mockResolvedValue({
     kind: 'unavailable',
   })
@@ -279,6 +287,25 @@ describe('$ route loader gating', () => {
     expect(mocks.resolveMovedPageRedirect).not.toHaveBeenCalled()
   })
 
+  // With api_v2 down, the old address shows the unavailable page, as any
+  // address does (ADR 0146), not a move to a page api_v2 cannot serve either.
+  it('shows the unavailable page, not the move, when api_v2 is down (#4010)', async () => {
+    v2Mocks.getApiV2Page.mockResolvedValue({ kind: 'miss', reason: 'timeout' })
+    mocks.resolveMovedPageRedirect.mockReturnValue(
+      'business-trade/apply-for-conductor-licence',
+    )
+
+    const loader = Route.options.loader as (a: unknown) => Promise<unknown>
+    const err = await loader({
+      params: { _splat: 'work-employment/apply-for-conductor-licence' },
+      context: { level: 'public', serviceStatuses: [], categoryTree: STATIC },
+    }).catch((e: unknown) => e)
+
+    assert(err instanceof Error)
+    expect(isApiV2Unavailable(err)).toBe(true)
+    expect(mocks.resolveMovedPageRedirect).not.toHaveBeenCalled()
+  })
+
   it('falls through to notFound when a bare slug does not resolve (#2145)', async () => {
     mocks.findPage.mockReturnValue(undefined)
     mocks.resolveBareSlugRedirect.mockReturnValue(undefined)
@@ -373,6 +400,7 @@ describe('$ route loader gating', () => {
       availableForms: ['get-birth-certificate'],
       underMaintenance: false,
       applicationClosed: false,
+      exitToPage: false,
       level: 'public',
       startSubPageVisible: true,
       contactRecords: {},
@@ -663,8 +691,8 @@ describe('$ route api_v2 pages (#2944)', () => {
   })
 
   it.each([
-    ['not_found', 'static'],
-    ['network', 'static-fallback'],
+    ['unconfigured', 'static'],
+    ['rejected', 'static'],
   ])(
     'marks a registry page served on a %s miss as %s',
     async (reason, source) => {
@@ -690,18 +718,64 @@ describe('$ route api_v2 pages (#2944)', () => {
     }).catch((e: unknown) => e)
   }
 
-  // Every reason REASONS maps to `static-fallback` (#4044).
-  const FAILURES = Object.entries(REASONS)
-    .filter(([, r]) => r.source === 'static-fallback')
-    .map(([k]) => k)
+  // ADR 0146 (#4337): an outage is the unavailable page (503), an answer
+  // landing can't use the error page (500); neither is ever the markdown.
+  const OUTAGES = [
+    'status',
+    'timeout',
+    'network',
+    'malformed',
+    'no_target',
+    'circuit_open',
+  ]
+  const UNUSABLE = ['compile', 'bad_redirect', 'preview_token']
 
-  it.each(FAILURES)(
-    'shows the error page, not a 404, on a %s miss with no other copy (#4044)',
+  it('classes every failure REASONS knows as an outage or an unusable answer', () => {
+    expect(
+      Object.entries(REASONS)
+        .filter(([, r]) => r.shows)
+        .map(([k]) => k)
+        .sort(),
+    ).toEqual([...OUTAGES, ...UNUSABLE].sort())
+  })
+
+  it.each(OUTAGES)(
+    'shows the unavailable page, never the markdown, on a %s miss (#4337)',
     async (reason) => {
-      const err = await loadMiss(reason)
+      // The registry has a public copy: it must not be served.
+      v2Mocks.getApiV2Page.mockResolvedValue({ kind: 'miss', reason })
+      mocks.findPage.mockReturnValue(fakePage)
+      mocks.isVisible.mockReturnValue(true)
+      const loader = Route.options.loader as (a: unknown) => Promise<unknown>
+      const err = await loader({
+        params: { _splat: fakePage.url },
+        context: { level: 'public', serviceStatuses: [], categoryTree: STATIC },
+      }).catch((e: unknown) => e)
       assert(err instanceof Error)
+      expect(isApiV2Unavailable(err)).toBe(true)
+      expect(err.message).toBe(
+        `api_v2 unavailable: ${reason} for /${fakePage.url}`,
+      )
+      expect(mocks.findPage).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(UNUSABLE)(
+    'shows the error page, never the markdown, on a %s miss (#4337)',
+    async (reason) => {
+      v2Mocks.getApiV2Page.mockResolvedValue({ kind: 'miss', reason })
+      mocks.findPage.mockReturnValue(fakePage)
+      mocks.isVisible.mockReturnValue(true)
+      const loader = Route.options.loader as (a: unknown) => Promise<unknown>
+      const err = await loader({
+        params: { _splat: fakePage.url },
+        context: { level: 'public', serviceStatuses: [], categoryTree: STATIC },
+      }).catch((e: unknown) => e)
+      assert(err instanceof Error)
+      expect(isApiV2Unavailable(err)).toBe(false)
       expect((err as { isNotFound?: boolean }).isNotFound).toBeUndefined()
-      expect(err.message).toBe(`api_v2 ${reason} for /work-employment/v2-only`)
+      expect(err.message).toBe(`api_v2 ${reason} for /${fakePage.url}`)
+      expect(mocks.findPage).not.toHaveBeenCalled()
     },
   )
 
@@ -713,22 +787,43 @@ describe('$ route api_v2 pages (#2944)', () => {
     },
   )
 
-  it('still 301s a bare slug when api_v2 fails for it (#4044)', async () => {
+  it('404s a page api_v2 has no page for, not its public markdown (#4325)', async () => {
+    // An approver withdrew it: api_v2 404s, the markdown still says public.
+    v2Mocks.getApiV2Page.mockResolvedValue({
+      kind: 'miss',
+      reason: 'not_found',
+    })
+    mocks.findPage.mockReturnValue({
+      ...fakePage,
+      frontmatter: { ...fakePage.frontmatter, visibility: 'public' },
+    })
+    mocks.isVisible.mockReturnValue(true)
+    const loader = Route.options.loader as (a: unknown) => Promise<unknown>
+    const err = await loader({
+      params: { _splat: fakePage.url },
+      context: { level: 'public', serviceStatuses: [], categoryTree: STATIC },
+    }).catch((e: unknown) => e)
+    expect((err as { isNotFound?: boolean }).isNotFound).toBe(true)
+  })
+
+  // The registry's bare-slug redirect is a static answer too (#4337).
+  it('shows the unavailable page, not a bare-slug redirect, when api_v2 fails', async () => {
     mocks.resolveBareSlugRedirect.mockReturnValue(
       'family-birth-relationships/get-marriage-certificate',
     )
     const err = await loadMiss('timeout')
-    expect(isRedirect(err)).toBe(true)
+    expect(isApiV2Unavailable(err)).toBe(true)
   })
 
   /**
    * An SSR response for `path`, from a router with the app's
-   * defaultErrorComponent and a root with no error page of its own, so the
-   * page shown is the one a child route falls back to.
+   * defaultErrorComponent and a root with the app's outage headers but no error page
+   * of its own, so the page shown is the one a child route falls back to,
+   * through the status change src/server.ts makes.
    */
   const serve = async (path: string) => {
     const loader = Route.options.loader as (a: unknown) => Promise<unknown>
-    const root = createRootRoute()
+    const root = createRootRoute({ headers: unavailableHeaders })
     const content = createRoute({
       getParentRoute: () => root,
       path: '$',
@@ -750,48 +845,75 @@ describe('$ route api_v2 pages (#2944)', () => {
         throw new Error('api_v2 timeout for /tool')
       },
     })
-    const response = await createRequestHandler({
-      request: new Request(`http://localhost${path}`),
-      createRouter: () =>
-        createRouter({
-          routeTree: root.addChildren([content, tool]),
-          defaultErrorComponent: getRouter().options.defaultErrorComponent,
-        }),
-    })(defaultStreamHandler)
-    return { status: response.status, body: await response.text() }
+    const response = withUnavailableStatus(
+      await createRequestHandler({
+        request: new Request(`http://localhost${path}`),
+        createRouter: () =>
+          createRouter({
+            routeTree: root.addChildren([content, tool]),
+            defaultErrorComponent: getRouter().options.defaultErrorComponent,
+          }),
+      })(defaultStreamHandler),
+    )
+    return {
+      status: response.status,
+      headers: response.headers,
+      body: await response.text(),
+    }
   }
 
+  const UNAVAILABLE = 'Sorry, this page is not available right now'
+  const ERROR = 'Something went wrong on our end'
+
   it.each([
-    ['timeout', 500],
-    ['not_found', 404],
+    ['timeout', 503, UNAVAILABLE],
+    ['circuit_open', 503, UNAVAILABLE],
+    ['compile', 500, ERROR],
+    // The test router's own 404 page: it has no notFoundComponent.
+    ['not_found', 404, 'Not Found'],
   ])(
-    'answers a %s miss with no other copy with HTTP %i (#4044)',
-    async (reason, status) => {
+    'answers a %s miss with no kept copy with HTTP %i (#4337)',
+    async (reason, status, page) => {
       v2Mocks.getApiV2Page.mockResolvedValue({ kind: 'miss', reason })
-      mocks.findPage.mockReturnValue(undefined)
-      const response = await serve('/work-employment/v2-only')
+      mocks.findPage.mockReturnValue(fakePage)
+      mocks.isVisible.mockReturnValue(true)
+      const response = await serve(`/${fakePage.url}`)
       expect(response.status).toBe(status)
-      // The site's error page, not the router's bare default (#4044).
-      expect(response.body.includes('Something went wrong on our end')).toBe(
-        status === 500,
-      )
+      expect(response.body).toContain(page)
+      // Never the page's markdown title.
+      expect(response.body).not.toContain('<h1>Secret')
     },
   )
+
+  it('sends the unavailable page uncached, with Retry-After (#4337)', async () => {
+    v2Mocks.getApiV2Page.mockResolvedValue({ kind: 'miss', reason: 'timeout' })
+    const response = await serve('/work-employment/v2-only')
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+    expect(response.headers.get('Retry-After')).toBe('30')
+    // No x-content-source: a page from neither api_v2 nor the markdown.
+    expect(response.headers.get('x-content-source')).toBeNull()
+    // The browser's copy of the error keeps the mark, so it shows the same page.
+    expect(response.body).toContain('api_v2 unavailable: timeout')
+  })
+
+  it('sends the error page without Retry-After (#4337)', async () => {
+    v2Mocks.getApiV2Page.mockResolvedValue({ kind: 'miss', reason: 'compile' })
+    const response = await serve('/work-employment/v2-only')
+    expect(response.status).toBe(500)
+    expect(response.headers.get('Retry-After')).toBeNull()
+  })
 
   it("shows the site's error page for any route's server error (#4044)", async () => {
     const response = await serve('/tool')
     expect(response.status).toBe(500)
-    expect(response.body).toContain('Something went wrong on our end')
+    expect(response.body).toContain(ERROR)
   })
 
   it('sends x-content-source on every response with loader data', () => {
-    const headers = Route.options.headers as (a: unknown) => unknown
-    for (const source of [
-      'api_v2',
-      'api_v2-stale',
-      'static',
-      'static-fallback',
-    ])
+    const route = Route.options.headers as (a: unknown) => unknown
+    const match = { context: { level: 'public' } }
+    const headers = (args: object) => route({ match, ...args })
+    for (const source of ['api_v2', 'api_v2-stale', 'static'])
       expect(headers({ loaderData: { kind: 'page', source } })).toEqual({
         'x-content-source': source,
       })
@@ -1130,14 +1252,17 @@ describe('$ route loader in api_v2 category mode (ADR 0132)', () => {
     expect(mocks.categoryServices).not.toHaveBeenCalled()
   })
 
-  it('keeps the category error when the tree and listing are unavailable and no page resolves', async () => {
+  it('shows the unavailable page when the tree and listing are unavailable and no page resolves', async () => {
     mocks.findPage.mockReturnValue(undefined)
 
-    await expect(
-      load('family-renamed/missing-page', { kind: 'unavailable' }),
-    ).rejects.toThrow(
-      'Category listing unavailable for /family-renamed/missing-page',
+    const err = await load('family-renamed/missing-page', {
+      kind: 'unavailable',
+    }).catch((e: unknown) => e)
+    assert(err instanceof Error)
+    expect(err.message).toBe(
+      'api_v2 unavailable: category listing unavailable for /family-renamed/missing-page',
     )
+    expect(isApiV2Unavailable(err)).toBe(true)
     expect(v2Mocks.getApiV2Page).toHaveBeenCalledWith({
       data: '/family-renamed/missing-page',
     })
@@ -1145,12 +1270,33 @@ describe('$ route loader in api_v2 category mode (ADR 0132)', () => {
     expect(mocks.categoryServices).not.toHaveBeenCalled()
   })
 
+  it.each(['unavailable', 'malformed'] as const)(
+    'shows the unavailable page for a listed category whose listing is %s (#4337)',
+    async (kind) => {
+      categoryMocks.getApiV2CategoryListing.mockResolvedValue({ kind })
+      const err = await load('family-renamed').catch((e: unknown) => e)
+      expect(isApiV2Unavailable(err)).toBe(true)
+    },
+  )
+
+  it('shows the unavailable page, not the markdown, when the tree, listing and page read all fail (#4337)', async () => {
+    v2Mocks.getApiV2Page.mockResolvedValue({ kind: 'miss', reason: 'timeout' })
+    mocks.findPage.mockReturnValue(fakePage)
+    mocks.isVisible.mockReturnValue(true)
+
+    const err = await load('family-renamed/secret-service', {
+      kind: 'unavailable',
+    }).catch((e: unknown) => e)
+    expect(isApiV2Unavailable(err)).toBe(true)
+    expect(mocks.findPage).not.toHaveBeenCalled()
+  })
+
   it('does not read a page when a listed category has an unavailable listing', async () => {
     mocks.findPage.mockReturnValue(fakePage)
     mocks.isVisible.mockReturnValue(true)
 
     await expect(load('family-renamed')).rejects.toThrow(
-      'Category listing unavailable for /family-renamed',
+      'api_v2 unavailable: category listing unavailable for /family-renamed',
     )
     expect(categoryMocks.getApiV2CategoryListing).toHaveBeenCalledWith({
       data: ['family-renamed'],
@@ -1386,17 +1532,22 @@ describe('$ route: the old /start address of a retired form (#4011)', () => {
     expectRedirect(await load(), `/${PAGE}`)
   })
 
+  // No redirect worked out from the registry (#4337).
   it.each(['network', 'timeout', 'circuit_open'])(
-    'falls back to the registry when api_v2 fails (%s)',
+    'shows the unavailable page when api_v2 fails for the page (%s)',
     async (reason) => {
       v2Answers({ kind: 'miss', reason })
       registryHas(page())
-      expectRedirect(await load(), `/${PAGE}`)
-      v2Answers({ kind: 'miss', reason })
-      registryHas(undefined)
-      expectNotFound(await load())
+      expect(isApiV2Unavailable(await load())).toBe(true)
     },
   )
+
+  it('shows the unavailable page when api_v2 fails for the step itself', async () => {
+    v2Mocks.getApiV2Page.mockResolvedValue({ kind: 'miss', reason: 'timeout' })
+    registryHas(page())
+    expect(isApiV2Unavailable(await load())).toBe(true)
+    expect(v2Mocks.getApiV2Page).toHaveBeenCalledOnce()
+  })
 
   it('never asks api_v2 when VITE_API_V2_URL is unset (#3127)', async () => {
     vi.stubEnv('VITE_API_V2_URL', '')

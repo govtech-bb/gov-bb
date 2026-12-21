@@ -197,7 +197,6 @@ export function ProsePage({
       >
         <FooterLink href="/">Home</FooterLink>
         <FooterLink href="/terms-conditions">Terms &amp; Conditions</FooterLink>
-        <FooterLink href="https://job-boards.greenhouse.io/govtechbarbados">Careers</FooterLink>
       </Footer>
     </div>
   );

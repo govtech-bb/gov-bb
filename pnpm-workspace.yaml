@@ -54,6 +54,7 @@ allowBuilds:
   sharp: true
   "@nestjs/core": false
   "@scarf/scarf": false
+  msw: false # its postinstall copies the browser service worker; tests run msw in Node
   nx: false
   protobufjs: false
   unrs-resolver: false

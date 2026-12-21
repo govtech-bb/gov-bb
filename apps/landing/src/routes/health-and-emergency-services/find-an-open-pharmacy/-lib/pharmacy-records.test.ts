@@ -247,8 +247,8 @@ describe('resolvePharmacies', () => {
   it('uses the in-code list, with no request, when api_v2 isn’t configured', async () => {
     const fetchImpl = stubFetch(json(200, body()))
     expect(await resolvePharmacies(null, fetchImpl)).toEqual({
-      pharmacies: PHARMACIES,
-      lastUpdated: PHARMACIES_LAST_UPDATED,
+      data: { pharmacies: PHARMACIES, lastUpdated: PHARMACIES_LAST_UPDATED },
+      source: 'static',
     })
     expect(fetchImpl).not.toHaveBeenCalled()
   })
@@ -262,7 +262,10 @@ describe('resolvePharmacies', () => {
       .mockResolvedValueOnce(json(200, body()))
       .mockResolvedValueOnce(json(200, body(edited)))
     const first = await resolvePharmacies(BASE, fetchImpl, 'secret')
-    expect(first).toEqual({ pharmacies: IN_CODE, lastUpdated: '2026-12-08' })
+    expect(first).toEqual({
+      data: { pharmacies: IN_CODE, lastUpdated: '2026-12-08' },
+      source: 'api_v2',
+    })
     const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit]
     expect(url).toBe(`${BASE}/collections/pharmacies/records`)
     expect(init.headers).toEqual({ 'x-landing-token': 'secret' })
@@ -270,7 +273,7 @@ describe('resolvePharmacies', () => {
     // An edit in editor_v2 shows on the next read: nothing is kept.
     const second = await resolvePharmacies(BASE, fetchImpl, 'secret')
     expect(
-      second.pharmacies.find((p) => p.slug === 'c-s-pharmacy')?.hours?.sat,
+      second.data.pharmacies.find((p) => p.slug === 'c-s-pharmacy')?.hours?.sat,
     ).toEqual([])
     expect(fetchImpl).toHaveBeenCalledTimes(2)
   })
@@ -279,7 +282,10 @@ describe('resolvePharmacies', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     expect(
       await resolvePharmacies(BASE, stubFetch(json(404, { error: 'none' }))),
-    ).toEqual({ pharmacies: PHARMACIES, lastUpdated: PHARMACIES_LAST_UPDATED })
+    ).toEqual({
+      data: { pharmacies: PHARMACIES, lastUpdated: PHARMACIES_LAST_UPDATED },
+      source: 'static',
+    })
     expect(JSON.parse(String(warn.mock.calls[0]?.[0]))).toEqual({
       event: 'api_v2_collection_missing',
       level: 'warn',
@@ -290,16 +296,24 @@ describe('resolvePharmacies', () => {
   // ADR 0140: until the cutover, a failed read shows the in-code list and
   // no error. readPublic logs the failure; no second line is added.
   it.each([
-    ['a 5xx', () => json(503, {})],
-    ['a refused request', () => json(403, {})],
-    ['a malformed body', () => json(200, { records: 'none' })],
-    ['a network failure', () => new TypeError('fetch failed')],
-  ])('uses the in-code list on %s', async (_, response) => {
+    ['a 5xx', () => json(503, {}), 'static-fallback'],
+    ['a refused request', () => json(403, {}), 'static'],
+    [
+      'a malformed body',
+      () => json(200, { records: 'none' }),
+      'static-fallback',
+    ],
+    [
+      'a network failure',
+      () => new TypeError('fetch failed'),
+      'static-fallback',
+    ],
+  ])('uses the in-code list on %s', async (_, response, source) => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     expect(await resolvePharmacies(BASE, stubFetch(response()))).toEqual({
-      pharmacies: PHARMACIES,
-      lastUpdated: PHARMACIES_LAST_UPDATED,
+      data: { pharmacies: PHARMACIES, lastUpdated: PHARMACIES_LAST_UPDATED },
+      source,
     })
     for (const [line] of warn.mock.calls)
       expect(String(line)).not.toContain('api_v2_collection_missing')
@@ -311,8 +325,8 @@ describe('resolvePharmacies', () => {
     for (let i = 0; i < 3; i++) await resolvePharmacies(BASE, failing)
     const fetchImpl = stubFetch(json(200, body()))
     expect(await resolvePharmacies(BASE, fetchImpl)).toEqual({
-      pharmacies: PHARMACIES,
-      lastUpdated: PHARMACIES_LAST_UPDATED,
+      data: { pharmacies: PHARMACIES, lastUpdated: PHARMACIES_LAST_UPDATED },
+      source: 'static-fallback',
     })
     expect(fetchImpl).not.toHaveBeenCalled()
   })

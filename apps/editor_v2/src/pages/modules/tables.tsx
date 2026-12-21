@@ -19,10 +19,16 @@ import {
 } from "@lexical/table";
 import {
   $createParagraphNode,
+  $findMatchingParent,
   $getSelection,
   $isRangeSelection,
   $isParagraphNode,
+  COMMAND_PRIORITY_LOW,
   configExtension,
+  INSERT_LINE_BREAK_COMMAND,
+  INSERT_PARAGRAPH_COMMAND,
+  mergeRegister,
+  type LexicalEditor,
 } from "lexical";
 import type { TableRow, TableCell, AlignType } from "mdast";
 import type { PageModule, PageHandler } from "../definition";
@@ -96,7 +102,12 @@ const tables: PageHandler = {
           ? child.getChildren().flatMap((text) => context.$export(text))
           : context.$export(child);
 
-        return index ? [{ type: "html" as const, value: "<br>" }, ...content] : content;
+        // A Markdown table cell holds one line, so its lines are saved with a space between them
+        const between = context.exact
+          ? { type: "html" as const, value: "<br>" }
+          : { type: "text" as const, value: " " };
+
+        return index ? [between, ...content] : content;
       });
 
       return [{ type: "tableCell", children: phrasing(children) }];
@@ -105,6 +116,23 @@ const tables: PageHandler = {
     throw new Error("Unsupported table node");
   },
 };
+
+/** Enter and Shift+Enter add no line in a table cell, which holds one line of Markdown. */
+function registerOneLineCells(editor: LexicalEditor) {
+  const $inCell = () => {
+    const selection = $getSelection();
+
+    return (
+      $isRangeSelection(selection) &&
+      !!$findMatchingParent(selection.anchor.getNode(), $isTableCellNode)
+    );
+  };
+
+  return mergeRegister(
+    editor.registerCommand(INSERT_PARAGRAPH_COMMAND, $inCell, COMMAND_PRIORITY_LOW),
+    editor.registerCommand(INSERT_LINE_BREAK_COMMAND, $inCell, COMMAND_PRIORITY_LOW),
+  );
+}
 
 /** Keeps numeric column metadata attached to surviving header cells when columns change. */
 export function $changePageTableColumns(operation: "insert" | "delete"): void {
@@ -158,6 +186,7 @@ export function PageTablesModule(): PageModule {
       }),
     ],
     markdown: [tables],
+    registrations: [{ key: "page-table-lines", phase: "browser", register: registerOneLineCells }],
     actions: [
       pageInsertAction(
         "page-table",

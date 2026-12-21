@@ -11,6 +11,7 @@ const MockedDeleteMessageCommand = DeleteMessageCommand as unknown as Mock;
 import type { ProcessorFactory } from "../processors/processor-factory.service";
 import type { ISubmissionProcessor } from "../processors/submission-processor.interface";
 import { NonRetryableError } from "../processors/non-retryable-error";
+import { SubmissionRefusedError } from "../processors/webhook-errors";
 import type { SubmissionSqsMessage } from "./submission-sqs-message.interface";
 
 vi.mock("@aws-sdk/client-sqs");
@@ -222,6 +223,64 @@ describe("SqsConsumerService", () => {
       expect(msg).not.toContain("citizen@example.com");
     });
 
+    // case management refused the submission because a file was flagged by
+    // its malware check (#4030, case-management#518). Retrying sends the same
+    // file for the same answer, and redriving would too.
+    describe("when the destination refuses a submitted file", () => {
+      const refused = () =>
+        makeProcessor(
+          "webhook",
+          vi
+            .fn()
+            .mockRejectedValue(
+              new SubmissionRefusedError(
+                "https://cms.example.gov.bb/api/cases",
+                "file_threat_found",
+              ),
+            ),
+        );
+
+      it("deletes the message on the first attempt, without a retry", async () => {
+        factory.resolveByType.mockReturnValue(refused());
+        sendMock.mockResolvedValue({});
+
+        await service.processMessage(
+          QUEUE_URL,
+          sqsMessage({ processorType: "webhook" }, "1"),
+        );
+
+        const deleteCalls = sendMock.mock.calls.filter(
+          ([cmd]) => cmd instanceof DeleteMessageCommand,
+        );
+        expect(deleteCalls).toHaveLength(1);
+      });
+
+      it("alerts it as a refused file, not a config error, with nothing to redrive", async () => {
+        factory.resolveByType.mockReturnValue(refused());
+        sendMock.mockResolvedValue({});
+
+        await service.processMessage(
+          QUEUE_URL,
+          sqsMessage({
+            processorType: "webhook",
+            referenceCode: "JPP-20260604-9JZRZC",
+            values: { applicant: { email: "citizen@example.com" } },
+          }),
+        );
+
+        expect(slackNotify).toHaveBeenCalledTimes(1);
+        const msg = slackNotify.mock.calls[0][0] as string;
+        expect(msg).toContain("refused by the destination");
+        expect(msg).toContain("malware scanner");
+        expect(msg).toContain("reference=JPP-20260604-9JZRZC");
+        expect(msg).toContain("not retried");
+        expect(msg).not.toContain("config error");
+        expect(msg).not.toContain("redrive the DLQ");
+        expect(msg).toContain("nothing to redrive");
+        expect(msg).not.toContain("citizen@example.com");
+      });
+    });
+
     it("Slack-alerts when a retryable failure hits the terminal attempt (about to DLQ)", async () => {
       factory.resolveByType.mockReturnValue(
         makeProcessor(
@@ -319,7 +378,7 @@ describe("SqsConsumerService", () => {
       ).toHaveLength(0);
     });
 
-    it("Slack-alerts when a catchment email fails permanently (config error)", async () => {
+    it("Slack-alerts when a config email fails permanently (config error)", async () => {
       factory.resolveByType.mockReturnValue(
         makeProcessor(
           "email",
@@ -334,12 +393,12 @@ describe("SqsConsumerService", () => {
 
       await service.processMessage(
         QUEUE_URL,
-        emailMessage("catchment.environmentalHealth", "1"),
+        emailMessage("config.mdaEmail", "1"),
       );
 
       expect(slackNotify).toHaveBeenCalledTimes(1);
       const msg = slackNotify.mock.calls[0][0] as string;
-      expect(msg).toContain("recipient=catchment");
+      expect(msg).toContain("recipient=config");
       expect(msg).toContain("not retried");
     });
 

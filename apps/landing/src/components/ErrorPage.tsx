@@ -1,4 +1,6 @@
 import { Heading, LinkButton, Text } from '@govtech-bb/react'
+import type { ErrorComponentProps } from '@tanstack/react-router'
+import { isApiV2Unavailable } from '../lib/api-v2-unavailable'
 
 interface ErrorPageAction {
   label: string
@@ -77,4 +79,27 @@ export function ServerErrorPage() {
       primary={{ label: 'Return to homepage', href: '/' }}
     />
   )
+}
+
+/**
+ * api_v2 is down and landing has no kept copy of the page, so the response is
+ * a 503 (ADR 0146). Never the static markdown, which may be out of date.
+ */
+export function UnavailablePage() {
+  return (
+    <ErrorPage
+      title="Sorry, this page is not available right now"
+      intro="Try again later."
+      suggestions={[
+        'Refresh the page in a few minutes',
+        'Return to the homepage',
+      ]}
+      primary={{ label: 'Return to homepage', href: '/' }}
+    />
+  )
+}
+
+/** A failed route: the unavailable page for an api_v2 outage, else the error page. */
+export function RouteErrorPage({ error }: ErrorComponentProps) {
+  return isApiV2Unavailable(error) ? <UnavailablePage /> : <ServerErrorPage />
 }

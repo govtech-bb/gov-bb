@@ -1,5 +1,5 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
-import { getCookie } from '@tanstack/react-start/server'
+import { getCookie, setResponseHeader } from '@tanstack/react-start/server'
 import { useRuntimeConfig } from 'nitro/runtime-config'
 import { z } from 'zod'
 import { isSitePath } from '@govtech-bb/govbbmarkd/content-url'
@@ -11,27 +11,39 @@ import { apiV2Breaker, readApiV2 } from './api-v2-reader'
 import { createVersionWatch, fetchSiteVersion } from './api-v2-version'
 import type { Frontmatter, ViewLevel } from './frontmatter'
 import { COOKIE_NAME, levelFromCookie } from './preview'
+import { reviewOf } from './page-review'
+import type { PageReview } from './page-review'
 
 /**
  * Pages from api_v2 (#2944). When `VITE_API_V2_URL` is set, the catch-all asks
- * api_v2 for a page first and falls back to the static markdown on any miss
- * (a failure with no copy is a 500); unset, landing serves static content
- * only. Unlike the forms API, a missing URL is not an error. A 301 is followed
- * only to a same-site path.
+ * api_v2 for a page first. A 404 is a 404 here too (#4325). A failure with no
+ * kept copy is never the static markdown (ADR 0146): an outage (`status`,
+ * `timeout`, `network`, `malformed`, `no_target`, `circuit_open`) is the
+ * "temporarily unavailable" page, HTTP 503 with `Cache-Control: no-store` and
+ * `Retry-After`, and an answer landing can't use (`compile`, `bad_redirect`,
+ * `preview_token`) is the error page, HTTP 500 (`shows` in api-v2-log.ts,
+ * api-v2-unavailable.ts). Only a url api_v2 `rejected` still falls back to
+ * the markdown. Unset, landing serves static content only. Unlike the forms
+ * API, a missing URL is not an error. A 301 is followed only to a same-site
+ * path.
  *
  * Contract for the #3140 smoke and #3364 metric filter. Every `$` response
  * that renders a page carries `x-content-source` (redirects and errors do not):
  * `api_v2` (served by api_v2: cached within its max-age, or just refetched),
  * `api_v2-stale` (a kept api_v2 copy, because api_v2 failed or the breaker is
- * open), `static` (static markdown, api_v2 unset, skipped or answered "no
- * page"), or `static-fallback` (static markdown because api_v2 failed or sent
- * bad content). Category listings send `api_v2` when api_v2 lists them
- * (ADR 0132) and `static` otherwise. Each failed fetch logs one JSON line
+ * open), or `static` (static markdown, api_v2 unset, skipped, or `rejected`
+ * the url). Category listings send `api_v2` when api_v2 lists them
+ * (ADR 0132) and `static` otherwise. Interactive tool routes send it too, for
+ * their gate's read and their data's (tool-source.ts, #3211), and only they
+ * send `static-fallback`: their in-code data because a read failed (ADR 0140,
+ * until #4079). Each failed fetch logs one JSON line
  * `{event: "api_v2_fallback", level, reason, url, status?, error?}`,
  * whichever header follows (but the site-version check logs nothing:
  * api-v2-version.ts)
  * — `console.error` for api_v2 failures (`status`, `timeout`, `network`,
- * `malformed`, `no_target`: these count toward the breaker) and for
+ * `malformed`, `no_target`: these count toward the breaker, once per read; a
+ * `timeout` or `network` read is tried once more first and only its last
+ * attempt logs, #4337) and for
  * `preview_token` (a reviewer's read refused with 401: landing's and api_v2's
  * PREVIEW_SECRET differ), `console.warn`
  * for answers landing can't use (`rejected` — a 4xx other than 404, 408 and
@@ -44,12 +56,38 @@ import { COOKIE_NAME, levelFromCookie } from './preview'
  * path as `url`. A 4xx other than 404, 408 and 429 is `rejected` for them too,
  * so a visitor's bad collection key can't open the breaker; any other status
  * but 200 and 404 is `status`, as is a 404 from `/categories`, `/catalog` or
- * `/search/documents`. `REASONS` in api-v2-log.ts holds the classification.
+ * `/search/documents`. A category listing, `/services` or search that can't
+ * read what it lists, with no kept copy, is the unavailable page too
+ * (ADR 0146). `REASONS` in api-v2-log.ts holds the classification.
  */
 
 /** An optional field that is dropped, not fatal, when it has the wrong type. */
 const lenient = <T extends z.ZodType>(schema: T) =>
   schema.optional().catch(undefined)
+
+/**
+ * A change to a live page that isn't published yet (#4333): api_v2 sends it
+ * only to a reviewer, and the page fields around it are already the changed
+ * page. `changes` holds each changed field as the live page has it and as the
+ * change would make it.
+ */
+const PageRevision = z.object({
+  status: z.enum(['draft', 'submitted']),
+  updated_at: lenient(z.iso.datetime({ offset: true })),
+  changes: z
+    .array(
+      z.object({
+        field: z.string(),
+        // JSON leaves out an undefined value's key.
+        live: z.json().optional(),
+        proposed: z.json().optional(),
+      }),
+    )
+    .catch([]),
+})
+
+/** A change to a live page, as a reviewer sees it. */
+export type PageRevision = z.infer<typeof PageRevision>
 
 const BARBADOS_DAY = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Barbados',
@@ -108,6 +146,8 @@ const PageResponse = z
     subcategory: z.string().nullable().catch(null).optional(),
     /** Who may see the page (#3246); absent from an API older than it. */
     visibility: lenient(z.enum(['public', 'preview'])),
+    /** The change a reviewer sees (#4333); never sent to the public. */
+    revision: lenient(PageRevision),
   })
   .refine((page) => page.subcategory == null || page.category != null, {
     message: 'a subcategory needs its category',
@@ -123,6 +163,13 @@ export type ApiV2Page = SerializedContentPage & {
   hideStartLinks: boolean
   /** api_v2's trail, current page last, Home not (ADR 0132). */
   breadcrumbs: PageResponse['breadcrumbs']
+  /** The unpublished change this page shows a reviewer (#4333). */
+  revision?: PageRevision
+  /** What that change highlights, against the live page (#4334). */
+  review?: PageReview
+  /** Whether the public gets the page at this address, beside a change
+   * (#4369). */
+  publicSees?: boolean
 }
 
 /**
@@ -210,7 +257,7 @@ type RedirectRead =
 /**
  * `GET /pages?url=` through the reader, without following redirects. A 404 is
  * a silent miss; anything else unexpected (status, network, timeout, bad body)
- * is a logged miss, so the caller falls back to static content. A 301 and a
+ * is a logged miss, which the caller shows as an outage. A 301 and a
  * reviewer's 401 are read here. `previewToken` makes it a reviewer's read; a
  * 401 to one is a `preview_token` miss.
  */
@@ -340,6 +387,7 @@ export async function fromApiV2(body: PageResponse): Promise<ApiV2Page> {
     hast,
     hideStartLinks: body.hide_start_links,
     breadcrumbs: body.breadcrumbs,
+    ...(body.revision && { revision: body.revision }),
   }
 }
 
@@ -356,8 +404,8 @@ export type ApiV2Result =
 
 /**
  * The api_v2 page at `url`. A miss when api_v2 is unset, or when its markdown
- * fails to compile (an editor typo must not take the page down — the static
- * twin, if any, renders instead).
+ * fails to compile (`compile`: an editor's typo, which the catch-all shows as
+ * the error page, not the server's exception).
  */
 export async function resolveApiV2Page(
   base: string | null,
@@ -428,7 +476,7 @@ function isPageUrl(url: string): boolean {
  * skips it both ways, because the cache is keyed by url alone and a preview
  * page must never be served to the public. Reviewer reads bypass the circuit
  * breaker and the kept stale copy too: they don't trip it, and while it is
- * open they still wait up to `API_V2_TIMEOUT_MS` before falling back.
+ * open they still wait up to `API_V2_TIMEOUT_MS` before they miss.
  */
 export function loadApiV2Page(
   cache: ReturnType<typeof createApiV2Cache>,
@@ -439,7 +487,38 @@ export function loadApiV2Page(
   fetchImpl: typeof fetch = fetch,
 ): Promise<ApiV2Result> {
   if (previewToken)
-    return resolveApiV2Page(base, url, fetchImpl, landingToken, previewToken)
+    return resolveApiV2Page(
+      base,
+      url,
+      fetchImpl,
+      landingToken,
+      previewToken,
+    ).then(async (result) => {
+      if (result.kind !== 'page' || !result.page.revision) return result
+      const page = { ...result.page, revision: result.page.revision }
+      // The live page, read as the public reads it, names where a change
+      // that moves the page moves it from (#4334).
+      let live: Promise<ApiV2Page | undefined> | undefined
+      const readLive = () =>
+        (live ??= loadApiV2Page(
+          cache,
+          base,
+          url,
+          landingToken,
+          undefined,
+          fetchImpl,
+        ).then((read) => (read.kind === 'page' ? read.page : undefined)))
+      const review = await reviewOf(page, readLive)
+      // Whether the public gets this page (#4369). api_v2's visibility is the
+      // changed page's, which is the live one's unless the change moves the
+      // page or sets its visibility: then the public read says.
+      const publicSees = page.revision.changes.some(
+        ({ field }) => field === 'parent_id' || field === 'visibility',
+      )
+        ? (await readLive()) !== undefined
+        : page.frontmatter.visibility === 'public'
+      return { ...result, page: { ...page, review, publicSees } }
+    })
   return cache.get(url, () =>
     resolveApiV2Page(base, url, fetchImpl, landingToken),
   )
@@ -463,12 +542,17 @@ export const readApiV2Page = createServerOnlyFn(
       return { kind: 'miss', reason: 'rejected' }
     }
     await checkSiteVersion()
+    const previewToken = reviewerPreviewToken()
+    // A reviewer's page may hold a change the public mustn't see (#4333), and
+    // a client navigation reads it with a GET at the same address as the
+    // public's: no shared cache in front of landing may keep it.
+    if (previewToken) setResponseHeader('Cache-Control', 'private, no-store')
     return loadApiV2Page(
       apiV2Cache,
       apiV2Base(),
       url,
       landingToken(),
-      reviewerPreviewToken(),
+      previewToken,
     )
   },
 )

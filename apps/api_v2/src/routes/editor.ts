@@ -3,20 +3,25 @@ import type { ICategoryEditing } from "../services/category-editing";
 import type { CollectionEditing } from "../services/collection-editing";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { FormSummary } from "../form-recipes";
+import type { FormMaintenance } from "../services/form-maintenance";
 import type { Employee, SelfApproval } from "../modules/auth";
 import {
   permissionsOf,
   roleCatalogue,
   type PermissionDenied,
 } from "../modules/permissions";
-import type {
-  ContentStoreUnavailable,
-  NotRevisionAuthor,
-  PageConflict,
-  PageNotFound,
-  PageRejected,
-  RevisionNotFound,
-  RevisionStateConflict,
+import {
+  OPEN_REVISION_STATUSES,
+  type ContentStoreUnavailable,
+  type EditorPage,
+  type NotRevisionAuthor,
+  type PageConflict,
+  type PageNotFound,
+  type PageRejected,
+  type RevisionNotFound,
+  type RevisionStateConflict,
+  type PendingRevision,
+  type RevisionView,
 } from "../modules/page";
 import { Redacted } from "../modules/redacted";
 import type { Result } from "../modules/result";
@@ -27,6 +32,7 @@ import type { EditorIndex } from "../services/editor-index";
 import type { PageEditing } from "../services/page-editing";
 import { editorCategoryRoutes } from "./categories";
 import { editorCollectionRoutes } from "./collections";
+import { editorFormRoutes } from "./forms";
 import { SCHEMAS } from "./contracts";
 import { EDITOR_READ, rejected, storageFailed } from "./responses";
 import { editorRoleRoutes } from "./roles";
@@ -79,6 +85,10 @@ function pageRefused(
   }
 }
 
+/** Whether a revision in `status` is open, so its review link works. */
+const isOpen = (status: PendingRevision["status"]) =>
+  OPEN_REVISION_STATUSES.some((open) => open === status);
+
 /** Authenticated editor operations, behind an employee session and the editor's Origin. */
 export const editorRoutes: FastifyPluginAsyncZod<{
   editing: PageEditing;
@@ -86,10 +96,12 @@ export const editorRoutes: FastifyPluginAsyncZod<{
   categories: ICategoryEditing;
   collections: CollectionEditing;
   forms: () => Promise<Result<FormSummary[], ContentStoreUnavailable>>;
+  formMaintenance: FormMaintenance;
   access: EmployeeGate;
   people: IPeople;
   tour: EditorTour;
   editorOrigin: string;
+  previewSecret: Redacted<string> | undefined;
 }> = async (
   editor,
   {
@@ -98,10 +110,12 @@ export const editorRoutes: FastifyPluginAsyncZod<{
     categories,
     collections,
     forms,
+    formMaintenance,
     access,
     people,
     tour,
     editorOrigin,
+    previewSecret,
   },
 ) => {
   editor.decorateRequest("employee", null);
@@ -145,6 +159,27 @@ export const editorRoutes: FastifyPluginAsyncZod<{
     request.setDecorator("employee", employee.value);
   });
 
+  /**
+   * An open change, with the token for its review link (#4335). Only these
+   * no-store responses to a signed-in employee reveal the secret.
+   */
+  const withPreviewToken = (page: EditorPage): EditorPage =>
+    previewSecret &&
+    page.pending_revision &&
+    isOpen(page.pending_revision.status)
+      ? {
+          ...page,
+          pending_revision: {
+            ...page.pending_revision,
+            preview_token: previewSecret.reveal(),
+          },
+        }
+      : page;
+  const revisionWithPreviewToken = (revision: RevisionView): RevisionView =>
+    previewSecret && isOpen(revision.status)
+      ? { ...revision, preview_token: previewSecret.reveal() }
+      : revision;
+
   /** The employee the onRequest hook admitted; every editor route runs after it. */
   const actor = (request: FastifyRequest): Employee => {
     const employee = request.getDecorator<Employee | null>("employee");
@@ -161,13 +196,12 @@ export const editorRoutes: FastifyPluginAsyncZod<{
       const found = await editing.open(request.params.id);
       if (!found.ok)
         return reply.status(500).send(storageFailed(request.log, found.error));
-      return (
-        found.value ??
-        reply.status(404).send({
-          error: "not_found",
-          message: `No page with id ${request.params.id}`,
-        })
-      );
+      return found.value
+        ? withPreviewToken(found.value)
+        : reply.status(404).send({
+            error: "not_found",
+            message: `No page with id ${request.params.id}`,
+          });
     },
   });
   editor.route({
@@ -196,13 +230,12 @@ export const editorRoutes: FastifyPluginAsyncZod<{
       const found = await editing.revision(request.params.id);
       if (!found.ok)
         return reply.status(500).send(storageFailed(request.log, found.error));
-      return (
-        found.value ??
-        reply.status(404).send({
-          error: "not_found",
-          message: `No pending revision for page ${request.params.id}`,
-        })
-      );
+      return found.value
+        ? revisionWithPreviewToken(found.value)
+        : reply.status(404).send({
+            error: "not_found",
+            message: `No pending revision for page ${request.params.id}`,
+          });
     },
   });
   editor.route({
@@ -285,6 +318,10 @@ export const editorRoutes: FastifyPluginAsyncZod<{
   await editor.register(editorCategoryRoutes, { categories, actor });
   await editor.register(editorCollectionRoutes, { collections, actor });
   await editor.register(editorRoleRoutes, { people, actor });
+  await editor.register(editorFormRoutes, {
+    maintenance: formMaintenance,
+    actor,
+  });
   editor.route({
     method: "GET",
     url: "/editor/me",
@@ -354,7 +391,7 @@ export const editorRoutes: FastifyPluginAsyncZod<{
         expected,
         actor(request),
       );
-      if (saved.ok) return saved.value;
+      if (saved.ok) return withPreviewToken(saved.value);
       return pageRefused(request, reply, saved.error);
     },
   });
@@ -369,7 +406,7 @@ export const editorRoutes: FastifyPluginAsyncZod<{
         request.body.expected_version,
         actor(request),
       );
-      if (restored.ok) return restored.value;
+      if (restored.ok) return withPreviewToken(restored.value);
       switch (restored.error._tag) {
         case "VersionNotFound":
           return reply
@@ -397,7 +434,7 @@ export const editorRoutes: FastifyPluginAsyncZod<{
         actor(request),
       );
       return submitted.ok
-        ? submitted.value
+        ? revisionWithPreviewToken(submitted.value)
         : pageRefused(request, reply, submitted.error);
     },
   });

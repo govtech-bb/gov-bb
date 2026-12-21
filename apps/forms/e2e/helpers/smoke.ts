@@ -699,6 +699,24 @@ export async function uploadMany(
 }
 
 /**
+ * Assert the confirmation page shows the reference label and its value.
+ *
+ * Read from the on-screen reference list (`.form-page__reference`), not the
+ * whole page. The printed copy of the answers repeats the Submission ID
+ * (#2805, #3041) and is hidden on screen, but it is still in the DOM, so a
+ * page-wide text match finds two of each and fails strict mode (#3861).
+ */
+export async function expectSubmissionReference(
+  page: Page,
+  label: string | RegExp,
+  reference: string,
+): Promise<void> {
+  const shown = page.locator(".form-page__reference");
+  await expect(shown.getByText(label)).toBeVisible();
+  await expect(shown.getByText(reference)).toBeVisible();
+}
+
+/**
  * Submit the form for real and assert the confirmation screen.
  *
  * Waits for the real `POST /submissions` call to return 2xx, then waits for the
@@ -757,7 +775,6 @@ export async function submitAndConfirm(
   ).toBeVisible();
 
   if (opts.referenceLabel) {
-    await expect(page.getByText(opts.referenceLabel)).toBeVisible();
     // The API returns a human-readable referenceCode (e.g.
     // "BYAC-2606-Y5RPJEP"). Fall back to `id` (UUID) for older API
     // deploys that don't yet include referenceCode (see issue #791).
@@ -784,7 +801,11 @@ export async function submitAndConfirm(
         "referenceCode should match the expected pattern",
       ).toMatch(/^[A-Z]+(-[A-Z]+)?-\d{4}-[0-9A-HJKMNP-TV-Z]{7}$/);
     }
-    await expect(page.getByText(String(renderedReference))).toBeVisible();
+    await expectSubmissionReference(
+      page,
+      opts.referenceLabel,
+      String(renderedReference),
+    );
   }
 
   return response;

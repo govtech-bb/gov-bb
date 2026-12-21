@@ -185,13 +185,12 @@ through `trackEvent` instead.
 | `featured-bank-holidays` | none     | The citizen selects bank holidays in the homepage's featured list.      |
 | `footer-home`            | none     | The citizen selects Home in the footer.                                 |
 | `footer-terms`           | none     | The citizen selects the terms link in the footer.                       |
-| `footer-careers`         | none     | The citizen selects the careers link in the footer.                     |
 | `feedback-submit`        | none     | The citizen submits the `/feedback` form.                               |
 | `feedback-success`       | none     | The `/feedback` form is accepted.                                       |
 | `feedback-error`         | `reason` | The `/feedback` form fails. `reason` is `validation` or `server`.       |
 | `tell-us-submit`         | none     | The Tally form on `/tell-us` is submitted.                              |
 
-The featured assistant and tracker links and the footer careers link go to
-other sites, so each of those clicks also sends `outbound-click`. So do the
+The featured assistant and tracker links go to other sites, so each of those
+clicks also sends `outbound-click`. So do the
 homepage's "Try asking" questions, which go to the chat app and also send
 `chat-suggestion`.

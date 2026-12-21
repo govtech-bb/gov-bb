@@ -134,10 +134,13 @@ const crumb = (to: string) => ({
   data: { to, depth: String(to.split('/').filter(Boolean).length) },
 })
 
+// A list item indents its Start button; the fixture's isn't in a list.
 const startLinks = (markdown: string) =>
-  markdown.match(
-    /<a data-start-link[^>]*>[^<]*<\/a>|:::action\{target="form"\}\n[^\n]*\n:::/g,
-  )
+  markdown
+    .match(
+      /<a data-start-link[^>]*>[^<]*<\/a>|:::action\{target="form"[^}\n]*\}\n *[^\n]*\n *:::/g,
+    )
+    ?.map((link) => link.replace(/\n +/g, '\n'))
 
 describe('Umami events on api_v2 pages (#3258)', () => {
   // The fixture is hand-written; tie the fields that drive events to api_v2's

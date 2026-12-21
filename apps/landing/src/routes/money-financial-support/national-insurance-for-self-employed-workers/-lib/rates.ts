@@ -2,6 +2,8 @@ import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import { apiV2Base, landingToken } from '@/lib/api-v2-page'
 import { readPublic } from '@/lib/api-v2-reader'
+import { readSource } from '@/lib/tool-source'
+import type { Sourced } from '@/lib/tool-source'
 import { NIS } from './compute'
 import type { NisRates } from './compute'
 
@@ -72,13 +74,13 @@ export function ratesFromRecords(records: Records): NisRates {
   return rates
 }
 
-/** The rates from api_v2 at `base`, or `NIS` as the top of this file says. */
+/** The rates from api_v2 at `base`, or `NIS` as the top of this file says, with the read's source. */
 export async function resolveNisRates(
   base: string | null,
   fetchImpl: typeof fetch = fetch,
   token?: string,
-): Promise<NisRates> {
-  if (!base) return NIS
+): Promise<Sourced<NisRates>> {
+  if (!base) return { data: NIS, source: 'static' }
   const result = await readPublic(
     base,
     `/collections/${NIS_RATES_COLLECTION}/records`,
@@ -86,9 +88,10 @@ export async function resolveNisRates(
     fetchImpl,
     token,
   )
-  if (result.kind === 'ok') return ratesFromRecords(result.value.records)
+  if (result.kind === 'ok')
+    return { data: ratesFromRecords(result.value.records), source: 'api_v2' }
   if (result.reason === 'not_found') warn({ reason: 'not_found' })
-  return NIS
+  return { data: NIS, source: readSource(result) }
 }
 
 /** Server function: `resolveNisRates` against the configured api_v2. */

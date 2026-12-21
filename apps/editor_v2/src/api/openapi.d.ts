@@ -11,7 +11,7 @@ export interface paths {
         };
         /**
          * Get a public page by its url
-         * @description The site's read. A page is served only when it and every page above it (by `parent_id`) are visible: public, or preview too with the preview token. `hide_start_links` is set when the page has `start` sub-pages and none of them is. A stored public redirect takes precedence over a page at its source, including Draft/Preview replacements, and returns 301 with its stored Location and redirect body. Rules persist when the destination is hidden or deleted; following one still applies normal page visibility. With neither a rule nor an exact page, a bare `/<slug>` redirects (301) to the one visible page with that slug.
+         * @description The site's read. A page is served only when it and every page above it (by `parent_id`) are visible: public, or preview too with the preview token. `hide_start_links` is set when the page has `start` sub-pages and none of them is. A stored public redirect takes precedence over a page at its source, including Draft/Preview replacements, and returns 301 with its stored Location and redirect body. Rules persist when the destination is hidden or deleted; following one still applies normal page visibility. With neither a rule nor an exact page, a bare `/<slug>` redirects (301) to the one visible page with that slug. With the preview token, a public page with a change that is a draft or waiting for review is served as the change would make it, still at its live url, with `revision` saying what it changes; the public always gets the live page.
          */
         get: {
             parameters: {
@@ -77,6 +77,23 @@ export interface paths {
                              * @description The page's last save, visibility changes included.
                              */
                             updated_at: string;
+                            /** @description Set only for a reviewer, when the page has a change that is a draft or waiting for review. The page's other fields are then the change's, served at the live url even when the change moves the page. */
+                            revision?: {
+                                /** @enum {string} */
+                                status: "draft" | "submitted";
+                                /**
+                                 * Format: date-time
+                                 * @description When the change was last saved.
+                                 */
+                                updated_at: string;
+                                /** @description The fields whose proposed value differs from the live page's, in field order, as the editor's `GET /pages/{id}/revision` lists them. */
+                                changes: {
+                                    /** @enum {string} */
+                                    field: "url" | "category_id" | "parent_id" | "title" | "description" | "visibility" | "form_id" | "body_markdown" | "frontmatter";
+                                    live: unknown;
+                                    proposed: unknown;
+                                }[];
+                            };
                         };
                     };
                 };
@@ -251,6 +268,8 @@ export interface paths {
                                 status: "draft" | "submitted" | "rejected";
                                 /** @description Why an approver rejected it; null unless rejected. */
                                 comment: string | null;
+                                /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer. */
+                                preview_token?: string;
                             } | null;
                         };
                     };
@@ -1152,6 +1171,8 @@ export interface paths {
                                 status: "draft" | "submitted" | "rejected";
                                 /** @description Why an approver rejected it; null unless rejected. */
                                 comment: string | null;
+                                /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer. */
+                                preview_token?: string;
                             } | null;
                         };
                     };
@@ -1344,6 +1365,8 @@ export interface paths {
                                 status: "draft" | "submitted" | "rejected";
                                 /** @description Why an approver rejected it; null unless rejected. */
                                 comment: string | null;
+                                /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer. */
+                                preview_token?: string;
                             } | null;
                         };
                     };
@@ -1859,6 +1882,8 @@ export interface paths {
                                 live: unknown;
                                 proposed: unknown;
                             }[];
+                            /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer. */
+                            preview_token?: string;
                         };
                     };
                 };
@@ -2304,7 +2329,7 @@ export interface paths {
         };
         /**
          * List internal page link targets
-         * @description Every stored page path, including drafts, previews and uncategorised pages, plus unambiguous bare-slug redirects. For editor link checks, not a promise that a page is public. Requires an employee session.
+         * @description Every stored page path, including drafts, previews and uncategorised pages, plus unambiguous bare-slug redirects, plus each tool route the site serves from code (such as a calculator's /form) whose page is stored. For editor link checks, not a promise that a page is public. Requires an employee session.
          */
         get: {
             parameters: {
@@ -4900,6 +4925,270 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/forms/{formId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether a form is down for maintenance
+         * @description Any signed-in employee can read it. 404 for a form api_v2 doesn't have.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    formId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            form_id: string;
+                            /** @description Whether the form is down for maintenance. `GET /form-recipes` serves it to api v1, which takes the form down once it reads it (#4037). */
+                            under_maintenance: boolean;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/forms/{formId}/maintenance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Take a form down for maintenance, or bring it back
+         * @description Needs the approver role (403 otherwise). A direct change with no review, because maintenance is often urgent. Changes only the flag, not the recipe or its `sha256`; `change_events` records the change against the employee. 404 for a form api_v2 doesn't have.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    formId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        under_maintenance: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            form_id: string;
+                            /** @description Whether the form is down for maintenance. `GET /form-recipes` serves it to api v1, which takes the form down once it reads it (#4037). */
+                            under_maintenance: boolean;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/editor/me": {
         parameters: {
             query?: never;
@@ -4929,7 +5218,7 @@ export interface paths {
                             name: string;
                             roles: ("reader" | "editor" | "approver" | "admin")[];
                             /** @description Everything the employee's roles let them do, without repeats. The editor decides what to offer from this list; api_v2 checks each change itself. */
-                            permissions: ("content:read" | "pages:edit" | "pages:publish" | "collections:edit" | "collections:manage" | "categories:manage" | "people:read" | "people:manage")[];
+                            permissions: ("content:read" | "pages:edit" | "pages:publish" | "collections:edit" | "collections:manage" | "categories:manage" | "forms:maintain" | "people:read" | "people:manage")[];
                             /**
                              * Format: date-time
                              * @description When the employee finished the editor's guided tour, or null when they haven't, so the editor starts it on their first visit. `POST /editor/me/tour` sets it.
@@ -5376,6 +5665,8 @@ export interface paths {
                                 status: "draft" | "submitted" | "rejected";
                                 /** @description Why an approver rejected it; null unless rejected. */
                                 comment: string | null;
+                                /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer. */
+                                preview_token?: string;
                             } | null;
                         };
                     };
@@ -5614,6 +5905,8 @@ export interface paths {
                                 live: unknown;
                                 proposed: unknown;
                             }[];
+                            /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer. */
+                            preview_token?: string;
                         };
                     };
                 };
@@ -5834,6 +6127,8 @@ export interface paths {
                                 live: unknown;
                                 proposed: unknown;
                             }[];
+                            /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer. */
+                            preview_token?: string;
                         };
                     };
                 };
@@ -6039,6 +6334,8 @@ export interface paths {
                                 status: "draft" | "submitted" | "rejected";
                                 /** @description Why an approver rejected it; null unless rejected. */
                                 comment: string | null;
+                                /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer. */
+                                preview_token?: string;
                             } | null;
                         };
                     };
@@ -6264,6 +6561,8 @@ export interface paths {
                                 status: "draft" | "submitted" | "rejected";
                                 /** @description Why an approver rejected it; null unless rejected. */
                                 comment: string | null;
+                                /** @description The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer. */
+                                preview_token?: string;
                             } | null;
                         };
                     };

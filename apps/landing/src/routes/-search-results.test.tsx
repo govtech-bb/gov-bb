@@ -1,14 +1,25 @@
 /**
  * @vitest-environment jsdom
  */
+import { StrictMode } from 'react'
 import type { ComponentType } from 'react'
 import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
 import type * as analytics from '../lib/analytics'
+import { trackEvent } from '../lib/analytics'
 import type { CategoryTreeResult } from '../lib/api-v2-categories'
 import type { ViewLevel } from '../lib/frontmatter'
 import type { ServiceStatusEntry } from '../lib/service-status'
 import { categoryServices } from '../content/registry'
+import { isApiV2Unavailable } from '../lib/api-v2-unavailable'
 import type { Route as SearchResultsRoute } from './search-results'
 
 vi.mock('../lib/analytics', async (importOriginal) => ({
@@ -17,6 +28,10 @@ vi.mock('../lib/analytics', async (importOriginal) => ({
 }))
 // The search box needs a router; these tests are about the results list.
 vi.mock('../components/ServiceSearch', () => ({ ServiceSearch: () => null }))
+const siteMocks = vi.hoisted(() => ({
+  loadApiV2SearchDocuments: vi.fn(),
+}))
+vi.mock('../lib/api-v2-site', () => siteMocks)
 
 let Page: ComponentType
 let Route: typeof SearchResultsRoute
@@ -49,7 +64,13 @@ function renderResults(
     categoryTree,
   } as never)
   vi.spyOn(Route, 'useLoaderData').mockReturnValue([] as never)
-  render(<Page />)
+  // StrictMode runs each effect twice, so a page that sends an event on every
+  // mount fails even a single-render test.
+  render(
+    <StrictMode>
+      <Page />
+    </StrictMode>,
+  )
 }
 
 describe('search results: categories (#3965)', () => {
@@ -115,5 +136,68 @@ describe('search results: categories (#3965)', () => {
       ])
       expect(pensions()?.getAttribute('href')).toBe('/pensions-and-gratuities')
     })
+  })
+})
+
+// The page must send its search events through trackSearchOnce, so one person
+// can't pass ADR 0111's query minimum by reloading the page (#3834).
+describe('search results: search events (#3844)', () => {
+  const sentEvents = () => vi.mocked(trackEvent).mock.calls
+
+  beforeEach(() => {
+    // Calls from earlier tests in this block would count as sent events here.
+    vi.mocked(trackEvent).mockClear()
+    // trackSearchOnce sends nothing while analytics is off.
+    window.umami = { track: vi.fn() }
+  })
+
+  afterEach(() => {
+    delete window.umami
+    sessionStorage.clear()
+  })
+
+  it('sends search once, with the query and its result count', () => {
+    renderResults('work and employment', { kind: 'disabled' })
+
+    expect(sentEvents()).toEqual([
+      ['search', { query: 'work and employment', results: 1 }],
+    ])
+  })
+
+  it('sends search-no-results for a query with no results', () => {
+    renderResults('zzqxv', { kind: 'disabled' })
+
+    expect(sentEvents()).toEqual([
+      ['search', { query: 'zzqxv', results: 0 }],
+      ['search-no-results', { query: 'zzqxv' }],
+    ])
+  })
+
+  // Back or a reload mounts the page again. A direct trackEvent call would
+  // send search again here, so this fails if the page bypasses trackSearchOnce.
+  it('sends nothing more when the page shows the same query again', () => {
+    renderResults('work and employment', { kind: 'disabled' })
+    cleanup()
+    renderResults('work and employment', { kind: 'disabled' })
+
+    expect(sentEvents()).toEqual([
+      ['search', { query: 'work and employment', results: 1 }],
+    ])
+  })
+})
+
+// #4337: no answer from the static pages alone while api_v2 is down.
+describe('search results loader', () => {
+  const load = () =>
+    (Route.options.loader as (a: unknown) => Promise<unknown>)({})
+
+  it("gives the page api_v2's documents", async () => {
+    siteMocks.loadApiV2SearchDocuments.mockResolvedValue([])
+    expect(await load()).toEqual([])
+  })
+
+  it('shows the unavailable page when api_v2 has no documents to give', async () => {
+    siteMocks.loadApiV2SearchDocuments.mockResolvedValue(null)
+    expect(isApiV2Unavailable(await load().catch((e: unknown) => e))).toBe(true)
   })
 })

@@ -2,6 +2,7 @@ import { isSitePath } from "@govtech-bb/govbbmarkd/content-url";
 import { pageCategory, type CategoryRecord } from "../modules/navigation";
 import {
   bareSlugOf,
+  changesOf,
   type ContentStoreUnavailable,
   type PageId,
   type Visibility,
@@ -9,9 +10,12 @@ import {
 import {
   canSee,
   hiddenFrom,
+  liveFieldsOf,
   toPublicPage,
   visibleTo,
+  withRevision,
   type Ancestor,
+  type OpenRevision,
   type ResolvablePage,
   type Resolution,
   type Viewer,
@@ -33,6 +37,10 @@ export interface PublicPageReads {
   ancestorsOf(
     pageId: PageId,
   ): Promise<Result<Ancestor[], ContentStoreUnavailable>>;
+  /** The page's open revision, a draft or one waiting for review; null when it has none. */
+  openRevisionOf(
+    pageId: PageId,
+  ): Promise<Result<OpenRevision | null, ContentStoreUnavailable>>;
   /** The visibility of each of a page's `start` sub-pages; none when it has none. */
   startStepVisibilities(
     pageId: PageId,
@@ -56,7 +64,9 @@ export class PageResolution {
   /**
    * The page at `url` if it and every page above it are visible to
    * `viewer`, flagged to hide its Start link when it has a `start` sub-page
-   * and `viewer` can see none of them.
+   * and `viewer` can see none of them. A reviewer is served a page with an
+   * open change as the change would make it, still at its live url, with
+   * what the change does; the public always gets the live page.
    */
   async resolve(
     url: string,
@@ -74,14 +84,41 @@ export class PageResolution {
           : NOT_FOUND,
       );
     }
-    const page = route.page;
+    const live = route.page;
 
-    const ancestors =
-      page.parentId === null
+    const liveAncestors =
+      live.parentId === null
         ? ok([])
-        : await this.reads.ancestorsOf(page.parentId);
+        : await this.reads.ancestorsOf(live.parentId);
+    if (!liveAncestors.ok) return liveAncestors;
+    if (hiddenFrom(viewer, live, liveAncestors.value)) return ok(NOT_FOUND);
+
+    // A reviewer sees the page as its open change would make it (#4332).
+    // Only a public page has one.
+    const revision =
+      viewer === "preview" && live.visibility === "public"
+        ? await this.reads.openRevisionOf(live.id)
+        : ok(null);
+    if (!revision.ok) return revision;
+    const page =
+      revision.value === null ? live : withRevision(live, revision.value);
+    // The trail follows the change when it moves the page under another,
+    // leaving out a page the reviewer may not see, and the page itself if
+    // the live tree has since put the proposed parent beneath it.
+    const ancestors =
+      page.parentId === live.parentId
+        ? liveAncestors
+        : page.parentId === null
+          ? ok([])
+          : await this.reads.ancestorsOf(page.parentId);
     if (!ancestors.ok) return ancestors;
-    if (hiddenFrom(viewer, page, ancestors.value)) return ok(NOT_FOUND);
+    const trail =
+      ancestors === liveAncestors
+        ? ancestors.value
+        : ancestors.value.filter(
+            (ancestor) =>
+              canSee(viewer, ancestor.visibility) && ancestor.url !== live.url,
+          );
 
     const start = await this.reads.startStepVisibilities(page.id);
     if (!start.ok) return start;
@@ -92,17 +129,34 @@ export class PageResolution {
       page.categoryId,
       categories.value,
     );
+    const view = toPublicPage(page, {
+      ancestors: trail,
+      categoryCrumbs: crumbs,
+      category,
+      subcategory,
+      hideStartLinks:
+        start.value.length > 0 &&
+        !start.value.some((visibility) => canSee(viewer, visibility)),
+    });
     return ok({
       kind: "page",
-      page: toPublicPage(page, {
-        ancestors: ancestors.value,
-        categoryCrumbs: crumbs,
-        category,
-        subcategory,
-        hideStartLinks:
-          start.value.length > 0 &&
-          !start.value.some((visibility) => canSee(viewer, visibility)),
-      }),
+      page:
+        revision.value === null
+          ? view
+          : {
+              ...view,
+              // Hidden from the public once published, if the change puts it
+              // beneath a page the public can't see, though the trail leaves
+              // that page out.
+              visibility: hiddenFrom("public", page, ancestors.value)
+                ? "preview"
+                : view.visibility,
+              revision: {
+                status: revision.value.status,
+                updated_at: revision.value.updatedAt.toISOString(),
+                changes: changesOf(liveFieldsOf(live), revision.value.fields),
+              },
+            },
     });
   }
 

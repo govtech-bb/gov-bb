@@ -3,6 +3,7 @@ import { HelpfulBox } from '@/components/HelpfulBox'
 import { getStormReadyChecklist } from '@/content/health-and-emergency-services/stormready/-lib/checklist-collection'
 import { StormReadyChecklistPage } from '@/content/health-and-emergency-services/stormready/-ui/checklist-page'
 import { gateOnContentUrl } from '@/lib/content-gate'
+import { toolHeaders } from '@/lib/tool-source'
 import { pageHead } from '@/lib/page-head'
 import { META } from './-meta'
 
@@ -19,6 +20,8 @@ export const Route = createFileRoute(
   // server fn call.
   loader: () =>
     import.meta.env.VITE_API_V2_URL ? getStormReadyChecklist() : undefined,
+  headers: ({ match, loaderData }) =>
+    toolHeaders(match.context.contentSource, loaderData?.source),
   head: ({ match }) =>
     pageHead(META.title, META.description, {
       noindex: match.context.serviceLevel !== 'public',
@@ -30,7 +33,7 @@ export const Route = createFileRoute(
 // The catch-all's page chrome, which it rendered this page in before it had
 // a route: unlike `PageShell`, "Was this helpful?" is left out of the print.
 function ChecklistRoute() {
-  const sections = Route.useLoaderData()
+  const sections = Route.useLoaderData()?.data
   return (
     <>
       <div className="govbb-width-container govbb-main-wrapper">

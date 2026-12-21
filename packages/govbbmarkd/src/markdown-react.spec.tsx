@@ -227,4 +227,27 @@ describe("renderMarkdownNodes", () => {
     expect(html).toContain('href="tel:+12465363800"');
     expect(html).toContain("&lt;img");
   });
+
+  it("draws highlights and muted text from their directives as from the HTML they replace", () => {
+    const html = (source: string, mode: "escape" | "legacy") => {
+      const result = compileContentMarkdown(source, { html: mode });
+      if (!result.ok) throw result.errors[0];
+      return renderToStaticMarkup(
+        renderMarkdownNodes(result.value.hast.children),
+      );
+    };
+    const legacy = html(
+      '<highlights>\n<highlight title="Water">Store water.<br>Fill baths.</highlight>\n<highlight title="Documents">Keep your ID &amp; cash.</highlight>\n</highlights>\n\n<muted caption>Small &ldquo;print&rdquo;.</muted>\n\n<muted>Grey text.</muted>',
+      "legacy",
+    );
+    const directives =
+      '::::highlights\n:::highlight{title="Water"}\nStore water.\\\nFill baths.\n:::\n\n:::highlight{title="Documents"}\nKeep your ID & cash.\n:::\n::::\n\n:::muted{caption}\nSmall \u201cprint\u201d.\n:::\n\n:::muted\nGrey text.\n:::';
+    // The HTML's muted text sat in a paragraph of its own, which landing then drew inside a second one
+    const expected = legacy
+      .replace(/<p>(<p class="[^"]*text-grey-70[^"]*">.*?<\/p>)<\/p>/g, "$1")
+      .replace(/<br\/>/g, "<br/>\n")
+      .replace(/>\s+</g, "><");
+    for (const mode of ["escape", "legacy"] as const)
+      expect(html(directives, mode).replace(/>\s+</g, "><")).toBe(expected);
+  });
 });

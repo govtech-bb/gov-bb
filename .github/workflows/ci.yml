@@ -673,6 +673,35 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           [ "$ok" = true ]
 
+      # The upload-cleanup reference query (#4104) is a raw jsonb `?|` lookup
+      # backed by a GIN index. Its unit tests mock the DB; this runs the real
+      # query against the Postgres service to prove the index is used and that
+      # node-pg round-trips the parameterised `?|` (#4156). DB-gated, so the unit
+      # run above (no DB_HOST) skips it and only this step runs it for real.
+      - name: Run api upload-cleanup integration spec
+        id: upload-cleanup-itest
+        # Skip only when the unit tests never started (install / set-shas failed).
+        if: ${{ !cancelled() && steps.test.outcome != 'skipped' }}
+        env:
+          DB_HOST: localhost
+          DB_PORT: "5432"
+          DB_USERNAME: postgres
+          DB_PASSWORD: postgres
+          DB_NAME: postgres
+        run: |
+          # Captured first so an nx failure fails the step (bash -e) rather than
+          # reading as "not affected" and passing with nothing run.
+          affected=$(pnpm exec nx show projects --affected --withTarget test --json)
+          found=0
+          jq -e 'index("api") != null' <<<"$affected" > /dev/null || found=$?
+          if [ "$found" -eq 1 ]; then
+            echo "api is not affected; skipping the upload-cleanup integration spec."
+            exit 0
+          fi
+          [ "$found" -eq 0 ] || exit "$found"
+          pnpm --filter @govtech-bb/api exec vitest run \
+            src/jobs/upload-cleanup.integration.spec.ts --coverage.enabled=false
+
       # The form recipes chain (#3216): api v1's spec against a built api_v2
       # that has imported this checkout's recipe files, on the Postgres
       # service above. The script builds and starts api_v2, imports, runs the

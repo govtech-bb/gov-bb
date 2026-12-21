@@ -6,25 +6,25 @@ follows its webhook into a **non-prod** case-management system (CaMS), asserts a
 case was created (same reference code + the uploaded file copied), then removes
 the test case. Background: #3011, #3861, ADR 0087.
 
-**Status: runs on staging, not yet a gate.** The CaMS read + `removeTestCase`
-endpoints are live (case-management#821) and staging is provisioned (#3899/#4002:
-the `staging-e2e` key, the `isTest` programme, `MDA_WEBHOOK_DESTINATIONS["E2E"]`,
-the DB rows). So `E2E_CAMS_API_KEY` is set and the journey **runs for real** on
-each staging deploy — it no longer soft-skips.
+**Status: a real gate (re-armed #4008, first green run 2026-12-16).** The CaMS
+read + `removeTestCase` endpoints are live (case-management#821) and staging is
+provisioned (#3899/#4002: the `staging-e2e` key, the `isTest` programme,
+`MDA_WEBHOOK_DESTINATIONS["E2E"]`, the DB rows, and `e2e-j4-case-check` in
+staging's `PREVIEW_SUBMISSION_FORM_IDS` — provisioning step 5). So
+`E2E_CAMS_API_KEY` is set and the journey submits for real, follows the webhook
+into CaMS, and a red J4 now **fails the Deploy Staging run** and **blocks the
+prod deploy** (deploy-prod.yml's Journey-4 guard).
 
 A non-public form is **view-only unless its id is in staging's
 `PREVIEW_SUBMISSION_FORM_IDS`** (ADR 0114): the `?preview=` token opens the form
 but does **not** authorise its submit — the forms app drops the token from the
 URL once the form unlocks, and the submit path does not read the preview cookie
-(#1682). Until `e2e-j4-case-check` is added there (provisioning step 5), the
-submit returns `400 "This recipe is an unpublished preview and cannot be
-submitted"` and the journey is red — harmless today only because the job is
-`continue-on-error`. (The #4027 diagnostic is what surfaced this body.)
+(#1682). Until `e2e-j4-case-check` was added there (provisioning step 5), the
+submit returned `400 "This recipe is an unpublished preview and cannot be
+submitted"` (the #4027 diagnostic surfaced this body); that is now provisioned.
 
-It is **not yet a gate**: while it
-is being stabilised (#4006) the job is `continue-on-error`, so a red J4 does not
-fail the deploy. See [Re-arming the gate](#re-arming-the-gate). The run step keeps
-an `exit 0` fail-safe only for the case where the key is somehow unset.
+The run step **fails closed** (`exit 1`) if `E2E_CAMS_API_KEY` is ever unset —
+the gate can't silently pass by skipping.
 
 ## Required environment
 
@@ -38,7 +38,7 @@ The run step sets these; the two tokens and the CaMS key come from the
 | `PREVIEW_TOKEN` | `secrets.RECIPE_PREVIEW_TOKEN_STAGING` | Opens the non-public test form (`?preview=`); must match **staging's** recipe-preview token. This only **views** the form — submitting it needs the form in `PREVIEW_SUBMISSION_FORM_IDS` (provisioning step 5), not this token |
 | `SMOKE_SUBMISSION_TOKEN` | `secrets.SMOKE_SUBMISSION_TOKEN_STAGING` | Marks the submit as a smoke submission (ADR 0087); the staging token (#3324) — must match staging's API `SMOKE_SUBMISSION_TOKEN`, or the API ignores the header and the run submits for real (not a smoke test) |
 | `E2E_CAMS_BASE_URL` | `https://case-management-staging.alpha.gov.bb` | Staging CaMS base (non-prod) |
-| `E2E_CAMS_API_KEY` | `secrets.E2E_CAMS_API_KEY` | CaMS `x-api-key` for the `E2E_` test programme; empty ⇒ the job soft-skips |
+| `E2E_CAMS_API_KEY` | `secrets.E2E_CAMS_API_KEY` | CaMS `x-api-key` for the `E2E_` test programme; empty ⇒ the job **fails** (`exit 1`) — the gate can't silently pass by skipping (#4008) |
 
 ## Environment scope — staging only, never prod
 
@@ -123,37 +123,30 @@ All these steps are per-environment and **staging-scoped** — none ship to prod
    changes on prod. The bypass only reaches non-public **published file** recipes
    (which `e2e-j4-case-check` is) — DB-only builder drafts stay unsubmittable.
 
-## Re-arming the gate
+## How the gate is wired (re-armed #4008)
 
-Once the journey is green on staging, make J4 a real gate (tracked in #4008):
+J4 first passed on staging on 2026-12-16, so it was made a real gate (#4008).
+What's in place:
 
-1. **Fail-closed key guard.** In the `journey-case-management` run step, replace
-   the `exit 0` fail-safe (`echo "::warning::…"; exit 0`) with
-   `echo "::error::E2E_CAMS_API_KEY is not set…"; exit 1`, matching Journey 3's
-   `deploy-sandbox.yml` guard.
-2. **Remove `continue-on-error: true`** from the `journey-case-management` job
-   (added in #4006 while J4 stabilised). This is what makes a red J4 fail the
-   Deploy Staging run. NOTE: do **not** rely on `summary.needs` — the `summary`
-   job has `if: always()` and only writes a table, so adding J4 there gates
-   nothing; the job's own result (once no longer tolerated) is the gate.
-3. **Wire the prod gate.** Add a "Guard — staging passed Journey 4" step to
-   `deploy-prod.yml`, mirroring the Journey 5 guard (it reads the staging job
-   conclusion by name, `startswith("Journey 4")`), so prod won't deploy a commit
-   whose staging J4 didn't pass.
+1. **Fail-closed key guard.** The `journey-case-management` run step does
+   `echo "::error::…"; exit 1` when `E2E_CAMS_API_KEY` is unset, so a missing key
+   fails the job instead of silently skipping.
+2. **No `continue-on-error`.** The job's own result is the gate — a red J4 fails
+   the Deploy Staging run. (`summary` has `if: always()` and only writes a table,
+   so it never gates; don't rely on `summary.needs`.)
+3. **Prod gate.** `deploy-prod.yml` has a "Guard — staging passed Journey 4" step,
+   mirroring the Journey 5 guard (reads the staging job conclusion by
+   `startswith("Journey 4")`), so prod won't deploy a commit whose staging J4
+   didn't pass. `allow_non_staging` skips it for a deliberate rollback/hotfix.
 
-## Open acceptance criteria (tracked until re-arm)
+## Open acceptance criteria
 
-J4 now runs for real on staging, but it isn't a gate yet (the job is
-`continue-on-error`), so two of #3011's acceptance criteria are still open and
-live on #3861 until re-arm:
+The gate is live and the first real run (case created + reference match + files
+copied) is green. One #3011 acceptance criterion remains open and is tracked on
+#3861:
 
 - **Tracker status (#3011 AC): not checked** — no non-prod tracker exists yet;
   recorded as a gap here per #3011's "or the gap is recorded" escape hatch.
-- **First real run** (case created + reference match + files copied) proven
-  green — currently blocked on provisioning step 5 (`e2e-j4-case-check` added to
-  staging's `PREVIEW_SUBMISSION_FORM_IDS`, an alpha-infra change) — then the
-  [re-arming](#re-arming-the-gate) steps (fail-closed guard, remove
-  `continue-on-error`, the prod gate) — tracked in #4008.
 
 ## Related
 

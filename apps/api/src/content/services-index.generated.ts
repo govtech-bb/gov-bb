@@ -323,6 +323,13 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
     visibility: "draft",
   },
   {
+    slug: "e2e-j3-publish-check",
+    title: "E2E publish check (services flow)",
+    category: "business-trade",
+    formId: "e2e-j3-publish-check",
+    visibility: "draft",
+  },
+  {
     slug: "e2e-j4-case-check",
     title: "E2E case-management check (test service)",
     category: "business-trade",
@@ -747,13 +754,6 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
     visibility: "preview",
   },
   {
-    slug: "youth-and-community/youth-development-leadership/pathways",
-    title: "Pathways Employability Programme",
-    category: "youth-and-community",
-    formId: "youth-opportunity-pathways",
-    visibility: "preview",
-  },
-  {
     slug: "youth-and-community/youth-development-leadership/ydp",
     title: "Youth Development Programme",
     category: "youth-and-community",
@@ -765,6 +765,13 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
     title: "Apply to the Barbados YouthADVANCE Corps (BYAC)",
     category: "youth",
     formId: "apply-to-the-barbados-youthadvance-corps",
+    visibility: "preview",
+  },
+  {
+    slug: "youth/apply-to-the-pathways-employability-programme",
+    title: "Pathways Employability Programme",
+    category: "youth",
+    formId: "pathways-employability-programme-application-2026",
     visibility: "preview",
   },
 ];

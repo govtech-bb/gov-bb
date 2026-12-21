@@ -10,8 +10,8 @@ import { sign } from "./webhook-signature";
 import { assertSafeUrl } from "./url-safety";
 import { sanitizeForLog } from "@/common/log-sanitize";
 import { buildMappedCasePayload } from "./webhook-mapping";
-import { idempotencyKey, timedPost } from "./http-post";
-import { WebhookConfigError } from "./webhook-errors";
+import { HttpPostError, idempotencyKey, timedPost } from "./http-post";
+import { SubmissionRefusedError, WebhookConfigError } from "./webhook-errors";
 import { WebhookDestinationsService } from "@/forms/webhook-destinations/webhook-destinations.service";
 import { FormDefinitionsService } from "../../form-definitions/form-definitions.service";
 import { deriveHigherRiskSelection } from "../derive-higher-risk";
@@ -181,7 +181,11 @@ export class WebhookProcessor implements ISubmissionProcessor {
       );
     }
 
-    await timedPost(this.http, url, body, { headers, timeoutMs, method });
+    try {
+      await timedPost(this.http, url, body, { headers, timeoutMs, method });
+    } catch (err) {
+      throw refusalOf(err) ?? err;
+    }
 
     // CaMS has the case now. The status lookup reads this when the tracker has
     // no record yet (#3714). A failed write throws, so SQS retries the
@@ -267,4 +271,23 @@ export class WebhookProcessor implements ISubmissionProcessor {
     }
     return true;
   }
+}
+
+/**
+ * A refusal that a retry can't change (#4030), recognised by status AND error
+ * code: case management answers `409 file_threat_found` when a submitted file
+ * is tagged THREATS_FOUND (case-management#518). Any other non-2xx, including
+ * another 409, stays a plain HttpPostError and is retried as before.
+ *
+ * The code is matched in the response body summary HttpPostError keeps. That
+ * summary is capped at 200 characters, so it is matched as text rather than
+ * parsed: a longer body, cut short, still carries the code near its start.
+ */
+const FILE_THREAT_FOUND = /"error"\s*:\s*"file_threat_found"/;
+
+function refusalOf(err: unknown): SubmissionRefusedError | null {
+  if (!(err instanceof HttpPostError) || err.status !== 409) return null;
+  return FILE_THREAT_FOUND.test(err.responseBody ?? "")
+    ? new SubmissionRefusedError(err.url, "file_threat_found")
+    : null;
 }

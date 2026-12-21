@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { PageShell } from '../../../components/PageShell'
 import { gateOnContentUrl } from '@/lib/content-gate'
+import { toolHeaders } from '@/lib/tool-source'
 import { pageHead } from '../../../lib/page-head'
 import { getPharmacies } from './-lib/pharmacy-records'
 import { PHARMACY_FIND_HREF } from './-lib/routes'
@@ -17,6 +18,8 @@ export const Route = createFileRoute(
   beforeLoad: ({ context }) => gateOnContentUrl(CONTENT_URL, context),
   // Read at request time (#3206); a failed read uses the in-code list.
   loader: () => getPharmacies(),
+  headers: ({ match, loaderData }) =>
+    toolHeaders(match.context.contentSource, loaderData?.source),
   head: ({ match }) =>
     pageHead(TITLE, DESCRIPTION, {
       noindex: match.context.serviceLevel !== 'public',
@@ -26,7 +29,7 @@ export const Route = createFileRoute(
 })
 
 function RouteComponent() {
-  const { pharmacies, lastUpdated } = Route.useLoaderData()
+  const { pharmacies, lastUpdated } = Route.useLoaderData().data
   return (
     <PageShell>
       <FindOpenPharmacyPage lastUpdated={lastUpdated} pharmacies={pharmacies} />

@@ -30,7 +30,9 @@ There are 2 ways to apply for a licence. You can:
 
    You can apply for a licence online.
 
-   <a data-start-link href="/business-trade/sell-goods-services-beach-park/start">Apply online</a>
+   :::action{target="form" href="/business-trade/sell-goods-services-beach-park/start"}
+   Apply online
+   :::
 
 2. **Complete a paper application form**
 
