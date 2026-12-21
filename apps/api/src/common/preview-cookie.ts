@@ -35,9 +35,7 @@ export function readPreviewCookie(
 
 /**
  * True when the raw `Cookie` header carries a `preview` cookie whose value
- * grants a visibility bypass. Bypasses **visibility** only — it never sources
- * unpublished DB content (that still requires the per-request `X-Recipe-Draft`
- * secret, ADR 0026).
+ * grants a visibility bypass.
  */
 export function hasPreviewCookieBypass(
   cookieHeader: string | undefined,

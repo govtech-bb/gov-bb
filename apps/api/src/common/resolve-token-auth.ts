@@ -10,9 +10,7 @@ import { isValidSecretToken } from "./secret-token";
  *   - `denied`        — secret configured but the presented token is
  *                       absent/empty or does not match.
  *
- * Header extraction and HTTP-status mapping are the caller's (adapter's) job;
- * this function is pure and framework-free so the same decision table can be
- * reused by the apps/api Nest guard and form_builder_api's Express middleware.
+ * The caller extracts the header and maps the decision to an HTTP status.
  * `denied` deliberately collapses "missing" and "mismatch" — an adapter that
  * needs to distinguish them (e.g. 401 vs 403) inspects `presented` itself.
  */

@@ -607,12 +607,6 @@ export class FilesService {
     }
   }
 
-  /**
-   * Mirrors the form-GET path (#1682): both the `X-Recipe-Preview` and
-   * `X-Recipe-Draft` tokens validate against the same `RECIPE_PREVIEW_TOKEN`. A
-   * missing or invalid token leaves behaviour exactly as before (published
-   * recipes only, visibility gate enforced).
-   */
   private isValidRecipeToken(token?: string): boolean {
     return isValidSecretToken(
       this.config.get<string>("RECIPE_PREVIEW_TOKEN", ""),

@@ -133,7 +133,7 @@ export class ApiV2RecipesService
     // Warn, not refuse: a stale value must not stop an API that can serve.
     if (!RECIPE_SOURCES.has(source)) {
       this.logger.warn(
-        `RECIPE_SOURCE=${source} is not files, shadow, api_v2, db or both; falling back to "files".`,
+        `Unknown RECIPE_SOURCE=${source}. Expected one of ${[...RECIPE_SOURCES].join(", ")}; falling back to "files".`,
       );
     }
     this.mode = source === "shadow" || source === "api_v2" ? source : "files";

@@ -66,7 +66,6 @@ async function bootstrap() {
       "Authorization",
       "Idempotency-Key",
       "X-Recipe-Preview",
-      "X-Recipe-Draft",
       "X-Smoke-Submission",
       "X-Journey-Id",
       "X-Geocode-Token",

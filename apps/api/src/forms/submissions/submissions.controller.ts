@@ -65,10 +65,7 @@ export class SubmissionsController {
     // PREVIEW_SUBMISSION_FORM_IDS names the forms that get that same bypass on
     // an environment (sandbox/staging) without a per-request token, so a
     // feature-flagged form can be tested end-to-end. Every other form still
-    // needs the token. It only reaches non-public *published file* recipes —
-    // DB-only builder drafts still resolve from the files source and stay
-    // unsubmittable (ADR 0075 / #145). Empty by default, so production has no
-    // env-level bypass at all (ADR 0114, superseding the blanket ADR 0113).
+    // needs the token. The list is empty by default (ADR 0114).
     const previewSubmissionFormIds = this.configService
       .get<string>("PREVIEW_SUBMISSION_FORM_IDS", "")
       .split(",")
