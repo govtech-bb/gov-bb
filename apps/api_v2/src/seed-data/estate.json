@@ -36,102 +36,53 @@
       "position": 4
     },
     {
-      "slug": "youth-and-community",
-      "title": "Youth and Community Programmes",
-      "description": "Programmes, training, workshops and volunteering opportunities for young people in Barbados",
-      "parent": null,
-      "position": 5
-    },
-    {
-      "slug": "youth-development-leadership",
-      "title": "Youth development and leadership",
-      "description": "Long-term training, mentorship and leadership pathways for young people.",
-      "parent": "youth-and-community",
-      "position": 0
-    },
-    {
-      "slug": "skills-trades-vocational-training",
-      "title": "Skills, trades and vocational training",
-      "description": "Practical courses and workshops in trades, technology and creative skills.",
-      "parent": "youth-and-community",
-      "position": 1
-    },
-    {
-      "slug": "entrepreneurship-business",
-      "title": "Entrepreneurship and business",
-      "description": "Support for young people starting and growing their own ventures.",
-      "parent": "youth-and-community",
-      "position": 2
-    },
-    {
-      "slug": "arts-culture",
-      "title": "Arts and culture",
-      "description": "Creative programmes, performances and content celebrating Barbadian culture.",
-      "parent": "youth-and-community",
-      "position": 3
-    },
-    {
-      "slug": "children-families-community",
-      "title": "Children, families and the wider community",
-      "description": "Programmes, volunteering opportunities and services for children, families and neighbourhoods.",
-      "parent": "youth-and-community",
-      "position": 4
-    },
-    {
-      "slug": "ministry-of-youth",
-      "title": "Ministry of Youth",
-      "description": "Programmes, training and volunteering opportunities run by the Division of Youth Affairs",
-      "parent": null,
-      "position": 6
-    },
-    {
       "slug": "travel-id-citizenship",
       "title": "Travel, ID and citizenship",
       "description": "Travel, drive or prove your identity and status",
       "parent": null,
-      "position": 7
+      "position": 5
     },
     {
       "slug": "business-trade",
       "title": "Business and trade",
       "description": "Start, manage or grow a business, and understand legal and tax obligations",
       "parent": null,
-      "position": 8
+      "position": 6
     },
     {
       "slug": "public-safety",
       "title": "Public safety",
       "description": "Reporting crime, raising a concern and safeguarding",
       "parent": null,
-      "position": 9
+      "position": 7
     },
     {
       "slug": "education",
       "title": "Education",
       "description": "Apply for school places and exams, claim education grants, and manage your child’s schooling",
       "parent": null,
-      "position": 10
+      "position": 8
     },
     {
       "slug": "health-and-emergency-services",
       "title": "Health and emergency services",
       "description": "Prepare for hurricane season, find an emergency shelter, and reach key emergency contacts",
       "parent": null,
-      "position": 11
+      "position": 9
     },
     {
       "slug": "housing",
       "title": "Housing",
       "description": "Apply for National Housing Corporation homes and land, use State land, and exercise tenant rights to buy a freehold",
       "parent": null,
-      "position": 12
+      "position": 10
     },
     {
       "slug": "about-barbados",
       "title": "About Barbados",
       "description": "Learn about the history and heritage of Barbados",
       "parent": null,
-      "position": 13
+      "position": 11
     },
     {
       "slug": "history",
@@ -152,7 +103,7 @@
       "title": "Youth",
       "description": "Programmes and opportunities for young people in Barbados",
       "parent": null,
-      "position": 14
+      "position": 12
     }
   ],
   "pages": [
@@ -1280,22 +1231,6 @@
       }
     },
     {
-      "url": "/ministry-of-youth/camp-director-application",
-      "category": "ministry-of-youth",
-      "parent": null,
-      "title": "Apply to be a Camp Director or Assistant Camp Director",
-      "description": "Apply to volunteer as a Camp Director or Assistant Camp Director with the National Summer Camp Programme 2026.",
-      "visibility": "preview",
-      "form_id": "camp-director-application",
-      "content_slug": "ministry-of-youth/camp-director-application",
-      "published_at": null,
-      "body_markdown": "Use this service to apply to volunteer as a Camp Director or Assistant Camp\nDirector with the National Summer Camp Programme 2026.\n\nApplications close on **[date — to be confirmed]**.\n\n:::action{target=\"form\"}\nStart now\n:::\n\n## What you need before you start\n\nYou will need:\n\n- your Barbados National Identification (ID) card, as you will need to enter the\n  number and upload a digital copy\n- contact details for your emergency contact\n- details of any medicine or allergies\n- dates and details of your camp, work or volunteer experience\n- dates and details of your education and training\n- contact details for 3 people who can give a reference and are not relatives\n- digital copies of 2 reference letters\n- a digital copy of your health certificate\n\n## Cost\n\nThere is no cost to apply.\n\n## How long it takes\n\nThe application takes about 20 to 30 minutes to complete.\n\nIt may take longer if you need to find or upload your documents.\n\n## What happens after you apply\n\nThe Division of Youth Affairs, Division of Youth and Culture, Prime Minister's\nOffice will review your application.\n\nThey may contact you if they need more information.\n\n## If you need help\n\nContact the Division of Youth Affairs, Division of Youth and Culture, Prime\nMinister's Office if you need help with your application.\n\n- Email: Doyaresearchunit@gmail.com\n- Phone: **[phone number — to be confirmed]**\n\n## Start the service\n\n:::action{target=\"form\"}\nStart now\n:::",
-      "frontmatter": {
-        "stage": "alpha",
-        "service_type": "digital"
-      }
-    },
-    {
       "url": "/money-financial-support/apply-financial-assistance",
       "category": "money-financial-support",
       "parent": null,
@@ -1873,294 +1808,6 @@
       "frontmatter": {
         "stage": "alpha",
         "service_type": "information"
-      }
-    },
-    {
-      "url": "/youth-and-community/arts-culture/community-canvas",
-      "category": "arts-culture",
-      "parent": null,
-      "title": "Community Canvas",
-      "description": "A 10-episode YouTube series showcasing the activities, classes and people at community Resource Centres across Barbados.",
-      "visibility": "preview",
-      "form_id": "youth-opportunity-community-canvas",
-      "content_slug": "youth-and-community/arts-culture/community-canvas",
-      "published_at": "2026-05-20T00:00:00.000Z",
-      "body_markdown": "A 10-episode YouTube series showcasing the activities, classes and people at community Resource Centres across Barbados.\n\n## Overview\n\nVideo/TV series on YouTube featuring activities and programs at Resource Centres island-wide. 10 episodes covering balloon artistry, senior fitness, vocational training, and more.\n\n## Who can apply\n\n- Interest in arts, community\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n:::action{target=\"form\"}\nStart now\n:::\n\n## More information\n\n[Go to the official site for Community Canvas](https://comdev.gov.bb/canvas/)",
-      "frontmatter": {
-        "stage": "alpha",
-        "service_type": "digital"
-      }
-    },
-    {
-      "url": "/youth-and-community/arts-culture/national-community-cultural-training-programme",
-      "category": "arts-culture",
-      "parent": null,
-      "title": "Register for the National Community Cultural Training Programme",
-      "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
-      "visibility": "preview",
-      "form_id": "cultural-training-registration-2026-2027",
-      "content_slug": "youth-and-community/arts-culture/national-community-cultural-training-programme",
-      "published_at": "2026-12-09T00:00:00.000Z",
-      "body_markdown": "Use this service to register for the National Community Cultural Training Programme 2026 to 2027.\n\nThis training is run by the Youth Development Programme, part of the Division of Youth Affairs.\n\n## Who can register\n\nYou can register if you are aged 9 to 21.\n\nA parent or guardian can register their child, or a young person in their care.\n\nIf you are 16 or under and registering yourself, your parent or guardian must give their details and agree to your registration. Have them with you when you fill in the form.\n\n## What you learn\n\nYou can learn:\n\n- cheerleading\n- crochet\n- dance\n- drama\n- drumming\n- landship\n- Shaggy Bear\n- stilt walking\n- Tuk Band\n- violin\n- voice training\n\nTraining lasts 10 weeks, for 4 hours a week. This is 40 hours of beginner training in total.\n\nTraining takes place in communities across Barbados, for example at community centres, schools and churches.\n\nNot every subject is offered at every location, so you may need to travel to learn the one you want. Locations may change before the training starts.\n\n## Before you start\n\nYou will need:\n\n- the Barbados National Identification (ID) number of the person taking part, or their passport number if they are not Barbadian\n- contact details for a parent or guardian, if the person taking part is 16 or under\n- contact details for an emergency contact\n- details of any medical conditions, allergies or medication\n\n## Complete the form\n\nThere are 2 ways to register. You can:\n\n1. **Register online**\n\n   :::action{target=\"form\"}\n   Start now\n   :::\n\n2. **Fill in a paper registration form**\n\n   Get a paper form from the Division of Youth Affairs, or from community centres, libraries and other places in your community.\n\n   Return the completed form to the Division of Youth Affairs, Sky Mall, Haggatt Hall, St. Michael.\n\n## Cost\n\nThere is no cost for this service.\n\n## What happens after you register\n\nThe Youth Development Programme will tell you when and where your training starts.\n\n## Contact\n\nDivision of Youth Affairs\\\nPrime Minister's Office\\\nSky Mall\\\nHaggatt Hall\\\nSt. Michael\n\nTelephone: [(246) 535-3835](tel:+12465353835)",
-      "frontmatter": {
-        "stage": "alpha",
-        "service_type": "digital"
-      }
-    },
-    {
-      "url": "/youth-and-community/arts-culture/yar",
-      "category": "arts-culture",
-      "parent": null,
-      "title": "Youth Achieving Results (YAR)",
-      "description": "An arts-focused initiative for young people aged 17 to 30, run under the Youth Development Programme.",
-      "visibility": "preview",
-      "form_id": "yar",
-      "content_slug": "youth-and-community/arts-culture/yar",
-      "published_at": "2026-05-20T00:00:00.000Z",
-      "body_markdown": "An arts-focused initiative for young people aged 17 to 30, run under the Youth Development Programme.\n\n## Overview\n\nArts-focused initiative under the Youth Development Programme.\n\n## Who can apply\n\n- Ages 17–30\n- Interest in arts, creative\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n:::action{target=\"form\"}\nStart now\n:::\n\n## More information\n\n[Go to the official site for Youth Achieving Results (YAR)](https://youthaffairs.gov.bb/programme-channels/youth-development-programme/)",
-      "frontmatter": {
-        "stage": "alpha",
-        "service_type": "digital"
-      }
-    },
-    {
-      "url": "/youth-and-community/children-families-community/barbados-blooming-libraries",
-      "category": "children-families-community",
-      "parent": null,
-      "title": "Barbados is Blooming (Little Libraries)",
-      "description": "Donate new or lightly used children's books at participating Massy Stores and Farm and Garden to stock free little libraries across the island.",
-      "visibility": "preview",
-      "form_id": "youth-opportunity-barbados-blooming-libraries",
-      "content_slug": "youth-and-community/children-families-community/barbados-blooming-libraries",
-      "published_at": "2026-05-20T00:00:00.000Z",
-      "body_markdown": "Donate new or lightly used children's books at participating Massy Stores and Farm and Garden to stock free little libraries across the island.\n\n## Overview\n\nFree little libraries placed across the island to revive reading post-COVID. Donate new or lightly used children's books at Massy Stores (Sunset Crest, Holetown, Warrens) and Farm and Garden in Salters, St. George. Partners: Prince Godwill D. Fomusoh Foundation, Massy Foundation, CDD.\n\n## Who can apply\n\n- Interest in community, education, reading\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n:::action{target=\"form\"}\nStart now\n:::\n\n## More information\n\n[Go to the official site for Barbados is Blooming (Little Libraries)](https://comdev.gov.bb/programmes/libraries/)",
-      "frontmatter": {
-        "stage": "alpha",
-        "service_type": "digital"
-      }
-    },
-    {
-      "url": "/youth-and-community/children-families-community/ceep",
-      "category": "children-families-community",
-      "parent": null,
-      "title": "Community Engagement and Educational Programme (CEEP)",
-      "description": "Free workshops on taxes, social security and managing your money, delivered with partners like the BRA, NISSS, Sagicor and BPWCCUL.",
-      "visibility": "preview",
-      "form_id": "youth-opportunity-ceep",
-      "content_slug": "youth-and-community/children-families-community/ceep",
-      "published_at": "2026-05-20T00:00:00.000Z",
-      "body_markdown": "Free workshops on taxes, social security and managing your money, delivered with partners like the BRA, NISSS, Sagicor and BPWCCUL.\n\n## Overview\n\nEducation and assistance with tax, NIS/social security, and financial services. Partners: Barbados Revenue Authority, NISSS, Sagicor, BPWCCUL.\n\n## Who can apply\n\n- 18+ years\n- Interest in finance, tax, education\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n:::action{target=\"form\"}\nStart now\n:::\n\n## More information\n\n[Go to the official site for Community Engagement and Educational Programme (CEEP)](https://comdev.gov.bb/registration-ceep/)",
-      "frontmatter": {
-        "stage": "alpha",
-        "service_type": "digital"
-      }
-    },
-    {
-      "url": "/youth-and-community/children-families-community/centre-access",
-      "category": "children-families-community",
-      "parent": null,
-      "title": "Community Centre Access",
-      "description": "Book a community centre near you to host an event, class or community activity.",
-      "visibility": "preview",
-      "form_id": "youth-opportunity-centre-access",
-      "content_slug": "youth-and-community/children-families-community/centre-access",
-      "published_at": "2026-05-20T00:00:00.000Z",
-      "body_markdown": "Book a community centre near you to host an event, class or community activity.\n\n## Overview\n\nAccess community centres for events and activities.\n\n## Who can apply\n\n- Interest in community\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n:::action{target=\"form\"}\nStart now\n:::\n\n## More information\n\n[Go to the official site for Community Centre Access](https://comdev.gov.bb/programmes/centre-access/)",
-      "frontmatter": {
-        "stage": "alpha",
-        "service_type": "digital"
-      }
-    },
-    {
-      "url": "/youth-and-community/children-families-community/cmc",
-      "category": "children-families-community",
-      "parent": null,
-      "title": "Centre Management Committees (CMC)",
-      "description": "Volunteer with a Centre Management Committee to help review programme proposals and run your local community centre.",
-      "visibility": "preview",
-      "form_id": "youth-opportunity-cmc",
-      "content_slug": "youth-and-community/children-families-community/cmc",
-      "published_at": "2026-05-20T00:00:00.000Z",
-      "body_markdown": "Volunteer with a Centre Management Committee to help review programme proposals and run your local community centre.\n\n## Overview\n\nVolunteer to review requests for use of community centres, review programme proposals, and facilitate extended centre access. Must show desire for positive socio-economic change, deep understanding of the community, and credible knowledge of relevant skill sets.\n\n## Who can apply\n\n- Interest in volunteer, community, leadership\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n:::action{target=\"form\"}\nStart now\n:::\n\n## More information\n\n[Go to the official site for Centre Management Committees (CMC)](https://docs.google.com/forms/d/e/1FAIpQLSeWEt-xl67n-xNcPJs0PI2GzS06jWpzHIGzbp4_3UfwBC4ksA/viewform)",
-      "frontmatter": {
-        "stage": "alpha",
-        "service_type": "digital"
-      }
-    },
-    {
-      "url": "/youth-and-community/children-families-community/mission-barbados",
-      "category": "children-families-community",
-      "parent": null,
-      "title": "Mission Barbados",
-      "description": "A national initiative inviting individuals and organisations to take part in six 2030 missions, from sustainability to digital transformation.",
-      "visibility": "preview",
-      "form_id": "mission-barbados",
-      "content_slug": "youth-and-community/children-families-community/mission-barbados",
-      "published_at": "2026-05-20T00:00:00.000Z",
-      "body_markdown": "A national initiative inviting individuals and organisations to take part in six 2030 missions, from sustainability to digital transformation.\n\n## Overview\n\nNational initiative around six 2030 missions: sustainability, social cohesion, food/water security, public health & safety, worker empowerment, digital transformation. Open to individuals and organisations.\n\n## Who can apply\n\n- Interest in sustainability, community, health, digital\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n:::action{target=\"form\"}\nStart now\n:::\n\n## More information\n\n[Go to the official site for Mission Barbados](https://control.missionbarbados.gov.bb/group-registrations/register)",
-      "frontmatter": {
-        "stage": "alpha",
-        "service_type": "digital"
-      }
-    },
-    {
-      "url": "/youth-and-community/children-families-community/national-summer-camp",
-      "category": "children-families-community",
-      "parent": null,
-      "title": "National Summer Camp Programme",
-      "description": "Summer camps for children aged 5 to 16, hosted in 46 locations across Barbados.",
-      "visibility": "preview",
-      "form_id": "national-summer-camp",
-      "content_slug": "youth-and-community/children-families-community/national-summer-camp",
-      "published_at": "2026-05-20T00:00:00.000Z",
-      "body_markdown": "Summer camps for children aged 5 to 16, hosted in 46 locations across Barbados.\n\n## Overview\n\nSummer camps across 46 locations island-wide. Hosted by the Ministry of Youth, Sports and Community Empowerment.\n\n## Who can apply\n\n- Ages 5–16\n- Interest in recreation, summer-camp, sports\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n:::action{target=\"form\"}\nStart now\n:::\n\n## More information\n\n[Go to the official site for National Summer Camp Programme](https://linktr.ee/myscebb)",
-      "frontmatter": {
-        "stage": "alpha",
-        "service_type": "digital"
-      }
-    },
-    {
-      "url": "/youth-and-community/entrepreneurship-business/yes",
-      "category": "entrepreneurship-business",
-      "parent": null,
-      "title": "Youth Entrepreneurship Scheme (YES)",
-      "description": "One-to-one support and access to funding to help young people turn a business idea into a working enterprise.",
-      "visibility": "preview",
-      "form_id": "yes",
-      "content_slug": "youth-and-community/entrepreneurship-business/yes",
-      "published_at": "2026-05-20T00:00:00.000Z",
-      "body_markdown": "One-to-one support and access to funding to help young people turn a business idea into a working enterprise.\n\n## Overview\n\nFrom idea to enterprise. Direct technical assistance from Youth Enterprise Officers and consultants, plus access to financial assistance via partnerships.\n\n## Who can apply\n\n- Interest in business, entrepreneurship\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n:::action{target=\"form\"}\nStart now\n:::\n\n## More information\n\n[Go to the official site for Youth Entrepreneurship Scheme (YES)](https://youthaffairs.gov.bb/programme-channels/yes-2/)",
-      "frontmatter": {
-        "stage": "alpha",
-        "service_type": "digital"
-      }
-    },
-    {
-      "url": "/youth-and-community/skills-trades-vocational-training/btu",
-      "category": "skills-trades-vocational-training",
-      "parent": null,
-      "title": "Block Transformation Unit (BTU)",
-      "description": "Free vocational training in over 20 trades — from motor vehicle engineering and cookery to construction and healthcare — through Project Dawn.",
-      "visibility": "preview",
-      "form_id": "youth-opportunity-btu",
-      "content_slug": "youth-and-community/skills-trades-vocational-training/btu",
-      "published_at": "2026-05-20T00:00:00.000Z",
-      "body_markdown": "Free vocational training in over 20 trades — from motor vehicle engineering and cookery to construction and healthcare — through Project Dawn.\n\n## Overview\n\nCommunity development unit under the Division of Youth and Culture. Focused on transforming neighbourhood blocks through youth-led engagement.\n\n## Who can apply\n\n- Interest in community, development\n\n## Sub-programmes\n\n### Project Dawn\n\nFree vocational training in 20+ courses: Motor Vehicle Engineering, Professional Housekeeping, Basic Trade Cookery, Bar Operations, hospitality, beauty, construction, healthcare.\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n:::action{target=\"form\"}\nStart now\n:::\n\n## More information\n\n[Go to the official site for Block Transformation Unit (BTU)](https://youthaffairs.gov.bb/about/about-the-block-transformation-unit/)",
-      "frontmatter": {
-        "stage": "alpha",
-        "service_type": "digital"
-      }
-    },
-    {
-      "url": "/youth-and-community/skills-trades-vocational-training/cap",
-      "category": "skills-trades-vocational-training",
-      "parent": null,
-      "title": "Community Arts Programme (CAP)",
-      "description": "Structured creative training to help you build a career in art, design and animation.",
-      "visibility": "preview",
-      "form_id": "youth-opportunity-cap",
-      "content_slug": "youth-and-community/skills-trades-vocational-training/cap",
-      "published_at": "2026-05-20T00:00:00.000Z",
-      "body_markdown": "Structured creative training to help you build a career in art, design and animation.\n\n## Overview\n\nStructured instruction in airbrushing, animation, automotive painting, basic bodywork, computer graphics, drawing & illustration, painting & colour theory, sign making, technical drawing. Build a career in the creative sector.\n\n## Who can apply\n\n- 14+ years\n- Interest in arts, design, animation, creative\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n:::action{target=\"form\"}\nStart now\n:::\n\n## More information\n\n[Go to the official site for Community Arts Programme (CAP)](https://comdev.gov.bb/registration-cap/)",
-      "frontmatter": {
-        "stage": "alpha",
-        "service_type": "digital"
-      }
-    },
-    {
-      "url": "/youth-and-community/skills-trades-vocational-training/cip",
-      "category": "skills-trades-vocational-training",
-      "parent": null,
-      "title": "Community Impact Programme (CIP)",
-      "description": "Short, hands-on training courses in trades, creative work and wellness, run two sessions a week at community centres across Barbados.",
-      "visibility": "preview",
-      "form_id": "youth-opportunity-cip",
-      "content_slug": "youth-and-community/skills-trades-vocational-training/cip",
-      "published_at": "2026-05-20T00:00:00.000Z",
-      "body_markdown": "Short, hands-on training courses in trades, creative work and wellness, run two sessions a week at community centres across Barbados.\n\n## Overview\n\nPractical demand-driven skill training in 25+ courses across trades, creative services, and wellness. Two sessions/week, 2-3 hours, morning/midday/afternoon/evening slots at community and resource centres island-wide.\n\n## Who can apply\n\n- 16+ years\n- Interest in trades, wellness, creative, community, training\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n:::action{target=\"form\"}\nStart now\n:::\n\n## More information\n\n[Go to the official site for Community Impact Programme (CIP)](https://comdev.gov.bb/programmes/cip/)",
-      "frontmatter": {
-        "stage": "alpha",
-        "service_type": "digital"
-      }
-    },
-    {
-      "url": "/youth-and-community/skills-trades-vocational-training/cyber-security-training",
-      "category": "skills-trades-vocational-training",
-      "parent": null,
-      "title": "Cyber Security Training Workshop",
-      "description": "A workshop teaching young people the fundamentals of staying safe online and the basics of cyber security.",
-      "visibility": "preview",
-      "form_id": "cyber-security-training",
-      "content_slug": "youth-and-community/skills-trades-vocational-training/cyber-security-training",
-      "published_at": "2026-05-20T00:00:00.000Z",
-      "body_markdown": "A workshop teaching young people the fundamentals of staying safe online and the basics of cyber security.\n\n## Overview\n\nCyber security training under the Youth Development Programme.\n\n## Who can apply\n\n- Ages 9–29\n- Interest in tech, cybersecurity\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n:::action{target=\"form\"}\nStart now\n:::\n\n## More information\n\n[Go to the official site for Cyber Security Training Workshop](https://youthaffairs.gov.bb/programme-channels/youth-development-programme/)",
-      "frontmatter": {
-        "stage": "alpha",
-        "service_type": "digital"
-      }
-    },
-    {
-      "url": "/youth-and-community/skills-trades-vocational-training/web-design-entrepreneurs",
-      "category": "skills-trades-vocational-training",
-      "parent": null,
-      "title": "Web Page Design and Maintenance for Entrepreneurs",
-      "description": "A practical workshop where young entrepreneurs learn to design and maintain their own business websites.",
-      "visibility": "preview",
-      "form_id": "web-design-entrepreneurs",
-      "content_slug": "youth-and-community/skills-trades-vocational-training/web-design-entrepreneurs",
-      "published_at": "2026-05-20T00:00:00.000Z",
-      "body_markdown": "A practical workshop where young entrepreneurs learn to design and maintain their own business websites.\n\n## Overview\n\nWorkshop teaching young entrepreneurs to design and maintain their own websites.\n\n## Who can apply\n\n- Ages 9–29\n- Interest in tech, design, business, entrepreneurship\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n:::action{target=\"form\"}\nApply now\n:::\n\n## More information\n\n[Go to the official site for Web Page Design and Maintenance for Entrepreneurs](https://youthaffairs.gov.bb/programme-channels/youth-development-programme/)",
-      "frontmatter": {
-        "stage": "alpha",
-        "service_type": "digital"
-      }
-    },
-    {
-      "url": "/youth-and-community/youth-development-leadership/bright-sparks-2",
-      "category": "youth-development-leadership",
-      "parent": null,
-      "title": "Bright Sparks Educational Project 2.0",
-      "description": "An educational project for young people aged 9 to 29, run under the Youth Development Programme.",
-      "visibility": "preview",
-      "form_id": "youth-opportunity-bright-sparks-2",
-      "content_slug": "youth-and-community/youth-development-leadership/bright-sparks-2",
-      "published_at": "2026-05-20T00:00:00.000Z",
-      "body_markdown": "An educational project for young people aged 9 to 29, run under the Youth Development Programme.\n\n## Overview\n\nEducational project under the Youth Development Programme.\n\n## Who can apply\n\n- Ages 9–29\n- Interest in education\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n:::action{target=\"form\"}\nStart now\n:::\n\n## More information\n\n[Go to the official site for Bright Sparks Educational Project 2.0](https://youthaffairs.gov.bb/programme-channels/youth-development-programme/)",
-      "frontmatter": {
-        "stage": "alpha",
-        "service_type": "digital"
-      }
-    },
-    {
-      "url": "/youth-and-community/youth-development-leadership/byac",
-      "category": "youth-development-leadership",
-      "parent": null,
-      "title": "Barbados YouthADVANCE Corps (BYAC)",
-      "description": "A two-year programme for young people aged 16 to 20, combining residential vocational training with job attachments and community service.",
-      "visibility": "preview",
-      "form_id": "youth-opportunity-byac",
-      "content_slug": "youth-and-community/youth-development-leadership/byac",
-      "published_at": "2026-05-20T00:00:00.000Z",
-      "body_markdown": "A two-year programme for young people aged 16 to 20, combining residential vocational training with job attachments and community service.\n\n## Overview\n\nTwo-year developmental training. Year 1: 10 weeks residential technical/vocational training. Year 2: job attachments, apprenticeships, internships, community service. Adventure, Discipline, Values, Acumen, New Skills, Charity, Empowerment.\n\n## Who can apply\n\n- Ages 16–20\n- Interest in leadership, training, vocational, employment\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n:::action{target=\"form\"}\nStart now\n:::\n\n## More information\n\n[Go to the official site for Barbados YouthADVANCE Corps (BYAC)](https://youthaffairs.gov.bb/programme-channels/barbados-youthadvance-corps-2/)",
-      "frontmatter": {
-        "stage": "alpha",
-        "service_type": "digital"
-      }
-    },
-    {
-      "url": "/youth-and-community/youth-development-leadership/ydp",
-      "category": "youth-development-leadership",
-      "parent": null,
-      "title": "Youth Development Programme",
-      "description": "An umbrella of workshops, projects and learning initiatives for young people aged 9 to 29 in communities across the island.",
-      "visibility": "preview",
-      "form_id": "ydp",
-      "content_slug": "youth-and-community/youth-development-leadership/ydp",
-      "published_at": "2026-05-20T00:00:00.000Z",
-      "body_markdown": "An umbrella of workshops, projects and learning initiatives for young people aged 9 to 29 in communities across the island.\n\n## Overview\n\nProgramming channel of the Division of Youth Affairs to engage and empower youth across communities. Hosts initiatives like Bridge to the Future, Youth Achieving Results, Web Design for Entrepreneurs, Cyber Security Training, and Bright Sparks Educational Project.\n\n## Who can apply\n\n- Ages 9–29\n- Interest in community, education, skills\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n:::action{target=\"form\"}\nStart now\n:::\n\n## More information\n\n[Go to the official site for Youth Development Programme](https://linktr.ee/myscebb)",
-      "frontmatter": {
-        "stage": "alpha",
-        "service_type": "digital"
       }
     },
     {

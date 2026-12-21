@@ -344,7 +344,7 @@
           "name": "A preview-only subcategory",
           "request": {
             "method": "GET",
-            "url": "{{baseUrl}}/categories/youth-and-community/arts-culture",
+            "url": "{{baseUrl}}/categories/about-barbados/national-symbols",
             "header": [
               {
                 "key": "x-preview-token",
@@ -359,7 +359,7 @@
                 "exec": [
                   "pm.test('200 under its parent', () => {",
                   "  pm.response.to.have.status(200);",
-                  "  pm.expect(pm.response.json().parent.slug).to.eql('youth-and-community');",
+                  "  pm.expect(pm.response.json().parent.slug).to.eql('about-barbados');",
                   "});"
                 ]
               }
@@ -370,7 +370,7 @@
           "name": "Same subcategory without the token (404)",
           "request": {
             "method": "GET",
-            "url": "{{baseUrl}}/categories/youth-and-community/arts-culture"
+            "url": "{{baseUrl}}/categories/about-barbados/national-symbols"
           },
           "event": [
             {
