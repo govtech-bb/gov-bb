@@ -14,6 +14,10 @@ import type { ServiceContract } from "@govtech-bb/form-types";
 import type { FormDraftEntity } from "@/database/entities/form-draft.entity";
 import type { SubmitDto } from "./submissions.types";
 import { INFECTED_FILE_MESSAGE } from "@/files/malware-scan-status";
+import * as fs from "node:fs/promises";
+import * as path from "node:path";
+import { serviceContractRecipeSchema } from "@govtech-bb/form-types";
+import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
 
 const mockDraft = (overrides: Partial<FormDraftEntity> = {}): FormDraftEntity =>
   ({
@@ -514,30 +518,30 @@ describe("SubmissionPipelineService", () => {
       });
     });
 
-    // jobstart-plus-programme: `disability-support` shows when
-    // `disability-eligibility` is not "yes". When that field is hidden (applicant
-    // under 25) the forms app strips its stale "yes" from the payload but still
-    // hid the step from it, so the API must not demand the step's answers.
+    // A client need not send every answer it showed, so when the answer a step
+    // rests on is simply missing from a shown step, and nothing hides it, the
+    // API cannot tell whether the applicant saw the step and must not demand
+    // its answers.
     it("accepts an omitted step whose condition rests on an answer the payload leaves out", async () => {
       definitionsService.findByFormId.mockResolvedValue(
         mockContract({
           steps: [
             {
-              stepId: "applicant-details",
+              stepId: "about-you",
               elements: [
-                primitiveText("applicant-dob", true),
-                primitiveText("disability-eligibility"),
+                primitiveText("first-name", true),
+                primitiveText("has-support-worker"),
               ],
               behaviours: [],
             },
             {
-              stepId: "disability-support",
-              elements: [primitiveText("has-disability", true)],
+              stepId: "support-needs",
+              elements: [primitiveText("support-details", true)],
               behaviours: [
                 {
                   type: "stepConditionalOn",
-                  targetStepId: "applicant-details",
-                  targetFieldId: "disability-eligibility",
+                  targetStepId: "about-you",
+                  targetFieldId: "has-support-worker",
                   operator: "notEqual",
                   value: "yes",
                 },
@@ -548,10 +552,366 @@ describe("SubmissionPipelineService", () => {
       );
       const dto = {
         ...baseDto(),
-        values: { "applicant-details": { "applicant-dob": "2006-06-15" } },
+        values: { "about-you": { "first-name": "Marcus" } },
       };
 
       await expect(service.run(dto)).resolves.toBeDefined();
+    });
+
+    describe("an omitted step whose condition reads a hidden answer (#4001)", () => {
+      const disabilitySupport = {
+        stepId: "disability-support",
+        elements: [primitiveText("has-disability", true)],
+        behaviours: [
+          {
+            type: "stepConditionalOn",
+            targetStepId: "applicant-details",
+            targetFieldId: "disability-eligibility",
+            operator: "notEqual",
+            value: "yes",
+          },
+        ],
+      };
+      const contractWith = (
+        applicantDetails: Record<string, unknown>,
+      ): ServiceContract =>
+        mockContract({
+          steps: [applicantDetails, disabilitySupport],
+        } as unknown as Partial<ServiceContract>);
+
+      // jobstart-plus-programme: under 25, `disability-eligibility` is hidden, so
+      // the walk judges it empty and shows `disability-support`.
+      it("rejects it when the answer is a hidden field on a sent step", async () => {
+        definitionsService.findByFormId.mockResolvedValue(
+          contractWith({
+            stepId: "applicant-details",
+            elements: [
+              primitiveText("applicant-dob", true),
+              {
+                ...primitiveText("disability-eligibility"),
+                behaviours: [
+                  {
+                    type: "fieldConditionalOn",
+                    targetStepId: "applicant-details",
+                    targetFieldId: "applicant-dob",
+                    operator: "gte",
+                    value: "25",
+                    transform: "yearsSince",
+                  },
+                ],
+              },
+            ],
+            behaviours: [],
+          }),
+        );
+        const dto = {
+          ...baseDto(),
+          values: { "applicant-details": { "applicant-dob": "2010-06-15" } },
+        };
+
+        await expect(service.run(dto)).rejects.toMatchObject({
+          response: {
+            errors: {
+              "disability-support": { "has-disability": expect.any(Array) },
+            },
+          },
+        });
+      });
+
+      it("rejects it when the answer sits on a hidden step", async () => {
+        definitionsService.findByFormId.mockResolvedValue(
+          mockContract({
+            steps: [
+              {
+                stepId: "about-you",
+                elements: [primitiveText("is-minor", true)],
+                behaviours: [],
+              },
+              {
+                stepId: "applicant-details",
+                elements: [primitiveText("disability-eligibility")],
+                behaviours: [
+                  {
+                    type: "stepConditionalOn",
+                    targetStepId: "about-you",
+                    targetFieldId: "is-minor",
+                    operator: "equal",
+                    value: "yes",
+                  },
+                ],
+              },
+              disabilitySupport,
+            ],
+          } as unknown as Partial<ServiceContract>),
+        );
+        const dto = {
+          ...baseDto(),
+          values: { "about-you": { "is-minor": "no" } },
+        };
+
+        await expect(service.run(dto)).rejects.toMatchObject({
+          response: {
+            errors: {
+              "disability-support": { "has-disability": expect.any(Array) },
+            },
+          },
+        });
+      });
+
+      // apply-to-the-barbados-youthadvance-corps: an adult never sees
+      // parent-or-guardian, so emergency-contact is shown and must be answered.
+      it("rejects a BYAC adult payload that leaves out the emergency contact", async () => {
+        const raw = JSON.parse(
+          await fs.readFile(
+            path.resolve(
+              __dirname,
+              "../form-definitions/recipes/apply-to-the-barbados-youthadvance-corps.json",
+            ),
+            "utf8",
+          ),
+        );
+        definitionsService.findByFormId.mockResolvedValue(
+          hydrateForm(
+            serviceContractRecipeSchema.parse(raw),
+            getCatalog(),
+          ) as unknown as ServiceContract,
+        );
+        const run = (dob: string) =>
+          service
+            .run({
+              ...baseDto(),
+              formId: "apply-to-the-barbados-youthadvance-corps",
+              values: { "applicant-details": { "applicant-dob": dob } },
+            })
+            .catch(
+              (e: { response: { errors: Record<string, unknown> } }) =>
+                e.response.errors,
+            );
+
+        const adult = await run("1990-06-15");
+        expect(adult).toHaveProperty("emergency-contact");
+        expect(adult).not.toHaveProperty("parent-or-guardian");
+
+        // A minor's emergency contact still rests on an answer the payload
+        // leaves out, on a step that is shown.
+        const minor = await run(`${new Date().getFullYear() - 16}-06-15`);
+        expect(minor).toHaveProperty("parent-or-guardian");
+        expect(minor).not.toHaveProperty("emergency-contact");
+      });
+
+      // The target step is hidden only because the answer its condition reads
+      // is on a step the API could not judge, so it says nothing either.
+      it("still accepts it when the hidden step was hidden by a missing answer", async () => {
+        definitionsService.findByFormId.mockResolvedValue(
+          mockContract({
+            steps: [
+              {
+                stepId: "about-you",
+                elements: [primitiveText("is-minor")],
+                behaviours: [],
+              },
+              {
+                stepId: "applicant-details",
+                elements: [primitiveText("disability-eligibility")],
+                behaviours: [
+                  {
+                    type: "stepConditionalOn",
+                    targetStepId: "about-you",
+                    targetFieldId: "is-minor",
+                    operator: "equal",
+                    value: "yes",
+                  },
+                ],
+              },
+              disabilitySupport,
+            ],
+          } as unknown as Partial<ServiceContract>),
+        );
+        const dto = { ...baseDto(), values: { "about-you": {} } };
+
+        await expect(service.run(dto)).resolves.toBeDefined();
+      });
+
+      it("still accepts it when the hidden field reads an answer on a step left out", async () => {
+        definitionsService.findByFormId.mockResolvedValue(
+          mockContract({
+            steps: [
+              {
+                stepId: "about-you",
+                elements: [primitiveText("applicant-dob")],
+                behaviours: [],
+              },
+              {
+                stepId: "applicant-details",
+                elements: [
+                  primitiveText("nickname"),
+                  {
+                    ...primitiveText("disability-eligibility"),
+                    behaviours: [
+                      {
+                        type: "fieldConditionalOn",
+                        targetStepId: "about-you",
+                        targetFieldId: "applicant-dob",
+                        operator: "gte",
+                        value: "25",
+                        transform: "yearsSince",
+                      },
+                    ],
+                  },
+                ],
+                behaviours: [],
+              },
+              disabilitySupport,
+            ],
+          } as unknown as Partial<ServiceContract>),
+        );
+        const dto = {
+          ...baseDto(),
+          values: { "applicant-details": { nickname: "Marc" } },
+        };
+
+        await expect(service.run(dto)).resolves.toBeDefined();
+      });
+
+      // The hidden field's condition reads an answer on the same left-out step,
+      // so it was judged against nothing and says nothing about what was shown.
+      it("still accepts it when the hidden field's step is left out too", async () => {
+        definitionsService.findByFormId.mockResolvedValue(
+          mockContract({
+            steps: [
+              {
+                stepId: "personal-info",
+                elements: [primitiveText("first-name", true)],
+                behaviours: [],
+              },
+              {
+                stepId: "applicant-details",
+                elements: [
+                  primitiveText("applicant-dob"),
+                  {
+                    ...primitiveText("disability-eligibility"),
+                    behaviours: [
+                      {
+                        type: "fieldConditionalOn",
+                        targetStepId: "applicant-details",
+                        targetFieldId: "applicant-dob",
+                        operator: "gte",
+                        value: "25",
+                        transform: "yearsSince",
+                      },
+                    ],
+                  },
+                ],
+                behaviours: [],
+              },
+              disabilitySupport,
+            ],
+          } as unknown as Partial<ServiceContract>),
+        );
+        const dto = {
+          ...baseDto(),
+          values: { "personal-info": { "first-name": "Marcus" } },
+        };
+
+        await expect(service.run(dto)).resolves.toBeDefined();
+      });
+
+      // Here the hidden field's condition reads an answer the payload sends, so
+      // it is judged empty even though its own step is left out.
+      it("rejects it when the hidden field's step is left out but what hid it was sent", async () => {
+        definitionsService.findByFormId.mockResolvedValue(
+          mockContract({
+            steps: [
+              {
+                stepId: "personal-info",
+                elements: [primitiveText("first-name", true)],
+                behaviours: [],
+              },
+              {
+                stepId: "applicant-details",
+                elements: [
+                  primitiveText("applicant-dob"),
+                  {
+                    ...primitiveText("disability-eligibility"),
+                    behaviours: [
+                      {
+                        type: "fieldConditionalOn",
+                        targetStepId: "personal-info",
+                        targetFieldId: "first-name",
+                        operator: "equal",
+                        value: "Nobody",
+                      },
+                    ],
+                  },
+                ],
+                behaviours: [],
+              },
+              disabilitySupport,
+            ],
+          } as unknown as Partial<ServiceContract>),
+        );
+        const dto = {
+          ...baseDto(),
+          values: { "personal-info": { "first-name": "Marcus" } },
+        };
+
+        await expect(service.run(dto)).rejects.toMatchObject({
+          response: {
+            errors: {
+              "disability-support": { "has-disability": expect.any(Array) },
+            },
+          },
+        });
+      });
+
+      // An isHidden field is never shown, whatever its conditions read.
+      it("rejects it when the hidden field is always hidden, even if its condition reads a missing answer", async () => {
+        definitionsService.findByFormId.mockResolvedValue(
+          mockContract({
+            steps: [
+              {
+                stepId: "personal-info",
+                elements: [primitiveText("first-name", true)],
+                behaviours: [],
+              },
+              {
+                stepId: "applicant-details",
+                elements: [
+                  primitiveText("applicant-dob"),
+                  {
+                    ...primitiveText("disability-eligibility"),
+                    isHidden: true,
+                    behaviours: [
+                      {
+                        type: "fieldConditionalOn",
+                        targetStepId: "applicant-details",
+                        targetFieldId: "applicant-dob",
+                        operator: "gte",
+                        value: "25",
+                        transform: "yearsSince",
+                      },
+                    ],
+                  },
+                ],
+                behaviours: [],
+              },
+              disabilitySupport,
+            ],
+          } as unknown as Partial<ServiceContract>),
+        );
+        const dto = {
+          ...baseDto(),
+          values: { "personal-info": { "first-name": "Marcus" } },
+        };
+
+        await expect(service.run(dto)).rejects.toMatchObject({
+          response: {
+            errors: {
+              "disability-support": { "has-disability": expect.any(Array) },
+            },
+          },
+        });
+      });
     });
   });
 
