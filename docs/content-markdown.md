@@ -151,7 +151,7 @@ Invalid or unsupported content stays in source mode without being discarded. Dra
 - `:::details{summary="Help"}` remains readable. Do not combine it with a bracketed summary.
 - Existing `<a data-start-link>` markers retain their resolution, availability and analytics behaviour.
 - Existing `notice` blocks retain the local notice renderer. They are not mapped to `StatusBanner`.
-- Static legacy HTML and contact tiles are retained. Old `<highlights>` and `<muted>` HTML still renders, and the editor writes it back as the directives above (#4151), except muted text in a quotation, which keeps its HTML. StormReady's contacts are converted to record-backed blocks in the v2 import snapshot (#3261), not in the static page. See [the import decision](../apps/editor_v2/docs/MARKDOWN.md#contact-details-and-the-stormready-import-3185-3261).
+- Static legacy HTML and contact tiles are retained. Old `<highlights>` and `<muted>` HTML still renders, and the editor writes it back as the directives above (#4151), except muted text as a quotation's own line, which is saved as an ordinary paragraph without its grey (#4443). StormReady's contacts are converted to record-backed blocks in the v2 import snapshot (#3261), not in the static page. See [the import decision](../apps/editor_v2/docs/MARKDOWN.md#contact-details-and-the-stormready-import-3185-3261).
 
 `compileContentMarkdown` escapes raw HTML by default. Landing explicitly selects the deprecated `{ html: "legacy" }` policy for existing trusted pages. The visual editor uses that policy only after its supported-node checks pass. Forms are outside this integration and retain their existing React Markdown renderer and URL policy.
 
