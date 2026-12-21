@@ -19,6 +19,7 @@ import {
 } from "./content-copy";
 import type { Database } from "./db";
 import { seed } from "./seed";
+import { ESTATE as BUILD_ESTATE } from "./seed-data";
 import type { SeedEstate, SeedPage } from "./seed-data";
 import { createTestDb, type TestDb } from "./test-db";
 
@@ -119,6 +120,47 @@ describe("exportContent", () => {
     const snapshot = await exportContent(source, { name: "prod" });
     expect(JSON.stringify(snapshot)).not.toContain("Unannounced new title");
     expect(JSON.stringify(snapshot)).not.toContain("someone");
+  });
+
+  it("carries content only: no person, role, session or form recipe", async () => {
+    const source = await database(ESTATE);
+    await source.execute(
+      sql`insert into auth_user (id, name, email, "emailVerified") values ('person-id-1', 'Private Person', 'private.person@govtech.bb', true)`,
+    );
+    await source.execute(
+      sql`insert into user_roles (user_id, role) values ('person-id-1', 'editor')`,
+    );
+    await source.execute(
+      sql`insert into auth_session (id, "expiresAt", token, "updatedAt", "userId") values ('session-id-1', now() + interval '1 hour', 'session-token-1', now(), 'person-id-1')`,
+    );
+    await source.execute(sql`
+      insert into forms (form_id, recipe, recipe_sha256)
+      select 'recipe-name-1', recipe, encode(sha256(convert_to(recipe::text, 'UTF8')), 'hex')
+        from (select '{"title":"Recipe question text"}'::json as recipe) as one`);
+
+    const snapshot = await exportContent(source, { name: "prod" });
+
+    expect(Object.keys(snapshot).sort()).toEqual([
+      "categories",
+      "collections",
+      "exported_at",
+      "format",
+      "gone",
+      "pages",
+      "redirects",
+      "source",
+    ]);
+    const text = JSON.stringify(snapshot);
+    for (const never of [
+      "person-id-1",
+      "Private Person",
+      "private.person@govtech.bb",
+      "session-id-1",
+      "session-token-1",
+      "recipe-name-1",
+      "Recipe question text",
+    ])
+      expect(text).not.toContain(never);
   });
 
   it("can leave out drafts, and what sits under one, but keep preview pages", async () => {
@@ -410,6 +452,57 @@ describe("content that arrived with the code", () => {
 
     expect(report.records.deleted).toBe(0);
     expect(report.kept_ahead_of_source.records).toEqual([key]);
+  });
+
+  it("keeps what this build's own seed holds when no seed is passed, as the deployed command runs it", async () => {
+    const seedUrl = BUILD_ESTATE.pages[0]!.url;
+    const source = await database(ESTATE);
+    const target = await database({
+      ...ESTATE,
+      pages: [...ESTATE.pages, page(seedUrl)],
+    });
+    const [record] = await rows<{ collection_key: string; record_key: string }>(
+      source,
+      sql`select collection_key, record_key from collection_records order by 1, 2 limit 1`,
+    );
+    // The source never had the record: remove it and its history there.
+    await source.execute(sql`alter table change_events disable trigger user`);
+    await source.execute(
+      sql`delete from change_events where entity_kind = 'collection_record' and snapshot->>'record_key' = ${record!.record_key}`,
+    );
+    await source.execute(sql`alter table change_events enable trigger user`);
+    await source.execute(
+      sql`alter table collection_records disable trigger user`,
+    );
+    await source.execute(
+      sql`delete from collection_records where collection_key = ${record!.collection_key} and record_key = ${record!.record_key}`,
+    );
+    await source.execute(
+      sql`alter table collection_records enable trigger user`,
+    );
+
+    const report = await applyContent(
+      target,
+      await exportContent(source, { name: "prod" }),
+      { dryRun: false },
+    );
+
+    expect(report.kept_ahead_of_source.pages).toEqual([seedUrl]);
+    expect(report.kept_ahead_of_source.records).toEqual([
+      `${record!.collection_key}/${record!.record_key}`,
+    ]);
+    expect(
+      await rows(
+        target,
+        sql`select 1 from content_pages where url = ${seedUrl}`,
+      ),
+    ).toHaveLength(1);
+    expect(
+      await rows(
+        target,
+        sql`select 1 from collection_records where collection_key = ${record!.collection_key} and record_key = ${record!.record_key}`,
+      ),
+    ).toHaveLength(1);
   });
 });
 
