@@ -1,5 +1,5 @@
 ---
-title: "Pathways Employability Programme"
+title: "Apply to the Pathways Employability Programme"
 description: "A 4-month programme that helps young people aged 18 to 24 get ready for work and find a job attachment."
 stage: "alpha"
 publish_date: 2026-05-20
@@ -22,9 +22,39 @@ After that, you go on a job attachment matched to your interests. You need to at
 You can apply if you:
 
 - are aged 18 to 24 (you can apply at 17 if you'll be 18 before the job attachment starts)
-- are allowed to work in Barbados
+- are a Barbadian citizen or permanent resident, and have the right to work in Barbados
 - have less than 1 year of work experience
 - have not taken part in Pathways before
+
+## What happens after you apply
+
+Pathways runs once a year.
+
+If you are selected, the Employability Unit will call you to arrange a screening interview. You do not need to bring any documents. Interviews usually take place in the week before the programme starts.
+
+If you are accepted, the Unit will call you to let you know.
+
+## What you will need
+
+- your Barbados National Identification (ID) number or passport number
+- your TAMIS and National Insurance numbers, if you have them
+- details of any qualifications: subject, who awarded it, grade and year
+- details of any jobs you have had
+- your emergency contact's name and telephone number
+
+You will need a bank or credit union account to receive the stipend.
+
+## How to apply
+
+Fill in the online application form. Your progress is saved automatically.
+
+:::action{target="form"}
+Start now
+:::
+
+## More information
+
+[Read about Pathways on the Division of Youth Affairs website](https://youthaffairs.gov.bb/programme-channels/pathways/)
 
 ## How we use your information
 
@@ -40,15 +70,3 @@ To withdraw your consent, ask to see your information or ask a question about yo
 - Email: [pathways@barbados.gov.bb](mailto:pathways@barbados.gov.bb)
 
 The Unit's staff are Ms Elizabeth Bowen (Programme Coordinator), Mrs Shemeika Williams and Mr Liam Parris-Bowen.
-
-## How to apply
-
-Complete the short application form to register your interest. Your progress is saved automatically.
-
-:::action{target="form"}
-Start now
-:::
-
-## More information
-
-[Go to the official site for Pathways Employability Programme](https://youthaffairs.gov.bb/programme-channels/pathways/)
