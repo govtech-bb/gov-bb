@@ -706,13 +706,6 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
     visibility: "preview",
   },
   {
-    slug: "youth-and-community/skills-trades-vocational-training/btu",
-    title: "Block Transformation Unit (BTU)",
-    category: "youth-and-community",
-    formId: "youth-opportunity-btu",
-    visibility: "preview",
-  },
-  {
     slug: "youth-and-community/skills-trades-vocational-training/cap",
     title: "Community Arts Programme (CAP)",
     category: "youth-and-community",
@@ -759,6 +752,13 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
     title: "Youth Development Programme",
     category: "youth-and-community",
     formId: "ydp",
+    visibility: "preview",
+  },
+  {
+    slug: "youth/apply-to-project-dawn",
+    title: "Apply for Project Dawn",
+    category: "youth",
+    formId: "project-dawn-application",
     visibility: "preview",
   },
   {
