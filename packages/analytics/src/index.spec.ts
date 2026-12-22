@@ -735,7 +735,7 @@ describe("search box events (#3857)", () => {
       // @ts-expect-error -- source is required
       trackEvent("search-submit", { query: "q" });
       // @ts-expect-error -- not a search-submit prop
-      trackEvent("search-submit", { query: "q", from: "home" });
+      trackEvent("search-submit", { query: "q", source: "home", from: "home" });
     };
     expect(typeChecks).toBeTypeOf("function");
   });
@@ -783,6 +783,7 @@ describe("search box events (#3857)", () => {
       // @ts-expect-error -- not a search-popular-select prop
       trackEvent("search-popular-select", {
         query: "Financial assistance",
+        position: 2,
         index: 2,
         source: "home",
       });
