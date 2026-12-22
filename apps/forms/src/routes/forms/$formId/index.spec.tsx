@@ -847,6 +847,54 @@ describe("RouteComponent onSubmit handler", () => {
     expect(postFormSubmission).toHaveBeenCalled();
   });
 
+  // #4424: the API answers a known Idempotency-Key with the record it already
+  // saved. Edited answers sent under the first key were dropped, but printed
+  // under the first submission's reference as if they had been saved.
+  describe("Idempotency-Key across submits", () => {
+    const accepted = {
+      status: "submitted",
+      data: {
+        id: "ref-001",
+        submittedAt: "2026-05-22T00:00:00Z",
+        formId: "test-form",
+      },
+    };
+    const sentKeys = () =>
+      (postFormSubmission as Mock).mock.calls.map(
+        ([meta]) => (meta as { idempotencyKey: string }).idempotencyKey,
+      );
+
+    it("sends edited answers under a new key", async () => {
+      const onSubmit = renderAndExtractOnSubmit();
+      (postFormSubmission as Mock).mockResolvedValue(accepted);
+      (formatDataForSubmission as Mock)
+        .mockReturnValueOnce({ step1: { firstName: "Alex" } })
+        .mockReturnValueOnce({ step1: { firstName: "Robin" } });
+
+      await onSubmit({ value: {} });
+      await onSubmit({ value: {} });
+
+      const [first, second] = sentKeys();
+      expect(first).toBe("key-123");
+      expect(second).not.toBe(first);
+    });
+
+    it("sends the same answers again under the same key", async () => {
+      const onSubmit = renderAndExtractOnSubmit();
+      (postFormSubmission as Mock)
+        .mockRejectedValueOnce(new FormFetchError("offline", 0))
+        .mockResolvedValueOnce(accepted);
+      (formatDataForSubmission as Mock).mockReturnValue({
+        step1: { firstName: "Alex" },
+      });
+
+      await onSubmit({ value: {} });
+      await onSubmit({ value: {} });
+
+      expect(sentKeys()).toEqual(["key-123", "key-123"]);
+    });
+  });
+
   it("sets submissionSuccess=true on 'submitted' status", async () => {
     const onSubmit = renderAndExtractOnSubmit();
     (postFormSubmission as Mock).mockResolvedValue({
