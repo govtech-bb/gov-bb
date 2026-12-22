@@ -23,7 +23,7 @@ const withPattern = {
   },
 } as Primitive;
 
-// The BYAC shape: no pattern, so minYear's message is what catches a short year.
+// No pattern, so minYear's message is what catches a short year.
 const IN_FULL =
   "Enter the year you started primary school in full, for example 2015";
 const withoutPattern = {
