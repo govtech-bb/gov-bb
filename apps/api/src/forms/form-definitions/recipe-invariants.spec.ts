@@ -370,16 +370,31 @@ function telephoneFields(step: Step): [string, TelephoneOverride][] {
     .map(([component, override]) => [component, override as TelephoneOverride]);
 }
 
-// A recipe may override the hint only to add context the service needs — never
-// to restate a different example number, which is how the hints drifted apart.
+// Whether a hint holds any number besides the registry's own example at its
+// end. The example is removed before looking for digits, because a plain
+// endsWith check would miss a different number placed in front of it.
+function hintHasOtherNumber(component: string, hint: unknown): boolean {
+  const { hint: example } = BUILTIN_REGISTRY[`components/${component}`] as {
+    hint: string;
+  };
+  const text = String(hint ?? "");
+  const context = text.endsWith(example)
+    ? text.slice(0, -example.length)
+    : text;
+  return /\d/.test(context);
+}
+
+// A recipe may override the hint only to add context the service needs, on its
+// own or followed by the registry's exact example (#4437) — never to restate a
+// different example number, which is how the hints drifted apart.
 it("telephone hint overrides add context, never a different example number", async () => {
   const problems: string[] = [];
   const recipes = await readRecipeFiles();
 
   for (const { file, raw } of recipes) {
     for (const step of (raw as { steps: Step[] }).steps) {
-      for (const [, { hint }] of telephoneFields(step)) {
-        if (/\d/.test(String(hint ?? ""))) {
+      for (const [component, { hint }] of telephoneFields(step)) {
+        if (hintHasOtherNumber(component, hint)) {
           problems.push(`${file}: step "${step.stepId}" hint "${hint}"`);
         }
       }
@@ -387,6 +402,29 @@ it("telephone hint overrides add context, never a different example number", asy
   }
 
   expect(problems).toEqual([]);
+});
+
+describe("hintHasOtherNumber", () => {
+  const { hint: example } = BUILTIN_REGISTRY["components/telephone"] as {
+    hint: string;
+  };
+  const context = "Make sure this number can receive phone calls.";
+
+  it.each([
+    ["context with no number", context],
+    ["context, then the registry example", `${context} ${example}`],
+  ])("accepts %s", (_case, hint) => {
+    expect(hintHasOtherNumber("telephone", hint)).toBe(false);
+  });
+
+  it.each([
+    ["a different example", `${context} For example, 246-418-1234.`],
+    ["the example with a digit changed", example.replace(/\d/, "9")],
+    ["a number after the example", `${example} Or call 246-418-1234.`],
+    ["a number before the example", `For example, 246-418-1234. ${example}`],
+  ])("rejects %s", (_case, hint) => {
+    expect(hintHasOtherNumber("telephone", hint)).toBe(true);
+  });
 });
 
 // The error summary uses each message as its link text, so a "required" error
