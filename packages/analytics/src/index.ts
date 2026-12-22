@@ -171,6 +171,17 @@ export interface TrackingData extends ToolTrackingData {
   search: { query: string; results: number };
   "search-result-click": { query: string; position: number; href: string };
   "search-no-results": { query: string };
+  /** `source` is where the search ran: `home`, `services` or `results`. */
+  "search-submit": { query: string; source: string };
+  /** `query` is what was typed, `title` the suggestion picked. */
+  "search-suggestion-select": {
+    query: string;
+    title: string;
+    href: string;
+    position: number;
+    source: string;
+  };
+  "search-popular-select": { query: string; position: number; source: string };
   // Dead ends (#3513): where a citizen was stopped before reaching a service.
   "form-closed-view": { form: string };
   /** `form` is absent on a route outside a form, and when the form is not found. */
@@ -219,11 +230,18 @@ export function trackEvent<E extends TrackingEventName>(
   event: E,
   data: TrackingData[E],
 ): void;
-// Any other name. A tool event name (ADR 0138) or `form-submit-error` (#3826)
-// is refused here, so wrong data for it fails type-check instead of falling
-// through to this overload.
+// Any other name. A tool event name (ADR 0138), `form-submit-error` (#3826) or
+// a search box event (#3857) is refused here, so wrong data for it fails
+// type-check instead of falling through to this overload.
 export function trackEvent<N extends string>(
-  event: N extends keyof ToolTrackingData | "form-submit-error" ? never : N,
+  event: N extends
+    | keyof ToolTrackingData
+    | "form-submit-error"
+    | "search-submit"
+    | "search-suggestion-select"
+    | "search-popular-select"
+    ? never
+    : N,
   data?: Record<string, unknown>,
 ): void;
 export function trackEvent(
