@@ -267,6 +267,26 @@ describe("RouteComponent", () => {
       expect(restoredValues()).toEqual({ step1_field1: "saved-value" });
     });
 
+    it("keeps a repeat's answers when the form is loaded again", () => {
+      // Dropping ?preview= loads the form again, without the restored repeat.
+      const loaderData = vi.spyOn(Route, "useLoaderData");
+      loaderData.mockReturnValue({
+        ...mockFormMeta,
+        steps: [step("step1"), step("step1~1")],
+      } as any);
+      const savedData = { step1_field1: "first", "step1~1_field1": "second" };
+      mockGetFormData.mockReturnValue(savedData);
+
+      const { rerender } = render(<Route.component />);
+      loaderData.mockReturnValue({
+        ...mockFormMeta,
+        steps: [step("step1")],
+      } as any);
+      rerender(<Route.component />);
+
+      expect(mockUseForm.mock.lastCall?.[0].defaultValues).toEqual(savedData);
+    });
+
     it("keeps the answers on the repeats the restore adds back", async () => {
       // The real setup and restore, which replace formMeta.steps.
       const real = await vi.importActual<

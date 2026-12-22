@@ -302,6 +302,7 @@ function FormView() {
   // the refresh.  Must happen before useForm so the saved field values land
   // on the correct (restored) steps.
   const hasRestoredRef = React.useRef(false);
+  const removedFieldIdsRef = React.useRef(new Set<string>());
   if (!hasRestoredRef.current) {
     if (savedFormData) {
       restoreRepeatableStepsFromStorage(
@@ -309,19 +310,23 @@ function FormView() {
         formMeta,
         repeatableStepSettingsRef.current,
       );
+      // Saved answers to questions the form no longer asks (#4459). The API
+      // refuses an answer it doesn't know, so sending one back would fail on
+      // every retry and reload. Worked out once, after the restore: a form
+      // loaded again later doesn't have the restored repeats.
+      const fieldIds = new Set(
+        formMeta.steps.flatMap((step) => step.fields.map((field) => field.id)),
+      );
+      removedFieldIdsRef.current = new Set(
+        Object.keys(savedFormData).filter((id) => !fieldIds.has(id)),
+      );
     }
     hasRestoredRef.current = true;
   }
 
-  // Drop saved answers to questions the form no longer asks (#4459). The API
-  // refuses an answer it doesn't know, so sending one back would fail on every
-  // retry and reload. After the restore above, so a repeat's fields count.
-  const fieldIds = new Set(
-    formMeta.steps.flatMap((step) => step.fields.map((field) => field.id)),
-  );
   const savedAnswers = Object.fromEntries(
-    Object.entries((savedFormData ?? {}) as FormValues).filter(([id]) =>
-      fieldIds.has(id),
+    Object.entries((savedFormData ?? {}) as FormValues).filter(
+      ([id]) => !removedFieldIdsRef.current.has(id),
     ),
   );
 
