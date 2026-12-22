@@ -167,6 +167,15 @@ describe("Mission6Service.surveyCounts (satisfaction, 6.6 and 6.8)", () => {
     ]);
   });
 
+  // CI has no database for the smoke spec, and a wrong path would only read as
+  // "no answer", so check where the query looks.
+  it("reads satisfaction where the survey stores it (#4459)", async () => {
+    await service().surveyCounts("exit-survey", ours);
+    expect(query.mock.calls[0][0]).toContain(
+      "'{difficulty-rating,satisfaction-rating}' as satisfaction",
+    );
+  });
+
   it("reads no identity answers: the survey asks for none", async () => {
     await service().surveyCounts("exit-survey", ours);
     expect(query.mock.calls[0][0]).not.toMatch(/identity|email|name/i);

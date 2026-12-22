@@ -117,6 +117,39 @@ describe("exit survey", () => {
     ]);
   });
 
+  it("shows each new answer under its own label (#4459)", () => {
+    // Swapped labels would turn the reported figures around.
+    const answers = Object.fromEntries(
+      hydrated.steps
+        .flatMap((step) => step.elements ?? [])
+        .map((field) => [
+          field.fieldId,
+          field.options?.map(({ label, value }) => [label, value]),
+        ]),
+    );
+
+    expect(answers).toMatchObject({
+      "satisfaction-rating": [
+        ["Very satisfied", "very-satisfied"],
+        ["Satisfied", "satisfied"],
+        ["Neither satisfied nor dissatisfied", "neither"],
+        ["Dissatisfied", "dissatisfied"],
+        ["Very dissatisfied", "very-dissatisfied"],
+      ],
+      "able-to-complete": [
+        ["Yes", "yes"],
+        ["Partly", "partly"],
+        ["No", "no"],
+      ],
+      "alternative-channel": [
+        ["Gone to a government office", "government-office"],
+        ["Phoned", "phone"],
+        ["Posted or dropped off a paper form", "paper-form"],
+        ["Wouldn't have done it", "would-not-have"],
+      ],
+    });
+  });
+
   describe("when it is sent", () => {
     // The API's own check, on the real survey.
     const pipeline = new SubmissionPipelineService(

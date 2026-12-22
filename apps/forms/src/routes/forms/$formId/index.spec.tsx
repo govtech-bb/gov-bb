@@ -267,13 +267,34 @@ describe("RouteComponent", () => {
       expect(restoredValues()).toEqual({ step1_field1: "saved-value" });
     });
 
-    it("keeps the answers on a repeat the restore adds back", () => {
-      const formMeta = { ...mockFormMeta, steps: [step("step1")] };
-      vi.spyOn(Route, "useLoaderData").mockReturnValue(formMeta);
-      mockRestoreRepeatableStepsFromStorage.mockImplementationOnce(() => {
-        formMeta.steps.push(step("step1~2"));
-      });
-      const savedData = { step1_field1: "first", "step1~2_field1": "second" };
+    it("keeps the answers on the repeats the restore adds back", async () => {
+      // The real setup and restore, which replace formMeta.steps.
+      const real = await vi.importActual<
+        typeof import("../../../lib/form-builder/helpers/repeatable-helper")
+      >("../../../lib/form-builder/helpers/repeatable-helper");
+      const repeatSettings = {};
+      const steps = real.setupRepeatSteps(
+        [
+          {
+            ...step("step1"),
+            behaviours: [{ type: "repeatable", min: 1, max: 5 }],
+          },
+        ] as any,
+        repeatSettings,
+      );
+      vi.spyOn(Route, "useLoaderData").mockReturnValue({
+        ...mockFormMeta,
+        steps,
+        repeatSettings,
+      } as any);
+      mockRestoreRepeatableStepsFromStorage.mockImplementationOnce(
+        real.restoreRepeatableStepsFromStorage,
+      );
+      const savedData = {
+        step1_field1: "first",
+        "step1~1_field1": "second",
+        "step1~2_field1": "third",
+      };
       mockGetFormData.mockReturnValue(savedData);
       render(<Route.component />);
       expect(restoredValues()).toEqual(savedData);
