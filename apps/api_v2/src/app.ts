@@ -83,6 +83,8 @@ export interface AppOptions {
     readonly editorOrigin: string;
     /** Where every route is mounted: "" for the root, or e.g. "/v2" (#3745). */
     readonly basePath?: string;
+    /** The environment this one's content is copied from; unset where it is written. */
+    readonly contentCopiedFrom?: string;
   };
   /** The site's preview token; without it, preview reads are refused. */
   readonly previewSecret?: Redacted<string>;
@@ -214,6 +216,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
         people: options.people,
         tour: options.tour,
         editorOrigin: config.editorOrigin,
+        contentCopiedFrom: config.contentCopiedFrom ?? null,
         previewSecret: options.previewSecret,
       });
       await api.register(authRoutes, {

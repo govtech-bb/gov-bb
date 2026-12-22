@@ -416,6 +416,21 @@ describe("SqsConsumerService", () => {
       expect(slackNotify.mock.calls[0][0]).toContain("recipient=literal");
     });
 
+    it("does NOT alert delivery failure when the send succeeded but DeleteMessage failed at the terminal attempt (#4429)", async () => {
+      // The email is accepted; only the queue DeleteMessage fails on the final
+      // attempt. That is a queue-ack failure, not a delivery failure — it must
+      // not fire the "redrive the DLQ" alert (which would resend an accepted
+      // email). A genuine terminal send failure still alerts (test above).
+      const process = vi.fn().mockResolvedValue({ kind: "completed" });
+      factory.resolveByType.mockReturnValue(makeProcessor("email", process));
+      sendMock.mockRejectedValue(new Error("SQS DeleteMessage failed"));
+
+      await service.processMessage(QUEUE_URL, emailMessage("staff@gov.bb"));
+
+      expect(process).toHaveBeenCalledTimes(1); // the send did happen
+      expect(slackNotify).not.toHaveBeenCalled(); // but no delivery-failure alert
+    });
+
     it("does NOT alert when the citizen's own confirmation email fails", async () => {
       factory.resolveByType.mockReturnValue(
         makeProcessor(
