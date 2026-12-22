@@ -62,6 +62,9 @@ import {
 // resolves to whichever environment is serving the form — sandbox, prod, or
 // local. The originating form id is appended as `?source=` at render time.
 const EXIT_SURVEY_FORM_ID = "exit-survey";
+// Keep this name, though the step now asks about satisfaction: the Mission 6
+// feed and links people already have depend on it (#4459). See
+// exit-survey.spec.ts in the API.
 const EXIT_SURVEY_FIRST_STEP = "difficulty-rating";
 
 /** Stable empty map for steps with no `conditionalLabel` fields (#2521), so

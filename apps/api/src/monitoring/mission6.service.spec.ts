@@ -171,8 +171,8 @@ describe("Mission6Service.surveyCounts (satisfaction, 6.6 and 6.8)", () => {
   // "no answer", so check where the query looks.
   it("reads satisfaction where the survey stores it (#4459)", async () => {
     await service().surveyCounts("exit-survey", ours);
-    expect(query.mock.calls[0][0]).toContain(
-      "'{difficulty-rating,satisfaction-rating}' as satisfaction",
+    expect(query.mock.calls[0][0]).toMatch(
+      /#>>\s*'\{difficulty-rating,satisfaction-rating\}'\s+as\s+satisfaction/,
     );
   });
 
