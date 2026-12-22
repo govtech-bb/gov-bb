@@ -701,9 +701,18 @@ function ActiveStep({
       );
       if (failedFields.length > 0) trackStepValidationError(failedFields);
     }
-    // handleSubmit resolves even when validation fails, so only advance when the
-    // form is valid — otherwise the user would be moved past their own errors.
-    if (form.state.isValid) {
+    // handleSubmit resolves even when validation fails, so only advance when
+    // the attempt reached the API: otherwise the user would be moved past
+    // their own errors. Don't judge by isValid: a box unticked while the
+    // request was pending fails its own rule, but the API already accepted
+    // the ticked answer (#4423). After a 422, onSubmit puts the API's message
+    // on a field (onServer) and returns the applicant to its step itself.
+    if (
+      form.state.isSubmitted &&
+      !Object.values(form.state.fieldMeta).some(
+        (meta) => meta?.errorMap?.onServer !== undefined,
+      )
+    ) {
       completeAndContinue(currentStep.stepId);
     }
   };
