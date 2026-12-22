@@ -2,12 +2,25 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { serviceContractRecipeSchema } from "@govtech-bb/form-types";
 import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { SATISFACTION } from "@/monitoring/mission6.service";
+import type { FilesService } from "@/files/files.service";
+import type { FormDraftsService } from "../form-drafts/form-drafts.service";
+import { SubmissionPipelineService } from "../submissions/submission-pipeline.service";
+import type { SubmissionValues } from "../submissions/submissions.types";
+import type { FormDefinitionsService } from "./form-definitions.service";
 
 // The exit survey is asked after tools as well as forms (#4013), so nothing a
 // citizen sees may call what they used a "form" or an "application" (#4021).
 // Its ids and answer values are what the satisfaction counts read
 // (mission6.service.ts) and what old answers are stored under, so a wording
 // change must never touch them.
+//
+// The first step is still called "difficulty-rating" although it now asks about
+// satisfaction (#4459). The counts, the forms app's "Give feedback" link and
+// links people already have all look for that step, and the counts read
+// referring-service from it. The answer has its own field, satisfaction-rating,
+// so it can't be mixed up with the old difficulty answers. Recipes are JSON and
+// can't hold a comment, so the reason is kept here.
 const raw = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, "recipes/exit-survey.json"), "utf8"),
 );
@@ -50,7 +63,10 @@ describe("exit survey", () => {
 
     expect(text.length).toBeGreaterThan(0);
     expect(
-      text.filter(([, value]) => /\b(forms?|applications?)\b/i.test(value)),
+      // "Paper form" is the offline alternative, not what the citizen just used.
+      text.filter(([, value]) =>
+        /\b((?<!paper )forms?|applications?)\b/i.test(value),
+      ),
     ).toEqual([]);
   });
 
@@ -70,18 +86,19 @@ describe("exit survey", () => {
         stepId: "difficulty-rating",
         fields: [
           ["referring-service", undefined],
-          [
-            "difficulty-rating",
-            ["very-easy", "easy", "neither", "difficult", "very-difficult"],
-          ],
+          ["satisfaction-rating", [...SATISFACTION]],
         ],
       },
       {
-        stepId: "clarity-rating",
+        stepId: "able-to-complete",
+        fields: [["able-to-complete", ["yes", "partly", "no"]]],
+      },
+      {
+        stepId: "alternative-channel",
         fields: [
           [
-            "clarity-rating",
-            ["very-clear", "clear", "neither", "unclear", "very-unclear"],
+            "alternative-channel",
+            ["government-office", "phone", "paper-form", "would-not-have"],
           ],
         ],
       },
@@ -98,5 +115,47 @@ describe("exit survey", () => {
       },
       { stepId: "submission-confirmation", fields: [] },
     ]);
+  });
+
+  describe("when it is sent", () => {
+    // The API's own check, on the real survey.
+    const pipeline = new SubmissionPipelineService(
+      {} as FormDraftsService,
+      {
+        findByFormId: async () => hydrated,
+      } as unknown as FormDefinitionsService,
+      {
+        verifySubmissionFiles: async () => ({}),
+      } as unknown as FilesService,
+    );
+    const send = (values: SubmissionValues) =>
+      pipeline.run({ idempotencyKey: "key", formId: "exit-survey", values });
+    const answers = {
+      "difficulty-rating": {
+        "referring-service": "get-birth-certificate",
+        "satisfaction-rating": "satisfied",
+      },
+      "able-to-complete": { "able-to-complete": "partly" },
+      "alternative-channel": { "alternative-channel": "government-office" },
+      "technical-problems": { "technical-problems": "no" },
+      "areas-for-improvement": { "areas-for-improvement": "" },
+    };
+
+    it("accepts a blank last question", async () => {
+      await expect(send(answers)).resolves.toBeDefined();
+    });
+
+    it.each([
+      ["difficulty-rating", "satisfaction-rating"],
+      ["able-to-complete", "able-to-complete"],
+      ["alternative-channel", "alternative-channel"],
+      ["technical-problems", "technical-problems"],
+    ] as const)("refuses it without an answer to %s", async (step, field) => {
+      await expect(
+        send({ ...answers, [step]: { ...answers[step], [field]: "" } }),
+      ).rejects.toMatchObject({
+        response: { errors: { [step]: { [field]: [expect.any(String)] } } },
+      });
+    });
   });
 });
