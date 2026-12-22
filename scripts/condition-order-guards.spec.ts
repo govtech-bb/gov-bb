@@ -157,6 +157,37 @@ describe("checkConditionsTargetEarlier", () => {
     expect(checkConditionsTargetEarlier(r, "r.json")).toEqual([]);
   });
 
+  it.each([
+    ["accepts", "a step that isn't repeatable", undefined, 0],
+    [
+      "rejects",
+      "a repeatable step",
+      [{ type: "repeatable", min: 1, max: 3 }],
+      1,
+    ],
+  ])(
+    "%s a shared condition where only one field names their step, in %s",
+    (_verb, _where, behaviours, errors) => {
+      const r = recipe([
+        step(
+          "first",
+          [
+            field("gate"),
+            field("national-id", [
+              when("fieldConditionalOn", "gate"),
+              when("optionalIf", "passport-toggle"),
+            ]),
+            field("passport-toggle", [
+              when("fieldConditionalOn", "gate", "first"),
+            ]),
+          ],
+          behaviours,
+        ),
+      ]);
+      expect(checkConditionsTargetEarlier(r, "r.json")).toHaveLength(errors);
+    },
+  );
+
   it("rejects an optionalIf on a later field that is always hidden", () => {
     const r = recipe([
       step("first", [

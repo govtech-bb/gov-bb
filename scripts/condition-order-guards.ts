@@ -102,15 +102,28 @@ export function checkConditionsTargetEarlier(
     );
   };
 
+  // A condition that names no step reads its own step's field first, so it is
+  // the same condition as one that names that step. A repeatable step is left
+  // alone: there, naming the step reads the first instance only.
+  const scoped = (c: Condition, ownStep: number): Condition =>
+    c.targetStepId === undefined &&
+    fieldIndex(ownStep, c.targetFieldId) >= 0 &&
+    !steps[ownStep].behaviours?.some((b) => b.type === "repeatable")
+      ? { ...c, targetStepId: steps[ownStep].stepId }
+      : c;
+
   // Whether a later field in the same step shows whenever `el` does, so its
   // answer can't be a hidden one when `el`'s optionalIf reads it.
   const showsWith = (
+    ownStep: number,
     el: { behaviours?: Behaviour[] },
     target: { behaviours?: Behaviour[]; isHidden?: boolean },
   ): boolean =>
     target.isHidden !== true &&
     visibilityOf(target).every((t) =>
-      visibilityOf(el).some((own) => isDeepStrictEqual(own, t)),
+      visibilityOf(el).some((own) =>
+        isDeepStrictEqual(scoped(own, ownStep), scoped(t, ownStep)),
+      ),
     );
 
   steps.forEach((step, s) => {
@@ -129,7 +142,7 @@ export function checkConditionsTargetEarlier(
               !(
                 c.type === "optionalIf" &&
                 field > f &&
-                showsWith(el, step.elements[field])
+                showsWith(s, el, step.elements[field])
               )),
         );
         if (later) report(`${step.stepId}.${el.fieldId}`, c, later);
