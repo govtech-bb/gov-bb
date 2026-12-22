@@ -23,6 +23,7 @@ import { checkWebhookRecipe } from "./webhook-recipe-guards";
 import { checkFileFieldsDeclareTypes } from "./file-field-guards";
 import { checkRequiredErrorsAreSpecific } from "./required-error-guards";
 import { checkChoiceValuesAreOptions } from "./choice-value-guards";
+import { checkConditionsTargetEarlier } from "./condition-order-guards";
 
 // Recipes live colocated with the API's form-definitions module — the same
 // path the API file loader, the dump script, the Dockerfile, and the form
@@ -141,6 +142,7 @@ async function main(): Promise<void> {
       ...checkRequiredErrorsAreSpecific(recipe, relative, BUILTIN_REGISTRY),
     );
     errors.push(...checkChoiceValuesAreOptions(recipe, relative, parishValues));
+    errors.push(...checkConditionsTargetEarlier(recipe, relative));
     errors.push(
       ...collectMissingDeclarantNameFields(recipe, getCatalog()).map(
         ({ message }) => `${relative}: ${message}`,

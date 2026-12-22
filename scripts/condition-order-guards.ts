@@ -1,0 +1,133 @@
+/**
+ * A condition must target a step or field that comes before what it controls,
+ * except an `optionalIf` on a later field in its own step that can't be hidden
+ * while the field it relaxes shows. ADR 0141 says why.
+ *
+ * Checked on the hydrated recipe, so fields a block expands into are in order.
+ * A ref this script can't resolve (a custom component lives in the database) is
+ * left out: its own conditions aren't checked, the rest of the recipe is.
+ *
+ * Returns human-readable error strings (empty when clean).
+ */
+import { isDeepStrictEqual } from "node:util";
+import {
+  getCatalog,
+  getRegistryItem,
+  hydrateForm,
+} from "@govtech-bb/form-builder";
+import type {
+  Behaviour,
+  Condition,
+  ServiceContractRecipe,
+} from "@govtech-bb/form-types";
+
+const CONDITION_TYPES = new Set([
+  "stepConditionalOn",
+  "fieldConditionalOn",
+  "optionalIf",
+]);
+
+const conditionsOf = (
+  behaviours: Behaviour[] | undefined,
+): Array<Behaviour & Condition> =>
+  (behaviours ?? []).filter((b): b is Behaviour & Condition =>
+    CONDITION_TYPES.has(b.type),
+  );
+
+const visibilityOf = (el: { behaviours?: Behaviour[] }) =>
+  conditionsOf(el.behaviours).filter((b) => b.type === "fieldConditionalOn");
+
+export function checkConditionsTargetEarlier(
+  recipe: ServiceContractRecipe,
+  relative: string,
+): string[] {
+  const catalog = getCatalog();
+  const { steps } = hydrateForm(
+    {
+      ...recipe,
+      steps: recipe.steps.map((step) => ({
+        ...step,
+        elements: step.elements.filter((el) =>
+          getRegistryItem(el.ref, catalog),
+        ),
+      })),
+    },
+    catalog,
+  );
+
+  const stepIndex = new Map(steps.map((s, i) => [s.stepId, i]));
+  const fieldIndex = (stepAt: number, fieldId: string): number =>
+    steps[stepAt].elements.findIndex((el) => el.fieldId === fieldId);
+
+  // Where the walk would read the target from, as [step, field] positions. A
+  // field position of -1 means the step has no such field.
+  const targetsOf = (
+    c: Condition,
+    ownStep: number,
+  ): Array<[number, number]> => {
+    if (c.targetStepId !== undefined) {
+      const at = stepIndex.get(c.targetStepId);
+      return at === undefined ? [] : [[at, fieldIndex(at, c.targetFieldId)]];
+    }
+    // With no targetStepId, a field condition reads its own step's answer
+    // first, then any other non-repeatable step that has the field.
+    const local = fieldIndex(ownStep, c.targetFieldId);
+    if (local >= 0) return [[ownStep, local]];
+    return steps.flatMap((step, at): Array<[number, number]> => {
+      const field = fieldIndex(at, c.targetFieldId);
+      const repeatable = step.behaviours?.some((b) => b.type === "repeatable");
+      return field >= 0 && !repeatable ? [[at, field]] : [];
+    });
+  };
+
+  const errors: string[] = [];
+  const report = (
+    where: string,
+    c: Behaviour & Condition,
+    target: [number, number],
+  ) => {
+    const [step, field] = target;
+    const targetName =
+      field >= 0
+        ? `${steps[step].stepId}.${steps[step].elements[field].fieldId}`
+        : steps[step].stepId;
+    errors.push(
+      `${relative}: ${where} has the condition ${c.type}, which reads ${targetName}. A condition can only read a step or field that comes before it (ADR 0141)`,
+    );
+  };
+
+  // Whether a later field in the same step shows whenever `el` does, so its
+  // answer can't be a hidden one when `el`'s optionalIf reads it.
+  const showsWith = (
+    el: { behaviours?: Behaviour[] },
+    target: { behaviours?: Behaviour[] },
+  ): boolean =>
+    visibilityOf(target).every((t) =>
+      visibilityOf(el).some((own) => isDeepStrictEqual(own, t)),
+    );
+
+  steps.forEach((step, s) => {
+    for (const c of conditionsOf(step.behaviours)) {
+      // A step's condition is judged before any of its own fields.
+      const later = targetsOf(c, s).find(([at]) => at >= s);
+      if (later) report(step.stepId, c, later);
+    }
+    step.elements.forEach((el, f) => {
+      for (const c of conditionsOf(el.behaviours)) {
+        const later = targetsOf(c, s).find(
+          ([at, field]) =>
+            at > s ||
+            (at === s &&
+              field >= f &&
+              !(
+                c.type === "optionalIf" &&
+                field > f &&
+                showsWith(el, step.elements[field])
+              )),
+        );
+        if (later) report(`${step.stepId}.${el.fieldId}`, c, later);
+      }
+    });
+  });
+  return errors;
+}
