@@ -313,6 +313,18 @@ function FormView() {
     hasRestoredRef.current = true;
   }
 
+  // Drop saved answers to questions the form no longer asks (#4459). The API
+  // refuses an answer it doesn't know, so sending one back would fail on every
+  // retry and reload. After the restore above, so a repeat's fields count.
+  const fieldIds = new Set(
+    formMeta.steps.flatMap((step) => step.fields.map((field) => field.id)),
+  );
+  const savedAnswers = Object.fromEntries(
+    Object.entries((savedFormData ?? {}) as FormValues).filter(([id]) =>
+      fieldIds.has(id),
+    ),
+  );
+
   const form = useForm({
     // Reward early, punish late: hold validation until a submit attempt
     // (each step's Continue triggers validateField(…, "submit")), then
@@ -323,7 +335,7 @@ function FormView() {
     }),
     defaultValues: {
       ...(formMeta.defaultValues as FormValues),
-      ...(savedFormData ?? {}),
+      ...savedAnswers,
       // Spread last so the URL-provided source wins over any stale persisted
       // value for the (read-only) referring-service field.
       ...sourceDefaults,

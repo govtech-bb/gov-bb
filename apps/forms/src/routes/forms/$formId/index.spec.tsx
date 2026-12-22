@@ -234,15 +234,50 @@ describe("RouteComponent", () => {
     );
   });
 
-  it("merges savedFormData into useForm defaultValues when present", () => {
-    const savedData = { step1_field1: "saved-value" };
-    mockGetFormData.mockReturnValue(savedData);
-    render(<Route.component />);
-    expect(mockUseForm).toHaveBeenCalledWith(
-      expect.objectContaining({
-        defaultValues: expect.objectContaining({ step1_field1: "saved-value" }),
-      }),
-    );
+  describe("restoring saved answers", () => {
+    const step = (stepId: string) => ({
+      stepId,
+      title: stepId,
+      fields: [{ id: `${stepId}_field1`, fieldId: "field1" }],
+      behaviours: [],
+    });
+    const restoredValues = () => mockUseForm.mock.calls[0][0].defaultValues;
+
+    it("merges savedFormData into useForm defaultValues when present", () => {
+      vi.spyOn(Route, "useLoaderData").mockReturnValue({
+        ...mockFormMeta,
+        steps: [step("step1")],
+      });
+      mockGetFormData.mockReturnValue({ step1_field1: "saved-value" });
+      render(<Route.component />);
+      expect(restoredValues()).toEqual({ step1_field1: "saved-value" });
+    });
+
+    it("drops an answer to a question the form no longer asks (#4459)", () => {
+      vi.spyOn(Route, "useLoaderData").mockReturnValue({
+        ...mockFormMeta,
+        steps: [step("step1")],
+      });
+      mockGetFormData.mockReturnValue({
+        step1_field1: "saved-value",
+        step1_removed: "old answer",
+        "removed-step_field1": "old answer",
+      });
+      render(<Route.component />);
+      expect(restoredValues()).toEqual({ step1_field1: "saved-value" });
+    });
+
+    it("keeps the answers on a repeat the restore adds back", () => {
+      const formMeta = { ...mockFormMeta, steps: [step("step1")] };
+      vi.spyOn(Route, "useLoaderData").mockReturnValue(formMeta);
+      mockRestoreRepeatableStepsFromStorage.mockImplementationOnce(() => {
+        formMeta.steps.push(step("step1~2"));
+      });
+      const savedData = { step1_field1: "first", "step1~2_field1": "second" };
+      mockGetFormData.mockReturnValue(savedData);
+      render(<Route.component />);
+      expect(restoredValues()).toEqual(savedData);
+    });
   });
 
   it("hands the renderer the steps a date answer shows, as the answer changes (#3917)", () => {
