@@ -175,9 +175,13 @@ function makeFormConfigService(
 
 /** NotificationLogRepository stub. `record` is best-effort and never throws;
  *  returned so tests can assert what outcome was logged. */
-function makeNotificationLog(): Mocked<NotificationLogRepository> {
+function makeNotificationLog(
+  overrides: Partial<Mocked<NotificationLogRepository>> = {},
+): Mocked<NotificationLogRepository> {
   return {
     record: vi.fn().mockResolvedValue(undefined),
+    hasSuccessfulSend: vi.fn().mockResolvedValue(false),
+    ...overrides,
   } as unknown as Mocked<NotificationLogRepository>;
 }
 
@@ -204,6 +208,52 @@ describe("EmailProcessor", () => {
       expect(getSentInput().Destination?.ToAddresses).toEqual([
         "jane@example.com",
       ]);
+    });
+
+    it("does NOT resend when this entry already recorded a successful send (#4433)", async () => {
+      // A redelivered SQS message (e.g. after a send whose queue-delete failed)
+      // must not resend. hasSuccessfulSend → true short-circuits before SES.
+      const notificationLog = makeNotificationLog({
+        hasSuccessfulSend: vi.fn().mockResolvedValue(true),
+      });
+      const proc = new EmailProcessor(
+        makeConfig(),
+        makeMailer(),
+        makeTemplateService(),
+        makeBodyBuilder(),
+        makeFilesService(),
+        makeFormConfigService(),
+        notificationLog,
+      );
+
+      const result = await proc.process(makePayload());
+
+      expect(result).toEqual({ kind: "completed" });
+      expect(mockSend).not.toHaveBeenCalled();
+      expect(notificationLog.hasSuccessfulSend).toHaveBeenCalledWith(
+        "sub-001",
+        0,
+      );
+    });
+
+    it("records the processorIndex on a successful send, so a later redelivery can dedupe it (#4433)", async () => {
+      const notificationLog = makeNotificationLog();
+      const proc = new EmailProcessor(
+        makeConfig(),
+        makeMailer(),
+        makeTemplateService(),
+        makeBodyBuilder(),
+        makeFilesService(),
+        makeFormConfigService(),
+        notificationLog,
+      );
+
+      await proc.process(makePayload());
+
+      expect(mockSend).toHaveBeenCalledTimes(1);
+      expect(notificationLog.record).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: "sent", processorIndex: 0 }),
+      );
     });
 
     it("sends to a literal email when recipientField is an address, not a field path", async () => {

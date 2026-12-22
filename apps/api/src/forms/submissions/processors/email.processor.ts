@@ -104,18 +104,30 @@ export class EmailProcessor implements ISubmissionProcessor {
     // processorIndex. Defaults to 0 for direct single-entry invocation;
     // production dispatch (listener/consumer) always sets it.
     //
-    // Per-entry idempotency is solved by construction: a failed send throws and
+    // Cross-entry idempotency is solved by construction: a failed send throws and
     // SQS retries only this entry's message, so a sibling email (e.g. the
     // applicant confirmation vs. an MDA notification) is never re-sent on the
-    // other's retry. The single entry can still re-send itself on retry —
-    // inherent to SES at-least-once delivery, with no dedup available — which is
-    // out of scope here.
+    // other's retry. The same entry re-sending itself on an at-least-once
+    // redelivery is guarded below via the notification_log (#4433).
     const index = payload.processorIndex ?? 0;
     const entry = payload.processors[index];
 
     // Defensive: per-entry dispatch never invokes us without a matching entry,
     // but a corrupted/out-of-range index should be a no-op, not a throw.
     if (!entry) return { kind: "completed" };
+
+    // Idempotency (#4433): SQS is at-least-once, so a redelivered message (e.g.
+    // after a successful send whose queue-delete failed, #4429, or a
+    // visibility-timeout lapse under load) must not resend. Skip if this exact
+    // entry already recorded a successful send.
+    if (
+      await this.notificationLog.hasSuccessfulSend(payload.submissionId, index)
+    ) {
+      this.logger.log(
+        `[email] Skipping resend for submission ${payload.submissionId} index=${index} — already sent`,
+      );
+      return { kind: "completed" };
+    }
 
     const cfg = (entry.config ?? {}) as Record<string, unknown>;
 
@@ -317,6 +329,9 @@ export class EmailProcessor implements ISubmissionProcessor {
       outcome,
       error: fields.error ?? null,
       providerMessageId: fields.providerMessageId ?? null,
+      // Same index process() dedups on, so a later redelivery's
+      // hasSuccessfulSend finds this row (#4433).
+      processorIndex: payload.processorIndex ?? 0,
     });
   }
 
