@@ -317,13 +317,14 @@ test.each([
   },
 );
 
+// A quotation holds only paragraphs, headings, lists and quotations, so its own muted line loses the grey, not its text
 test.each([
-  "> <muted>Note</muted>\n",
-  "> Quoted\n>\n> <muted caption>Small print</muted>\n",
-  "> - <muted>Note</muted>\n> - Plain\n",
+  ["> <muted>Note</muted>\n", "> Note\n"],
+  ["> Quoted\n>\n> <muted caption>Small print</muted>\n", "> Quoted\n>\n> Small print\n"],
+  ["> - <muted>Note</muted>\n> - Plain\n", "> - :::muted\n>   Note\n>   :::\n> - Plain\n"],
 ])(
-  "muted text in a quotation keeps its HTML, which a quotation can hold, through an edit elsewhere: %j",
-  (quote) => {
+  "muted text in a quotation is written without HTML after an edit elsewhere: %j",
+  (quote, written) => {
     const editor = createHeadlessEditor(govbbPageEditor, visual(`Intro\n\n${quote}`));
 
     try {
@@ -338,10 +339,11 @@ test.each([
       );
       const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
 
-      expect(saved).toBe(`Intro edited\n\n${quote}`);
-      expect(visual(saved).root.children.slice(1)).toEqual(
-        editor.getEditorState().toJSON().root.children.slice(1),
-      );
+      expect(saved).toBe(`Intro edited\n\n${written}`);
+      expect(
+        JSON.stringify(parseContentMarkdown(saved, { frontmatter: false }).root),
+      ).not.toContain('"type":"html"');
+      expect(govbbPageCodec.encode(visual(saved))).toBe(saved);
     } finally {
       editor.dispose();
     }
@@ -664,54 +666,6 @@ test("a Start button's address keeps character references through save and reope
     editor.dispose();
   }
 });
-
-test("an HTML Start marker with an empty address keeps it until it is corrected", () => {
-  const editor = createHeadlessEditor(
-    govbbPageEditor,
-    visual('Apply online.\n\n<a data-start-link href="">Start now</a>\n'),
-  );
-
-  try {
-    editor.update(() => $getRoot().getAllTextNodes()[0]!.setTextContent("Apply."), {
-      discrete: true,
-    });
-    expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(
-      'Apply.\n\n<a data-start-link href="">Start now</a>\n',
-    );
-  } finally {
-    editor.dispose();
-  }
-});
-
-// A quotation holds only inline content, and an action needs a label: either way the marker is kept as written.
-test.each([
-  ["in a quotation", '> <a data-start-link href="/x/start">Start now</a>\n'],
-  ["with an empty label", '<a data-start-link href="/x/start"></a>\n'],
-  ["with a blank label", '<a data-start-link href="/x/start">   </a>\n'],
-  ["with a blank bold label", '<a data-start-link href="/x/start"><strong> </strong></a>\n'],
-  [
-    "with a no-break space label",
-    '<a data-start-link href="/x/start">&nbsp;</a>\n',
-    '<a data-start-link href="/x/start">&#xa0;</a>\n',
-  ],
-])(
-  "an HTML Start marker with an address %s stays a marker through save and reopen",
-  (_, marker, written = marker) => {
-    const editor = createHeadlessEditor(govbbPageEditor, visual(`Apply online.\n\n${marker}`));
-
-    try {
-      editor.update(() => $getRoot().getAllTextNodes()[0]!.setTextContent("Apply."), {
-        discrete: true,
-      });
-      const saved = govbbPageCodec.encode(editor.getEditorState().toJSON());
-
-      expect(saved).toBe(`Apply.\n\n${written}`);
-      expect(govbbPageCodec.encode(visual(saved))).toBe(saved);
-    } finally {
-      editor.dispose();
-    }
-  },
-);
 
 // Only a quotation's own lines are inline: a list in it holds blocks, so its Start buttons are actions.
 test.each([
@@ -1059,6 +1013,16 @@ test.each([
   '<script>alert("unsafe")</script>',
   '<a data-start-link onclick="alert(1)">Start</a>',
   '<a data-start-link href="javascript&#58;alert(1)">Start</a>',
+  '<a data-start-link href="">Start now</a>',
+  '> <a data-start-link href="/x/start">Start now</a>\n',
+  '> Apply online.\n>\n> <a data-start-link href="/x/start">Start now</a>\n',
+  '<a data-start-link href="/x/start"></a>',
+  '<a data-start-link href="/x/start">   </a>',
+  '<a data-start-link href="/x/start"><strong> </strong></a>',
+  '<a data-start-link href="/x/start">&nbsp;</a>',
+  "<a data-start-link><br></a>",
+  "<a data-start-link><strong>   </strong> <em> </em></a>",
+  "> <a data-start-link>Start now</a>\n",
   '<br onmouseover="alert(1)">',
   "<!-- Keep this note -->",
   ":::specialist\nContent\n:::",

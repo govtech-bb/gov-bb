@@ -1,6 +1,6 @@
 import type { Mocked } from "vitest";
 import { BadRequestException, NotFoundException } from "@nestjs/common";
-import { LessThan } from "typeorm";
+import { LessThan, Not } from "typeorm";
 import {
   FormDraftEntity,
   DraftStatus,
@@ -17,6 +17,7 @@ function makeDraftRepo(
     findOne: vi.fn(),
     create: vi.fn(),
     save: vi.fn(),
+    update: vi.fn(),
     delete: vi.fn(),
     ...overrides,
   } as unknown as Mocked<FormDraftRepository>;
@@ -227,13 +228,23 @@ describe("FormDraftsService", () => {
   });
 
   describe("update", () => {
+    // The update is an atomic, status-preserving write (#4416): it reads the
+    // draft, then issues `draftRepo.update({ draftId, status: Not(ABANDONED) },
+    // payload)` and re-reads. These helpers wire that shape.
+    function activeRepo(draft = makeDraft()): Mocked<FormDraftRepository> {
+      const repo = makeDraftRepo();
+      repo.findOne.mockResolvedValue(draft);
+      repo.update.mockResolvedValue({ affected: 1 } as never);
+      return repo;
+    }
+    const payloadOf = (repo: Mocked<FormDraftRepository>) =>
+      (repo.update as unknown as { mock: { calls: unknown[][] } }).mock
+        .calls[0][1] as Record<string, unknown>;
+
     it("merges new values into existing values without dropping prior fields", async () => {
-      const draftRepo = makeDraftRepo();
-      const draft = makeDraft({
-        values: { firstName: "Jane", surname: "Doe" },
-      });
-      draftRepo.findOne.mockResolvedValue(draft);
-      draftRepo.save.mockImplementation(async (d) => d as FormDraftEntity);
+      const draftRepo = activeRepo(
+        makeDraft({ values: { firstName: "Jane", surname: "Doe" } }),
+      );
       const service = new FormDraftsService(
         draftRepo,
         makeFormDefinitionsService(),
@@ -241,18 +252,14 @@ describe("FormDraftsService", () => {
 
       await service.update("my-draft", { values: { firstName: "John" } });
 
-      expect(draftRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({
-          values: { firstName: "John", surname: "Doe" },
-        }),
-      );
+      expect(payloadOf(draftRepo).values).toEqual({
+        firstName: "John",
+        surname: "Doe",
+      });
     });
 
     it("updates lastActivePage and refreshes lastActiveAt", async () => {
-      const draftRepo = makeDraftRepo();
-      const draft = makeDraft();
-      draftRepo.findOne.mockResolvedValue(draft);
-      draftRepo.save.mockImplementation(async (d) => d as FormDraftEntity);
+      const draftRepo = activeRepo();
       const service = new FormDraftsService(
         draftRepo,
         makeFormDefinitionsService(),
@@ -260,17 +267,51 @@ describe("FormDraftsService", () => {
 
       await service.update("my-draft", { lastActivePage: 2 });
 
-      expect(draftRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({ lastActivePage: 2 }),
+      const payload = payloadOf(draftRepo);
+      expect(payload.lastActivePage).toBe(2);
+      expect(payload.lastActiveAt).toBeInstanceOf(Date);
+    });
+
+    it("never writes the status column, and guards the write on the row not being abandoned (#4416)", async () => {
+      // The resurrection bug: a whole-entity save() wrote the read-time `active`
+      // status back, clobbering a concurrent DELETE's `abandoned`. The fix writes
+      // no status and scopes the UPDATE to non-abandoned rows.
+      const draftRepo = activeRepo();
+      const service = new FormDraftsService(
+        draftRepo,
+        makeFormDefinitionsService(),
       );
+
+      await service.update("my-draft", { lastActivePage: 1 });
+
+      expect(draftRepo.update).toHaveBeenCalledWith(
+        { draftId: "my-draft", status: Not(DraftStatus.ABANDONED) },
+        expect.anything(),
+      );
+      expect(payloadOf(draftRepo)).not.toHaveProperty("status");
+      expect(draftRepo.save).not.toHaveBeenCalled();
+    });
+
+    it("throws when a concurrent DELETE abandoned the draft between the read and the write (#4416)", async () => {
+      // findOne sees `active` (passes the early check), but the guarded UPDATE
+      // matches no row because a DELETE committed `abandoned` first → 0 affected.
+      const draftRepo = makeDraftRepo();
+      draftRepo.findOne.mockResolvedValue(makeDraft());
+      draftRepo.update.mockResolvedValue({ affected: 0 } as never);
+      const service = new FormDraftsService(
+        draftRepo,
+        makeFormDefinitionsService(),
+      );
+
+      await expect(
+        service.update("my-draft", { lastActivePage: 1 }),
+      ).rejects.toThrow(BadRequestException);
     });
 
     it("does not mutate the original draft object", async () => {
-      const draftRepo = makeDraftRepo();
       const draft = makeDraft({ values: { a: 1 } });
       const originalValues = { ...draft.values };
-      draftRepo.findOne.mockResolvedValue(draft);
-      draftRepo.save.mockImplementation(async (d) => d as FormDraftEntity);
+      const draftRepo = activeRepo(draft);
       const service = new FormDraftsService(
         draftRepo,
         makeFormDefinitionsService(),
@@ -281,7 +322,7 @@ describe("FormDraftsService", () => {
       expect(draft.values).toEqual(originalValues);
     });
 
-    it("throws BadRequestException when draft is abandoned", async () => {
+    it("throws BadRequestException when the draft is already abandoned (early check)", async () => {
       const draftRepo = makeDraftRepo();
       draftRepo.findOne.mockResolvedValue(
         makeDraft({ status: DraftStatus.ABANDONED }),
@@ -294,15 +335,11 @@ describe("FormDraftsService", () => {
       await expect(service.update("my-draft", {})).rejects.toThrow(
         BadRequestException,
       );
+      expect(draftRepo.update).not.toHaveBeenCalled();
     });
 
-    it("preserves original values unchanged when values is undefined", async () => {
-      // Branch: `values !== undefined && { values: {...} }` — the false arm
-      // When `values` is undefined, no merge occurs; the original draft.values is preserved
-      const draftRepo = makeDraftRepo();
-      const original = makeDraft({ values: { existing: "data" } });
-      draftRepo.findOne.mockResolvedValue(original);
-      draftRepo.save.mockImplementation(async (d) => d as FormDraftEntity);
+    it("writes no values when values is undefined", async () => {
+      const draftRepo = activeRepo(makeDraft({ values: { existing: "data" } }));
       const service = new FormDraftsService(
         draftRepo,
         makeFormDefinitionsService(),
@@ -310,21 +347,13 @@ describe("FormDraftsService", () => {
 
       await service.update("my-draft", { lastActivePage: 3 });
 
-      // The saved object should retain the original values (no merge)
-      expect(draftRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({
-          values: { existing: "data" },
-          lastActivePage: 3,
-        }),
-      );
+      const payload = payloadOf(draftRepo);
+      expect(payload).not.toHaveProperty("values");
+      expect(payload.lastActivePage).toBe(3);
     });
 
-    it("does not spread lastActivePage when lastActivePage is undefined", async () => {
-      // Branch: `lastActivePage !== undefined && { lastActivePage }` — the false arm
-      const draftRepo = makeDraftRepo();
-      const original = makeDraft({ lastActivePage: 5 });
-      draftRepo.findOne.mockResolvedValue(original);
-      draftRepo.save.mockImplementation(async (d) => d as FormDraftEntity);
+    it("writes no lastActivePage when lastActivePage is undefined", async () => {
+      const draftRepo = activeRepo();
       const service = new FormDraftsService(
         draftRepo,
         makeFormDefinitionsService(),
@@ -332,19 +361,15 @@ describe("FormDraftsService", () => {
 
       await service.update("my-draft", { values: { a: 1 } });
 
-      // The saved object comes from spread — lastActivePage will be from original
-      expect(draftRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({ lastActivePage: 5 }),
-      );
+      expect(payloadOf(draftRepo)).not.toHaveProperty("lastActivePage");
     });
   });
 
   describe("abandon", () => {
-    it("sets draft status to abandoned", async () => {
+    it("flips only the status column to abandoned (no whole-entity write)", async () => {
       const draftRepo = makeDraftRepo();
-      const draft = makeDraft();
-      draftRepo.findOne.mockResolvedValue(draft);
-      draftRepo.save.mockImplementation(async (d) => d as FormDraftEntity);
+      draftRepo.findOne.mockResolvedValue(makeDraft());
+      draftRepo.update.mockResolvedValue({ affected: 1 } as never);
       const service = new FormDraftsService(
         draftRepo,
         makeFormDefinitionsService(),
@@ -352,9 +377,11 @@ describe("FormDraftsService", () => {
 
       await service.abandon("my-draft");
 
-      expect(draftRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({ status: DraftStatus.ABANDONED }),
+      expect(draftRepo.update).toHaveBeenCalledWith(
+        { draftId: "my-draft" },
+        { status: DraftStatus.ABANDONED },
       );
+      expect(draftRepo.save).not.toHaveBeenCalled();
     });
 
     it("throws NotFoundException when draft is not found", async () => {

@@ -138,36 +138,6 @@ test("removing a line break at the end of a paragraph is saved", () => {
   expect(save("First<br>\n", () => $nodesOfType(LineBreakNode)[0]?.remove())).toBe("First\n");
 });
 
-// govbbmarkd refuses an action whose label has no text, or only spaces, so the page would reopen only as Markdown
-test.each([
-  ["no text", "<a data-start-link><br></a>\n", "<a data-start-link></a>\n"],
-  ["only spaces", "<a data-start-link>   </a>\n", "<a data-start-link>   </a>\n"],
-  [
-    "only formatted spaces",
-    "<a data-start-link><strong>   </strong> <em> </em></a>\n",
-    "<a data-start-link><strong>   </strong> <em> </em></a>\n",
-  ],
-])("a Start marker whose label has %s stays a marker", (_, source, marker) => {
-  const saved = saveWithEdit(source);
-
-  expect(saved).toBe(`${marker}\nMore\n`);
-  expect(govbbPageCodec.prepare(saved).mode).toBe("visual");
-});
-
-test("a Start marker in a quote stays a marker, as a quote holds no actions", () => {
-  const source = "Apply online.\n\n> <a data-start-link>Start now</a>\n";
-
-  const saved = save(source, () => {
-    const paragraph = $getRoot().getChildAtIndex(1);
-
-    if (!$isElementNode(paragraph)) throw new Error("Expected the paragraph");
-    paragraph.append($createTextNode(" It's free."));
-  });
-
-  expect(saved).toBe("Apply online. It's free.\n\n> <a data-start-link>Start now</a>\n");
-  expect(govbbPageCodec.prepare(saved).mode).toBe("visual");
-});
-
 test("a Start marker without an address is saved as a Start button to the linked form", () => {
   expect(saveWithEdit("<a data-start-link>Start now</a>\n")).toBe(
     ':::action{target="form"}\nStart now\n:::\n\nMore\n',

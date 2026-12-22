@@ -1,5 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { LessThan } from "typeorm";
+import { LessThan, Not } from "typeorm";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { DateTime } from "luxon";
 import {
@@ -74,18 +74,37 @@ export class FormDraftsService {
     if (draft.status === DraftStatus.ABANDONED) {
       throw AppError.badRequest("Cannot update an abandoned draft");
     }
-    return this.draftRepo.save({
-      ...draft,
-      ...(values !== undefined && { values: { ...draft.values, ...values } }),
+    // Atomic, status-preserving update. A whole-entity save() wrote the status
+    // column back too, so a PATCH that read `active` would resurrect a draft a
+    // concurrent DELETE had committed as `abandoned` (#4416). Instead write only
+    // the editable columns (never `status`) and guard on the row still being
+    // non-abandoned, so a DELETE that commits between the read above and this
+    // write wins: `affected === 0` means it was abandoned (or deleted) first.
+    const patch = {
+      ...(values !== undefined && {
+        values: { ...draft.values, ...values },
+      }),
       ...(lastActivePage !== undefined && { lastActivePage }),
       lastActiveAt: DateTime.utc().toJSDate(),
-    });
+    };
+    const result = await this.draftRepo.update(
+      { draftId, status: Not(DraftStatus.ABANDONED) },
+      // The jsonb `values` column doesn't fit QueryDeepPartialEntity's recursion
+      // (its members are `unknown`); cast to the method's own parameter type.
+      patch as Parameters<FormDraftRepository["update"]>[1],
+    );
+    if (!result.affected) {
+      throw AppError.badRequest("Cannot update an abandoned draft");
+    }
+    return this.findById(draftId);
   }
 
   async abandon(draftId: string): Promise<void> {
-    const draft = await this.findById(draftId);
-    draft.status = DraftStatus.ABANDONED;
-    await this.draftRepo.save(draft);
+    // Write only the status column (not a whole-entity save), so abandonment
+    // can't clobber a concurrent PATCH's values and is a clean single-column
+    // flip. findById keeps the 404 for an unknown draft.
+    await this.findById(draftId);
+    await this.draftRepo.update({ draftId }, { status: DraftStatus.ABANDONED });
   }
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)

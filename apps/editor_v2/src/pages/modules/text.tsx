@@ -29,7 +29,7 @@ import { $createLinkNode, $isLinkNode } from "@lexical/link";
 import { TextModule } from "@/editor/modules";
 import { lineHint } from "@/editor/react";
 import { isSafeContentUrl } from "@govtech-bb/govbbmarkd/content-url";
-import { isHtmlBreak } from "@govtech-bb/govbbmarkd/legacy";
+import { isHtmlBreak, parseLegacyPageStartLink } from "@govtech-bb/govbbmarkd/legacy";
 import type { MarkdownNode, PageHandler, PageModule } from "../definition";
 import { blocks, phrasing, UnsupportedPageContent } from "../markdown";
 import { registerPageBlockExit } from "../block-exit";
@@ -162,6 +162,11 @@ const text: PageHandler = {
             unsupported,
             "This quotation contains blocks that need Markdown source editing",
           );
+        // A quotation's own lines hold no blocks, so a Start marker there can't become a button
+        const start = node.children.find((child) => parseLegacyPageStartLink(child));
+
+        if (start)
+          throw new UnsupportedPageContent(start, "This Start button needs source editing");
 
         return [
           $createQuoteNode().append(...node.children.flatMap((child) => context.$import(child))),

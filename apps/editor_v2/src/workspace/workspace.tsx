@@ -12,6 +12,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ApiFailure, type EditorApi } from "../api/client";
 import {
+  contentCopiedFromQuery,
   permissionsQuery,
   serviceQuery,
   servicesQuery,
@@ -73,6 +74,10 @@ const ReviewScreen = lazyRouteComponent(loadReviews, "ReviewScreen");
 /** What someone without the editor role is told, on every screen. */
 const READ_ONLY =
   "You can read pages, categories and collections but not change them, because you don’t have the editor role. Ask an admin to give it to you.";
+
+/** What everyone is told, on every screen, where the content is a copy of another environment's. */
+const copyNotice = (source: string) =>
+  `This is a test copy of ${source}’s content. Anything you save here is replaced the next time ${source} is copied. Write real content in the ${source} editor.`;
 
 /** Why something that needs a permission is off, where they couldn't be read; the app's banner offers Try again. */
 const UNCHECKED = "We couldn’t check your permissions.";
@@ -216,6 +221,7 @@ export function ServiceWorkspace({ api, email, onSignOut, notice }: Account & { 
   const sitePageRead = useQuery({ ...pageQuery(api, sitePageId ?? ""), enabled: false });
   const sitePage = sitePageRead.data;
   const permissionsRead = useQuery(permissionsQuery(api));
+  const copiedFrom = useQuery(contentCopiedFromQuery(api)).data;
   const permissions = permissionsRead.data;
   // They couldn't be read: what needs them says so, rather than that it needs a role this person may well have
   const unchecked = !permissions && permissionsRead.errorUpdateCount > 0;
@@ -438,6 +444,11 @@ export function ServiceWorkspace({ api, email, onSignOut, notice }: Account & { 
       {error && (
         <Banner tone="error" layout="strip">
           {error}
+        </Banner>
+      )}
+      {copiedFrom && (
+        <Banner tone="warning" layout="strip">
+          {copyNotice(copiedFrom)}
         </Banner>
       )}
       {readOnly && recordsReadOnly && (

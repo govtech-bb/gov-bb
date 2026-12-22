@@ -772,6 +772,83 @@ gh variable delete CONTENT_FREEZE            # off
 
 The "Generated Files Up To Date" job (#3136) stays on: it also regenerates a v1 file (`services-index.generated.ts`) and writes only generated files, so the freeze check never trips on it, and with the markdown frozen its `estate.json` regen is a no-op. From then on `estate.json` no longer tracks the prod database; it is read only by local `SEED` and fresh imports. After the prod import, content changes go through the editor only.
 
+## Copying prod's content down (proposed, ADR 0147)
+
+Real content is written in prod. Staging and sandbox hold a copy of prod's
+content, and each copy replaces what was saved there. Two commands do it,
+both compiled into the image and run inside the live container, as the
+estate import is.
+
+**What travels:** categories, live pages, redirects and collection records,
+and the definition of a collection the target does not have. **What never
+does:** people, sessions, roles, the history, pending revisions, form recipes
+and the field list of a collection the target already has.
+
+**What a copy leaves alone:** a page or record that is in this build's seed
+data and that prod has never had. It arrived with code prod does not run
+yet, such as a new tool's page, and the report lists it under
+`kept_ahead_of_source`. Anything prod once had and no longer shows is still
+removed.
+
+1. **In prod, export.** It only reads.
+
+   ```sh
+   node dist/src/export-content.js --name prod --out /tmp/prod-content.json
+   ```
+
+   Add `--no-drafts` to leave out draft pages, which is what the deployed
+   task does, or `--public-only` to leave out every page the public cannot
+   already read. The summary line names the snapshot by a hash of its content.
+
+2. **In staging or sandbox, check, then copy.**
+
+   ```sh
+   node dist/src/import-content.js --from /tmp/prod-content.json --dry-run
+   node dist/src/import-content.js --from /tmp/prod-content.json
+   ```
+
+   `--from` also takes an https address or `s3://<bucket>/<key>`, and
+   `--out` takes `s3://<bucket>/<key>` too (and is required in production,
+   where stdout is the task's log). `?versionId=<id>` on a bucket address
+   reads an earlier snapshot, which is how a copy is undone. `--expect
+   <hash>` makes the copy refuse unless the snapshot is the one a dry run
+   reported on. The one JSON line it prints is the
+   record of the run: how many categories, pages, redirects and records it
+   created, updated, deleted and left alone, how many pending revisions it
+   removed, and anything it skipped. If a record does not fit the target's
+   collection fields, the copy is still applied and that record is left as
+   it was, but the command exits 2 so the run raises an alarm. The same
+   goes for a collection whose definition this environment will not accept.
+   A copy that would delete more than a tenth of the pages here refuses
+   unless it is given `--allow-deletes`; a dry run says when that applies. A second run of the same snapshot
+   changes nothing.
+
+`CONTENT_COPIED_FROM=prod` marks an environment as a copy. Staging and
+sandbox set it; **prod never does**. Without it `import-content` refuses, so
+a copy cannot land on prod by mistake, and with it `export-content` refuses.
+It is a guard against mistakes, not against someone who can start tasks in
+prod with their own settings or reach its database. The
+editor shows a notice on every screen where it is set.
+
+Deployed, neither command is typed by hand. Each environment has a task
+that runs it (alpha-infra `modules/api-v2-content-copy`): prod's export
+writes `s3://gov-bb-api-v2-content-snapshots-prod/snapshots/latest.json`, a
+bucket in prod that staging's and sandbox's import tasks may only read. The
+import is started from the **Copy content down** workflow
+(`.github/workflows/copy-content-down.yml`), a dry run unless "apply" is
+ticked, or by a schedule that is off until the team has watched a few runs.
+The runbook is alpha-infra `docs/runbooks/api-v2-content-copy.md`.
+
+Neither command migrates, and both refuse a database that is behind their
+build: the API migrates its own database when it starts. They read only the
+database settings and `CONTENT_COPIED_FROM` (`parseCopyConfig`), so a copy
+task holds the database secret and no other. The import gives each statement
+a minute and the whole run nine, because it holds the content tables
+against writes until it commits.
+
+Locally, `pnpm --filter @govtech-bb/api-v2 export-content` and
+`import-content` run the same commands against the database in `.env`.
+
 ## Importing collections into an existing estate (#3783)
 
 `import-estate` creates the seed's data collections (`src/seed-data/collections.ts`) only in a database it loads for the first time. `import-collections` brings a database that already has its estate up to the same seed, so a collection or record added to the seed later reaches every environment. It is compiled into the image beside `import-estate.js` and runs the same way:

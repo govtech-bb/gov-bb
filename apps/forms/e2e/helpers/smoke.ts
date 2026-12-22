@@ -48,12 +48,17 @@ const primaryButton = (page: Page) =>
  * open its landing start page (`landingStartPath`) and follow "Start now"
  * (#3008). A spec in a landing run must say where its start page is — falling
  * back to a direct visit would quietly drop the coverage the run exists for.
+ *
+ * Every form is opened with the geocoder mocked ({@link mockGeocoder}), so a
+ * spec for a form with an address lookup can't forget it and spend live
+ * provider calls on each deploy (#2572).
  */
 export async function openSmokeForm(
   page: Page,
   formId: string,
   opts: { landingStartPath?: string } = {},
 ): Promise<void> {
+  await mockGeocoder(page);
   const landingUrl = process.env.SMOKE_LANDING_URL?.trim();
   if (landingUrl) {
     if (!opts.landingStartPath) {
@@ -392,8 +397,8 @@ const MOCK_GEOCODE_PLACES: Record<
  * Answer the address lookup from {@link MOCK_GEOCODE_PLACES} instead of the
  * API's `/geocode` endpoints, which call a metered provider (Google) with a
  * daily cap. The smoke suite must never spend money or fail on someone else's
- * quota (#2679), so every spec with an address-lookup field registers this in
- * a `beforeEach`. Covers every endpoint that reaches Google:
+ * quota (#2679), so {@link openSmokeForm} registers this for every spec
+ * (#2572). Covers every endpoint that reaches Google:
  *
  * - `/geocode?q=` — suggestions. An unknown place gets none, exactly as a real
  *   lookup that finds nothing.

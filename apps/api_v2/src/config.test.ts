@@ -1,6 +1,6 @@
 import { inspect } from "node:util";
 import { describe, expect, it } from "vitest";
-import { parseConfig } from "./config";
+import { parseConfig, parseCopyConfig } from "./config";
 
 const required = {
   BETTER_AUTH_URL: "http://localhost:3020",
@@ -120,6 +120,16 @@ describe("auth configuration", () => {
     expect([undefined, "false", "0"].map(seed)).toEqual([false, false, false]);
     expect(["true", "1", "yes"].map(seed)).toEqual([true, true, true]);
   });
+  it("marks an environment as a copy only when told where it copies from", () => {
+    const copy = parseConfig({ ...required, CONTENT_COPIED_FROM: "prod" });
+    expect(copy.ok && copy.value.contentCopiedFrom).toBe("prod");
+    const written = parseConfig(required);
+    expect(written.ok && written.value.contentCopiedFrom).toBeUndefined();
+    expect(
+      parseConfig({ ...required, CONTENT_COPIED_FROM: "Prod Env" }).ok,
+    ).toBe(false);
+  });
+
   it("refuses to seed in production", () => {
     const production = {
       ...required,
@@ -284,5 +294,40 @@ describe("review notifications", () => {
     expect(!refused.ok && refused.error.fields).toEqual([
       "REVIEW_NOTIFICATIONS",
     ]);
+  });
+});
+
+describe("parseCopyConfig", () => {
+  it("needs only the database settings, so a copy task holds no other secret", () => {
+    const result = parseCopyConfig({
+      DB_HOST: "db.internal",
+      DB_PASSWORD: "p",
+      NODE_ENV: "production",
+      DB_SSL_CA: "pem",
+      CONTENT_COPIED_FROM: "prod",
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.contentCopiedFrom).toBe("prod");
+    expect(result.value.database).toMatchObject({
+      host: "db.internal",
+      production: true,
+      ca: "pem",
+    });
+    expect(result.value.database.password.reveal()).toBe("p");
+  });
+
+  it("leaves contentCopiedFrom unset where content is written", () => {
+    const result = parseCopyConfig({});
+    expect(result.ok && result.value.contentCopiedFrom).toBeUndefined();
+  });
+
+  it("names a bad setting without repeating it", () => {
+    const result = parseCopyConfig({ CONTENT_COPIED_FROM: "Not A Name" });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.fields).toEqual(["CONTENT_COPIED_FROM"]);
+    expect(result.error.message).not.toContain("Not A Name");
   });
 });
