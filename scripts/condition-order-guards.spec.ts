@@ -157,6 +157,32 @@ describe("checkConditionsTargetEarlier", () => {
     expect(checkConditionsTargetEarlier(r, "r.json")).toEqual([]);
   });
 
+  it("rejects an optionalIf on a later field that is always hidden", () => {
+    const r = recipe([
+      step("first", [
+        field("national-id", [when("optionalIf", "passport-toggle")]),
+        {
+          ref: "components/generic-text",
+          overrides: { fieldId: "passport-toggle", isHidden: true },
+        },
+      ]),
+    ]);
+    expect(checkConditionsTargetEarlier(r, "r.json")).toHaveLength(1);
+  });
+
+  it("keeps a custom component it can't resolve in its place", () => {
+    const custom = {
+      ref: "components/gov/nis-number",
+      overrides: { fieldId: "b" },
+    };
+    const a = field("a", [when("fieldConditionalOn", "b")]);
+    const later = step("second", [field("b")]);
+    const before = recipe([step("first", [custom, a]), later]);
+    const after = recipe([step("first", [a, custom]), later]);
+    expect(checkConditionsTargetEarlier(before, "r.json")).toEqual([]);
+    expect(checkConditionsTargetEarlier(after, "r.json")).toHaveLength(1);
+  });
+
   it("still checks a recipe that uses a custom component it can't resolve", () => {
     const r = recipe([
       step(

@@ -4,8 +4,9 @@
  * while the field it relaxes shows. ADR 0141 says why.
  *
  * Checked on the hydrated recipe, so fields a block expands into are in order.
- * A ref this script can't resolve (a custom component lives in the database) is
- * left out: its own conditions aren't checked, the rest of the recipe is.
+ * A ref this script can't resolve (a custom component lives in the database)
+ * keeps its place, with the field id and conditions the recipe sets on it.
+ * Anything set only in the component itself isn't seen.
  *
  * Returns human-readable error strings (empty when clean).
  */
@@ -47,8 +48,13 @@ export function checkConditionsTargetEarlier(
       ...recipe,
       steps: recipe.steps.map((step) => ({
         ...step,
-        elements: step.elements.filter((el) =>
-          getRegistryItem(el.ref, catalog),
+        elements: step.elements.map((el) =>
+          getRegistryItem(el.ref, catalog)
+            ? el
+            : {
+                ref: "components/generic-text",
+                overrides: { fieldId: el.ref, ...el.overrides },
+              },
         ),
       })),
     },
@@ -100,8 +106,9 @@ export function checkConditionsTargetEarlier(
   // answer can't be a hidden one when `el`'s optionalIf reads it.
   const showsWith = (
     el: { behaviours?: Behaviour[] },
-    target: { behaviours?: Behaviour[] },
+    target: { behaviours?: Behaviour[]; isHidden?: boolean },
   ): boolean =>
+    target.isHidden !== true &&
     visibilityOf(target).every((t) =>
       visibilityOf(el).some((own) => isDeepStrictEqual(own, t)),
     );
