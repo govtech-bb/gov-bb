@@ -180,7 +180,7 @@ const featurePages: Array<ContentPage> = Object.entries(featureMetaModules).map(
       !(meta.category && getSubcategory(meta.category, meta.subcategory))
     ) {
       throw new Error(
-        `Feature "${meta.url}" sets subcategory "${meta.subcategory}" but category "${meta.category}" does not declare it.`,
+        `Feature "${meta.url}" sets subcategory "${meta.subcategory}" but ${meta.category ? `category "${meta.category}" does not declare it` : 'sets no category'}.`,
       )
     }
     const frontmatter: Frontmatter = {

@@ -744,6 +744,64 @@ describe("migrate", () => {
     },
   );
 
+  // The revision's own category is not Work and employment, so only its
+  // `live_updated_at` ties it to the page this moves.
+  it("keeps a pending category change decidable when the bank holiday calendar leaves its category (#4010)", async () => {
+    const { db, pool, close } = await freshDb();
+    try {
+      await migrate(pool);
+      await registerEmployees(db, [TEST_EMPLOYEE]);
+      const { editing } = createTestServices(db, SELF_APPROVAL);
+      const [work] = await db
+        .insert(schema.categories)
+        .values({ slug: "work-employment", title: "Work" })
+        .returning();
+      const [business] = await db
+        .insert(schema.categories)
+        .values({ slug: "business-trade", title: "Business" })
+        .returning();
+      const live = expectOk(
+        await editing.create(
+          aPage({ url: "/bank-holiday-calendar", category_id: work?.id }),
+          TEST_EMPLOYEE,
+        ),
+      );
+      const draft = expectOk(
+        await editing.save(
+          live.id,
+          withDefaults(aPage({ ...live, category_id: business?.id })),
+          live.version,
+          TEST_EMPLOYEE,
+        ),
+      );
+      expectOk(await editing.submit(live.id, draft.version, TEST_EMPLOYEE));
+
+      await pool.query(
+        readFileSync(
+          join(MIGRATIONS_FOLDER, "0012_bank_holidays_site_page.sql"),
+          "utf8",
+        ),
+      );
+
+      const waiting =
+        expectOk(await editing.open(live.id)) ?? expect.unreachable("page");
+      expect(waiting).toMatchObject({
+        category_id: business?.id,
+        pending_revision: { status: "submitted" },
+      });
+      expect(
+        expectOk(
+          await editing.reject(live.id, "No.", waiting.version, TEST_EMPLOYEE),
+        ),
+      ).toMatchObject({
+        status: "rejected",
+        fields: { category_id: business?.id },
+      });
+    } finally {
+      await close();
+    }
+  });
+
   it("changes nothing on a database seeded since, where the calendar is already a site page (#4010)", async () => {
     const { db, pool, close } = await createTestDb();
     try {
