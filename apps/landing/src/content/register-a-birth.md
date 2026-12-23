@@ -8,7 +8,7 @@ publish_date: 2025-11-14
 
 It is a legal requirement that all births in Barbados (including stillbirths) are registered within 28 days. However, there is a grace period of 1 year. After this point, you will pay a late registration fee.
 
-Before a birth certificate can be issued, the birth must be registered. The certificate is essential for access to public services including school enrollment and certain health services.
+Before a birth certificate can be issued, the birth must be registered. The certificate is essential for access to public services including school enrolment and certain health services.
 
 ---
 
