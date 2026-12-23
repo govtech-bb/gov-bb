@@ -1497,7 +1497,13 @@ describe("FormRenderer", () => {
 
   it("clicking Submit calls form.handleSubmit and completeAndContinue when valid", async () => {
     const user = userEvent.setup();
-    mockForm.state = { isValid: true, isSubmitting: false, values: {} };
+    mockForm.state = {
+      isValid: true,
+      isSubmitting: false,
+      isSubmitted: true,
+      values: {},
+      fieldMeta: {},
+    };
     const step = makeStep("declaration");
     render(
       <FormRenderer
@@ -1566,7 +1572,13 @@ describe("FormRenderer", () => {
     // The exit-survey path: the submit handler must fire from whichever step
     // precedes submission-confirmation, not only from a `declaration` step.
     const user = userEvent.setup();
-    mockForm.state = { isValid: true, isSubmitting: false, values: {} };
+    mockForm.state = {
+      isValid: true,
+      isSubmitting: false,
+      isSubmitted: true,
+      values: {},
+      fieldMeta: {},
+    };
     const cya = makeStep("check-your-answers");
     const confirmation = makeStep("submission-confirmation");
     render(
@@ -1827,6 +1839,45 @@ describe("FormRenderer", () => {
         await submit();
 
         expect(validationErrorEvents()).toEqual([]);
+      });
+
+      it("moves on to the confirmation when the API accepted the attempt, even if a box was unticked while the request was pending", async () => {
+        // #4423: the API got the ticked box and accepted the submission.
+        // The untick later fails the box's own rule, but must not keep the
+        // applicant on the declaration with no reference.
+        nextSubmitLeaves({
+          isSubmitted: true,
+          isValid: false,
+          values: { ...nonOrganiser, [declarationConfirmed.id]: [] },
+          fieldMeta: {
+            [declarationConfirmed.id]: meta({ onDynamic: ["Tick it"] }),
+            [regulations.id]: meta({}),
+          },
+        });
+        renderDeclaration();
+
+        await submit();
+
+        expect(mockCompleteAndContinue).toHaveBeenCalledWith("declaration");
+      });
+
+      it("stays on the step when the API refused an answer with a 422", async () => {
+        // onSubmit puts the API's message on the field and returns the
+        // applicant to its step itself.
+        nextSubmitLeaves({
+          isSubmitted: true,
+          isValid: false,
+          values: nonOrganiser,
+          fieldMeta: {
+            [declarationConfirmed.id]: meta({}),
+            [regulations.id]: meta({ onServer: "Tick it" }),
+          },
+        });
+        renderDeclaration();
+
+        await submit();
+
+        expect(mockCompleteAndContinue).not.toHaveBeenCalled();
       });
 
       it("sends nothing for an error that the API put on the step after a 422", async () => {

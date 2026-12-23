@@ -1014,12 +1014,12 @@ describe('$ route subcategory gating', () => {
 
     const loader = Route.options.loader as (a: unknown) => Promise<unknown>
     const err = await loader({
-      params: { _splat: 'youth-and-community/youth-development-leadership' },
+      params: { _splat: 'about-barbados/national-symbols' },
       context: { level: 'public', serviceStatuses: [], categoryTree: STATIC },
     }).catch((e: unknown) => e)
     expect((err as { isNotFound?: boolean }).isNotFound).toBe(true)
     expect(mocks.isCategoryVisible).toHaveBeenCalledWith(
-      expect.objectContaining({ slug: 'youth-and-community' }),
+      expect.objectContaining({ slug: 'about-barbados' }),
       'public',
       new Map(),
     )
@@ -1031,11 +1031,11 @@ describe('$ route subcategory gating', () => {
 
     const loader = Route.options.loader as (a: unknown) => Promise<unknown>
     const data = (await loader({
-      params: { _splat: 'youth-and-community/youth-development-leadership' },
+      params: { _splat: 'about-barbados/national-symbols' },
       context: { level: 'preview', serviceStatuses: [], categoryTree: STATIC },
     })) as { kind: string; subcategory: { slug: string } }
     expect(data.kind).toBe('subcategory')
-    expect(data.subcategory.slug).toBe('youth-development-leadership')
+    expect(data.subcategory.slug).toBe('national-symbols')
   })
 
   it('skips the api_v2 lookup for a known subcategory URL (#2950)', async () => {
@@ -1044,7 +1044,7 @@ describe('$ route subcategory gating', () => {
 
     const loader = Route.options.loader as (a: unknown) => Promise<unknown>
     await loader({
-      params: { _splat: 'youth-and-community/youth-development-leadership' },
+      params: { _splat: 'about-barbados/national-symbols' },
       context: { level: 'public', serviceStatuses: [], categoryTree: STATIC },
     })
     expect(v2Mocks.getApiV2Page).not.toHaveBeenCalled()
@@ -1055,11 +1055,11 @@ describe('$ route subcategory gating', () => {
 
     const loader = Route.options.loader as (a: unknown) => Promise<unknown>
     await loader({
-      params: { _splat: 'youth-and-community/some-service' },
+      params: { _splat: 'about-barbados/some-service' },
       context: { level: 'public', serviceStatuses: [], categoryTree: STATIC },
     }).catch(() => undefined)
     expect(v2Mocks.getApiV2Page).toHaveBeenCalledWith({
-      data: '/youth-and-community/some-service',
+      data: '/about-barbados/some-service',
     })
   })
 })
@@ -1247,10 +1247,7 @@ describe('$ route loader in api_v2 category mode (ADR 0132)', () => {
     mocks.findPage.mockReturnValue(undefined)
 
     // A real static category and subcategory, absent from api_v2's tree.
-    for (const splat of [
-      'youth-and-community',
-      'youth-and-community/youth-development-leadership',
-    ]) {
+    for (const splat of ['about-barbados', 'about-barbados/national-symbols']) {
       // A 404, so neither the static listing nor a listing read ran.
       await expect(load(splat)).rejects.toMatchObject({ isNotFound: true })
     }
@@ -1331,15 +1328,15 @@ describe('$ route loader in api_v2 category mode (ADR 0132)', () => {
   it('labels a static page from the api_v2 tree, never the static taxonomy', async () => {
     mocks.findPage.mockReturnValue({
       ...fakePage,
-      url: 'youth-and-community/a-static-page',
+      url: 'about-barbados/a-static-page',
       frontmatter: { title: 'A static page', categories: [] },
     })
     mocks.isVisible.mockReturnValue(true)
-    const data = await load('youth-and-community/a-static-page')
-    // Youth and community is not in api_v2's tree, so it is left out.
+    const data = await load('about-barbados/a-static-page')
+    // About Barbados is not in api_v2's tree, so it is left out.
     expect(data).toHaveProperty('kind', 'page')
     expect(data).toHaveProperty('breadcrumbs', [
-      { name: 'A static page', url: '/youth-and-community/a-static-page' },
+      { name: 'A static page', url: '/about-barbados/a-static-page' },
     ])
   })
 })

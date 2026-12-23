@@ -3,8 +3,7 @@ title: "Register for the National Community Cultural Training Programme"
 description: "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme."
 stage: "alpha"
 publish_date: 2026-12-09
-category: youth-and-community
-subcategory: arts-culture
+category: youth
 visibility: preview
 service_type: digital
 form_id: cultural-training-registration-2026-2027

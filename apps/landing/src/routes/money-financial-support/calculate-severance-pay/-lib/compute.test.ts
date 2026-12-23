@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import {
   avgWeeklyFromSimple,
   calculateSeverance,
@@ -21,6 +21,23 @@ describe('completeYears', () => {
   it('returns 0 when end <= start', () => {
     expect(completeYears('2020-01-01', '2020-01-01')).toBe(0)
     expect(completeYears('2020-06-01', '2019-01-01')).toBe(0)
+  })
+
+  // #4422: the dates entered decide the count, not the device's time zone.
+  describe.each(['America/Barbados', 'UTC'])('in the %s time zone', (tz) => {
+    beforeEach(() => {
+      vi.stubEnv('TZ', tz)
+    })
+    afterEach(() => {
+      vi.unstubAllEnvs()
+    })
+
+    it('counts the second anniversary across a leap day as two years', () => {
+      expect(completeYears('2024-03-01', '2026-03-01')).toBe(2)
+    })
+    it('counts the day before the second anniversary as one year', () => {
+      expect(completeYears('2022-03-01', '2024-02-29')).toBe(1)
+    })
   })
 })
 

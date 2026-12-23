@@ -726,3 +726,84 @@ describe("SUBMIT_ERROR_CODES (#3826)", () => {
     expect(typeChecks).toBeTypeOf("function");
   });
 });
+
+describe("search box events (#3857)", () => {
+  // Never called: type-check fails if one of these stops being an error.
+  it("types search-submit's data", () => {
+    const typeChecks = () => {
+      trackEvent("search-submit", { query: "q", source: "home" });
+      // @ts-expect-error -- source is required
+      trackEvent("search-submit", { query: "q" });
+      // @ts-expect-error -- not a search-submit prop
+      trackEvent("search-submit", { query: "q", source: "home", from: "home" });
+      // @ts-expect-error -- not a search source
+      trackEvent("search-submit", { query: "q", source: "footer" });
+    };
+    expect(typeChecks).toBeTypeOf("function");
+  });
+
+  it("types search-suggestion-select's data", () => {
+    const typeChecks = () => {
+      trackEvent("search-suggestion-select", {
+        query: "pass",
+        title: "Apply for a passport",
+        href: "/apply-for-a-passport",
+        position: 1,
+        source: "home",
+      });
+      // @ts-expect-error -- href is required
+      trackEvent("search-suggestion-select", {
+        query: "pass",
+        title: "Apply for a passport",
+        position: 1,
+        source: "home",
+      });
+      // @ts-expect-error -- position is a number
+      trackEvent("search-suggestion-select", {
+        query: "pass",
+        title: "Apply for a passport",
+        href: "/apply-for-a-passport",
+        position: "1",
+        source: "home",
+      });
+      // @ts-expect-error -- not a search source
+      trackEvent("search-suggestion-select", {
+        query: "pass",
+        title: "Apply for a passport",
+        href: "/apply-for-a-passport",
+        position: 1,
+        source: "footer",
+      });
+    };
+    expect(typeChecks).toBeTypeOf("function");
+  });
+
+  it("types search-popular-select's data", () => {
+    const typeChecks = () => {
+      trackEvent("search-popular-select", {
+        query: "Financial assistance",
+        position: 2,
+        source: "home",
+      });
+      // @ts-expect-error -- position is required
+      trackEvent("search-popular-select", {
+        query: "Financial assistance",
+        source: "home",
+      });
+      // @ts-expect-error -- not a search-popular-select prop
+      trackEvent("search-popular-select", {
+        query: "Financial assistance",
+        position: 2,
+        index: 2,
+        source: "home",
+      });
+      // @ts-expect-error -- not a search source
+      trackEvent("search-popular-select", {
+        query: "Financial assistance",
+        position: 2,
+        source: "footer",
+      });
+    };
+    expect(typeChecks).toBeTypeOf("function");
+  });
+});

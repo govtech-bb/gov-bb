@@ -50,7 +50,12 @@ copy replaces.**
    with the code, as it does today.
 5. **The copy replaces the target's content.** It creates what is missing,
    updates what differs, deletes what the snapshot lacks and removes the
-   target's pending revisions, in one transaction. One kind of content is
+   target's pending revisions, in one transaction. A rejected revision goes
+   with them: left behind, the editor would show it again once the draft
+   that replaced it was removed. A collection the snapshot lacks is removed
+   with its records, unless the target build's seed defines it, so going
+   back to an earlier snapshot undoes a collection a later one brought.
+   Editors' record and collection writes wait until the copy commits. One kind of content is
    left alone: a page or record that is in the target build's seed data and
    that prod has never had. Code reaches staging before prod, so a new
    tool's page can be on staging while prod has no such page yet; deleting
@@ -66,7 +71,10 @@ copy replaces.**
    revision history with it, so a page the copy removes loses that history
    in the target. The history records each
    change as `system`, and the command prints one JSON line that is the
-   record of the run. A dry run is available.
+   record of the run. A dry run is available. It reports on the target as
+   it was when it ran: `--expect` ties a copy to the snapshot the dry run
+   read, not to the target, so anything saved in the target between the
+   two is replaced without the dry run having shown it.
 6. **One variable marks a copy.** `CONTENT_COPIED_FROM=prod` is set in
    staging and sandbox and never in prod. `import-content` refuses to run
    without it, and refuses a snapshot from anywhere else, so a copy cannot

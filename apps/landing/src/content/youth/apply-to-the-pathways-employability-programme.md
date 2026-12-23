@@ -52,10 +52,6 @@ Fill in the online application form. Your progress is saved automatically.
 Start now
 :::
 
-## More information
-
-[Read about Pathways on the Division of Youth Affairs website](https://youthaffairs.gov.bb/programme-channels/pathways/)
-
 ## How we use your information
 
 The Division of Youth Affairs, Prime Minister's Office, will use the information you provide solely for the purposes of planning, evaluating, and improving its programmes and initiatives. By completing the application form, you consent to the collection and use of your responses for these purposes. You may withdraw your consent at any time by contacting the Employability Unit. All information collected will be treated with the utmost confidentiality and used only in accordance with applicable data protection and privacy standards.
@@ -70,3 +66,7 @@ To withdraw your consent, ask to see your information or ask a question about yo
 - Email: [pathways@barbados.gov.bb](mailto:pathways@barbados.gov.bb)
 
 The Unit's staff are Ms Elizabeth Bowen (Programme Coordinator), Mrs Shemeika Williams and Mr Liam Parris-Bowen.
+
+## More information
+
+[Read about Pathways on the Division of Youth Affairs website](https://youthaffairs.gov.bb/programme-channels/pathways/)

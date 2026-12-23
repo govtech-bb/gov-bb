@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { $getRoot, type LexicalEditor } from "lexical";
+import { parseContentMarkdown } from "@govtech-bb/govbbmarkd";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { $turnLineInto } from "../../src/editor/core/turn-into";
 import { turnIntoOptions } from "../../src/editor/react/turn-into";
@@ -74,6 +75,20 @@ test("a line in a list turns the whole list into the other type", () => {
 test("lines turned into a quote together share one, and a quote's line turns back into text outside it", () => {
   expect(turn(page("One\n\nTwo\n"), "One", "Two", "page-quote")).toBe("> One\n>\n> Two\n");
   expect(turn(page("> Quoted\n"), "Quoted", "Quoted", "page-paragraph")).toBe("Quoted\n");
+});
+
+test("a muted line turned into a quote keeps its text, without HTML or the grey", () => {
+  const saved = turn(
+    page(":::muted\nSmall print\n:::\n"),
+    "Small print",
+    "Small print",
+    "page-quote",
+  );
+
+  expect(saved).toBe("> Small print\n");
+  expect(JSON.stringify(parseContentMarkdown(saved, { frontmatter: false }).root)).not.toContain(
+    '"type":"html"',
+  );
 });
 
 test("a line in a Notice turns where it is, inside the Notice", () => {
