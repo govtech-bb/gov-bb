@@ -150,7 +150,7 @@ describe("saving a page", () => {
         errors: [
           {
             field: "body_markdown",
-            message: expect.stringMatching(/^Line 2, column 1: .*needs a title/),
+            message: expect.stringMatching(/^Line 8, column 1: .*needs a title/),
           },
         ],
       },
@@ -162,6 +162,36 @@ describe("saving a page", () => {
       preparePageSave(
         { page: kept, markdown: pageToMarkdown(kept, []) },
         pageToMarkdown(kept, []),
+        [],
+      ).ok,
+    ).toBe(true);
+  });
+
+  it("refuses a changed body holding HTML on the line that holds it, but saves an unchanged legacy body", () => {
+    const withHtml = "First line\n\nSecond line<br>";
+
+    expect(
+      preparePageSave(base, pageToMarkdown({ ...page, body_markdown: withHtml }, []), []),
+    ).toEqual({
+      ok: false,
+      outcome: {
+        kind: "invalid",
+        errors: [
+          {
+            field: "body_markdown",
+            message:
+              "Line 8, column 12: GovBB Markdown: Markdown can't contain HTML. Use a block instead.",
+          },
+        ],
+      },
+    });
+
+    // The editor leaves an unchanged legacy body to the API, which keeps a draft saveable
+    const legacy = { ...page, body_markdown: withHtml };
+    expect(
+      preparePageSave(
+        { page: legacy, markdown: pageToMarkdown(legacy, []) },
+        pageToMarkdown({ ...legacy, title: "Renamed" }, []),
         [],
       ).ok,
     ).toBe(true);
