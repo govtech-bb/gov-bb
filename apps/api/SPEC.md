@@ -83,8 +83,8 @@ Status lookup semantics:
 
 | Method | Path | Description |
 |---|---|---|
-| `POST` | `/payments/ezpay/webhook` | EzPay server-to-server callback. Verified by HMAC signature (`X-EzPay-Signature` header, over the raw request body) when `EZPAY_WEBHOOK_VERIFY_SIGNATURE=true`: a missing or wrong signature is refused with `403` and never reaches payment confirmation. Otherwise always returns `200 { acknowledged: true }` to avoid EzPay retry storms; failure modes are logged. A callback whose `_reference` is missing or not a UUID is acknowledged and changes nothing. The route is exempt from rate limiting because throttling EzPay's retries would drop legitimate callbacks. |
-| `GET` | `/payments/ezpay/redirect` | EzPay post-payment **return redirect** (browser GET, configured merchant-side as the return URL). EzPay appends `rid` (our payment reference), `tx` (transaction number) and `payment_status`. Confirms the payment via the same verify-and-finalise core as the webhook — so a return alone is enough to finalise and send emails even if the webhook isn't configured — then `302`-redirects the citizen to the form's confirmation page (`${FORMS_BASE_URL}/forms/<formId>/?step=submission-confirmation&payment=success\|failed`). Confirmation is idempotent with the webhook, and a payment that is already finalised is not checked with EzPay again unless the call carries a transaction we haven't recorded; errors never block the citizen (logged, redirect proceeds). Exempt from rate limiting. |
+| `POST` | `/payments/ezpay/webhook` | EzPay server-to-server callback. Verified by HMAC signature (`X-EzPay-Signature` header, over the raw request body) when `EZPAY_WEBHOOK_VERIFY_SIGNATURE=true`: a missing or wrong signature is refused with `403` and never reaches payment confirmation. Otherwise always returns `200 { acknowledged: true }` to avoid EzPay retry storms; failure modes are logged. A callback whose `_reference` is missing or not a UUID is acknowledged and changes nothing. The route has its own rate limit (§6.2), well above the default so that EzPay's retries aren't dropped. |
+| `GET` | `/payments/ezpay/redirect` | EzPay post-payment **return redirect** (browser GET, configured merchant-side as the return URL). EzPay appends `rid` (our payment reference), `tx` (transaction number) and `payment_status`. Confirms the payment via the same verify-and-finalise core as the webhook — so a return alone is enough to finalise and send emails even if the webhook isn't configured — then `302`-redirects the citizen to the form's confirmation page (`${FORMS_BASE_URL}/forms/<formId>/?step=submission-confirmation&payment=success\|failed`). Confirmation is idempotent with the webhook, and a payment that is already finalised is not checked with EzPay again unless the call carries a transaction we haven't recorded or have only seen as initiated; errors never block the citizen (logged, redirect proceeds). Has its own rate limit (§6.2). |
 
 ---
 
@@ -195,13 +195,14 @@ Three tiers configured globally (`short`/`medium`/`long`) and tuned per controll
 | `POST /submissions` | 3 / 10 s | 10 / 60 s | 50 / 1 h |
 | `GET /submissions/:reference/status` | (default) | (default) | (default) |
 | `GET /submissions/:reference/status` with a valid `X-Chat-Caller-Token` | 50 / 10 s | 300 / 60 s | 3000 / 1 h |
-| `/health`, `/payments/ezpay/webhook`, `/payments/ezpay/redirect`, `POST /journey` | bypassed | bypassed | bypassed |
+| `/payments/ezpay/webhook`, `/payments/ezpay/redirect` (each) | 20 / 10 s | 120 / 60 s | (default) |
+| `/health`, `POST /journey` | bypassed | bypassed | bypassed |
 
 The status lookup is on the global default per IP, except for the chat (#3623). Every chat lookup comes from the chat's server, so per IP the whole chat would share one client's limit. A lookup carrying `X-Chat-Caller-Token` equal to `CHAT_CALLER_TOKEN` is counted on one counter for the whole chat, whatever address it comes from, with the higher limits above. A missing or wrong token is limited per IP, on the same counter as before. The chat limits each of its own users itself (govtech-bb/govbb-chatbot#173). The rule is on this route only (`chat-caller-throttle.ts`), so the token raises no other limit. Unset `CHAT_CALLER_TOKEN` ⇒ nobody gets the chat limit.
 
 A route that bypasses the throttle uses `@SkipThrottle(ALL_THROTTLERS)` (`common/throttlers.ts`). A bare `@SkipThrottle()` skips only a bucket called `default`, which the API doesn't have, so the route is still limited (#3024). `/health/ready` is on the default: it queries the database.
 
-The counters are per-process and in-memory, so with N tasks a client can get up to N× these limits. The AWS WAF limits per IP across tasks, but its rate rules (alpha-infra) cover only named paths: `POST /journey`, the status lookup and, in sandbox, the draft-archive admin route. Every other route has only this throttle.
+The counters are per-process and in-memory, so with N tasks a client can get up to N× these limits. The AWS WAF limits per IP across tasks, but its rate rules (alpha-infra) cover only named paths: `POST /journey`, the status lookup and, in sandbox, the draft-archive admin route. Every other route has only this throttle, except `/health`, which has no rate limit.
 
 ### 6.3 Observability
 - OpenTelemetry SDK boots in `tracing.ts` (must be imported first in `main.ts`).

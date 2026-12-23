@@ -25,7 +25,8 @@ export class JourneyController {
   // per-citizen limit here is possible; adding one is a separate decision. Abuse is bounded by
   // the 64 KB text / 1 MB JSON body limits (main.ts) and 25 events per request
   // (schema).
-  // The per-client-IP limit is a WAF rule (alpha-infra#724).
+  // The per-client-IP limit is a WAF rule (alpha-infra#724 for sandbox,
+  // alpha-infra#727 for staging and prod).
   @SkipThrottle(ALL_THROTTLERS)
   @ApiOperation({
     summary:

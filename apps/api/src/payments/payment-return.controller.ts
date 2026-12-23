@@ -1,8 +1,8 @@
 import { Controller, Get, Logger, Query, Redirect } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { ApiTags } from "@nestjs/swagger";
-import { SkipThrottle } from "@nestjs/throttler";
-import { ALL_THROTTLERS } from "@/common/throttlers";
+import { Throttle } from "@nestjs/throttler";
+import { EZPAY_ROUTE_THROTTLE } from "./ezpay-throttle";
 import {
   PaymentConfirmationOutcome,
   PaymentWebhookService,
@@ -17,12 +17,12 @@ import {
  * and then 302-redirects the citizen to the form's confirmation page with the
  * resolved outcome. The return URL is configured merchant-side at EzPay.
  *
- * Exempt from throttling for the same reason as the webhook: a citizen returning
- * from payment must never be rate-limited off their own receipt.
+ * Limited well above the global default: a citizen returning from payment must
+ * not be rate-limited off their own receipt.
  */
 @ApiTags("Payments")
 @Controller("payments/ezpay")
-@SkipThrottle(ALL_THROTTLERS)
+@Throttle(EZPAY_ROUTE_THROTTLE)
 export class PaymentReturnController {
   private readonly logger = new Logger(PaymentReturnController.name);
 

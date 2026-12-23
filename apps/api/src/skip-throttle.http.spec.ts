@@ -25,12 +25,11 @@ class LimitedController {
 }
 
 /**
- * The routes SPEC §6.2 lists as bypassing the throttle, through the real
- * ThrottlerGuard and the API's own limits (#3024). A bare @SkipThrottle() skips
- * only a bucket called "default", which the API doesn't have, so these routes
- * carried the decorator and were throttled anyway.
+ * The routes that once carried a bare @SkipThrottle(), through the real
+ * ThrottlerGuard and the API's own limits (#3024). It skips only a bucket called
+ * "default", which the API doesn't have, so they were throttled anyway.
  */
-describe("routes that skip the throttle", () => {
+describe("health, payment and journey throttling", () => {
   let app: INestApplication;
 
   beforeAll(async () => {
@@ -67,9 +66,13 @@ describe("routes that skip the throttle", () => {
   });
 
   /** The responses to requests made one after another from one address. */
-  async function send(method: "get" | "post", path: string) {
+  async function send(
+    method: "get" | "post",
+    path: string,
+    count = PAST_THE_LIMIT,
+  ) {
     const responses: request.Response[] = [];
-    for (let i = 0; i < PAST_THE_LIMIT; i++) {
+    for (let i = 0; i < count; i++) {
       const req = request(app.getHttpServer())[method](path);
       responses.push(await (method === "post" ? req.send({}) : req));
     }
@@ -78,8 +81,6 @@ describe("routes that skip the throttle", () => {
 
   it.each([
     ["get", "/health", 200],
-    ["post", "/payments/ezpay/webhook", 200],
-    ["get", "/payments/ezpay/redirect?rid=pay-ref-1", 302],
     ["post", "/journey", 204],
   ] as const)("%s %s is never refused", async (method, path, status) => {
     const responses = await send(method, path);
@@ -95,6 +96,23 @@ describe("routes that skip the throttle", () => {
       ),
     ).toEqual([]);
   });
+
+  // Public, and each call can reach EzPay, so they are limited, but well above
+  // what a payer reloading their receipt or EzPay retrying needs.
+  it.each([
+    ["post", "/payments/ezpay/webhook", 200],
+    ["get", "/payments/ezpay/redirect?rid=pay-ref-1", 302],
+  ] as const)(
+    "%s %s has its own higher limit",
+    async (method, path, status) => {
+      const responses = await send(method, path, 21);
+
+      expect(responses.map((r) => r.status)).toEqual([
+        ...Array(20).fill(status),
+        429,
+      ]);
+    },
+  );
 
   // Without "/limited", the cases above would pass with no throttle running at
   // all. "/health/ready" queries the database, so it keeps the limit.
