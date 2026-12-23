@@ -31,7 +31,7 @@ let mapStatus = "LOADED";
 let clickAt: [number, number] = [13.1, -59.6];
 let mapProps: Record<string, unknown> = {};
 let dragPinTo: (lat: number, lng: number) => void = () => {};
-let startDrag: () => void = () => {};
+let startDrag: (lat: number, lng: number) => void = () => {};
 vi.mock("@vis.gl/react-google-maps", () => ({
   APILoadingStatus: { LOADED: "LOADED", FAILED: "FAILED" },
   APIProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -68,11 +68,12 @@ vi.mock("@vis.gl/react-google-maps", () => ({
     ref,
   }: {
     onDragEnd: (event: unknown) => void;
-    onDragStart: () => void;
+    onDragStart: (event: unknown) => void;
     onKeyDown: (event: KeyboardEvent) => void;
     ref: (element: HTMLElement | null) => void;
   }) => {
-    startDrag = onDragStart;
+    startDrag = (lat, lng) =>
+      onDragStart({ latLng: { lat: () => lat, lng: () => lng } });
     dragPinTo = (lat, lng) =>
       onDragEnd({ latLng: { lat: () => lat, lng: () => lng } });
     return (
@@ -1026,7 +1027,7 @@ describe("AddressLookupField", () => {
       const pin = await openMap();
       pin.focus();
 
-      act(() => startDrag());
+      act(() => startDrag(13.19, -59.54));
       await userEvent.keyboard("{ArrowUp}");
       expect(coordinate()).toBe("");
       act(() => dragPinTo(13.2, -59.5));
@@ -1034,6 +1035,16 @@ describe("AddressLookupField", () => {
 
       await userEvent.keyboard("{ArrowUp}");
       expect(coordinate()).toBe("13.200500,-59.500000");
+    });
+
+    // Escape ends Google's keyboard drag where it started.
+    it("places no pin when a drag is cancelled", async () => {
+      await openMap();
+
+      act(() => startDrag(13.19, -59.54));
+      act(() => dragPinTo(13.19, -59.54));
+
+      expect(coordinate()).toBe("");
     });
 
     it("keeps a pin clicked off the island on the island", async () => {

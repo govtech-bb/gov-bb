@@ -7,7 +7,7 @@ import {
   useApiLoadingStatus,
 } from "@vis.gl/react-google-maps";
 import type { JSX } from "react";
-import { useCallback, useRef, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import {
   GOOGLE_MAPS_API_KEY,
   GOOGLE_MAPS_MAP_ID,
@@ -95,7 +95,12 @@ export default function LocationPinMap(props: PinMapProps): JSX.Element {
 function PinMap({ value, onChange, describedBy }: PinMapProps): JSX.Element {
   const status = useApiLoadingStatus();
   const marker = useRef<google.maps.marker.AdvancedMarkerElement>(null);
-  const position = value ? { lat: value[0], lng: value[1] } : CENTRE;
+  // The same object until the pin moves: the marker writes its position again
+  // whenever this changes, which would pull back a pin being dragged.
+  const position = useMemo(
+    () => (value ? { lat: value[0], lng: value[1] } : CENTRE),
+    [value],
+  );
 
   const place = (lat: number, lon: number) => {
     const [clampedLat, clampedLon] = clampToBarbados(lat, lon);
@@ -124,10 +129,11 @@ function PinMap({ value, onChange, describedBy }: PinMapProps): JSX.Element {
   );
   // Google has its own keyboard drag (Alt + Enter, then the arrows). While it
   // runs, the arrows are Google's, and the pin is placed when the drag ends.
-  const dragging = useRef(false);
+  // Where the drag started, while one runs.
+  const dragStart = useRef<[number, number] | null>(null);
   const nudge = (keyEvent: KeyboardEvent) => {
     const step = NUDGE[keyEvent.key];
-    if (!step || dragging.current) return;
+    if (!step || dragStart.current) return;
     keyEvent.preventDefault();
     keyEvent.stopPropagation();
     place(position.lat + step[0], position.lng + step[1]);
@@ -159,11 +165,19 @@ function PinMap({ value, onChange, describedBy }: PinMapProps): JSX.Element {
       <AdvancedMarker
         draggable
         onDragEnd={(event) => {
-          dragging.current = false;
-          if (event.latLng) place(event.latLng.lat(), event.latLng.lng());
+          const start = dragStart.current;
+          dragStart.current = null;
+          if (!event.latLng) return;
+          const [lat, lon] = [event.latLng.lat(), event.latLng.lng()];
+          // A drag cancelled with Escape ends where it started. Before a pin
+          // is placed, that is the centre of the island: not an address.
+          if (start && start[0] === lat && start[1] === lon) return;
+          place(lat, lon);
         }}
-        onDragStart={() => {
-          dragging.current = true;
+        onDragStart={(event) => {
+          dragStart.current = event.latLng
+            ? [event.latLng.lat(), event.latLng.lng()]
+            : [position.lat, position.lng];
         }}
         onKeyDown={nudge}
         position={position}
