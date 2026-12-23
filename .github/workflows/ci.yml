@@ -676,11 +676,12 @@ jobs:
       # The upload-cleanup reference query (#4104) is a raw jsonb `?|` lookup
       # backed by a GIN index. Its unit tests mock the DB; this runs the real
       # query against the Postgres service to prove the index is used and that
-      # node-pg round-trips the parameterised `?|` (#4156). DB-gated, so the unit
-      # run above (no DB_HOST) skips it and only this step runs it for real.
-      # The status lookup's look-alike matching (#3601) is a SQL expression on a
-      # unique index, so its spec runs here for the same reason. So does the
-      # survey responses' (#4022): one row, completed once, is up to the database.
+      # node-pg round-trips the parameterised `?|` (#4156). It also runs the status
+      # lookup's look-alike matching (#3601, a SQL expression on a unique index),
+      # the survey responses' completed-once check (#4022), and the email
+      # redelivery guard's query `hasSuccessfulSend` (#4433), which the
+      # processor's unit tests stub. DB-gated, so the unit run above (no DB_HOST)
+      # skips them and only this step runs them for real.
       - name: Run api database integration specs
         id: upload-cleanup-itest
         # Skip only when the unit tests never started (install / set-shas failed).
@@ -698,7 +699,7 @@ jobs:
           found=0
           jq -e 'index("api") != null' <<<"$affected" > /dev/null || found=$?
           if [ "$found" -eq 1 ]; then
-            echo "api is not affected; skipping the database integration specs."
+            echo "api is not affected; skipping the api integration specs."
             exit 0
           fi
           [ "$found" -eq 0 ] || exit "$found"
@@ -706,6 +707,7 @@ jobs:
             src/jobs/upload-cleanup.integration.spec.ts \
             src/forms/submissions/status/submission-status.integration.spec.ts \
             src/forms/survey-responses/survey-responses.integration.spec.ts \
+            src/forms/submissions/notification-log.integration.spec.ts \
             --coverage.enabled=false
 
       # The form recipes chain (#3216): api v1's spec against a built api_v2

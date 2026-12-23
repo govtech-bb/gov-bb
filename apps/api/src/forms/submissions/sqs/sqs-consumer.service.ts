@@ -288,8 +288,10 @@ export class SqsConsumerService
     // below maxReceiveCount SQS redelivers the un-deleted message and the
     // processor reruns; ON the terminal attempt the un-deleted message instead
     // dead-letters even though it was already processed — so redriving it would
-    // resend an accepted dispatch. (The rerun/redrive resend is a pre-existing
-    // idempotency gap tracked separately.)
+    // resend an accepted dispatch. The email processor now skips an entry it
+    // has already sent (#4433), so a rerun or redrive does not resend an email;
+    // the other processors have no such guard, so the operator text below still
+    // applies to them.
     try {
       await this.deleteMessage(queueUrl, message.ReceiptHandle!);
       this.logger.log(

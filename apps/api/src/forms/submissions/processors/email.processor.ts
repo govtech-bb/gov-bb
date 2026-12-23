@@ -118,8 +118,14 @@ export class EmailProcessor implements ISubmissionProcessor {
 
     // Idempotency (#4433): SQS is at-least-once, so a redelivered message (e.g.
     // after a successful send whose queue-delete failed, #4429, or a
-    // visibility-timeout lapse under load) must not resend. Skip if this exact
-    // entry already recorded a successful send.
+    // visibility-timeout lapse after the first attempt has recorded its send)
+    // must not resend. Skip if this exact entry already recorded a successful
+    // send.
+    //
+    // Unlike record(), this read is NOT best-effort: if it fails, process()
+    // throws, nothing is sent and SQS retries. That fails closed on purpose,
+    // because a resend is the bug this guards against. Don't wrap it in a
+    // try/catch that sends anyway.
     if (
       await this.notificationLog.hasSuccessfulSend(payload.submissionId, index)
     ) {
