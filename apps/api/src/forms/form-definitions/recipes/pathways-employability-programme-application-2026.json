@@ -124,7 +124,7 @@
           }
         },
         {
-          "ref": "components/generic-select",
+          "ref": "components/generic-radio",
           "overrides": {
             "fieldId": "applicant-gender",
             "label": "Gender",
@@ -176,6 +176,58 @@
           }
         },
         {
+          "ref": "components/marital-status",
+          "overrides": {
+            "fieldId": "applicant-marital-status",
+            "label": "Marital status",
+            "options": [
+              {
+                "label": "Single",
+                "value": "single"
+              },
+              {
+                "label": "Married",
+                "value": "married"
+              },
+              {
+                "label": "Divorced",
+                "value": "divorced"
+              },
+              {
+                "label": "Widowed",
+                "value": "widowed"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": true,
+                "error": "Marital status is required"
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/generic-text",
+          "overrides": {
+            "fieldId": "applicant-religion",
+            "label": "Religion",
+            "validations": {
+              "required": {
+                "value": false
+              }
+            },
+            "ui": {
+              "width": "medium"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "Your identity numbers",
+      "stepId": "identity-numbers",
+      "elements": [
+        {
           "ref": "components/national-id-number",
           "overrides": {
             "fieldId": "national-registration-number",
@@ -185,13 +237,13 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Barbados National Identification (ID) number is required"
+                "error": "Barbados National Identification (ID) number is required. If you do not have one, select 'Use passport number instead'"
               }
             },
             "behaviours": [
               {
                 "type": "optionalIf",
-                "targetStepId": "demographic-information",
+                "targetStepId": "identity-numbers",
                 "targetFieldId": "passport-toggle",
                 "operator": "equal",
                 "value": true
@@ -204,7 +256,7 @@
           "overrides": {
             "fieldId": "passport-toggle",
             "label": "Use passport number instead",
-            "hint": "If you don't have a Barbados National Identification (ID) number, you can use your passport number instead."
+            "hint": "If you do not have a Barbados National Identification (ID) number, you can use your passport number instead."
           }
         },
         {
@@ -228,7 +280,7 @@
             "behaviours": [
               {
                 "type": "fieldConditionalOn",
-                "targetStepId": "demographic-information",
+                "targetStepId": "identity-numbers",
                 "targetFieldId": "passport-toggle",
                 "operator": "equal",
                 "value": true
@@ -241,7 +293,7 @@
           "overrides": {
             "fieldId": "tamis-nis-notice",
             "variant": "text",
-            "content": "You must give your TAMIS and National Insurance numbers before the programme starts. If you do not have them yet, leave them blank. The Employability Unit can help you get them."
+            "content": "If you have a TAMIS number or National Insurance number, enter them here. If you do not have them, or cannot find them now, leave them blank. You can get them during the programme, and the Employability Unit can help you."
           }
         },
         {
@@ -249,7 +301,7 @@
           "overrides": {
             "fieldId": "applicant-tamis-number",
             "label": "TAMIS number",
-            "hint": "Your tax number from the Barbados Revenue Authority (BRA)",
+            "hint": "Your tax number from the Barbados Revenue Authority",
             "ui": {
               "width": "medium"
             },
@@ -272,7 +324,13 @@
               }
             }
           }
-        },
+        }
+      ]
+    },
+    {
+      "title": "Where you were born and your nationality",
+      "stepId": "birth-and-nationality",
+      "elements": [
         {
           "ref": "components/country",
           "overrides": {
@@ -300,7 +358,7 @@
             "behaviours": [
               {
                 "type": "fieldConditionalOn",
-                "targetStepId": "demographic-information",
+                "targetStepId": "birth-and-nationality",
                 "targetFieldId": "country-of-birth",
                 "operator": "equal",
                 "value": "other"
@@ -361,58 +419,12 @@
             "behaviours": [
               {
                 "type": "fieldConditionalOn",
-                "targetStepId": "demographic-information",
+                "targetStepId": "birth-and-nationality",
                 "targetFieldId": "applicant-nationality",
                 "operator": "equal",
                 "value": "other"
               }
             ]
-          }
-        },
-        {
-          "ref": "components/marital-status",
-          "overrides": {
-            "fieldId": "applicant-marital-status",
-            "label": "Marital status",
-            "options": [
-              {
-                "label": "Single",
-                "value": "single"
-              },
-              {
-                "label": "Married",
-                "value": "married"
-              },
-              {
-                "label": "Divorced",
-                "value": "divorced"
-              },
-              {
-                "label": "Widowed",
-                "value": "widowed"
-              }
-            ],
-            "validations": {
-              "required": {
-                "value": true,
-                "error": "Marital status is required"
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/generic-text",
-          "overrides": {
-            "fieldId": "applicant-religion",
-            "label": "Religion",
-            "validations": {
-              "required": {
-                "value": false
-              }
-            },
-            "ui": {
-              "width": "medium"
-            }
           }
         }
       ]
@@ -423,14 +435,14 @@
       "behaviours": [
         {
           "type": "stepConditionalOn",
-          "targetStepId": "demographic-information",
+          "targetStepId": "birth-and-nationality",
           "targetFieldId": "applicant-nationality",
           "operator": "exists",
           "value": true
         },
         {
           "type": "stepConditionalOn",
-          "targetStepId": "demographic-information",
+          "targetStepId": "birth-and-nationality",
           "targetFieldId": "applicant-nationality",
           "operator": "notEqual",
           "value": "barbadian"
@@ -558,7 +570,8 @@
                 "value": true,
                 "error": "Telephone number is required"
               }
-            }
+            },
+            "hint": "We will call you on this number about a screening interview. For example, 421-1234 for a Barbados number or +1 876 210 1234 for a number outside Barbados."
           }
         },
         {
@@ -652,7 +665,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "What you are doing is required"
+                "error": "Description of what you are doing at the moment is required"
               }
             },
             "behaviours": [
@@ -667,7 +680,13 @@
               }
             ]
           }
-        },
+        }
+      ]
+    },
+    {
+      "title": "Do you have an active bank or credit union account?",
+      "stepId": "bank-account",
+      "elements": [
         {
           "ref": "components/generic-radio",
           "overrides": {
@@ -689,7 +708,10 @@
                 "error": "Select yes if you have an active bank or credit union account"
               }
             },
-            "hint": "Your stipend is paid into a bank or credit union account. If you do not have one now, you will need to get one before you can receive the stipend."
+            "hint": "Your stipend is paid into a bank or credit union account. If you do not have one now, you will need to get one before you can receive the stipend.",
+            "ui": {
+              "hideLabel": true
+            }
           }
         }
       ]
@@ -737,7 +759,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "Subject or name is required"
+                "error": "Qualification subject or name is required"
               }
             }
           }
@@ -807,7 +829,7 @@
         {
           "type": "repeatable",
           "min": 1,
-          "max": 10,
+          "max": 20,
           "addAnotherLabel": "Do you want to add another qualification?",
           "instanceLabel": "Qualification"
         },
@@ -1311,13 +1333,12 @@
       "stepId": "additional-information",
       "elements": [
         {
-          "ref": "components/generic-select",
+          "ref": "components/generic-radio",
           "overrides": {
             "fieldId": "heard-about-pathways",
             "label": "How did you hear about Pathways?",
             "ui": {
-              "hideLabel": true,
-              "width": "medium"
+              "hideLabel": true
             },
             "options": [
               {
@@ -1369,7 +1390,7 @@
             "validations": {
               "required": {
                 "value": true,
-                "error": "How you heard about it is required"
+                "error": "Description of how you heard about Pathways is required"
               }
             },
             "behaviours": [
@@ -1452,13 +1473,13 @@
       "title": "Application submitted",
       "stepId": "submission-confirmation",
       "elements": [],
-      "markdownContent": "We have sent you a confirmation email.\n\n## What happens next\n\nIf you are selected, an officer from the Employability Unit will call you to arrange a screening interview. This is to check the programme is right for you. You do not need to bring any documents.\n\nInterviews take place before the programme starts. If you are accepted, an officer will call you to let you know.\n\nMake sure you can be reached on the telephone number you gave us.\n\n## If you need help\n\nContact the Employability Unit:\n\n- Telephone: (246) 535-3863\n- Email: pathways@barbados.gov.bb\n\nHave your reference number ready when you contact them."
+      "markdownContent": "## What happens next\n\nPathways runs once a year.\n\nIf you are selected, an officer from the Employability Unit will call you to arrange a screening interview. This is to check the programme is right for you. You do not need to bring any documents.\n\nInterviews take place before the programme starts. If you are accepted, an officer will call you to let you know.\n\nMake sure you can be reached on the telephone number you gave us.\n\n## If you need help\n\nContact the Employability Unit:\n\n- Telephone: (246) 535-3863\n- Email: pathways@barbados.gov.bb\n\nHave your reference number ready when you contact them."
     }
   ],
   "title": "Apply for the Pathways Employability Programme",
   "formId": "pathways-employability-programme-application-2026",
   "createdAt": "2026-01-01T00:00:00Z",
-  "updatedAt": "2026-12-18T11:16:54.000Z",
+  "updatedAt": "2026-12-22T14:53:23.000Z",
   "processors": [
     {
       "type": "email",
