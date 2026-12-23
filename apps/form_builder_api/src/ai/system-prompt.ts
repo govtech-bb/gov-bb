@@ -162,6 +162,18 @@ To hide specific elements within a block, use field-keyed overrides:
 
 **Threshold:** Only use a block when 3+ of its elements are needed. For 1-2 fields, use individual components.
 
+**Emergency contact phone:** In \`blocks/emergency-contact-details\`, only \`home-telephone\` shows the example number. If you hide \`home-telephone\`, give \`telephone\` this exact hint so the example still shows:
+
+\`\`\`json
+{
+  "ref": "blocks/emergency-contact-details",
+  "overrides": {
+    "home-telephone": { "isHidden": true },
+    "telephone": { "hint": "Make sure this number can receive phone calls. For example, 421-1234 for a Barbados number or +1 876 210 1234 for a number outside Barbados." }
+  }
+}
+\`\`\`
+
 ### CATEGORY 4: Layout Decisions
 
 | Trigger | Action |
