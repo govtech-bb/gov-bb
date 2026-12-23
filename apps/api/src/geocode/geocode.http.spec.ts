@@ -52,7 +52,7 @@ const POLYCLINIC = "/geocode/polyclinic?lat=13.0969&lon=-59.6145";
  * The per-IP throttle is left out unless a test asks for it, so it can't stop
  * a test before the token budget does.
  */
-describe("geocode token", () => {
+describe("geocode routes", () => {
   let app: INestApplication;
 
   async function start(
@@ -179,6 +179,12 @@ describe("geocode token", () => {
         .expect(200);
     });
 
+    it("is 404 for a point no polyclinic serves", async () => {
+      await request(app.getHttpServer())
+        .get("/geocode/polyclinic?lat=13.1&lon=-59.8")
+        .expect(404);
+    });
+
     it("answers the polyclinic lookup without a token: it calls no paid provider", async () => {
       const res = await request(app.getHttpServer())
         .get(POLYCLINIC)
@@ -202,15 +208,15 @@ describe("geocode token", () => {
     );
   });
 
-  it("limits token requests from one address more tightly than searches", async () => {
+  it("stops token requests from one address after 5 in 10 seconds", async () => {
     await start(SECRET, { throttle: true });
     const statuses: number[] = [];
 
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       const res = await request(app.getHttpServer()).post("/geocode/token");
       statuses.push(res.status);
     }
 
-    expect(statuses).toEqual([201, 201, 201, 429]);
+    expect(statuses).toEqual([201, 201, 201, 201, 201, 429]);
   });
 });

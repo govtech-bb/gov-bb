@@ -22,6 +22,7 @@ beforeAll(() =>
   }),
 );
 afterEach(() => {
+  vi.useRealTimers();
   server.resetHandlers();
   expect(unexpected.splice(0)).toEqual([]);
 });
@@ -150,21 +151,30 @@ describe("geocode client token", () => {
     expect(issued.count).toBe(1);
   });
 
-  it("asks for a token again after the token request fails", async () => {
-    let fail = true;
+  it("waits before asking for a token again after the token request fails", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    let asked = 0;
+    let refuse = true;
     server.use(
-      http.post(`${API}/geocode/token`, () =>
-        fail
-          ? HttpResponse.json({}, { status: 503 })
-          : HttpResponse.json({ token: "tok-1" }, { status: 201 }),
-      ),
+      http.post(`${API}/geocode/token`, () => {
+        asked++;
+        return refuse
+          ? HttpResponse.json({}, { status: 429 })
+          : HttpResponse.json({ token: "tok-1" }, { status: 201 });
+      }),
       ...geocoder((t) => t === "tok-1").handlers,
     );
     const client = await loadClient();
 
     await expect(client.searchAddresses("broad street")).rejects.toThrow();
-    fail = false;
+    refuse = false;
+    // Typing on straight away does not ask again.
+    await expect(client.searchAddresses("broad street")).rejects.toThrow();
+    expect(asked).toBe(1);
+
+    vi.setSystemTime(Date.now() + 30_000);
     expect(await client.searchAddresses("broad street")).toEqual([SUGGESTION]);
+    expect(asked).toBe(2);
   });
 
   // No token handler here: asking for one would fail the test.

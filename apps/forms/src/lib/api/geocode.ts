@@ -62,7 +62,15 @@ export const placeBeingLocated = (fieldId: string): Promise<void> | undefined =>
 // only. Null while the API issues none (its signing secret is unset).
 let geocodeToken: Promise<string | null> | undefined;
 
+// After a failed token request, wait this long before asking again, so a
+// refused request (429: too many from this address) is not repeated on every
+// typing pause. Lookups fail in the meantime, and the field offers the map pin.
+const TOKEN_RETRY_MS = 30_000;
+let tokenRetryAt = 0;
+
 function currentToken(): Promise<string | null> {
+  if (!geocodeToken && Date.now() < tokenRetryAt)
+    return Promise.reject(new Error("geocode token request failed recently"));
   geocodeToken ??= fetch(`${API_URL}/geocode/token`, { method: "POST" })
     .then(async (res) => {
       if (!res.ok)
@@ -71,6 +79,7 @@ function currentToken(): Promise<string | null> {
     })
     .catch((error: unknown) => {
       geocodeToken = undefined;
+      tokenRetryAt = Date.now() + TOKEN_RETRY_MS;
       throw error;
     });
   return geocodeToken;

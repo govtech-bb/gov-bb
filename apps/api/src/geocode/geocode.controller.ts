@@ -36,11 +36,12 @@ export class GeocodeController {
    * `POST /geocode/token` — a token for the routes that call Google (#3091).
    * `{ token: null }` while GEOCODE_TOKEN_SECRET is unset: those routes then
    * need none. A form needs one token per visit, so this is limited per IP
-   * well below the searches.
+   * well below the searches, but not so low that many applicants behind one
+   * address (carrier or office NAT) can't each get one.
    */
   @Throttle({
-    short: { limit: 3, ttl: 10_000 },
-    medium: { limit: 10, ttl: 60_000 },
+    short: { limit: 5, ttl: 10_000 },
+    medium: { limit: 30, ttl: 60_000 },
   })
   @Post("token")
   token(): { token: string | null } {

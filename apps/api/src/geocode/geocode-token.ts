@@ -13,7 +13,8 @@ import {
 export const GEOCODE_TOKEN_TTL_MS = 30 * 60_000;
 
 /**
- * Billed calls one token may make, on each API task. One address takes up to
+ * Calls one token may make to the routes that call Google, on each API task.
+ * Every call counts, even one the API answers from its cache. One address takes up to
  * about 25 searches (one per typing pause past 3 characters, 400 ms debounce)
  * and a place lookup; a pin adds a few reverse lookups. 100 covers three
  * addresses typed slowly, with room to spare, and stays far below the Google
