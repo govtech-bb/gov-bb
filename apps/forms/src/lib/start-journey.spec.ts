@@ -79,6 +79,10 @@ describe("startJourney", () => {
     "/forms/exit-survey?step=difficulty-rating&source=passport",
     "/forms/exit-survey/?source=passport",
     `/forms/exit-survey?source=passport&jid=${LANDING_ID}`,
+    // Other spellings the router opens as the survey.
+    "/Forms/exit-survey?source=passport",
+    "/forms/exit%2Dsurvey?source=passport",
+    "/forms//exit-survey//?source=passport",
   ])("never links the exit survey to the application: %s", async (survey) => {
     const application = await openAndSubmit(
       `/forms/passport?jid=${LANDING_ID}`,
@@ -96,6 +100,11 @@ describe("startJourney", () => {
     const first = await openAndSubmit("/forms/exit-survey?source=passport");
     const second = await openAndSubmit("/forms/exit-survey?source=nis");
     expect(second.event).not.toBe(first.event);
+  });
+
+  it("still starts on an address that can't be decoded", async () => {
+    const response = await openAndSubmit("/forms/%E0%A4%A");
+    expect(response.event).toMatch(UUID);
   });
 
   it("keeps one ID for other forms, from landing through the EzPay return", async () => {
