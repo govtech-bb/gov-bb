@@ -815,7 +815,11 @@ removed.
    reported on. The one JSON line it prints is the
    record of the run: how many categories, pages, redirects and records it
    created, updated, deleted and left alone, how many pending revisions it
-   removed, and anything it skipped. If a record does not fit the target's
+   removed (drafts, submitted and rejected changes), any collection it
+   removed because the snapshot lacks it and this build's seed does not
+   define it, and anything it skipped. `--expect` checks the snapshot, not
+   this database: what is saved here after a dry run is replaced all the
+   same. If a record does not fit the target's
    collection fields, the copy is still applied and that record is left as
    it was, but the command exits 2 so the run raises an alarm. The same
    goes for a collection whose definition this environment will not accept.
