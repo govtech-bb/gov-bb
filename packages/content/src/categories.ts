@@ -57,48 +57,9 @@ export const CATEGORY_TAXONOMY: Array<Category> = [
       "Estimate your public sector pension and find out about retirement ages and pensionable service",
   },
   {
-    slug: "youth-and-community",
-    title: "Youth and Community Programmes",
-    description:
-      "Programmes, training, workshops and volunteering opportunities for young people in Barbados",
-    subcategories: [
-      {
-        slug: "youth-development-leadership",
-        title: "Youth development and leadership",
-        description:
-          "Long-term training, mentorship and leadership pathways for young people.",
-      },
-      {
-        slug: "skills-trades-vocational-training",
-        title: "Skills, trades and vocational training",
-        description:
-          "Practical courses and workshops in trades, technology and creative skills.",
-      },
-      {
-        slug: "entrepreneurship-business",
-        title: "Entrepreneurship and business",
-        description:
-          "Support for young people starting and growing their own ventures.",
-      },
-      {
-        slug: "arts-culture",
-        title: "Arts and culture",
-        description:
-          "Creative programmes, performances and content celebrating Barbadian culture.",
-      },
-      {
-        slug: "children-families-community",
-        title: "Children, families and the wider community",
-        description:
-          "Programmes, volunteering opportunities and services for children, families and neighbourhoods.",
-      },
-    ],
-  },
-  {
-    slug: "ministry-of-youth",
-    title: "Ministry of Youth",
-    description:
-      "Programmes, training and volunteering opportunities run by the Division of Youth Affairs",
+    slug: "youth",
+    title: "Youth",
+    description: "Programmes and opportunities for young people in Barbados",
   },
   {
     slug: "travel-id-citizenship",
@@ -150,11 +111,6 @@ export const CATEGORY_TAXONOMY: Array<Category> = [
           "Explore the national flag, coat of arms, anthem, pledge and flower.",
       },
     ],
-  },
-  {
-    slug: "youth",
-    title: "Youth",
-    description: "Programmes and opportunities for young people in Barbados",
   },
 ];
 

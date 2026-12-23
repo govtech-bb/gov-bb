@@ -42,7 +42,6 @@ const ACKNOWLEDGEMENTS: Record<string, string[]> = {
     "overtime-costs-acknowledged",
   ],
   "bssee-form-b-defer-examination": ["one-opportunity-acknowledged"],
-  "camp-director-application": ["suitability-check-consent"],
   // One per route; only one shows (parent registering, or 16 or under alone).
   "cultural-training-registration-2026-2027": [
     "guardian-confirmed",
@@ -94,7 +93,7 @@ const fieldsOf = (step: Step) =>
 
 describe("standard declaration wording (#2957)", () => {
   it("finds declarations to check", () => {
-    expect(declarationSteps.length).toBeGreaterThan(80);
+    expect(declarationSteps.length).toBeGreaterThan(70);
   });
 
   it.each(Object.keys({ ...EXEMPT, ...NO_DECLARATION }))(

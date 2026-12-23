@@ -151,15 +151,6 @@ export const SEARCH_RELEVANCE_CASES: ReadonlyArray<SearchRelevanceCase> = [
   },
   {
     kind: 'positive',
-    name: 'relaxed event wording',
-    query: 'book a community centre for a party',
-    viewer: 'preview',
-    expectedHref:
-      '/youth-and-community/children-families-community/centre-access',
-    expectedWithin: 1,
-  },
-  {
-    kind: 'positive',
     name: 'case punctuation and whitespace',
     query: '  GET—A   MARRIAGE CERTIFICATE!!!  ',
     expectedHref: '/family-birth-relationships/get-marriage-certificate',

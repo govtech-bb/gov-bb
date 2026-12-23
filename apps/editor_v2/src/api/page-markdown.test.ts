@@ -234,13 +234,13 @@ describe("page markdown", () => {
   it("files an entry page under the subcategory it names", () => {
     const saved = markdownToPageSaveInput(
       markdownOf(
-        "title: Youth\nurl: /youth-and-community/arts-culture/yar\ncategory: youth-and-community\nsubcategory: arts-culture",
+        "title: Coat of arms\nurl: /about-barbados/national-symbols/coat-of-arms\ncategory: about-barbados\nsubcategory: national-symbols",
       ),
       entry,
       categories,
     );
 
-    expect(saved.ok && saved.value.category_id).toBe(idOf("arts-culture"));
+    expect(saved.ok && saved.value.category_id).toBe(idOf("national-symbols"));
   });
 
   it("treats a page with no visibility as public, as page details shows it", () => {
