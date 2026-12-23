@@ -14,6 +14,7 @@ import { ConfigService } from "@nestjs/config";
 import { ApiTags } from "@nestjs/swagger";
 import { SkipThrottle } from "@nestjs/throttler";
 import type { Request } from "express";
+import { ALL_THROTTLERS } from "@/common/throttlers";
 import { verifyEzpaySignature } from "../forms/submissions/processors/payment/ezpay/ezpay-signature";
 import {
   PaymentWebhookService,
@@ -24,7 +25,7 @@ import {
 // Throttling EzPay's retries would cause legitimate callbacks to be dropped.
 @ApiTags("Payments")
 @Controller("payments/ezpay")
-@SkipThrottle()
+@SkipThrottle(ALL_THROTTLERS)
 export class PaymentWebhookController {
   private readonly logger = new Logger(PaymentWebhookController.name);
 

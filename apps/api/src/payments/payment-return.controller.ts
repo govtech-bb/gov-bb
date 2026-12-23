@@ -2,6 +2,7 @@ import { Controller, Get, Logger, Query, Redirect } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { ApiTags } from "@nestjs/swagger";
 import { SkipThrottle } from "@nestjs/throttler";
+import { ALL_THROTTLERS } from "@/common/throttlers";
 import {
   PaymentConfirmationOutcome,
   PaymentWebhookService,
@@ -21,7 +22,7 @@ import {
  */
 @ApiTags("Payments")
 @Controller("payments/ezpay")
-@SkipThrottle()
+@SkipThrottle(ALL_THROTTLERS)
 export class PaymentReturnController {
   private readonly logger = new Logger(PaymentReturnController.name);
 

@@ -1,0 +1,106 @@
+import { Controller, Get, type INestApplication } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { APP_GUARD } from "@nestjs/core";
+import { Test } from "@nestjs/testing";
+import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
+import request from "supertest";
+import { DataSource } from "typeorm";
+import { AppController } from "./app.controller";
+import { THROTTLERS } from "./common/throttlers";
+import { JourneyController } from "./journey/journey.controller";
+import { JourneyService } from "./journey/journey.service";
+import { PaymentReturnController } from "./payments/payment-return.controller";
+import { PaymentWebhookController } from "./payments/payment-webhook.controller";
+import { PaymentWebhookService } from "./payments/payment-webhook.service";
+
+// One more request than the tightest global bucket allows in its window.
+const PAST_THE_LIMIT = THROTTLERS.find((t) => t.name === "short")!.limit + 1;
+
+@Controller("limited")
+class LimitedController {
+  @Get()
+  get(): string {
+    return "OK";
+  }
+}
+
+/**
+ * The routes SPEC §6.2 lists as bypassing the throttle, through the real
+ * ThrottlerGuard and the API's own limits (#3024). A bare @SkipThrottle() skips
+ * only a bucket called "default", which the API doesn't have, so these routes
+ * carried the decorator and were throttled anyway.
+ */
+describe("routes that skip the throttle", () => {
+  let app: INestApplication;
+
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({
+      imports: [ThrottlerModule.forRoot([...THROTTLERS])],
+      controllers: [
+        AppController,
+        PaymentWebhookController,
+        PaymentReturnController,
+        JourneyController,
+        LimitedController,
+      ],
+      providers: [
+        { provide: APP_GUARD, useClass: ThrottlerGuard },
+        { provide: DataSource, useValue: { query: async () => [] } },
+        { provide: ConfigService, useValue: { get: () => undefined } },
+        { provide: JourneyService, useValue: { record: () => undefined } },
+        {
+          provide: PaymentWebhookService,
+          useValue: {
+            handleEzpayCallback: async () => ({ acknowledged: true }),
+            confirmReturn: async () => ({ outcome: "not_found" }),
+          },
+        },
+      ],
+    }).compile();
+
+    app = module.createNestApplication({ logger: false });
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  /** The responses to requests made one after another from one address. */
+  async function send(method: "get" | "post", path: string) {
+    const responses: request.Response[] = [];
+    for (let i = 0; i < PAST_THE_LIMIT; i++) {
+      const req = request(app.getHttpServer())[method](path);
+      responses.push(await (method === "post" ? req.send({}) : req));
+    }
+    return responses;
+  }
+
+  it.each([
+    ["get", "/health", 200],
+    ["get", "/health/ready", 200],
+    ["post", "/payments/ezpay/webhook", 200],
+    ["get", "/payments/ezpay/redirect?rid=pay-ref-1", 302],
+    ["post", "/journey", 204],
+  ] as const)("%s %s is never refused", async (method, path, status) => {
+    const responses = await send(method, path);
+
+    expect(responses.map((r) => r.status)).toEqual(
+      Array(PAST_THE_LIMIT).fill(status),
+    );
+    // The guard reports every bucket it counts in a header, so none means the
+    // longer buckets are skipped too, without sending 1,000 requests.
+    expect(
+      Object.keys(responses[0].headers).filter((h) =>
+        h.startsWith("x-ratelimit"),
+      ),
+    ).toEqual([]);
+  });
+
+  // Without this, the cases above would pass with no throttle running at all.
+  it("still refuses a route that doesn't skip", async () => {
+    const responses = await send("get", "/limited");
+
+    expect(responses.at(-1)?.status).toBe(429);
+  });
+});

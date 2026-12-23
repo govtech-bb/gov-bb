@@ -2,6 +2,7 @@ import { Controller, Get, ServiceUnavailableException } from "@nestjs/common";
 import { SkipThrottle } from "@nestjs/throttler";
 import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { DataSource } from "typeorm";
+import { ALL_THROTTLERS } from "./common/throttlers";
 
 // Cap the readiness DB check so a *hung* connection (vs. a refused one) fails
 // fast with 503 instead of hanging until the routing probe's own timeout. Kept
@@ -10,7 +11,7 @@ export const READINESS_TIMEOUT_MS = 2000;
 
 @ApiTags("Health")
 @Controller()
-@SkipThrottle()
+@SkipThrottle(ALL_THROTTLERS)
 export class AppController {
   constructor(private readonly dataSource: DataSource) {}
 
