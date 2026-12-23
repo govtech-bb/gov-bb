@@ -9,6 +9,7 @@
       "inputs": [
         "production",
         "^production",
+        { "env": "AWS_APP_ID" },
         { "env": "VITE_API_URL" },
         { "env": "VITE_CHAT_URL" },
         { "env": "VITE_LANDING_URL" },
