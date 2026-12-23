@@ -7,7 +7,7 @@ import {
   useApiLoadingStatus,
 } from "@vis.gl/react-google-maps";
 import type { JSX } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useSyncExternalStore } from "react";
 import {
   GOOGLE_MAPS_API_KEY,
   GOOGLE_MAPS_MAP_ID,
@@ -49,6 +49,22 @@ declare global {
   }
 }
 
+// Google calls gm_authFailure once, when it refuses the key (a bad key, or a
+// page the key's referrer list does not allow), and leaves a broken map
+// behind. It is kept for the page, so a map opened again later fails too.
+let keyRefused = false;
+const keyRefusedListeners = new Set<() => void>();
+window.gm_authFailure = () => {
+  keyRefused = true;
+  keyRefusedListeners.forEach((listener) => listener());
+};
+const subscribeToKeyRefused = (listener: () => void) => {
+  keyRefusedListeners.add(listener);
+  return () => {
+    keyRefusedListeners.delete(listener);
+  };
+};
+
 type PinMapProps = {
   /** The placed pin, or null before the applicant has moved it. */
   value: [number, number] | null;
@@ -64,17 +80,10 @@ type PinMapProps = {
  * application by.
  */
 export default function LocationPinMap(props: PinMapProps): JSX.Element {
-  // Google calls gm_authFailure when it refuses the key (a bad key, or a page
-  // the key's referrer list does not allow), and leaves a broken map behind.
-  const [keyRefused, setKeyRefused] = useState(false);
-  useEffect(() => {
-    window.gm_authFailure = () => setKeyRefused(true);
-    return () => {
-      delete window.gm_authFailure;
-    };
-  }, []);
   // Thrown during render so MapLoadBoundary shows its fallback instead.
-  if (keyRefused) throw new Error("Google Maps refused the key");
+  if (useSyncExternalStore(subscribeToKeyRefused, () => keyRefused)) {
+    throw new Error("Google Maps refused the key");
+  }
 
   return (
     <APIProvider apiKey={GOOGLE_MAPS_API_KEY}>
@@ -99,12 +108,7 @@ function PinMap({ value, onChange, describedBy }: PinMapProps): JSX.Element {
   };
 
   // Google draws the pin's element after this component renders, so it is made
-  // keyboard-operable once it exists, and the key handler reaches the latest
-  // pin and `place` through a ref.
-  const latest = useRef({ position, place });
-  useEffect(() => {
-    latest.current = { position, place };
-  });
+  // keyboard-operable once it exists.
   const makeKeyboardOperable = useCallback(
     (element: google.maps.marker.AdvancedMarkerElement | null) => {
       marker.current = element;
@@ -126,8 +130,7 @@ function PinMap({ value, onChange, describedBy }: PinMapProps): JSX.Element {
     if (!step || dragging.current) return;
     keyEvent.preventDefault();
     keyEvent.stopPropagation();
-    const { lat, lng } = latest.current.position;
-    latest.current.place(lat + step[0], lng + step[1]);
+    place(position.lat + step[0], position.lng + step[1]);
   };
 
   // A script that will not load fails the map here, so MapLoadBoundary shows

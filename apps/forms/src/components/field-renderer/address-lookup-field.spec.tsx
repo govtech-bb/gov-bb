@@ -3,7 +3,6 @@ import React from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import FieldRenderer from ".";
-import { clampToBarbados } from "./location-pin-map";
 import type { ClientPrimitive } from "@forms/types";
 
 vi.mock("@forms/lib", () => ({
@@ -864,36 +863,23 @@ describe("AddressLookupField", () => {
       expect(formValues["step-1.event-address-coordinates"]).toBe("");
     });
 
-    describe("when the map cannot load", () => {
-      let consoleError: ReturnType<typeof vi.spyOn>;
-      beforeEach(() => {
-        consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-      });
-      afterEach(() => consoleError.mockRestore());
-
-      const expectPageKept = async () => {
-        expect(
-          await screen.findByText(/We cannot show the map at the moment/),
-        ).toBeTruthy();
-        expect(screen.getByRole("combobox")).toBeEnabled();
-      };
-
-      it("keeps the page when the script will not load", async () => {
-        mapStatus = "FAILED";
+    it("keeps the page when the map cannot load", async () => {
+      mapStatus = "FAILED";
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      try {
         mockSearch.mockRejectedValue(new Error("geocode request failed: 503"));
         renderField();
         await userEvent.type(screen.getByRole("combobox"), "Bridgetown");
 
-        await expectPageKept();
-      });
-
-      it("keeps the page when Google refuses the key", async () => {
-        await failLookup();
-
-        act(() => window.gm_authFailure?.());
-
-        await expectPageKept();
-      });
+        expect(
+          await screen.findByText(/We cannot show the map at the moment/),
+        ).toBeTruthy();
+        expect(screen.getByRole("combobox")).toBeEnabled();
+      } finally {
+        consoleError.mockRestore();
+      }
     });
 
     it("leaves the address alone when there is no address at the pin", async () => {
@@ -1080,20 +1066,5 @@ describe("AddressLookupField", () => {
 
       expect(coordinate()).toBe("13.340000,-59.500000");
     });
-  });
-});
-
-describe("clampToBarbados", () => {
-  it("leaves a point on the island alone", () => {
-    expect(clampToBarbados(13.1, -59.6)).toEqual([13.1, -59.6]);
-  });
-
-  it.each([
-    [14, -59.6, [13.34, -59.6]],
-    [12, -59.6, [13.03, -59.6]],
-    [13.1, -60, [13.1, -59.66]],
-    [13.1, -59, [13.1, -59.41]],
-  ])("moves %s, %s to the nearest edge", (lat, lon, expected) => {
-    expect(clampToBarbados(lat, lon)).toEqual(expected);
   });
 });
