@@ -35,6 +35,7 @@ import {
   stepPassesValidation,
 } from "@forms/lib";
 import { trackEvent } from "../lib/analytics";
+import { EXIT_SURVEY_FORM_ID } from "../lib/start-journey";
 import { formCategory } from "../lib/form-category";
 import {
   confirmationOutcome,
@@ -57,11 +58,11 @@ import {
   resolveStepTitle,
 } from "@govtech-bb/form-conditions";
 
-// The feedback form citizens are sent to from a confirmation page, and its
-// first step. A root-relative path (not the absolute sandbox URL) so the link
-// resolves to whichever environment is serving the form — sandbox, prod, or
-// local. The originating form id is appended as `?source=` at render time.
-const EXIT_SURVEY_FORM_ID = "exit-survey";
+// The first step of the feedback form (EXIT_SURVEY_FORM_ID) citizens are sent
+// to from a confirmation page. A root-relative path (not the absolute sandbox
+// URL) so the link resolves to whichever environment is serving the form —
+// sandbox, prod, or local. The originating form id is appended as `?source=`
+// at render time.
 const EXIT_SURVEY_FIRST_STEP = "difficulty-rating";
 
 /** Stable empty map for steps with no `conditionalLabel` fields (#2521), so

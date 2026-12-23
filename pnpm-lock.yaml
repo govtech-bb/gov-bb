@@ -1073,6 +1073,9 @@ importers:
       jest-axe:
         specifier: ^10.0.0
         version: 10.0.0
+      msw:
+        specifier: 2.15.0
+        version: 2.15.0(@types/node@26.6.4)(typescript@5.9.3)
       postal-mime:
         specifier: ^4.1.4
         version: 4.2.1

@@ -60,6 +60,7 @@
     "@types/leaflet": "^1.9.20",
     "@vitejs/plugin-react": "^6.0.2",
     "jest-axe": "^10.0.0",
+    "msw": "2.15.0",
     "postal-mime": "^4.1.4",
     "vite": "catalog:"
   }
