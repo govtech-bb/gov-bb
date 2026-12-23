@@ -57,6 +57,51 @@ export function locatingPlace(fieldId: string, lookup: Promise<unknown>): void {
 export const placeBeingLocated = (fieldId: string): Promise<void> | undefined =>
   placesBeingLocated.get(fieldId);
 
+// The token the lookups that call Google need (#3091), fetched on the first
+// lookup and shared by every address field until the page is left. Memory
+// only. Null while the API issues none (its signing secret is unset).
+let geocodeToken: Promise<string | null> | undefined;
+
+function currentToken(): Promise<string | null> {
+  geocodeToken ??= fetch(`${API_URL}/geocode/token`, { method: "POST" })
+    .then(async (res) => {
+      if (!res.ok)
+        throw new Error(`geocode token request failed: ${res.status}`);
+      return ((await res.json()) as { token: string | null }).token;
+    })
+    .catch((error: unknown) => {
+      geocodeToken = undefined;
+      throw error;
+    });
+  return geocodeToken;
+}
+
+/**
+ * GET a lookup that calls Google, with the token. A refused token (401, it
+ * expired or the API's secret changed) is swapped for a new one and the
+ * request sent once more. A 429 (the token's calls are used up) is returned
+ * like any other failure.
+ */
+async function billedLookup(
+  url: string,
+  signal?: AbortSignal,
+): Promise<Response> {
+  const send = async (): Promise<[Response, Promise<string | null>]> => {
+    const used = currentToken();
+    const token = await used;
+    const res = await fetch(url, {
+      signal,
+      headers: token ? { "X-Geocode-Token": token } : undefined,
+    });
+    return [res, used];
+  };
+  const [res, used] = await send();
+  if (res.status !== 401) return res;
+  // Another lookup may have replaced the token already; keep its new one.
+  if (geocodeToken === used) geocodeToken = undefined;
+  return (await send())[0];
+}
+
 /** Minimum characters before we query — avoids noisy one/two-letter lookups. */
 export const MIN_QUERY_LENGTH = 3;
 
@@ -77,7 +122,7 @@ export async function searchAddresses(
 
   const params = new URLSearchParams({ q: query });
   if (session) params.set("session", session);
-  const res = await fetch(`${API_URL}/geocode?${params}`, { signal });
+  const res = await billedLookup(`${API_URL}/geocode?${params}`, signal);
   if (!res.ok) throw new Error(`geocode request failed: ${res.status}`);
   return (await res.json()) as GeocodeResult[];
 }
@@ -88,7 +133,7 @@ export async function resolvePlace(
   session?: string,
 ): Promise<ResolvedPlace> {
   const params = session ? `?${new URLSearchParams({ session })}` : "";
-  const res = await fetch(
+  const res = await billedLookup(
     `${API_URL}/geocode/place/${encodeURIComponent(placeId)}${params}`,
   );
   if (!res.ok) throw new Error(`place lookup failed: ${res.status}`);
@@ -104,7 +149,7 @@ export async function reverseGeocode(
   lon: number,
 ): Promise<GeocodeResult> {
   const params = new URLSearchParams({ lat: String(lat), lon: String(lon) });
-  const res = await fetch(`${API_URL}/geocode/reverse?${params}`);
+  const res = await billedLookup(`${API_URL}/geocode/reverse?${params}`);
   if (!res.ok) throw new Error(`reverse lookup failed: ${res.status}`);
   return (await res.json()) as GeocodeResult;
 }

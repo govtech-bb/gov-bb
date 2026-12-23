@@ -2,6 +2,7 @@ import { NotFoundException } from "@nestjs/common";
 import type { CatchmentRoutingService } from "../catchment/catchment-routing.service";
 import { GeocodeController } from "./geocode.controller";
 import type { GeocodeService } from "./geocode.service";
+import type { GeocodeTokenService } from "./geocode-token";
 
 function makeController(polyclinic: string | null) {
   const routing = {
@@ -9,7 +10,11 @@ function makeController(polyclinic: string | null) {
   } as unknown as CatchmentRoutingService;
   return {
     routing,
-    controller: new GeocodeController({} as GeocodeService, routing),
+    controller: new GeocodeController(
+      {} as GeocodeService,
+      routing,
+      {} as GeocodeTokenService,
+    ),
   };
 }
 
