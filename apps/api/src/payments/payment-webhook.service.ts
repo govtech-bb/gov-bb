@@ -1,4 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
+import { isUUID } from "class-validator";
 import { DataSource, Repository } from "typeorm";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { PaymentRepository } from "./payment.repository";
@@ -109,10 +110,21 @@ export class PaymentWebhookService {
     payment: PaymentEntity | null;
     outcome: PaymentConfirmationOutcome;
   }> {
+    // The reference comes straight from the request, whatever its type says, and
+    // every payment reference is a UUID. Refuse anything else before the lookup.
+    if (!isUUID(reference)) {
+      this.logger.warn("Payment confirmation without a valid reference");
+      return { payment: null, outcome: "not_found" };
+    }
+
     const payment = await this.paymentRepo.findByReference(reference);
     if (!payment) {
       this.logger.warn(`Payment not found for reference ${reference}`);
       return { payment: null, outcome: "not_found" };
+    }
+
+    if (await this.isSettled(payment, transactionNumber)) {
+      return { payment, outcome: "success" };
     }
 
     const apiKey = this.deptKeys.get(payment.department);
@@ -146,6 +158,33 @@ export class PaymentWebhookService {
 
     await this.fireDownstream(payment, verified);
     return { payment, outcome: "success" };
+  }
+
+  /**
+   * Whether a repeat confirmation has nothing left to do, so EzPay need not be
+   * asked again. A SUCCESS payment is not enough on its own: its submission may
+   * still be waiting, if an earlier confirmation stopped half way
+   * (reconciliation skips SUCCESS), and a transaction we haven't recorded may be
+   * a second charge.
+   */
+  private async isSettled(
+    payment: PaymentEntity,
+    transactionNumber: string | undefined,
+  ): Promise<boolean> {
+    if (payment.status !== PaymentStatus.SUCCESS) return false;
+
+    const submission = await this.dataSource
+      .getRepository(FormSubmissionEntity)
+      .findOne({ where: { id: payment.submissionId } });
+    if (submission?.status === FormSubmissionStatus.PENDING_PAYMENT) {
+      return false;
+    }
+
+    if (!transactionNumber) return true;
+    const recorded = await this.dataSource
+      .getRepository(PaymentTransactionEntity)
+      .findOne({ where: { paymentId: payment.id, transactionNumber } });
+    return recorded !== null;
   }
 
   // expectedAmount is decimal(10,2) stored as string ("50.00"); verifiedAmount

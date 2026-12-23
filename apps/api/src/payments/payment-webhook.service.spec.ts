@@ -22,10 +22,13 @@ import {
 } from "../database/entities/form-submission.entity";
 import type { VerifyPaymentResult } from "../forms/submissions/processors/payment/ezpay/ezpay.types";
 
+// Payment references are UUIDs; anything else is refused before the lookup.
+const REFERENCE = "11111111-1111-4111-8111-111111111111";
+
 function makePayment(overrides: Partial<PaymentEntity> = {}): PaymentEntity {
   return Object.assign(new PaymentEntity(), {
     id: "pay-1",
-    referenceNumber: "ref-1",
+    referenceNumber: REFERENCE,
     submissionId: "sub-1",
     formId: "passport-renewal",
     provider: PaymentProvider.EZPAY,
@@ -128,7 +131,7 @@ describe("PaymentWebhookService", () => {
   });
 
   const callbackBody = {
-    _reference: "ref-1",
+    _reference: REFERENCE,
     _status: "Success" as const,
     _transaction_number: "TXN-1",
     _amount: "50.00",
@@ -156,7 +159,7 @@ describe("PaymentWebhookService", () => {
 
     expect(result).toEqual({ acknowledged: true });
     expect(ezpay.verifyPayment).toHaveBeenCalledWith(
-      { transactionNumber: "TXN-1", reference: "ref-1" },
+      { transactionNumber: "TXN-1", reference: REFERENCE },
       "api-key",
     );
     expect(formDefs.findByFormId).toHaveBeenCalledWith({
@@ -424,7 +427,7 @@ describe("PaymentWebhookService", () => {
     formDefs.findByFormId.mockResolvedValue({ processors: [] });
 
     const body: import("./payment-webhook.service").EzpayCallbackBody = {
-      _reference: "ref-1",
+      _reference: REFERENCE,
       _status: "Success",
       _transaction_number: "tx-1",
       _amount: "50",
@@ -435,6 +438,87 @@ describe("PaymentWebhookService", () => {
     expect(txRepo.save).toHaveBeenCalledWith(existingTx);
     expect(existingTx.status).toBe(PaymentTransactionStatus.SUCCESS);
     expect(existingTx.dateSettled).toBeInstanceOf(Date);
+  });
+
+  // The reference comes from the caller, so it is checked before the lookup.
+  it.each([
+    ["missing", undefined],
+    ["empty", ""],
+    ["not a UUID", "ref-1"],
+    ["not a string", { a: 1 }],
+  ])("a %s reference touches no payment", async (_name, reference) => {
+    paymentRepo.findByReference.mockResolvedValue(makePayment());
+
+    const result = await service.handleEzpayCallback({
+      ...callbackBody,
+      _reference: reference as string,
+    });
+
+    expect(result).toEqual({ acknowledged: true });
+    expect(paymentRepo.findByReference).not.toHaveBeenCalled();
+    expect(ezpay.verifyPayment).not.toHaveBeenCalled();
+    expect(paymentRepo.save).not.toHaveBeenCalled();
+  });
+
+  describe("a payment that already succeeded", () => {
+    beforeEach(() => {
+      paymentRepo.findByReference.mockResolvedValue(
+        makePayment({ status: PaymentStatus.SUCCESS }),
+      );
+      submissionRepo.findOne.mockResolvedValue(
+        makeSubmission({ status: FormSubmissionStatus.SUBMITTED }),
+      );
+      ezpay.verifyPayment.mockResolvedValue(makeVerified());
+      txRepo.findOne.mockResolvedValue({ transactionNumber: "TXN-1" });
+      txRepo.save.mockImplementation(async (e) => e);
+      paymentRepo.save.mockImplementation(async (e) => e);
+      formDefs.findByFormId.mockResolvedValue({ processors: [] });
+    });
+
+    it.each([["TXN-1"], [undefined]])(
+      "is not checked with EzPay again (transaction %s)",
+      async (transactionNumber) => {
+        const result = await service.confirmReturn({
+          reference: REFERENCE,
+          transactionNumber,
+        });
+
+        expect(result).toEqual({
+          outcome: "success",
+          formId: "passport-renewal",
+        });
+        expect(ezpay.verifyPayment).not.toHaveBeenCalled();
+      },
+    );
+
+    // A crash between saving the payment and finalising the submission leaves
+    // it here, and reconciliation skips SUCCESS, so a repeat call must recover.
+    it("is still finalised when its submission was left waiting", async () => {
+      const submission = makeSubmission();
+      submissionRepo.findOne.mockResolvedValue(submission);
+
+      await service.handleEzpayCallback(callbackBody);
+
+      expect(submission.status).toBe(FormSubmissionStatus.SUBMITTED);
+      expect(events.emit).toHaveBeenCalledTimes(1);
+    });
+
+    it("still records a second charge on the same reference", async () => {
+      txRepo.findOne.mockResolvedValue(null);
+      ezpay.verifyPayment.mockResolvedValue(
+        makeVerified({ transactionNumber: "TXN-2" }),
+      );
+
+      await service.handleEzpayCallback({
+        ...callbackBody,
+        _transaction_number: "TXN-2",
+      });
+
+      expect(txRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ transactionNumber: "TXN-2" }),
+      );
+      expect(events.emit).not.toHaveBeenCalled();
+    });
   });
 
   describe("confirmReturn (browser return redirect)", () => {
@@ -451,7 +535,7 @@ describe("PaymentWebhookService", () => {
       formDefs.findByFormId.mockResolvedValue({ processors: [] });
 
       const result = await service.confirmReturn({
-        reference: "ref-1",
+        reference: REFERENCE,
         transactionNumber: "TXN-1",
       });
 
@@ -460,7 +544,7 @@ describe("PaymentWebhookService", () => {
         formId: "passport-renewal",
       });
       expect(ezpay.verifyPayment).toHaveBeenCalledWith(
-        { transactionNumber: "TXN-1", reference: "ref-1" },
+        { transactionNumber: "TXN-1", reference: REFERENCE },
         "api-key",
       );
       expect(payment.status).toBe(PaymentStatus.SUCCESS);
@@ -476,7 +560,7 @@ describe("PaymentWebhookService", () => {
       paymentRepo.save.mockImplementation(async (e) => e);
 
       const result = await service.confirmReturn({
-        reference: "ref-1",
+        reference: REFERENCE,
         transactionNumber: "TXN-1",
       });
 
@@ -493,7 +577,7 @@ describe("PaymentWebhookService", () => {
       txRepo.save.mockImplementation(async (e) => e);
       paymentRepo.save.mockImplementation(async (e) => e);
 
-      const result = await service.confirmReturn({ reference: "ref-1" });
+      const result = await service.confirmReturn({ reference: REFERENCE });
 
       expect(result.outcome).toBe("failed");
       expect(payment.status).toBe(PaymentStatus.MISMATCHED);
@@ -509,7 +593,7 @@ describe("PaymentWebhookService", () => {
       txRepo.findOne.mockResolvedValue(null);
       txRepo.save.mockImplementation(async (e) => e);
 
-      const result = await service.confirmReturn({ reference: "ref-1" });
+      const result = await service.confirmReturn({ reference: REFERENCE });
 
       expect(result).toEqual({
         outcome: "pending",
@@ -522,7 +606,7 @@ describe("PaymentWebhookService", () => {
     it("when the reference doesn't resolve: returns not_found with no formId", async () => {
       paymentRepo.findByReference.mockResolvedValue(null);
 
-      const result = await service.confirmReturn({ reference: "missing" });
+      const result = await service.confirmReturn({ reference: REFERENCE });
 
       expect(result).toEqual({ outcome: "not_found", formId: undefined });
       expect(ezpay.verifyPayment).not.toHaveBeenCalled();

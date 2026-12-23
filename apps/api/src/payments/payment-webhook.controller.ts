@@ -14,6 +14,7 @@ import { ConfigService } from "@nestjs/config";
 import { ApiTags } from "@nestjs/swagger";
 import { SkipThrottle } from "@nestjs/throttler";
 import type { Request } from "express";
+import { sanitizeForLog } from "@/common/log-sanitize";
 import { ALL_THROTTLERS } from "@/common/throttlers";
 import { verifyEzpaySignature } from "../forms/submissions/processors/payment/ezpay/ezpay-signature";
 import {
@@ -57,7 +58,7 @@ export class PaymentWebhookController {
       }
     } else {
       this.logger.warn(
-        `EzPay webhook signature verification is DISABLED (reference=${body._reference ?? "unknown"})`,
+        `EzPay webhook signature verification is DISABLED (reference=${sanitizeForLog(body._reference ?? "unknown")})`,
       );
     }
 
