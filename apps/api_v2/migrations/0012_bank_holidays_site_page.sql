@@ -15,6 +15,11 @@
 -- keeps a category an editor has chosen since, live or pending, and leaves a
 -- database without the page alone. The page's history records the change as
 -- `system`, as for any change.
+-- Editors can be writing while this runs. It takes the lock their writes
+-- take, in a statement of its own, so the next statement starts after any
+-- edit it waited for and sees it.
+SELECT pg_advisory_xact_lock(hashtext('content_pages.parent_id'));
+--> statement-breakpoint
 WITH "before" AS (
   SELECT "page"."id", "page"."category_id", "page"."updated_at"
   FROM "content_pages" AS "page"
