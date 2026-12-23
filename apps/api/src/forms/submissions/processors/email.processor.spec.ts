@@ -192,7 +192,7 @@ function makeNotificationLog(
 function makeRememberingNotificationLog(): Mocked<NotificationLogRepository> {
   const rows: Array<{
     submissionId: string;
-    processorIndex: number | null | undefined;
+    processorIndex?: number | null;
     outcome: string;
   }> = [];
   return makeNotificationLog({
