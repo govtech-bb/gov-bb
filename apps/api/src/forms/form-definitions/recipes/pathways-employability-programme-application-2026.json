@@ -1172,6 +1172,7 @@
           "ref": "components/telephone",
           "overrides": {
             "fieldId": "emergency-telephone",
+            "hint": "Make sure this number can receive phone calls. For example, 421-1234 for a Barbados number or +1 876 210 1234 for a number outside Barbados.",
             "label": "Telephone number",
             "ui": {
               "width": "medium"
@@ -1458,7 +1459,7 @@
   "title": "Apply for the Pathways Employability Programme",
   "formId": "pathways-employability-programme-application-2026",
   "createdAt": "2026-01-01T00:00:00Z",
-  "updatedAt": "2026-12-18T11:16:54.000Z",
+  "updatedAt": "2026-12-23T09:18:14.000Z",
   "processors": [
     {
       "type": "email",
