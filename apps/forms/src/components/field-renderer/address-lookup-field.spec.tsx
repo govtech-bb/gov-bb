@@ -1,8 +1,9 @@
 import type { Mock } from "vitest";
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import FieldRenderer from ".";
+import { clampToBarbados } from "./location-pin-map";
 import type { ClientPrimitive } from "@forms/types";
 
 vi.mock("@forms/lib", () => ({
@@ -23,18 +24,69 @@ vi.mock("../../lib/api/geocode", () => ({
   lookupPolyclinic: vi.fn(),
 }));
 
-// Leaflet needs a real layout engine; stand the map in with a button that
-// places the pin the way a drag, tap or arrow key would.
-// `mapFails` stands in for a map chunk that will not load.
-let mapFails = false;
-vi.mock("./location-pin-map", () => ({
-  default: ({ onChange }: { onChange: (lat: number, lon: number) => void }) => {
-    if (mapFails)
-      throw new Error("Failed to fetch dynamically imported module");
+// jsdom cannot draw a Google map, so the Maps SDK is faked at its edge: the
+// map is a button that clicks it at a point (13.1, -59.6 unless a test sets
+// `clickAt`), and the pin is a plain element that takes keys and drags.
+// `mapStatus` stands in for the script loading, or failing to.
+let mapStatus = "LOADED";
+let clickAt: [number, number] = [13.1, -59.6];
+let mapProps: Record<string, unknown> = {};
+let dragPinTo: (lat: number, lng: number) => void = () => {};
+let startDrag: () => void = () => {};
+vi.mock("@vis.gl/react-google-maps", () => ({
+  APILoadingStatus: { LOADED: "LOADED", FAILED: "FAILED" },
+  APIProvider: ({ children }: { children: React.ReactNode }) => children,
+  useApiLoadingStatus: () => mapStatus,
+  Map: ({
+    children,
+    onClick,
+    ...props
+  }: {
+    children: React.ReactNode;
+    onClick: (event: unknown) => void;
+  }) => {
+    mapProps = props;
     return (
-      <button type="button" onClick={() => onChange(13.1, -59.6)}>
-        Place pin
-      </button>
+      <div>
+        <button
+          type="button"
+          onClick={() =>
+            onClick({
+              detail: { latLng: { lat: clickAt[0], lng: clickAt[1] } },
+            })
+          }
+        >
+          Place pin
+        </button>
+        {children}
+      </div>
+    );
+  },
+  AdvancedMarker: ({
+    onDragEnd,
+    onDragStart,
+    onKeyDown,
+    ref,
+  }: {
+    onDragEnd: (event: unknown) => void;
+    onDragStart: () => void;
+    onKeyDown: (event: KeyboardEvent) => void;
+    ref: (element: HTMLElement | null) => void;
+  }) => {
+    startDrag = onDragStart;
+    dragPinTo = (lat, lng) =>
+      onDragEnd({ latLng: { lat: () => lat, lng: () => lng } });
+    return (
+      <div
+        data-testid="pin"
+        // The SDK listens for keys on the marker element itself.
+        ref={(element) => {
+          ref(element);
+          element?.addEventListener("keydown", onKeyDown);
+          return () => element?.removeEventListener("keydown", onKeyDown);
+        }}
+        tabIndex={0}
+      />
     );
   },
 }));
@@ -119,7 +171,8 @@ describe("AddressLookupField", () => {
     mockState = { value: undefined, meta: { isValid: true, errors: [] } };
     vi.clearAllMocks();
     formValues = {};
-    mapFails = false;
+    mapStatus = "LOADED";
+    clickAt = [13.1, -59.6];
     mockReverse.mockRejectedValue(new Error("reverse lookup failed: 503"));
     mockPolyclinic.mockRejectedValue(
       new Error("polyclinic lookup failed: 404"),
@@ -811,23 +864,36 @@ describe("AddressLookupField", () => {
       expect(formValues["step-1.event-address-coordinates"]).toBe("");
     });
 
-    it("keeps the page when the map cannot load", async () => {
-      mapFails = true;
-      const consoleError = vi
-        .spyOn(console, "error")
-        .mockImplementation(() => {});
-      try {
-        mockSearch.mockRejectedValue(new Error("geocode request failed: 503"));
-        renderField();
-        await userEvent.type(screen.getByRole("combobox"), "Bridgetown");
+    describe("when the map cannot load", () => {
+      let consoleError: ReturnType<typeof vi.spyOn>;
+      beforeEach(() => {
+        consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      });
+      afterEach(() => consoleError.mockRestore());
 
+      const expectPageKept = async () => {
         expect(
           await screen.findByText(/We cannot show the map at the moment/),
         ).toBeTruthy();
         expect(screen.getByRole("combobox")).toBeEnabled();
-      } finally {
-        consoleError.mockRestore();
-      }
+      };
+
+      it("keeps the page when the script will not load", async () => {
+        mapStatus = "FAILED";
+        mockSearch.mockRejectedValue(new Error("geocode request failed: 503"));
+        renderField();
+        await userEvent.type(screen.getByRole("combobox"), "Bridgetown");
+
+        await expectPageKept();
+      });
+
+      it("keeps the page when Google refuses the key", async () => {
+        await failLookup();
+
+        act(() => window.gm_authFailure?.());
+
+        await expectPageKept();
+      });
     });
 
     it("leaves the address alone when there is no address at the pin", async () => {
@@ -895,5 +961,139 @@ describe("AddressLookupField", () => {
 
       expect(screen.getByRole("button", { name: "Place pin" })).toBeTruthy();
     });
+  });
+
+  describe("the pin map", () => {
+    const openMap = async () => {
+      mockSearch.mockResolvedValue([]);
+      renderField();
+      await userEvent.type(screen.getByRole("combobox"), "Nowhere Lane");
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Find it on the map" }),
+      );
+      return screen.findByRole("button", {
+        name: "Map pin for your address. Use the arrow keys to move it.",
+      });
+    };
+    const coordinate = () => formValues["step-1.event-address-coordinates"];
+
+    it("shows the whole island before a pin is placed, and can't be panned away from it", async () => {
+      await openMap();
+
+      expect(mapProps).toMatchObject({
+        defaultCenter: { lat: 13.19, lng: -59.54 },
+        defaultZoom: 11,
+      });
+      const { latLngBounds } = (
+        mapProps as {
+          restriction: { latLngBounds: google.maps.LatLngBoundsLiteral };
+        }
+      ).restriction;
+      expect(latLngBounds.south).toBeLessThanOrEqual(13.03);
+      expect(latLngBounds.north).toBeGreaterThanOrEqual(13.34);
+      expect(latLngBounds.west).toBeLessThanOrEqual(-59.66);
+      expect(latLngBounds.east).toBeGreaterThanOrEqual(-59.41);
+      expect(latLngBounds.north - latLngBounds.south).toBeLessThan(0.5);
+    });
+
+    it("opens on a placed pin at street level", async () => {
+      await openMap();
+      await userEvent.click(screen.getByRole("button", { name: "Place pin" }));
+      await userEvent.click(
+        screen.getByRole("button", { name: "Hide the map" }),
+      );
+
+      await userEvent.click(
+        screen.getByRole("button", { name: "Find it on the map" }),
+      );
+
+      expect(mapProps).toMatchObject({
+        defaultCenter: { lat: 13.1, lng: -59.6 },
+        defaultZoom: 16,
+      });
+    });
+
+    it("announces the pin as a button described by the map's guidance", async () => {
+      const pin = await openMap();
+
+      expect(pin).toHaveAccessibleDescription(
+        "Move the pin on the map to where the address is.",
+      );
+    });
+
+    it("moves the focused pin about 50 metres for each arrow key", async () => {
+      const pin = await openMap();
+      pin.focus();
+
+      await userEvent.keyboard("{ArrowUp}");
+      expect(coordinate()).toBe("13.190500,-59.540000");
+      await userEvent.keyboard("{ArrowRight}");
+      expect(coordinate()).toBe("13.190500,-59.539500");
+      await userEvent.keyboard("{ArrowDown}{ArrowLeft}{ArrowLeft}");
+      expect(coordinate()).toBe("13.190000,-59.540500");
+      await userEvent.keyboard("{Enter}");
+      expect(coordinate()).toBe("13.190000,-59.540500");
+    });
+
+    // Google's own keyboard drag (Alt + Enter) moves the pin with the arrows.
+    it("leaves the arrow keys to Google's keyboard drag while it runs", async () => {
+      const pin = await openMap();
+      pin.focus();
+
+      act(() => startDrag());
+      await userEvent.keyboard("{ArrowUp}");
+      expect(coordinate()).toBe("");
+      act(() => dragPinTo(13.2, -59.5));
+      expect(coordinate()).toBe("13.200000,-59.500000");
+
+      await userEvent.keyboard("{ArrowUp}");
+      expect(coordinate()).toBe("13.200500,-59.500000");
+    });
+
+    it("keeps a pin clicked off the island on the island", async () => {
+      await openMap();
+      clickAt = [14, -60];
+
+      await userEvent.click(screen.getByRole("button", { name: "Place pin" }));
+
+      expect(coordinate()).toBe("13.340000,-59.660000");
+    });
+
+    it("puts a pin dragged off the island back on it", async () => {
+      const pin = await openMap();
+
+      act(() => dragPinTo(12, -58));
+
+      expect(coordinate()).toBe("13.030000,-59.410000");
+      expect((pin as unknown as { position: unknown }).position).toEqual({
+        lat: 13.03,
+        lng: -59.41,
+      });
+    });
+
+    it("stops an arrow key at the edge of the island", async () => {
+      const pin = await openMap();
+      act(() => dragPinTo(13.34, -59.5));
+      pin.focus();
+
+      await userEvent.keyboard("{ArrowUp}");
+
+      expect(coordinate()).toBe("13.340000,-59.500000");
+    });
+  });
+});
+
+describe("clampToBarbados", () => {
+  it("leaves a point on the island alone", () => {
+    expect(clampToBarbados(13.1, -59.6)).toEqual([13.1, -59.6]);
+  });
+
+  it.each([
+    [14, -59.6, [13.34, -59.6]],
+    [12, -59.6, [13.03, -59.6]],
+    [13.1, -60, [13.1, -59.66]],
+    [13.1, -59, [13.1, -59.41]],
+  ])("moves %s, %s to the nearest edge", (lat, lon, expected) => {
+    expect(clampToBarbados(lat, lon)).toEqual(expected);
   });
 });

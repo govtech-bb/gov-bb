@@ -77,8 +77,11 @@ applications:
             # analytics script loads. Without it the browser blocks the fetch
             # and the script tag (rendered from VITE_UMAMI_WEBSITE_ID) never
             # executes — see issue #1364 follow-up.
+            # The Google hosts are for the address-lookup fallback pin map
+            # (#3403): the Maps JavaScript API script, its tiles and images, its
+            # fonts and stylesheet, and the web workers the vector map runs in.
             - key: "Content-Security-Policy"
-              value: "default-src 'self'; script-src 'self' https://cloud.umami.is; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; font-src 'self'; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests"
+              value: "default-src 'self'; script-src 'self' https://cloud.umami.is https://maps.googleapis.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https://maps.gstatic.com https://*.googleapis.com https://*.gstatic.com; font-src 'self' https://fonts.gstatic.com; worker-src blob:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests"
   - appRoot: apps/form_builder
     frontend:
       buildPath: /
