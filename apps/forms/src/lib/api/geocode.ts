@@ -73,6 +73,9 @@ function currentToken(): Promise<string | null> {
     return Promise.reject(new Error("geocode token request failed recently"));
   geocodeToken ??= fetch(`${API_URL}/geocode/token`, { method: "POST" })
     .then(async (res) => {
+      // An API from before the token route needs none. If it starts needing
+      // one, the lookup gets a 401 and asks again.
+      if (res.status === 404) return null;
       if (!res.ok)
         throw new Error(`geocode token request failed: ${res.status}`);
       return ((await res.json()) as { token: string | null }).token;

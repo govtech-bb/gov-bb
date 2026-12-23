@@ -151,6 +151,20 @@ describe("geocode client token", () => {
     expect(issued.count).toBe(1);
   });
 
+  it("sends no token to an API from before the token route", async () => {
+    const { seen, handlers } = geocoder((t) => t === null);
+    server.use(
+      http.post(`${API}/geocode/token`, () =>
+        HttpResponse.json({ message: "Cannot POST" }, { status: 404 }),
+      ),
+      ...handlers,
+    );
+    const client = await loadClient();
+
+    expect(await client.searchAddresses("broad street")).toEqual([SUGGESTION]);
+    expect(seen).toEqual([null]);
+  });
+
   it("waits before asking for a token again after the token request fails", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     let asked = 0;
