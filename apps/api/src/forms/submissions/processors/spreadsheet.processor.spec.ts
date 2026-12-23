@@ -150,12 +150,14 @@ describe("SpreadsheetProcessor", () => {
       );
     });
 
-    it("skips writing and warns when this entry's composite token already exists (retry safety)", async () => {
+    it("skips writing and warns when this entry's composite token already exists (retry / SQS-redelivery safety #4479)", async () => {
       const warn = vi
         .spyOn(Logger.prototype, "warn")
         .mockImplementation(() => {});
 
-      // The sheet already holds this entry's composite token — a retry.
+      // The sheet already holds this entry's composite token — a retry or an
+      // at-least-once SQS redelivery/redrive of the same (submissionId, index).
+      // The prior write is already present, so this rerun dispatches nothing.
       const { workbook } = buildWorkbookMock([
         ["submissionRef", "submissionId"],
         ["sub-003:0", "sub-003"],

@@ -99,11 +99,14 @@ export class SpreadsheetProcessor implements ISubmissionProcessor {
       sheet = workbook.addWorksheet(sheetName);
     }
 
-    // Per-entry idempotency: the dedup token is `${submissionId}:${index}`, not
-    // the bare submissionId. Two spreadsheet entries writing the same file
-    // therefore dedup against their own prior write — entry #2 no longer sees
-    // entry #1's row and wrongly skips, and a *retry* of one entry won't
-    // double-write.
+    // Per-entry idempotency — also the SQS-redelivery guard (#4479): an
+    // at-least-once rerun of this entry (a failed queue-delete, a
+    // visibility-timeout lapse, or an operator redrive) finds its own token
+    // already in the file and skips below, so it won't double-write. The dedup
+    // token is `${submissionId}:${index}`, not the bare submissionId. Two
+    // spreadsheet entries writing the same file therefore dedup against their own
+    // prior write — entry #2 no longer sees entry #1's row and wrongly skips, and
+    // a *retry* of one entry won't double-write.
     //
     // NOTE: the concurrent-write race this dedup token did NOT fix (two entries
     // or submissions racing on read-modify-writeFile, losing a row — #702) is
