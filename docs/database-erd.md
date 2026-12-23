@@ -156,6 +156,7 @@ erDiagram
         enum outcome "sent|failed|defaulted|no_recipient"
         text error "nullable"
         varchar provider_message_id "SES MessageId, nullable"
+        int processor_index "processors[] entry, nullable (#4433)"
         enum delivery_status "delivered|bounced|complained|rejected (nullable)"
         timestamp created_at
         timestamp updated_at
