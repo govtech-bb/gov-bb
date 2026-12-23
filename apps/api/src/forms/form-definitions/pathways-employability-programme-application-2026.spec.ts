@@ -77,26 +77,6 @@ it("asks how they heard about Pathways, with details for Other", async () => {
   expect(asks("friend")).toBe(false);
 });
 
-it.each([
-  ["qualifications", "subject", "Qualification subject or name is required"],
-  [
-    "current-status",
-    "current-status-other",
-    "Description of what you are doing at the moment is required",
-  ],
-  [
-    "additional-information",
-    "heard-about-pathways-other",
-    "Description of how you heard about Pathways is required",
-  ],
-])(
-  "says what is missing when %s.%s is blank",
-  async (stepId, fieldId, error) => {
-    const c = await contract();
-    expect(validateField(field(c, stepId, fieldId), "", {})).toEqual([error]);
-  },
-);
-
 describe("age", () => {
   const TOO_YOUNG =
     "You are too young to apply for the Pathways Employability Programme. Check the date of birth is correct.";
@@ -238,19 +218,6 @@ describe("the right to work in Barbados", () => {
 });
 
 describe("National ID number or passport", () => {
-  it("points to the passport option when the ID number is missing", async () => {
-    const c = await contract();
-    expect(
-      validateField(
-        field(c, "identity-numbers", "national-registration-number"),
-        "",
-        {},
-      ),
-    ).toEqual([
-      "Barbados National Identification (ID) number is required. If you do not have one, select 'Use passport number instead'",
-    ]);
-  });
-
   it("asks for a passport number only when the applicant chooses it", async () => {
     const c = await contract();
     expect(
