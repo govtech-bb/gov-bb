@@ -1170,7 +1170,7 @@
             ],
             "validations": {
               "equal": {
-                "error": "If you are currently employed, or in existing training, then you are ill-eligible for this program",
+                "error": "If you are currently employed, or in existing training, then you are ill-eligible for this programme",
                 "value": "no"
               },
               "required": {
@@ -1425,5 +1425,5 @@
     }
   ],
   "createdAt": "2026-06-09T17:09:06.077Z",
-  "updatedAt": "2026-12-23T09:18:14.000Z"
+  "updatedAt": "2026-12-23T15:06:33.000Z"
 }

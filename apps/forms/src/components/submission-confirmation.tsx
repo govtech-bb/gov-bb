@@ -406,7 +406,7 @@ export default function SubmissionConfirmation({
         ) : isSafePaymentUrl(paymentUrl) ? (
           <Payment
             title="Complete your payment"
-            description="Please review and complete your payment to finalize your submission"
+            description="Please review and complete your payment to finalise your submission"
             rows={paymentRows}
             note="You will be redirected to EZ Pay to securely complete your payment."
           >
