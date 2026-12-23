@@ -54,6 +54,17 @@ describe("checkEmergencyPhoneShowsExample", () => {
       [phone("main", { hint: CONTEXT }), phone("other", { isHidden: true })],
     ],
     [
+      "context alone when the phone with the example is a hidden input",
+      [
+        phone("main", { hint: CONTEXT }),
+        phone("other", { ui: { hidden: true } }),
+      ],
+    ],
+    [
+      "a different example number",
+      [phone("main", { hint: `${CONTEXT} For example, 246-418-1234.` })],
+    ],
+    [
       "the shared block with its home telephone hidden",
       [block({ "home-telephone": { isHidden: true } })],
     ],
@@ -61,6 +72,19 @@ describe("checkEmergencyPhoneShowsExample", () => {
     const errors = check(elements);
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain("r.json: step emergency-contact");
+  });
+
+  it("still checks a step that also uses a component it can't resolve", () => {
+    const elements = [
+      { ref: "components/mda/widget", overrides: { fieldId: "widget" } },
+      phone("main", { hint: CONTEXT }),
+    ];
+    expect(check(elements)).toHaveLength(1);
+  });
+
+  it("checks any step whose id starts with emergency", () => {
+    const elements = [phone("main", { hint: CONTEXT })];
+    expect(check(elements, "emergency")).toHaveLength(1);
   });
 
   it("checks the shared block on a step with another name", () => {

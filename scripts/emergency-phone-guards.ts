@@ -9,17 +9,25 @@
  * Checked on the hydrated recipe, because a hint can come from the registry:
  * `blocks/emergency-contact-details` ships the short hint on `telephone` and
  * relies on `home-telephone` for the example, so hiding `home-telephone` loses
- * it. Show/hide conditions are ignored.
+ * it. A component this script can't resolve (a custom one lives in the
+ * database) is left out. Show/hide conditions are ignored.
+ *
+ * An emergency step is one whose id starts with "emergency" or that uses the
+ * shared block. This checks the example only, not the sentence before it.
  *
  * Returns human-readable error strings (empty when clean).
  */
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import {
+  getCatalog,
+  getRegistryItem,
+  hydrateForm,
+} from "@govtech-bb/form-builder";
 import type { ServiceContractRecipe } from "@govtech-bb/form-types";
 import { BUILTIN_REGISTRY } from "@govtech-bb/registry";
 
 const EMERGENCY_BLOCK = "blocks/emergency-contact-details";
 
-// Every telephone component ships this hint (telephone-pattern.spec.ts).
+// The telephone components all ship this hint (telephone-pattern.spec.ts).
 const { hint: EXAMPLE } = BUILTIN_REGISTRY["components/telephone"] as {
   hint: string;
 };
@@ -28,34 +36,35 @@ export function checkEmergencyPhoneShowsExample(
   recipe: ServiceContractRecipe,
   relative: string,
 ): string[] {
-  let steps;
-  try {
-    steps = hydrateForm(recipe, getCatalog()).steps;
-  } catch {
-    // An unresolvable ref; checkRegistryRefsResolve reports it.
-    return [];
-  }
-
-  const emergencyStepIds = new Set(
-    recipe.steps
-      .filter(
-        (step) =>
-          step.stepId.startsWith("emergency") ||
-          step.elements.some((el) => el.ref === EMERGENCY_BLOCK),
-      )
-      .map((step) => step.stepId),
+  const catalog = getCatalog();
+  const { steps } = hydrateForm(
+    {
+      ...recipe,
+      steps: recipe.steps
+        .filter(
+          (step) =>
+            step.stepId.startsWith("emergency") ||
+            step.elements.some((el) => el.ref === EMERGENCY_BLOCK),
+        )
+        .map((step) => ({
+          ...step,
+          elements: step.elements.filter((el) =>
+            getRegistryItem(el.ref, catalog),
+          ),
+        })),
+    },
+    catalog,
   );
 
   const errors: string[] = [];
   for (const step of steps) {
-    if (!emergencyStepIds.has(step.stepId)) continue;
     const phones = step.elements.filter(
-      (el) => el.htmlType === "tel" && !el.isHidden,
+      (el) => el.htmlType === "tel" && !el.isHidden && !el.ui?.hidden,
     );
     if (phones.length === 0) continue;
     if (phones.some((el) => el.hint?.endsWith(EXAMPLE))) continue;
     errors.push(
-      `${relative}: step ${step.stepId} — no telephone field (${phones.map((el) => el.fieldId).join(", ")}) shows the example number; end the emergency number's hint with "${EXAMPLE}"`,
+      `${relative}: step ${step.stepId} — no telephone field (${phones.map((el) => el.fieldId).join(", ")}) shows the example number; set the emergency number's hint to "Make sure this number can receive phone calls. ${EXAMPLE}"`,
     );
   }
   return errors;
