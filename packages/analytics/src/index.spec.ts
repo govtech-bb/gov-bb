@@ -736,6 +736,8 @@ describe("search box events (#3857)", () => {
       trackEvent("search-submit", { query: "q" });
       // @ts-expect-error -- not a search-submit prop
       trackEvent("search-submit", { query: "q", source: "home", from: "home" });
+      // @ts-expect-error -- not a search source
+      trackEvent("search-submit", { query: "q", source: "footer" });
     };
     expect(typeChecks).toBeTypeOf("function");
   });
@@ -764,6 +766,14 @@ describe("search box events (#3857)", () => {
         position: "1",
         source: "home",
       });
+      // @ts-expect-error -- not a search source
+      trackEvent("search-suggestion-select", {
+        query: "pass",
+        title: "Apply for a passport",
+        href: "/apply-for-a-passport",
+        position: 1,
+        source: "footer",
+      });
     };
     expect(typeChecks).toBeTypeOf("function");
   });
@@ -786,6 +796,12 @@ describe("search box events (#3857)", () => {
         position: 2,
         index: 2,
         source: "home",
+      });
+      // @ts-expect-error -- not a search source
+      trackEvent("search-popular-select", {
+        query: "Financial assistance",
+        position: 2,
+        source: "footer",
       });
     };
     expect(typeChecks).toBeTypeOf("function");

@@ -70,6 +70,9 @@ export function isSubmitErrorCode(value: string): value is SubmitErrorCode {
   return (SUBMIT_ERROR_CODES as readonly string[]).includes(value);
 }
 
+/** Where a search ran: the homepage, the services page or the results page. */
+export type SearchSource = "home" | "services" | "results";
+
 // Landing tool events (tool-step-view, tool-result, tool-action, tool-error)
 // are in tool-events.ts (ADR 0138).
 export interface TrackingData extends ToolTrackingData {
@@ -171,17 +174,20 @@ export interface TrackingData extends ToolTrackingData {
   search: { query: string; results: number };
   "search-result-click": { query: string; position: number; href: string };
   "search-no-results": { query: string };
-  /** `source` is where the search ran: `home`, `services` or `results`. */
-  "search-submit": { query: string; source: string };
+  "search-submit": { query: string; source: SearchSource };
   /** `query` is what was typed, `title` the suggestion picked. */
   "search-suggestion-select": {
     query: string;
     title: string;
     href: string;
     position: number;
-    source: string;
+    source: SearchSource;
   };
-  "search-popular-select": { query: string; position: number; source: string };
+  "search-popular-select": {
+    query: string;
+    position: number;
+    source: SearchSource;
+  };
   // Dead ends (#3513): where a citizen was stopped before reaching a service.
   "form-closed-view": { form: string };
   /** `form` is absent on a route outside a form, and when the form is not found. */
