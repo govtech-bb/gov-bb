@@ -7,10 +7,7 @@ import {
   serializeRecipe,
   serviceContractRecipeSchema,
 } from "@govtech-bb/form-types";
-import {
-  collectMissingDeclarantNameFields,
-  getCatalog,
-} from "@govtech-bb/form-builder";
+import { collectMissingDeclarantNameFields } from "../apps/api/src/registry/hydrate-form";
 import { BUILTIN_REGISTRY } from "@govtech-bb/registry";
 import {
   checkRegistryRefsResolve,
@@ -146,7 +143,7 @@ async function main(): Promise<void> {
     errors.push(...checkConditionsTargetEarlier(recipe, relative));
     errors.push(...checkEmergencyPhoneShowsExample(recipe, relative));
     errors.push(
-      ...collectMissingDeclarantNameFields(recipe, getCatalog()).map(
+      ...collectMissingDeclarantNameFields(recipe).map(
         ({ message }) => `${relative}: ${message}`,
       ),
     );

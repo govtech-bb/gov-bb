@@ -40,7 +40,6 @@ body:
       multiple: true
       options:
         - Forms
-        - Form builder
         - Landing
         - Chat
         - API

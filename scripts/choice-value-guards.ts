@@ -15,7 +15,7 @@
  *
  * Returns human-readable error strings (empty when clean).
  */
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { hydrateForm } from "../apps/api/src/registry/hydrate-form";
 import type { Primitive, ServiceContractRecipe } from "@govtech-bb/form-types";
 import {
   isChoiceField,
@@ -34,7 +34,7 @@ export function checkChoiceValuesAreOptions(
 ): string[] {
   let steps;
   try {
-    steps = hydrateForm(recipe, getCatalog()).steps;
+    steps = hydrateForm(recipe).steps;
   } catch {
     // An unresolvable ref; checkRegistryRefsResolve reports it.
     return [];

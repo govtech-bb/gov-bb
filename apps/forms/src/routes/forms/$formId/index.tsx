@@ -1,4 +1,9 @@
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  notFound,
+  redirect,
+  useNavigate,
+} from "@tanstack/react-router";
 import { canDropPreviewToken } from "../../../lib/preview-url";
 import {
   getVisibleSteps,
@@ -8,7 +13,13 @@ import {
   contractQueryOptions,
   formMetaQueryOptions,
 } from "@forms/lib";
-import { FormRenderer, FormError, ApplicationClosed } from "@forms/components";
+import {
+  FormRenderer,
+  FormError,
+  ApplicationClosed,
+  NotFound,
+} from "@forms/components";
+import { ErrorPage } from "../../../components/error-page";
 import { isFormClosed } from "@govtech-bb/form-types";
 import {
   formSearchParamSchema,
@@ -61,6 +72,28 @@ import {
 export const Route = createFileRoute("/forms/$formId/")({
   component: RouteComponent,
   errorComponent: FormError,
+  validateSearch: (search): FormSearchParams =>
+    formSearchParamSchema.parse(search),
+  beforeLoad: ({ location }) => {
+    // Old builder links must never open the live, submittable form.
+    if (Object.hasOwn(location.search, "draft")) {
+      throw notFound({ data: "expired-draft" });
+    }
+  },
+  notFoundComponent: ({ data }) =>
+    data === "expired-draft" ? (
+      <ErrorPage
+        title="This form preview has expired"
+        intro="This link was for a draft that is no longer available."
+        suggestions={[
+          "To review the form, ask the sender for a new preview link.",
+          "To apply, look up the service in the directory.",
+        ]}
+        primary={{ label: "Browse services", href: `${LANDING_URL}/services` }}
+      />
+    ) : (
+      <NotFound />
+    ),
   /**
    * Two-tier caching loader:
    *
@@ -68,7 +101,7 @@ export const Route = createFileRoute("/forms/$formId/")({
    *    Cache key: ["service-contract", formId, preview | null]
    *    This gives us the current `version` without building the form first.
    *    The preview token (from `?preview=`) is forwarded here so an operator
-   *    can preview an unpublished draft.
+   *    can preview a non-public form.
    *
    * 2. Version check — The formMetaQueryOptions key includes the version.
    *    If a FormMeta for this exact (formId, version) pair is already in the
@@ -87,20 +120,14 @@ export const Route = createFileRoute("/forms/$formId/")({
 
     // Tier 1: get the contract (from cache or server).
     const clientContract = await queryClient.ensureQueryData(
-      contractQueryOptions(params.formId, deps.preview, deps.draft),
+      contractQueryOptions(params.formId, deps.preview),
     );
     // Analytics events tag the form with the category the API sends (#3250).
     rememberFormCategory(clientContract.formId, clientContract.category);
 
-    // Tier 2: get or build the FormMeta for this specific
-    // (version, preview, draft) combination.
+    // Tier 2: get or build the FormMeta for this specific (version, preview) pair.
     const formMeta = await queryClient.ensureQueryData(
-      formMetaQueryOptions(
-        params.formId,
-        clientContract,
-        deps.preview,
-        deps.draft,
-      ),
+      formMetaQueryOptions(params.formId, clientContract, deps.preview),
     );
 
     // A feedback form (one declaring `referring-service`, e.g. the exit survey)
@@ -117,11 +144,8 @@ export const Route = createFileRoute("/forms/$formId/")({
   },
   loaderDeps: ({ search }: { search: FormSearchParams }) => ({
     preview: search.preview,
-    draft: search.draft,
     source: search.source,
   }),
-  validateSearch: (search): FormSearchParams =>
-    formSearchParamSchema.parse(search),
   head: ({ loaderData }) => ({
     meta: [
       {
@@ -160,10 +184,7 @@ function RouteComponent() {
 
 function FormView() {
   const formMeta = Route.useLoaderData();
-  const { step, preview, draft, source, payment, returnTo } = Route.useSearch();
-  // Only `?draft=` (the DB scratch) blocks submission. `?preview=` serves the
-  // published recipe and submits exactly as a citizen would (#1682).
-  const isDraft = Boolean(draft);
+  const { step, preview, source, payment, returnTo } = Route.useSearch();
   const navigate = useNavigate({ from: "/forms/$formId/" });
   // Rehydrate the committed submission outcome on a confirmation-step reload so
   // the renderer doesn't bounce the citizen off it (submissionState is React
@@ -545,9 +566,7 @@ function FormView() {
       visibleSteps={visibleSteps}
       repeatableStepSettingsRef={repeatableStepSettingsRef}
       submissionState={submissionState}
-      isDraft={isDraft}
       previewToken={preview}
-      draftToken={draft}
       returnToReview={returnTo === "check-your-answers"}
     />
   );

@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { serviceContractRecipeSchema } from "@govtech-bb/form-types";
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { hydrateForm } from "@/registry/hydrate-form";
 
 // The exit survey is asked after tools as well as forms (#4013), so nothing a
 // citizen sees may call what they used a "form" or an "application" (#4021).
@@ -12,7 +12,7 @@ const raw = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, "recipes/exit-survey.json"), "utf8"),
 );
 const recipe = serviceContractRecipeSchema.parse(raw);
-const hydrated = hydrateForm(recipe, getCatalog());
+const hydrated = hydrateForm(recipe);
 
 // Keys whose text a citizen can see, after registry defaults are merged in.
 const VISIBLE = new Set([

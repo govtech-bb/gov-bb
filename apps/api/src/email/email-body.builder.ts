@@ -41,8 +41,8 @@ const markdownRenderer = new MarkdownIt();
 
 // Steps suppressed from the notification email, per form. The in-chat
 // `chat-feedback` form's declaration is auto-confirmed by the chat on the
-// user's behalf — the recipe requires it (and the form-builder regenerates it
-// on every republish), but the user never sees or confirms it (ADR 0084).
+// user's behalf. The recipe requires it, but the user never sees or confirms
+// it (ADR 0084).
 // Surfacing a "Declaration: I confirm" row the user never actually agreed to
 // would be misleading, so it's dropped from the feedback email. Scoped per
 // formId: a real application keeps its declaration in the MDA email as an
@@ -279,7 +279,6 @@ export class EmailBodyBuilder {
     // Bypass the visibility gate (#2125): this builds the email for an
     // already-created submission, so the published contract must resolve
     // regardless of the form's current visibility (e.g. a draft/preview form).
-    // Serves the published recipe only — never the draft DB scratch.
     const contract = await this.formDefinitionsService.findByFormId({
       formId,
       bypassVisibility: true,

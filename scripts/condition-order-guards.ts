@@ -12,10 +12,9 @@
  */
 import { isDeepStrictEqual } from "node:util";
 import {
-  getCatalog,
   getRegistryItem,
   hydrateForm,
-} from "@govtech-bb/form-builder";
+} from "../apps/api/src/registry/hydrate-form";
 import type {
   Behaviour,
   Condition,
@@ -42,24 +41,20 @@ export function checkConditionsTargetEarlier(
   recipe: ServiceContractRecipe,
   relative: string,
 ): string[] {
-  const catalog = getCatalog();
-  const { steps } = hydrateForm(
-    {
-      ...recipe,
-      steps: recipe.steps.map((step) => ({
-        ...step,
-        elements: step.elements.map((el) =>
-          getRegistryItem(el.ref, catalog)
-            ? el
-            : {
-                ref: "components/generic-text",
-                overrides: { fieldId: el.ref, ...el.overrides },
-              },
-        ),
-      })),
-    },
-    catalog,
-  );
+  const { steps } = hydrateForm({
+    ...recipe,
+    steps: recipe.steps.map((step) => ({
+      ...step,
+      elements: step.elements.map((el) =>
+        getRegistryItem(el.ref, [])
+          ? el
+          : {
+              ref: "components/generic-text",
+              overrides: { fieldId: el.ref, ...el.overrides },
+            },
+      ),
+    })),
+  });
 
   const stepIndex = new Map(steps.map((s, i) => [s.stepId, i]));
   const fieldIndex = (stepAt: number, fieldId: string): number =>

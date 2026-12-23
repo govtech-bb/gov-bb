@@ -17,7 +17,7 @@ import { INFECTED_FILE_MESSAGE } from "@/files/malware-scan-status";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { serviceContractRecipeSchema } from "@govtech-bb/form-types";
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { hydrateForm } from "@/registry/hydrate-form";
 
 const mockDraft = (overrides: Partial<FormDraftEntity> = {}): FormDraftEntity =>
   ({
@@ -215,10 +215,10 @@ describe("SubmissionPipelineService", () => {
     });
   });
 
-  describe("draft-sourced guard", () => {
+  describe("unpublished-recipe guard", () => {
     const noDraftDto = () => ({ ...baseDto(), draftId: undefined });
 
-    it("DB-only/draft recipe → 400 BadRequest, not 404", async () => {
+    it("recipe hidden by the visibility gate → 400 BadRequest, not 404", async () => {
       const dto = noDraftDto();
       definitionsService.findByFormId.mockRejectedValue(
         AppError.notFound("Form definition", {
@@ -232,18 +232,18 @@ describe("SubmissionPipelineService", () => {
         BadRequestException,
       );
       await expect(service.run(dto)).rejects.toThrow(/unpublished preview/);
-      // The probe consults the DB scratch (draft path), not the visibility
-      // bypass — only a draft-sourced recipe is rejected (#1682).
+      // The probe looks past the visibility gate: the recipe exists but is
+      // hidden from the public, so it is rejected rather than 404'd.
       expect(definitionsService.getRecipe).toHaveBeenCalledWith({
         formId: dto.formId,
-        draft: true,
+        bypassVisibility: true,
       });
     });
 
     it("bypassVisibility submission resolves a published-but-flagged form (no 400)", async () => {
       // A ?preview= submission carries bypassVisibility: the published recipe
-      // of a non-public form resolves at step 1, so the draft-sourced guard is
-      // never reached and submission proceeds (#1682).
+      // of a non-public form resolves at step 1, so the unpublished-recipe guard
+      // is never reached and submission proceeds (#1682).
       const contract = mockContract();
       const dto = { ...noDraftDto(), bypassVisibility: true };
       definitionsService.findByFormId.mockResolvedValue(contract);
@@ -673,7 +673,6 @@ describe("SubmissionPipelineService", () => {
         definitionsService.findByFormId.mockResolvedValue(
           hydrateForm(
             serviceContractRecipeSchema.parse(raw),
-            getCatalog(),
           ) as unknown as ServiceContract,
         );
         const run = (dob: string) =>

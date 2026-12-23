@@ -12,7 +12,6 @@ import { GlobalExceptionFilter } from "./common/exception.filter";
 import { ResponseInterceptor } from "./common/response.interceptor";
 import { TracingInterceptor } from "./common/tracing.interceptor";
 import { MetricsService } from "./telemetry/metrics.service";
-import { runSeed } from "./database/seed";
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -67,7 +66,6 @@ async function bootstrap() {
       "Authorization",
       "Idempotency-Key",
       "X-Recipe-Preview",
-      "X-Recipe-Draft",
       "X-Smoke-Submission",
       "X-Journey-Id",
       "X-Geocode-Token",
@@ -93,13 +91,6 @@ async function bootstrap() {
     logger.log("Running pending database migrations…");
     await dataSource.runMigrations();
     logger.log("Migrations complete");
-  }
-
-  // Optional local-dev seed. Gated to keep production deploys clean.
-  if (process.env.SEED_ON_BOOT === "true") {
-    logger.log("SEED_ON_BOOT=true — applying seed data");
-    await runSeed(dataSource);
-    logger.log("Seed complete");
   }
 
   const swaggerConfig = new DocumentBuilder()

@@ -1,8 +1,6 @@
 import { DataSource, DataSourceOptions } from "typeorm";
 
 // Entities
-import { FormComponentEntity } from "./entities/form-component.entity";
-import { FormDefinitionEntity } from "./entities/form-definition.entity";
 import { FormDraftEntity } from "./entities/form-draft.entity";
 import { FormSubmissionEntity } from "./entities/form-submission.entity";
 import { PaymentEntity } from "./entities/payment.entity";
@@ -11,7 +9,6 @@ import { CustomComponent } from "./entities/custom-component.entity";
 import { MdaContactEntity } from "./entities/mda-contact.entity";
 import { FormConfigEntity } from "./entities/form-config.entity";
 import { FormDisabledOverrideEntity } from "./entities/form-disabled-override.entity";
-import { FormEditingSessionEntity } from "./entities/form-editing-session.entity";
 import { ServiceStatusEntity } from "./entities/service-status.entity";
 import { ServiceStatusAuditLogEntity } from "./entities/service-status-audit-log.entity";
 import { NotificationLogEntity } from "./entities/notification-log.entity";
@@ -54,8 +51,6 @@ import { AddUploadKeyGinIndexes1796486400000 } from "./migrations/1796486400000-
 import { DropCatchmentContact1796572800000 } from "./migrations/1796572800000-DropCatchmentContact";
 
 export const entities = [
-  FormComponentEntity,
-  FormDefinitionEntity,
   FormDraftEntity,
   FormSubmissionEntity,
   PaymentEntity,
@@ -64,7 +59,6 @@ export const entities = [
   MdaContactEntity,
   FormConfigEntity,
   FormDisabledOverrideEntity,
-  FormEditingSessionEntity,
   ServiceStatusEntity,
   ServiceStatusAuditLogEntity,
   NotificationLogEntity,

@@ -25,11 +25,9 @@
     "generate:services-index": "tsx scripts/generate-services-index.ts",
     "generate:seed-data": "pnpm --filter @govtech-bb/api-v2 seed-data",
     "validate-recipes": "tsx scripts/validate-recipes.ts",
-    "validate-recipe-updated-at": "tsx scripts/validate-recipe-updated-at.ts",
     "validate-content-names": "tsx scripts/validate-content-names.ts",
     "adr-index": "tsx scripts/adr-index.ts",
     "validate-adrs": "tsx scripts/adr-index.ts --check",
-    "dump-recipes": "tsx --env-file-if-exists=.env packages/database/scripts/dump-recipes-to-files.ts",
     "migration:create": "TS_NODE_PROJECT=apps/api/tsconfig.json typeorm-ts-node-commonjs migration:create",
     "migration:create:help": "node -e \"console.log('Usage: pnpm migration:create -- <path/to/migrations>/<migration-name>'); console.log('Example: pnpm migration:create -- apps/api/src/database/migrations/AddFormSubmissionIndexes'); console.log('This creates an empty migration file; use migration:generate for diff-based migrations.');\"",
     "migration:generate": "TS_NODE_PROJECT=apps/api/tsconfig.json typeorm-ts-node-commonjs migration:generate -d apps/api/typeorm.config.ts",
@@ -41,7 +39,6 @@
   },
   "devDependencies": {
     "@govtech-bb/content": "workspace:*",
-    "@govtech-bb/form-builder": "workspace:*",
     "@govtech-bb/form-conditions": "workspace:*",
     "@govtech-bb/form-types": "workspace:*",
     "@govtech-bb/form-validation": "workspace:*",
@@ -67,7 +64,6 @@
   "packageManager": "pnpm@11.6.0",
   "lint-staged": {
     "*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}": "oxlint",
-    "*": "oxfmt --no-error-on-unmatched-pattern",
-    "apps/api/src/forms/form-definitions/recipes/*.json": "pnpm -w exec tsx scripts/validate-recipe-updated-at.ts --staged"
+    "*": "oxfmt --no-error-on-unmatched-pattern"
   }
 }

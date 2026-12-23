@@ -88,5 +88,5 @@ A need for one of them gets its own issue under the editor_v2 builder.
 - Docs that tell authors to use `apps/form_builder`, such as
   `docs/form-recipes.md`, change with #3224.
 - AI help comes back only through a new issue for the editor_v2 builder. The
-  guardrails in `docs/form-builder-ai-guardrails.md` then apply as a
-  reference, not as code.
+  [form design guardrails](../../.claude/skills/form-design/guardrails.md)
+  then apply as a reference, not as code.
