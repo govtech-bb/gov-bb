@@ -1046,6 +1046,67 @@ describe("going back to an earlier snapshot", () => {
   });
 });
 
+describe("a seed collection the source does not have yet", () => {
+  it("keeps its seed records and removes the ones an editor here added", async () => {
+    const key = "contacts";
+    const source = await database(ESTATE);
+    const target = await database(ESTATE);
+    // The source has never had the collection: remove it and its history.
+    await source.execute(sql`alter table change_events disable trigger user`);
+    await source.execute(
+      sql`delete from change_events where entity_kind = 'collection_record'`,
+    );
+    await source.execute(sql`alter table change_events enable trigger user`);
+    await source.execute(
+      sql`alter table collection_records disable trigger user`,
+    );
+    await source.execute(
+      sql`delete from collection_records where collection_key = ${key}`,
+    );
+    await source.execute(
+      sql`alter table collection_records enable trigger user`,
+    );
+    await source.execute(sql`delete from data_collections where key = ${key}`);
+    const seeded = (
+      await rows<{ record_key: string }>(
+        target,
+        sql`select record_key from collection_records where collection_key = ${key} order by 1`,
+      )
+    ).map((row) => `${key}/${row.record_key}`);
+    await target.execute(
+      sql`insert into collection_records (collection_key, record_key, data)
+          select collection_key, 'added-here', data from collection_records
+           where collection_key = ${key} order by record_key limit 1`,
+    );
+
+    const report = await applyContent(
+      target,
+      await exportContent(source, { name: "prod" }),
+      {
+        dryRun: false,
+        seed: {
+          pages: new Set(ESTATE.pages.map(({ url }) => url)),
+          records: new Set(seeded),
+          collections: new Set([key]),
+        },
+      },
+    );
+
+    expect(seeded.length).toBeGreaterThan(0);
+    expect(report.collections_deleted).toEqual([]);
+    expect(report.kept_ahead_of_source.records).toEqual(seeded);
+    expect(report.records.deleted).toBe(1);
+    expect(
+      (
+        await rows<{ record_key: string }>(
+          target,
+          sql`select record_key from collection_records where collection_key = ${key} order by 1`,
+        )
+      ).map((row) => `${key}/${row.record_key}`),
+    ).toEqual(seeded);
+  });
+});
+
 describe("a change an approver rejected", () => {
   it("goes with the draft that replaced it, so the copy cannot bring it back", async () => {
     const source = await database(ESTATE);
@@ -1107,7 +1168,21 @@ describe("an editor changing a record while a copy runs", () => {
         record!.id,
       ]);
       const copying = applyContent(target, snapshot, { dryRun: false });
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      // Commit only once the copy is waiting on the editor, however long
+      // that takes: on the table when it holds writes off, on the row when
+      // it does not.
+      await expect
+        .poll(
+          async () =>
+            (
+              await rows(
+                target,
+                sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+              )
+            ).length,
+          { timeout: 5000, interval: 10 },
+        )
+        .toBe(1);
       await editor.query("commit");
       const report = await copying;
 

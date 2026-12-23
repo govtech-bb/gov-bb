@@ -9,6 +9,9 @@
  * editor would call them (a page's url, a category's slug, a record's key),
  * so a page that did not change keeps its id and writes no history.
  *
+ * A collection the snapshot lacks goes too, with its records, unless this
+ * build's seed defines it.
+ *
  * What travels: categories, live pages, redirects, collection records, and
  * the definition of a collection the target does not have (one made in the
  * source's editor). What never does: people, sessions, roles, history,
@@ -797,7 +800,29 @@ export async function applyContent(
       // from the source, or came with an earlier copy that is being undone.
       const wanted = new Set(snapshot.collections.map(({ key }) => key));
       for (const key of [...haveCollections.keys()].sort()) {
-        if (wanted.has(key) || seed.collections.has(key)) continue;
+        if (wanted.has(key)) continue;
+        if (seed.collections.has(key)) {
+          // It came with this build and the source does not run it yet. It
+          // stays, and so do its seed records; one an editor here added is
+          // in nobody's seed and goes, as it would from any collection.
+          const kept = await tx
+            .select()
+            .from(collectionRecords)
+            .where(eq(collectionRecords.collectionKey, key))
+            .orderBy(collectionRecords.recordKey);
+          for (const stale of kept) {
+            const name = `${key}/${stale.recordKey}`;
+            if (ahead("record", name)) {
+              report.kept_ahead_of_source.records.push(name);
+              continue;
+            }
+            await tx
+              .delete(collectionRecords)
+              .where(eq(collectionRecords.id, stale.id));
+            report.records.deleted += 1;
+          }
+          continue;
+        }
         const records = await tx
           .delete(collectionRecords)
           .where(eq(collectionRecords.collectionKey, key))
