@@ -78,7 +78,6 @@ describe("routes that skip the throttle", () => {
 
   it.each([
     ["get", "/health", 200],
-    ["get", "/health/ready", 200],
     ["post", "/payments/ezpay/webhook", 200],
     ["get", "/payments/ezpay/redirect?rid=pay-ref-1", 302],
     ["post", "/journey", 204],
@@ -97,10 +96,17 @@ describe("routes that skip the throttle", () => {
     ).toEqual([]);
   });
 
-  // Without this, the cases above would pass with no throttle running at all.
-  it("still refuses a route that doesn't skip", async () => {
-    const responses = await send("get", "/limited");
+  // Without "/limited", the cases above would pass with no throttle running at
+  // all. "/health/ready" queries the database, so it keeps the limit.
+  it.each(["/limited", "/health/ready"])(
+    "%s is still limited",
+    async (path) => {
+      const responses = await send("get", path);
 
-    expect(responses.at(-1)?.status).toBe(429);
-  });
+      expect(responses.map((r) => r.status)).toEqual([
+        ...Array(PAST_THE_LIMIT - 1).fill(200),
+        429,
+      ]);
+    },
+  );
 });

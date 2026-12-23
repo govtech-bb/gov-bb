@@ -195,11 +195,11 @@ Three tiers configured globally (`short`/`medium`/`long`) and tuned per controll
 | `POST /submissions` | 3 / 10 s | 10 / 60 s | 50 / 1 h |
 | `GET /submissions/:reference/status` | (default) | (default) | (default) |
 | `GET /submissions/:reference/status` with a valid `X-Chat-Caller-Token` | 50 / 10 s | 300 / 60 s | 3000 / 1 h |
-| `/health`, `/health/ready`, `/payments/ezpay/webhook`, `/payments/ezpay/redirect`, `POST /journey` | bypassed | bypassed | bypassed |
+| `/health`, `/payments/ezpay/webhook`, `/payments/ezpay/redirect`, `POST /journey` | bypassed | bypassed | bypassed |
 
 The status lookup is on the global default per IP, except for the chat (#3623). Every chat lookup comes from the chat's server, so per IP the whole chat would share one client's limit. A lookup carrying `X-Chat-Caller-Token` equal to `CHAT_CALLER_TOKEN` is counted on one counter for the whole chat, whatever address it comes from, with the higher limits above. A missing or wrong token is limited per IP, on the same counter as before. The chat limits each of its own users itself (govtech-bb/govbb-chatbot#173). The rule is on this route only (`chat-caller-throttle.ts`), so the token raises no other limit. Unset `CHAT_CALLER_TOKEN` ⇒ nobody gets the chat limit.
 
-A route that bypasses the throttle uses `@SkipThrottle(ALL_THROTTLERS)` (`common/throttlers.ts`). A bare `@SkipThrottle()` skips only a bucket called `default`, which the API doesn't have, so the route is still limited (#3024).
+A route that bypasses the throttle uses `@SkipThrottle(ALL_THROTTLERS)` (`common/throttlers.ts`). A bare `@SkipThrottle()` skips only a bucket called `default`, which the API doesn't have, so the route is still limited (#3024). `/health/ready` is on the default: it queries the database.
 
 The counters are per-process and in-memory, so with N tasks a client can get up to N× these limits. The AWS WAF limits per IP across tasks, but its rate rules (alpha-infra) cover only named paths: `POST /journey`, the status lookup and, in sandbox, the draft-archive admin route. Every other route has only this throttle.
 
