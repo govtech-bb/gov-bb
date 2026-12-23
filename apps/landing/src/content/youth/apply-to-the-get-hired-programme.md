@@ -56,11 +56,11 @@ Start now
 
 ## How we use your information
 
-The Division of Youth Affairs, Prime Minister's Office, will use the information you provide solely for the purposes of planning, evaluating, and improving its programmes and initiatives. By completing this form, you consent to the collection and use of your responses for these purposes. You may withdraw your consent at any time by exiting the form. All information collected will be treated with the utmost confidentiality and used only in accordance with applicable data protection and privacy standards.
+The Division of Youth Affairs, Prime Minister's Office, will use the information you provide solely for the purposes of planning, evaluating, and improving its programmes and initiatives. By completing the application form, you consent to the collection and use of your responses for these purposes. You may withdraw your consent at any time by exiting the form, or after you apply by contacting the Employability Unit. All information collected will be treated with the utmost confidentiality and used only in accordance with applicable data protection and privacy standards.
 
 The Division of Youth Affairs/KTI will only pass your information on to third parties with your consent or where we are required to do so by law. You can write to us if you would like to see any information which we hold about you. We will provide this information in line with the current Barbados/UK Data Protection legislation.
 
-If you experience any difficulties completing this form, or if you have questions regarding the application process, please contact the Employability Unit:
+If you experience any difficulties completing the application form, want to withdraw your consent or see your information, or have questions regarding the application process, please contact the Employability Unit:
 
 - Telephone: [(246) 535-3863](tel:+12465353863)
 - Email: [mysce.pti@barbados.gov.bb](mailto:mysce.pti@barbados.gov.bb)
