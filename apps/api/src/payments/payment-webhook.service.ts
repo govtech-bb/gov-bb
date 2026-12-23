@@ -164,8 +164,8 @@ export class PaymentWebhookService {
    * Whether a repeat confirmation has nothing left to do, so EzPay need not be
    * asked again. A SUCCESS payment is not enough on its own: its submission may
    * still be waiting, if an earlier confirmation stopped half way
-   * (reconciliation skips SUCCESS), and a transaction we haven't recorded may be
-   * a second charge.
+   * (reconciliation skips SUCCESS), and a transaction we haven't recorded, or
+   * have only seen as initiated, may be a second charge.
    */
   private async isSettled(
     payment: PaymentEntity,
@@ -184,7 +184,10 @@ export class PaymentWebhookService {
     const recorded = await this.dataSource
       .getRepository(PaymentTransactionEntity)
       .findOne({ where: { paymentId: payment.id, transactionNumber } });
-    return recorded !== null;
+    return (
+      recorded !== null &&
+      recorded.status !== PaymentTransactionStatus.INITIATED
+    );
   }
 
   // expectedAmount is decimal(10,2) stored as string ("50.00"); verifiedAmount

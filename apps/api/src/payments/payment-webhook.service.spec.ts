@@ -469,7 +469,10 @@ describe("PaymentWebhookService", () => {
         makeSubmission({ status: FormSubmissionStatus.SUBMITTED }),
       );
       ezpay.verifyPayment.mockResolvedValue(makeVerified());
-      txRepo.findOne.mockResolvedValue({ transactionNumber: "TXN-1" });
+      txRepo.findOne.mockResolvedValue({
+        transactionNumber: "TXN-1",
+        status: PaymentTransactionStatus.SUCCESS,
+      });
       txRepo.save.mockImplementation(async (e) => e);
       paymentRepo.save.mockImplementation(async (e) => e);
       formDefs.findByFormId.mockResolvedValue({ processors: [] });
@@ -501,6 +504,24 @@ describe("PaymentWebhookService", () => {
 
       expect(submission.status).toBe(FormSubmissionStatus.SUBMITTED);
       expect(events.emit).toHaveBeenCalledTimes(1);
+    });
+
+    it("still updates a second charge first seen as initiated", async () => {
+      const row = {
+        transactionNumber: "TXN-2",
+        status: PaymentTransactionStatus.INITIATED,
+      };
+      txRepo.findOne.mockResolvedValue(row);
+      ezpay.verifyPayment.mockResolvedValue(
+        makeVerified({ transactionNumber: "TXN-2" }),
+      );
+
+      await service.confirmReturn({
+        reference: REFERENCE,
+        transactionNumber: "TXN-2",
+      });
+
+      expect(row.status).toBe(PaymentTransactionStatus.SUCCESS);
     });
 
     it("still records a second charge on the same reference", async () => {
