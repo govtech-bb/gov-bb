@@ -37,8 +37,8 @@ If your application is approved, someone from the Employability Unit will call y
 You will need:
 
 - a CV to upload. It must be a PDF or Word file smaller than 5 MB.
-- a TAMIS number (your tax number from the Barbados Revenue Authority)
-- a National Insurance number
+- your TAMIS number (your tax number from the Barbados Revenue Authority), if you have one
+- your National Insurance number, if you have one
 
 You can still apply if you do not have a TAMIS or National Insurance number yet. You must have both before the programme starts.
 
