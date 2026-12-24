@@ -234,15 +234,91 @@ describe("RouteComponent", () => {
     );
   });
 
-  it("merges savedFormData into useForm defaultValues when present", () => {
-    const savedData = { step1_field1: "saved-value" };
-    mockGetFormData.mockReturnValue(savedData);
-    render(<Route.component />);
-    expect(mockUseForm).toHaveBeenCalledWith(
-      expect.objectContaining({
-        defaultValues: expect.objectContaining({ step1_field1: "saved-value" }),
-      }),
-    );
+  describe("restoring saved answers", () => {
+    const step = (stepId: string) => ({
+      stepId,
+      title: stepId,
+      fields: [{ id: `${stepId}_field1`, fieldId: "field1" }],
+      behaviours: [],
+    });
+    const restoredValues = () => mockUseForm.mock.calls[0][0].defaultValues;
+
+    it("merges savedFormData into useForm defaultValues when present", () => {
+      vi.spyOn(Route, "useLoaderData").mockReturnValue({
+        ...mockFormMeta,
+        steps: [step("step1")],
+      });
+      mockGetFormData.mockReturnValue({ step1_field1: "saved-value" });
+      render(<Route.component />);
+      expect(restoredValues()).toEqual({ step1_field1: "saved-value" });
+    });
+
+    it("drops an answer to a question the form no longer asks (#4459)", () => {
+      vi.spyOn(Route, "useLoaderData").mockReturnValue({
+        ...mockFormMeta,
+        steps: [step("step1")],
+      });
+      mockGetFormData.mockReturnValue({
+        step1_field1: "saved-value",
+        step1_removed: "old answer",
+        "removed-step_field1": "old answer",
+      });
+      render(<Route.component />);
+      expect(restoredValues()).toEqual({ step1_field1: "saved-value" });
+    });
+
+    it("keeps a repeat's answers when the form is loaded again", () => {
+      // Dropping ?preview= loads the form again, without the restored repeat.
+      const loaderData = vi.spyOn(Route, "useLoaderData");
+      loaderData.mockReturnValue({
+        ...mockFormMeta,
+        steps: [step("step1"), step("step1~1")],
+      } as any);
+      const savedData = { step1_field1: "first", "step1~1_field1": "second" };
+      mockGetFormData.mockReturnValue(savedData);
+
+      const { rerender } = render(<Route.component />);
+      loaderData.mockReturnValue({
+        ...mockFormMeta,
+        steps: [step("step1")],
+      } as any);
+      rerender(<Route.component />);
+
+      expect(mockUseForm.mock.lastCall?.[0].defaultValues).toEqual(savedData);
+    });
+
+    it("keeps the answers on the repeats the restore adds back", async () => {
+      // The real setup and restore, which replace formMeta.steps.
+      const real = await vi.importActual<
+        typeof import("../../../lib/form-builder/helpers/repeatable-helper")
+      >("../../../lib/form-builder/helpers/repeatable-helper");
+      const repeatSettings = {};
+      const steps = real.setupRepeatSteps(
+        [
+          {
+            ...step("step1"),
+            behaviours: [{ type: "repeatable", min: 1, max: 5 }],
+          },
+        ] as any,
+        repeatSettings,
+      );
+      vi.spyOn(Route, "useLoaderData").mockReturnValue({
+        ...mockFormMeta,
+        steps,
+        repeatSettings,
+      } as any);
+      mockRestoreRepeatableStepsFromStorage.mockImplementationOnce(
+        real.restoreRepeatableStepsFromStorage,
+      );
+      const savedData = {
+        step1_field1: "first",
+        "step1~1_field1": "second",
+        "step1~2_field1": "third",
+      };
+      mockGetFormData.mockReturnValue(savedData);
+      render(<Route.component />);
+      expect(restoredValues()).toEqual(savedData);
+    });
   });
 
   it("hands the renderer the steps a date answer shows, as the answer changes (#3917)", () => {

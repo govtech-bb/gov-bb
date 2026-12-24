@@ -282,6 +282,19 @@ const HAS_DB = !!process.env.DB_HOST;
         "2026-11-03 05:00",
         answer("jane-doe-2468123456", "easy", "clear", "no"),
       );
+      // The questions asked since #4459: satisfaction in the same first step,
+      // and no ease or clarity.
+      for (const satisfaction of ["satisfied", "satisfied", "neither"]) {
+        await submission(survey, "submitted", "2026-12-03 05:00", {
+          "difficulty-rating": {
+            "referring-service": svcA,
+            "satisfaction-rating": satisfaction,
+          },
+          "able-to-complete": { "able-to-complete": "yes" },
+          "alternative-channel": { "alternative-channel": "phone" },
+          "technical-problems": { "technical-problems": "no" },
+        });
+      }
       // Left out: feedback about our own e2e form, and not a response that
       // reached us.
       await submission(
@@ -371,6 +384,7 @@ const HAS_DB = !!process.env.DB_HOST;
         {
           month: "2026-10",
           service: svcA,
+          satisfaction: null,
           ease: "easy",
           clarity: "very-unclear",
           technicalProblem: "yes",
@@ -379,6 +393,7 @@ const HAS_DB = !!process.env.DB_HOST;
         {
           month: "2026-11",
           service: svcB,
+          satisfaction: null,
           ease: "difficult",
           clarity: "unclear",
           technicalProblem: "no",
@@ -387,6 +402,7 @@ const HAS_DB = !!process.env.DB_HOST;
         {
           month: "2026-11",
           service: svcA,
+          satisfaction: null,
           ease: "very-easy",
           clarity: "clear",
           technicalProblem: "no",
@@ -395,6 +411,7 @@ const HAS_DB = !!process.env.DB_HOST;
         {
           month: "2026-11",
           service: null,
+          satisfaction: null,
           ease: "easy",
           clarity: "clear",
           technicalProblem: "no",
@@ -403,6 +420,7 @@ const HAS_DB = !!process.env.DB_HOST;
         {
           month: "2026-11",
           service: null,
+          satisfaction: null,
           ease: "neither",
           clarity: "neither",
           technicalProblem: "no",
@@ -411,10 +429,29 @@ const HAS_DB = !!process.env.DB_HOST;
         {
           month: "2026-11",
           service: null,
+          satisfaction: null,
           ease: null,
           clarity: "clear",
           technicalProblem: "no",
           responses: 1,
+        },
+        {
+          month: "2026-12",
+          service: svcA,
+          satisfaction: "neither",
+          ease: null,
+          clarity: null,
+          technicalProblem: "no",
+          responses: 1,
+        },
+        {
+          month: "2026-12",
+          service: svcA,
+          satisfaction: "satisfied",
+          ease: null,
+          clarity: null,
+          technicalProblem: "no",
+          responses: 2,
         },
       ]);
       expect(JSON.stringify(r)).not.toMatch(/free text|Jane|jane-doe/);
