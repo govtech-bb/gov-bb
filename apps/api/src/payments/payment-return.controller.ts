@@ -2,6 +2,7 @@ import { Controller, Get, Logger, Query, Redirect } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
+import { sanitizeForLog } from "@/common/log-sanitize";
 import { EZPAY_ROUTE_THROTTLE } from "./ezpay-throttle";
 import {
   PaymentConfirmationOutcome,
@@ -45,6 +46,9 @@ export class PaymentReturnController {
     const reference = rid ?? referenceAlt;
     const transactionNumber = tx ?? transactionAlt;
     const baseUrl = this.resolveFormsBaseUrl();
+    // Both come straight from the query string.
+    const loggedReference = sanitizeForLog(reference);
+    const loggedStatus = sanitizeForLog(paymentStatus ?? "?");
 
     if (!reference) {
       this.logger.warn(
@@ -65,12 +69,12 @@ export class PaymentReturnController {
       // check_api unreachable). Land them on the payment step; the webhook and
       // the reconciliation cron remain the authoritative confirmation paths.
       this.logger.error(
-        `EzPay return confirmation failed for reference ${reference} (declared=${paymentStatus ?? "?"}): ${String(err)}`,
+        `EzPay return confirmation failed for reference ${loggedReference} (declared=${loggedStatus}): ${String(err)}`,
       );
     }
 
     this.logger.log(
-      `EzPay return for reference ${reference}: outcome=${outcome} formId=${formId ?? "?"} declared=${paymentStatus ?? "?"}`,
+      `EzPay return for reference ${loggedReference}: outcome=${outcome} formId=${formId ?? "?"} declared=${loggedStatus}`,
     );
 
     return { url: this.buildConfirmationUrl(baseUrl, formId, outcome) };
