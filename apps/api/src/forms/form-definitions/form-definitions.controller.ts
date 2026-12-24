@@ -17,6 +17,7 @@ import { GetFormDefinitionDocs } from "./form-definitions.docs";
 import { ContentService } from "@/content/content.service";
 import { ApiResponse as AppApiResponse } from "@/common/response";
 import { isValidSecretToken } from "@/common/secret-token";
+import { chatCallerThrottle } from "@/forms/submissions/status/chat-caller-throttle";
 import { includeNonPublicFromAuth } from "@/common/include-non-public";
 import {
   PREVIEW_COOKIE_NAME,
@@ -42,10 +43,10 @@ const PREVIEW_COOKIE_MAX_AGE_MS = 4 * 60 * 60 * 1000;
 @ApiTags("Form Definitions")
 @ApiBearerAuth()
 @Controller("form-definitions")
-@Throttle({
-  short: { limit: 20, ttl: 10_000 },
-  medium: { limit: 120, ttl: 60_000 },
-})
+// The chat lists forms by reading every form's contract at once, and all chat
+// users reach the API from its server, so per IP the whole chat would share one
+// client's limit. With X-Chat-Caller-Token it gets the chat's own (#3623).
+@Throttle(chatCallerThrottle({ short: 20, medium: 120 }))
 export class FormDefinitionsController {
   constructor(
     private readonly formDefinitionsService: FormDefinitionsService,

@@ -2,6 +2,7 @@ import type { ExecutionContext } from "@nestjs/common";
 import { THROTTLERS } from "@/common/throttlers";
 import {
   CHAT_LIMITS,
+  chatCallerThrottle,
   isChatCaller,
   STATUS_LOOKUP_THROTTLE,
 } from "./chat-caller-throttle";
@@ -89,5 +90,28 @@ describe("chat caller throttle (#3623)", () => {
 
     expect(isChatCaller(request(""))).toBe(false);
     expect(isChatCaller(request("anything"))).toBe(false);
+  });
+
+  // A route with its own per-IP limits (form definitions) keeps them for
+  // everyone else, and the global one where it sets none.
+  it("keeps a route's own per-IP limits for a caller without the token", async () => {
+    process.env.CHAT_CALLER_TOKEN = TOKEN;
+    const throttle = chatCallerThrottle({ short: 20, medium: 120 });
+    const req = request();
+    const ctx = contextFor(req);
+
+    expect(throttle.short.limit(ctx)).toBe(20);
+    expect(throttle.medium.limit(ctx)).toBe(120);
+    expect(throttle.long.limit(ctx)).toBe(
+      THROTTLERS.find((t) => t.name === "long")!.limit,
+    );
+    expect(await throttle.short.getTracker(req, ctx)).toBe("203.0.113.7");
+
+    const chat = request(TOKEN);
+
+    expect(throttle.short.limit(contextFor(chat))).toBe(CHAT_LIMITS.short);
+    expect(await throttle.short.getTracker(chat, contextFor(chat))).toBe(
+      "chat",
+    );
   });
 });
