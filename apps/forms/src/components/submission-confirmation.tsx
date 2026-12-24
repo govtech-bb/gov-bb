@@ -218,7 +218,8 @@ export default function SubmissionConfirmation({
             Give feedback on this service
           </LinkButton>
           <Text>
-            This will take about 30 seconds. Your responses are anonymous.
+            This will take about 30 seconds. We will not ask for your name or
+            contact details.
           </Text>
         </section>
       )}
