@@ -86,6 +86,12 @@ export class NotificationLogEntity extends TimestampedEntity {
   })
   providerMessageId!: string | null;
 
+  /** The `processors[]` index this send is for, so a redelivered message can skip
+   *  a send the same (submissionId, processorIndex) already completed (#4433).
+   *  Nullable: rows written before this column have none. */
+  @Column({ name: "processor_index", type: "int", nullable: true })
+  processorIndex!: number | null;
+
   /** SES delivery truth; null until reconciled by the SES-event consumer. */
   @Column({
     name: "delivery_status",
