@@ -1,6 +1,12 @@
 // The variables requireEnv (./env.ts) throws on when a production bundle loads.
 // Add a name here when you add a requireEnv call.
-const REQUIRED_ENV = ["VITE_API_URL", "VITE_LANDING_URL", "VITE_CHAT_URL"];
+const REQUIRED_ENV = [
+  "VITE_API_URL",
+  "VITE_LANDING_URL",
+  "VITE_CHAT_URL",
+  "VITE_GOOGLE_MAPS_API_KEY",
+  "VITE_GOOGLE_MAPS_MAP_ID",
+];
 
 /**
  * Fail a deployed build that is missing a required variable. Without this the

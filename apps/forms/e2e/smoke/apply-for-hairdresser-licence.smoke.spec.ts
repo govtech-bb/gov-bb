@@ -284,7 +284,10 @@ export async function fillAddressOnMap(
 
   await page.getByRole("button", { name: "Find it on the map" }).click();
   const map = page.locator(".address-pin-map");
-  await expect(map).toBeVisible({ timeout: STEP_TIMEOUT });
+  // The pin is drawn once Google's map is ready to take a click.
+  await expect(
+    page.getByRole("button", { name: /^Map pin for your address/ }),
+  ).toBeVisible({ timeout: STEP_TIMEOUT });
   // Off-centre: the unplaced pin sits at the centre, and a click on the pin
   // does not reach the map. (120, 120) also clears the zoom control.
   await map.click({ position: { x: 120, y: 120 } });

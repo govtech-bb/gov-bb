@@ -24,7 +24,7 @@ import {
 import { AddressCombobox } from "./address-combobox";
 import type { FieldRenderContext } from "./render-context";
 
-// Leaflet is only needed when address suggestions are down or find nothing, so
+// The map is only needed when address suggestions are down or find nothing, so
 // it stays out of the main bundle.
 const LocationPinMap = lazy(() => import("./location-pin-map"));
 

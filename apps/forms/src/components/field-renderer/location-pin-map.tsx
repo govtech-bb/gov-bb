@@ -1,17 +1,28 @@
-import "leaflet/dist/leaflet.css";
 import {
-  divIcon,
-  latLngBounds,
-  type LeafletEvent,
-  type Marker as LeafletMarker,
-} from "leaflet";
+  AdvancedMarker,
+  APILoadingStatus,
+  APIProvider,
+  Map,
+  type MapMouseEvent,
+  useApiLoadingStatus,
+} from "@vis.gl/react-google-maps";
 import type { JSX } from "react";
-import { useEffect, useRef } from "react";
-import { MapContainer, Marker, TileLayer, useMapEvents } from "react-leaflet";
+import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
+import {
+  GOOGLE_MAPS_API_KEY,
+  GOOGLE_MAPS_MAP_ID,
+} from "../../config/google-maps";
 
 /** Barbados, with a small margin round the coast — the pin cannot leave it. */
-const BARBADOS = latLngBounds([13.03, -59.66], [13.34, -59.41]);
-const CENTRE: [number, number] = [13.19, -59.54];
+const BARBADOS = { south: 13.03, west: -59.66, north: 13.34, east: -59.41 };
+/** How far the map can be panned: Barbados with a 10% margin on each side. */
+const VIEWPORT = {
+  south: 12.999,
+  west: -59.685,
+  north: 13.371,
+  east: -59.385,
+};
+const CENTRE = { lat: 13.19, lng: -59.54 };
 // One arrow-key press moves the pin about 50 metres.
 const NUDGE_DEGREES = 0.0005;
 const NUDGE: Record<string, [number, number]> = {
@@ -21,32 +32,45 @@ const NUDGE: Record<string, [number, number]> = {
   ArrowRight: [0, NUDGE_DEGREES],
 };
 
-const PIN_ICON = divIcon({
-  className: "address-pin",
-  html: "<span></span>",
-  iconSize: [24, 24],
-  iconAnchor: [12, 24],
-});
-
 const clamp = (value: number, min: number, max: number) =>
   Math.min(Math.max(value, min), max);
 
 /** Keep a placed pin inside Barbados, so it always routes to a polyclinic. */
-function clampToBarbados(lat: number, lon: number): [number, number] {
+export function clampToBarbados(lat: number, lon: number): [number, number] {
   return [
-    clamp(lat, BARBADOS.getSouth(), BARBADOS.getNorth()),
-    clamp(lon, BARBADOS.getWest(), BARBADOS.getEast()),
+    clamp(lat, BARBADOS.south, BARBADOS.north),
+    clamp(lon, BARBADOS.west, BARBADOS.east),
   ];
 }
 
-function PlaceOnClick({
-  onPlace,
-}: {
-  onPlace: (lat: number, lon: number) => void;
-}): null {
-  useMapEvents({ click: (e) => onPlace(e.latlng.lat, e.latlng.lng) });
-  return null;
+declare global {
+  interface Window {
+    gm_authFailure?: () => void;
+  }
 }
+
+// Google calls gm_authFailure once, when it refuses the key (a bad key, or a
+// page the key's referrer list does not allow), and leaves a broken map
+// behind. It is kept for the page, so a map opened again later fails too.
+let keyRefused = false;
+const keyRefusedListeners = new Set<() => void>();
+window.gm_authFailure = () => {
+  keyRefused = true;
+  keyRefusedListeners.forEach((listener) => listener());
+};
+const subscribeToKeyRefused = (listener: () => void) => {
+  keyRefusedListeners.add(listener);
+  return () => {
+    keyRefusedListeners.delete(listener);
+  };
+};
+
+type PinMapProps = {
+  /** The placed pin, or null before the applicant has moved it. */
+  value: [number, number] | null;
+  onChange: (lat: number, lon: number) => void;
+  describedBy: string;
+};
 
 /**
  * A map of Barbados with one pin the applicant moves to where their address is
@@ -55,80 +79,112 @@ function PlaceOnClick({
  * nothing, so the applicant can still give us a location to route their
  * application by.
  */
-export default function LocationPinMap({
-  value,
-  onChange,
-  describedBy,
-}: {
-  /** The placed pin, or null before the applicant has moved it. */
-  value: [number, number] | null;
-  onChange: (lat: number, lon: number) => void;
-  describedBy: string;
-}): JSX.Element {
-  const marker = useRef<LeafletMarker>(null);
-  const position = value ?? CENTRE;
+export default function LocationPinMap(props: PinMapProps): JSX.Element {
+  // Thrown during render so MapLoadBoundary shows its fallback instead.
+  if (useSyncExternalStore(subscribeToKeyRefused, () => keyRefused)) {
+    throw new Error("Google Maps refused the key");
+  }
+
+  return (
+    <APIProvider apiKey={GOOGLE_MAPS_API_KEY}>
+      <PinMap {...props} />
+    </APIProvider>
+  );
+}
+
+function PinMap({ value, onChange, describedBy }: PinMapProps): JSX.Element {
+  const status = useApiLoadingStatus();
+  const marker = useRef<google.maps.marker.AdvancedMarkerElement>(null);
+  // The same object until the pin moves: the marker writes its position again
+  // whenever this changes, which would pull back a pin being dragged.
+  const position = useMemo(
+    () => (value ? { lat: value[0], lng: value[1] } : CENTRE),
+    [value],
+  );
 
   const place = (lat: number, lon: number) => {
     const [clampedLat, clampedLon] = clampToBarbados(lat, lon);
+    // A drag leaves the pin where it was dropped; put it back on the island
+    // even when the clamped point is the one it already had.
+    if (marker.current) {
+      marker.current.position = { lat: clampedLat, lng: clampedLon };
+    }
     onChange(clampedLat, clampedLon);
   };
 
-  // The pin's element exists only once Leaflet adds it to the map, which is
-  // after this component's first render — so it is made keyboard-operable on
-  // that `add`, and the key handler reaches the latest `place` through a ref.
-  const latestPlace = useRef(place);
-  useEffect(() => {
-    latestPlace.current = place;
-  });
-  const makeKeyboardOperable = (event: LeafletEvent) => {
-    const element = (event.target as LeafletMarker).getElement();
-    if (!element) return;
-    element.setAttribute("role", "button");
-    element.setAttribute(
-      "aria-label",
-      "Map pin for your address. Use the arrow keys to move it.",
-    );
-    element.setAttribute("aria-describedby", describedBy);
-    element.addEventListener("keydown", (keyEvent) => {
-      const step = NUDGE[keyEvent.key];
-      if (!step) return;
-      keyEvent.preventDefault();
-      keyEvent.stopPropagation();
-      const current = marker.current?.getLatLng();
-      if (current) {
-        latestPlace.current(current.lat + step[0], current.lng + step[1]);
-      }
-    });
+  // Google draws the pin's element after this component renders, so it is made
+  // keyboard-operable once it exists.
+  const makeKeyboardOperable = useCallback(
+    (element: google.maps.marker.AdvancedMarkerElement | null) => {
+      marker.current = element;
+      if (!element) return;
+      element.setAttribute("role", "button");
+      element.setAttribute(
+        "aria-label",
+        "Map pin for your address. Use the arrow keys to move it.",
+      );
+      element.setAttribute("aria-describedby", describedBy);
+    },
+    [describedBy],
+  );
+  // Google has its own keyboard drag (Alt + Enter, then the arrows). While it
+  // runs, the arrows are Google's, and the pin is placed when the drag ends.
+  // Where the drag started, while one runs.
+  const dragStart = useRef<[number, number] | null>(null);
+  const nudge = (keyEvent: KeyboardEvent) => {
+    const step = NUDGE[keyEvent.key];
+    if (!step || dragStart.current) return;
+    keyEvent.preventDefault();
+    keyEvent.stopPropagation();
+    place(position.lat + step[0], position.lng + step[1]);
   };
 
+  // A script that will not load fails the map here, so MapLoadBoundary shows
+  // its fallback instead of an empty box.
+  if (status === APILoadingStatus.FAILED) {
+    throw new Error("Google Maps did not load");
+  }
+
   return (
-    <MapContainer
-      center={position}
+    <Map
       className="address-pin-map"
-      maxBounds={BARBADOS.pad(0.1)}
-      maxBoundsViscosity={1}
+      clickableIcons={false}
+      defaultCenter={position}
+      defaultZoom={value ? 16 : 11}
+      disableDefaultUI
+      gestureHandling="cooperative"
+      mapId={GOOGLE_MAPS_MAP_ID}
       minZoom={10}
-      scrollWheelZoom={false}
-      zoom={value ? 16 : 11}
+      onClick={(event: MapMouseEvent) => {
+        const point = event.detail.latLng;
+        if (point) place(point.lat, point.lng);
+      }}
+      restriction={{ latLngBounds: VIEWPORT }}
+      zoomControl
     >
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-      />
-      <PlaceOnClick onPlace={place} />
-      <Marker
+      <AdvancedMarker
         draggable
-        eventHandlers={{
-          add: makeKeyboardOperable,
-          dragend: () => {
-            const current = marker.current?.getLatLng();
-            if (current) place(current.lat, current.lng);
-          },
+        onDragEnd={(event) => {
+          const start = dragStart.current;
+          dragStart.current = null;
+          if (!event.latLng) return;
+          const [lat, lon] = [event.latLng.lat(), event.latLng.lng()];
+          // A drag cancelled with Escape ends where it started. Before a pin
+          // is placed, that is the centre of the island: not an address.
+          if (start && start[0] === lat && start[1] === lon) return;
+          place(lat, lon);
         }}
-        icon={PIN_ICON}
+        onDragStart={(event) => {
+          dragStart.current = event.latLng
+            ? [event.latLng.lat(), event.latLng.lng()]
+            : [position.lat, position.lng];
+        }}
+        onKeyDown={nudge}
         position={position}
-        ref={marker}
-      />
-    </MapContainer>
+        ref={makeKeyboardOperable}
+      >
+        <span className="address-pin" />
+      </AdvancedMarker>
+    </Map>
   );
 }
