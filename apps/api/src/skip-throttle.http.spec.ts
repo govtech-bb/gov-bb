@@ -107,6 +107,11 @@ describe("health, payment and journey throttling", () => {
     async (method, path, status) => {
       const responses = await send(method, path, 21);
 
+      expect(responses[0].headers).toMatchObject({
+        "x-ratelimit-limit-short": "20",
+        "x-ratelimit-limit-medium": "120",
+        "x-ratelimit-limit-long": "1000",
+      });
       expect(responses.map((r) => r.status)).toEqual([
         ...Array(20).fill(status),
         429,
