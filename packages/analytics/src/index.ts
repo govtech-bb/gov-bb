@@ -99,6 +99,17 @@ export interface TrackingData extends ToolTrackingData {
     mime: string;
     size_kb: number;
   };
+  // A photo over the per-file limit was made smaller before upload (#4114).
+  // after_kb is the smallest copy made, 0 when none was.
+  "form-file-shrink": {
+    form: string;
+    category: string;
+    step: string;
+    field: string;
+    before_kb: number;
+    after_kb: number;
+    outcome: "fit" | "too-big" | "failed";
+  };
   "form-submit": { form: string; category: string; duration_seconds: number };
   "form-submit-error": {
     form: string;
@@ -350,6 +361,8 @@ export const SHORT_EVENT: Readonly<Record<string, string>> = {
   // File picker opened / closed with nothing chosen (#4108).
   "form-file-picker-open": "ffpko",
   "form-file-picker-cancel": "ffpkc",
+  // An oversized photo made smaller before upload (#4114).
+  "form-file-shrink": "ffshr",
 };
 
 const CANONICAL_BY_SHORT: Readonly<Record<string, string>> = Object.fromEntries(

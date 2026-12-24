@@ -33,7 +33,15 @@ vi.mock("../lib/analytics", () => ({
 }));
 import { flushJourney, trackEvent } from "../lib/analytics";
 
+// jsdom can't decode images; shrink-photo.spec.ts tests the real helper.
+vi.mock("../lib/shrink-photo", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/shrink-photo")>()),
+  shrinkPhoto: vi.fn(),
+}));
+import { shrinkPhoto, type ShrinkResult } from "../lib/shrink-photo";
+
 const mockSendFile = sendFile as Mock;
+const mockShrinkPhoto = shrinkPhoto as Mock;
 const mockCheckFile = checkFile as Mock;
 const mockTrackEvent = trackEvent as Mock;
 const mockFlushJourney = flushJourney as Mock;
@@ -144,6 +152,7 @@ describe("FileUpload", () => {
     vi.clearAllMocks();
     mockSendFile.mockResolvedValue("uploads/k");
     mockCheckFile.mockResolvedValue(makeUploaded("default.pdf"));
+    mockShrinkPhoto.mockResolvedValue({ outcome: "failed", size: 0 });
   });
 
   it("sets the multiple attribute on the input when field.multiple is true", () => {
@@ -451,6 +460,416 @@ describe("FileUpload", () => {
     await user.upload(fileInput, makeFile("ok.pdf", "application/pdf", 1024));
 
     await waitFor(() => expect(mockSendFile).toHaveBeenCalled());
+  });
+
+  // A phone photo over the per-file limit is made smaller instead of refused,
+  // when the field accepts the JPEG that produces (#4114).
+  describe("making an oversized photo smaller", () => {
+    const limitedField: FileUploadProps["field"] = {
+      ...baseField,
+      validations: {
+        ...baseField.validations,
+        itemMaxSize: {
+          value: 1024,
+          error: "Each file must be 1 KB or smaller",
+        },
+      },
+    };
+    const MADE_SMALLER = "We made it smaller to fit the size limit.";
+    const fit = (file: File): ShrinkResult => ({
+      outcome: "fit",
+      size: file.size,
+      file,
+    });
+
+    it("uploads a smaller copy of a photo over itemMaxSize", async () => {
+      const user = userEvent.setup();
+      const photo = makeFile("photo.jpg", "image/jpeg", 5000);
+      const smaller = makeFile("photo.jpg", "image/jpeg", 500);
+      mockShrinkPhoto.mockResolvedValue(fit(smaller));
+      mockCheckFile.mockResolvedValue(
+        makeUploaded("photo.jpg", "image/jpeg", 500),
+      );
+      const { onFileChange, fileInput } = renderComponent({
+        field: limitedField,
+      });
+
+      await user.upload(fileInput, photo);
+
+      await waitFor(() => expect(onFileChange).toHaveBeenCalled());
+      expect(mockShrinkPhoto).toHaveBeenCalledWith(
+        photo,
+        1024,
+        expect.any(AbortSignal),
+      );
+      expect(mockSendFile).toHaveBeenCalledWith(
+        expect.objectContaining({ file: smaller }),
+      );
+      expect(liveRegion()).toHaveTextContent(
+        `photo.jpg added. ${MADE_SMALLER}`,
+      );
+    });
+
+    it("sends an over-limit PNG as its JPEG copy", async () => {
+      const user = userEvent.setup();
+      const smaller = makeFile("scan-png.jpg", "image/jpeg", 500);
+      mockShrinkPhoto.mockResolvedValue(fit(smaller));
+      const { fileInput } = renderComponent({ field: limitedField });
+
+      await user.upload(fileInput, makeFile("scan.png", "image/png", 5000));
+
+      await waitFor(() =>
+        expect(mockSendFile).toHaveBeenCalledWith(
+          expect.objectContaining({ file: smaller }),
+        ),
+      );
+    });
+
+    it("sends a file under itemMaxSize exactly as it was picked", async () => {
+      const user = userEvent.setup();
+      const photo = makeFile("photo.jpg", "image/jpeg", 1000);
+      const { fileInput } = renderComponent({ field: limitedField });
+
+      await user.upload(fileInput, photo);
+
+      await waitFor(() => expect(mockSendFile).toHaveBeenCalled());
+      expect(mockShrinkPhoto).not.toHaveBeenCalled();
+      expect(mockSendFile.mock.calls[0][0].file).toBe(photo);
+    });
+
+    it("never changes a PDF: an over-limit one is refused as before", async () => {
+      const user = userEvent.setup();
+      const { fileInput } = renderComponent({ field: limitedField });
+
+      await user.upload(
+        fileInput,
+        makeFile("cert.pdf", "application/pdf", 5000),
+      );
+
+      expect(
+        await screen.findByText("Each file must be 1 KB or smaller", {
+          selector: ".govbb-file-upload__status--error",
+        }),
+      ).toBeInTheDocument();
+      expect(mockShrinkPhoto).not.toHaveBeenCalled();
+      expect(mockSendFile).not.toHaveBeenCalled();
+    });
+
+    it("doesn't make a JPEG for a field that doesn't accept one", async () => {
+      const user = userEvent.setup();
+      const { fileInput } = renderComponent({
+        field: {
+          ...limitedField,
+          validations: {
+            ...limitedField.validations,
+            fileTypes: { value: ["image/png"], error: "Upload a PNG" },
+          },
+        },
+      });
+
+      await user.upload(fileInput, makeFile("scan.png", "image/png", 5000));
+
+      expect(
+        await screen.findByText("Each file must be 1 KB or smaller", {
+          selector: ".govbb-file-upload__status--error",
+        }),
+      ).toBeInTheDocument();
+      expect(mockShrinkPhoto).not.toHaveBeenCalled();
+    });
+
+    it("refuses the photo with the recipe's message when it can't be made small enough", async () => {
+      const user = userEvent.setup();
+      mockShrinkPhoto.mockResolvedValue({ outcome: "too-big", size: 2000 });
+      const { onFileChange, fileInput } = renderComponent({
+        field: limitedField,
+      });
+
+      await user.upload(fileInput, makeFile("photo.jpg", "image/jpeg", 5000));
+
+      expect(
+        await screen.findByText("Each file must be 1 KB or smaller", {
+          selector: ".govbb-file-upload__status--error",
+        }),
+      ).toBeInTheDocument();
+      expect(mockShrinkPhoto).toHaveBeenCalled();
+      expect(mockSendFile).not.toHaveBeenCalled();
+      expect(onFileChange).not.toHaveBeenCalled();
+      expect(mockTrackEvent).toHaveBeenCalledWith(
+        "form-file-error",
+        expect.objectContaining({ reason: "rejected" }),
+      );
+      // One row for the photo, not a second one beside the one shown while
+      // it was being made smaller.
+      expect(
+        screen.getAllByRole("button", { name: "Dismiss photo.jpg" }),
+      ).toHaveLength(1);
+      // The row shown while shrinking has Cancel, not Dismiss, so check it's
+      // gone and isn't still holding Continue.
+      expect(
+        screen.queryByRole("button", { name: "Cancel photo.jpg" }),
+      ).toBeNull();
+      expect(uploadBlock(limitedField.id)).toBeUndefined();
+    });
+
+    it("holds Continue while the photo is being made smaller", async () => {
+      const user = userEvent.setup();
+      mockShrinkPhoto.mockReturnValue(new Promise(() => {}));
+      const { fileInput } = renderComponent({ field: limitedField });
+
+      await user.upload(fileInput, makeFile("photo.jpg", "image/jpeg", 5000));
+
+      await waitFor(() =>
+        expect(uploadBlock(limitedField.id)).toBe(UPLOAD_IN_PROGRESS_MESSAGE),
+      );
+      expect(
+        screen.getByRole("button", { name: "Cancel photo.jpg" }),
+      ).toBeInTheDocument();
+    });
+
+    it("uploads nothing when the photo is cancelled while it is made smaller", async () => {
+      const user = userEvent.setup();
+      let finishShrinking: (result: ShrinkResult) => void = () => {};
+      mockShrinkPhoto.mockReturnValue(
+        new Promise<ShrinkResult>((resolve) => (finishShrinking = resolve)),
+      );
+      const { onFileChange, fileInput } = renderComponent({
+        field: limitedField,
+      });
+
+      await user.upload(fileInput, makeFile("photo.jpg", "image/jpeg", 5000));
+      await user.click(
+        await screen.findByRole("button", { name: "Cancel photo.jpg" }),
+      );
+      await act(async () =>
+        finishShrinking(fit(makeFile("photo.jpg", "image/jpeg", 500))),
+      );
+
+      expect(mockSendFile).not.toHaveBeenCalled();
+      expect(onFileChange).not.toHaveBeenCalled();
+      expect(screen.queryByRole("button", { name: /photo\.jpg/ })).toBeNull();
+      // Cancelled during its last encode, it must not count as rescued.
+      expect(mockTrackEvent).not.toHaveBeenCalledWith(
+        "form-file-shrink",
+        expect.anything(),
+      );
+    });
+
+    // Each photo is read at full size while it is made smaller, so several at
+    // once could close the page on a low-memory phone.
+    describe("when several photos are picked", () => {
+      const multipleField = { ...limitedField, multiple: true };
+      const TOO_BIG: ShrinkResult = { outcome: "too-big", size: 2000 };
+
+      it("makes them smaller one at a time", async () => {
+        const user = userEvent.setup();
+        let finishFirst: (result: ShrinkResult) => void = () => {};
+        mockShrinkPhoto
+          .mockReturnValueOnce(
+            new Promise<ShrinkResult>((resolve) => (finishFirst = resolve)),
+          )
+          .mockResolvedValueOnce(TOO_BIG);
+        const { fileInput } = renderComponent({ field: multipleField });
+
+        await user.upload(fileInput, [
+          makeFile("first.jpg", "image/jpeg", 5000),
+          makeFile("second.jpg", "image/jpeg", 5000),
+        ]);
+        await screen.findByRole("button", { name: "Cancel second.jpg" });
+        expect(mockShrinkPhoto).toHaveBeenCalledTimes(1);
+
+        await act(async () => finishFirst(TOO_BIG));
+        await waitFor(() => expect(mockShrinkPhoto).toHaveBeenCalledTimes(2));
+      });
+
+      it("never reads a photo cancelled while it waits its turn", async () => {
+        const user = userEvent.setup();
+        let finishFirst: (result: ShrinkResult) => void = () => {};
+        mockShrinkPhoto.mockReturnValueOnce(
+          new Promise<ShrinkResult>((resolve) => (finishFirst = resolve)),
+        );
+        const { fileInput } = renderComponent({ field: multipleField });
+
+        await user.upload(fileInput, [
+          makeFile("first.jpg", "image/jpeg", 5000),
+          makeFile("second.jpg", "image/jpeg", 5000),
+        ]);
+        await user.click(
+          await screen.findByRole("button", { name: "Cancel second.jpg" }),
+        );
+        await act(async () => finishFirst(TOO_BIG));
+
+        expect(mockShrinkPhoto).toHaveBeenCalledTimes(1);
+        expect(mockShrinkPhoto.mock.calls[0][0].name).toBe("first.jpg");
+        expect(
+          screen.queryByRole("button", { name: /second\.jpg/ }),
+        ).toBeNull();
+      });
+
+      // Cancel stops the photo being worked on, so the next one starts at
+      // once instead of after its draw and encodes.
+      it("stops the photo being made smaller when it is cancelled", async () => {
+        const user = userEvent.setup();
+        mockShrinkPhoto
+          .mockImplementationOnce(
+            (_file: File, _limit: number, signal: AbortSignal) =>
+              new Promise((resolve) =>
+                signal.addEventListener("abort", () => resolve(undefined)),
+              ),
+          )
+          .mockResolvedValueOnce(
+            fit(makeFile("second.jpg", "image/jpeg", 500)),
+          );
+        mockCheckFile.mockResolvedValue(
+          makeUploaded("second.jpg", "image/jpeg", 500),
+        );
+        const { onFileChange, fileInput } = renderComponent({
+          field: multipleField,
+        });
+
+        await user.upload(fileInput, [
+          makeFile("first.jpg", "image/jpeg", 5000),
+          makeFile("second.jpg", "image/jpeg", 5000),
+        ]);
+        await user.click(
+          await screen.findByRole("button", { name: "Cancel first.jpg" }),
+        );
+
+        await waitFor(() => expect(onFileChange).toHaveBeenCalled());
+        expect(mockShrinkPhoto).toHaveBeenCalledTimes(2);
+        expect(mockSendFile).toHaveBeenCalledTimes(1);
+        expect(mockSendFile).toHaveBeenCalledWith(
+          expect.objectContaining({
+            file: expect.objectContaining({ name: "second.jpg" }),
+          }),
+        );
+        // A stopped attempt isn't counted: it never finished.
+        expect(
+          mockTrackEvent.mock.calls.filter(
+            ([name]) => name === "form-file-shrink",
+          ),
+        ).toHaveLength(1);
+      });
+
+      it("refuses a photo whose shrink throws, and still shrinks the next", async () => {
+        const user = userEvent.setup();
+        mockShrinkPhoto
+          .mockRejectedValueOnce(new Error("no canvas"))
+          .mockResolvedValueOnce(TOO_BIG);
+        const { fileInput } = renderComponent({ field: multipleField });
+
+        await user.upload(fileInput, [
+          makeFile("first.jpg", "image/jpeg", 5000),
+          makeFile("second.jpg", "image/jpeg", 5000),
+        ]);
+
+        await waitFor(() => expect(mockShrinkPhoto).toHaveBeenCalledTimes(2));
+        // Both rows settle as refused; neither is left as a stuck
+        // "Uploading…" row holding Continue.
+        for (const name of ["first.jpg", "second.jpg"]) {
+          expect(
+            await screen.findByRole("button", { name: `Dismiss ${name}` }),
+          ).toBeInTheDocument();
+          expect(
+            screen.queryByRole("button", { name: `Cancel ${name}` }),
+          ).toBeNull();
+        }
+        expect(uploadBlock(multipleField.id)).toBeUndefined();
+        // Counted as a browser failure with no copy made, not as too big.
+        expect(mockTrackEvent).toHaveBeenCalledWith(
+          "form-file-shrink",
+          expect.objectContaining({ outcome: "failed", after_kb: 0 }),
+        );
+      });
+    });
+
+    it("announces the photo while it is made smaller", async () => {
+      const user = userEvent.setup();
+      mockShrinkPhoto.mockReturnValue(new Promise(() => {}));
+      const { fileInput } = renderComponent({ field: limitedField });
+
+      await user.upload(fileInput, makeFile("photo.jpg", "image/jpeg", 5000));
+
+      await waitFor(() =>
+        expect(liveRegion()).toHaveTextContent("Uploading photo.jpg"),
+      );
+    });
+
+    it("on Retry, sends the smaller copy again without shrinking it again", async () => {
+      const user = userEvent.setup();
+      const smaller = makeFile("photo.jpg", "image/jpeg", 500);
+      mockShrinkPhoto.mockResolvedValue(fit(smaller));
+      mockSendFile
+        .mockRejectedValueOnce(
+          new FileUploadError(UPLOAD_PROBLEM_MESSAGE, "put"),
+        )
+        .mockResolvedValueOnce("uploads/k");
+      mockCheckFile.mockResolvedValue(
+        makeUploaded("photo.jpg", "image/jpeg", 500),
+      );
+      const { onFileChange, fileInput } = renderComponent({
+        field: limitedField,
+      });
+
+      await user.upload(fileInput, makeFile("photo.jpg", "image/jpeg", 5000));
+      await user.click(
+        await screen.findByRole("button", { name: "Retry photo.jpg" }),
+      );
+
+      await waitFor(() => expect(onFileChange).toHaveBeenCalled());
+      expect(mockShrinkPhoto).toHaveBeenCalledTimes(1);
+      expect(mockSendFile.mock.calls[1][0].file).toBe(smaller);
+      expect(liveRegion()).toHaveTextContent(
+        `photo.jpg added. ${MADE_SMALLER}`,
+      );
+    });
+
+    // Counted so we can see how often shrinking helps, and how often it
+    // doesn't (#4114). Sizes only, never the file name.
+    it.each([
+      ["fit", fit(makeFile("photo.jpg", "image/jpeg", 1024)), 1],
+      ["too-big", { outcome: "too-big", size: 2048 } as ShrinkResult, 2],
+      ["failed", { outcome: "failed", size: 0 } as ShrinkResult, 0],
+    ])(
+      "counts a photo that was made smaller with outcome %s",
+      async (outcome, result, afterKb) => {
+        const user = userEvent.setup();
+        mockShrinkPhoto.mockResolvedValue(result);
+        const { fileInput } = renderComponent({
+          formId: "some-form",
+          field: limitedField,
+        });
+
+        await user.upload(
+          fileInput,
+          makeFile("photo.jpg", "image/jpeg", 5 * 1024),
+        );
+
+        await waitFor(() =>
+          expect(mockTrackEvent).toHaveBeenCalledWith("form-file-shrink", {
+            form: "some-form",
+            category: expect.any(String),
+            step: "step-1",
+            field: "doc-field",
+            before_kb: 5,
+            after_kb: afterKb,
+            outcome,
+          }),
+        );
+      },
+    );
+
+    it("doesn't count a file that didn't need making smaller", async () => {
+      const user = userEvent.setup();
+      const { fileInput } = renderComponent({ field: limitedField });
+
+      await user.upload(fileInput, makeFile("photo.jpg", "image/jpeg", 1000));
+
+      await waitFor(() => expect(mockSendFile).toHaveBeenCalled());
+      expect(mockTrackEvent).not.toHaveBeenCalledWith(
+        "form-file-shrink",
+        expect.anything(),
+      );
+    });
   });
 
   // Opening the picker and closing it with nothing chosen (#4108). The open is

@@ -5,6 +5,7 @@ import ErrorMessage from "./error-message";
 import { optionalSuffix } from "./field-renderer/optional-suffix";
 import { flushJourney, trackEvent } from "../lib/analytics";
 import { formCategory } from "../lib/form-category";
+import { FAILED, shrinkPhoto } from "../lib/shrink-photo";
 import {
   sendFile,
   checkFile,
@@ -46,6 +47,8 @@ interface PendingUpload {
   file?: File;
   /** Set once the file is in S3, so Retry only re-checks it. */
   key?: string;
+  /** Made smaller before upload (#4114), so the "added" message can say so. */
+  madeSmaller?: boolean;
 }
 
 const CHECKING_MESSAGE = "Checking your file";
@@ -162,14 +165,18 @@ export default function FileUpload({
     };
   }, [formId, field.stepId, field.fieldId]);
 
-  const appendConfirmed = (uploaded: UploadedFile) => {
+  const appendConfirmed = (uploaded: UploadedFile, madeSmaller = false) => {
     // Store the reference WITHOUT the expiring preview url (kept in memory only)
     // or the scan verdict: the API reads the verdict itself at submit.
     const { url: _url, scanStatus: _scanStatus, ...ref } = uploaded;
     const next = [...confirmedRef.current, ref];
     confirmedRef.current = next;
     onFileChange(next);
-    setStatusMessage(`${ref.name} added.`);
+    setStatusMessage(
+      madeSmaller
+        ? `${ref.name} added. We made it smaller to fit the size limit.`
+        : `${ref.name} added.`,
+    );
   };
 
   const removeFile = (key: string) => {
@@ -207,6 +214,8 @@ export default function FileUpload({
     const runs = runsRef.current;
     return () => runs.forEach((run) => run.abort());
   }, []);
+  // The photo being made smaller, which the next one waits for (#4114).
+  const shrinkQueue = React.useRef<Promise<unknown>>(Promise.resolve());
 
   const dismissPending = (id: number) => {
     inputRef.current?.focus();
@@ -218,6 +227,17 @@ export default function FileUpload({
   const updatePending = (id: number, patch: Partial<PendingUpload>) =>
     setPending((prev) =>
       prev.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+    );
+
+  /**
+   * Show `row`: in place of the row with its id when there is one (a photo
+   * shown while it was made smaller), or added to the end.
+   */
+  const showRow = (row: PendingUpload) =>
+    setPending((prev) =>
+      prev.some((p) => p.id === row.id)
+        ? prev.map((p) => (p.id === row.id ? row : p))
+        : [...prev, row],
     );
 
   /** Leave the row showing why the file was not added, and say so. */
@@ -239,7 +259,12 @@ export default function FileUpload({
    * refuses a file that isn't clean at submit (ADR 0133). A verdict we don't
    * know is treated as "couldn't check".
    */
-  const runUpload = async (id: number, file: File, sentKey?: string) => {
+  const runUpload = async (
+    id: number,
+    file: File,
+    sentKey?: string,
+    madeSmaller = false,
+  ) => {
     // One run per row: stop any earlier run for it, so two never both add
     // the file.
     runsRef.current.get(id)?.abort();
@@ -290,7 +315,7 @@ export default function FileUpload({
       if (checked === "timeout") {
         settle(id, file.name, "timeout", SCAN_TIMEOUT_MESSAGE);
       } else if (!checked.scanStatus || checked.scanStatus === "clean") {
-        appendConfirmed(checked);
+        appendConfirmed(checked, madeSmaller);
         setPending((prev) => prev.filter((p) => p.id !== id));
       } else if (checked.scanStatus === "infected") {
         settle(id, file.name, "infected", INFECTED_FILE_MESSAGE);
@@ -371,6 +396,19 @@ export default function FileUpload({
       : error;
   };
 
+  /**
+   * Whether `file` is a photo we can make smaller (#4114): a JPEG or PNG, on a
+   * field that accepts the JPEG this makes. Asked with the same rule as
+   * rejectUnacceptable and presign, so the copy is never a type they refuse.
+   */
+  const canMakeSmaller = (file: File) =>
+    (file.type === "image/jpeg" || file.type === "image/png") &&
+    !isUnconstrained &&
+    !fileTypesRunner(
+      [{ name: "photo.jpg", size: 0, type: "image/jpeg" }],
+      configuredTypes!,
+    );
+
   const handleInputChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = e.target.files ? Array.from(e.target.files) : [];
     e.target.value = "";
@@ -404,39 +442,90 @@ export default function FileUpload({
           return;
         }
 
+        // A photo over the per-file limit is made smaller first, when the
+        // field accepts the JPEG that makes (#4114): phone photos are often
+        // over it, and a person on a phone can't easily shrink one. The row
+        // shows as uploading meanwhile, so Continue waits and Cancel stops it.
+        let toSend = file;
+        let madeSmaller = false;
+        if (
+          itemMaxSize &&
+          file.size > itemMaxSize.value &&
+          canMakeSmaller(file)
+        ) {
+          showRow({ id, name: file.name, status: "uploading", progress: 0 });
+          setStatusMessage(`Uploading ${file.name}`);
+          const run = new AbortController();
+          runsRef.current.set(id, run);
+          // One photo at a time: each is worked on at full size (about 98 MB
+          // for 12 megapixels, the photo and its canvas), so several at once
+          // could close the page on a low-memory phone. Uploads still run
+          // side by side. A photo cancelled while it waits is never read, and
+          // one cancelled while it is worked on stops there, so the next
+          // starts at once. A shrink that throws counts as failed, so its row
+          // is refused rather than stuck, and the photos after it still get
+          // their turn.
+          const job = shrinkQueue.current.then(() =>
+            run.signal.aborted
+              ? undefined
+              : shrinkPhoto(file, itemMaxSize.value, run.signal).catch(
+                  () => FAILED,
+                ),
+          );
+          // The queue only waits for the job to end; it doesn't keep the
+          // smaller copy once the row is gone.
+          shrinkQueue.current = job.then(() => undefined);
+          const result = await job;
+          // Cancel can land during the last encode, after shrinkPhoto's own
+          // checks: that attempt is neither counted nor sent.
+          if (!result || run.signal.aborted) return;
+          trackEvent("form-file-shrink", {
+            form: formId ?? "",
+            category: formCategory(formId ?? ""),
+            step: field.stepId,
+            field: field.fieldId,
+            before_kb: Math.round(file.size / 1024),
+            after_kb: Math.round(result.size / 1024),
+            outcome: result.outcome,
+          });
+          runsRef.current.delete(id);
+          if (result.file) {
+            toSend = result.file;
+            madeSmaller = true;
+          }
+        }
+
         // The per-file limit, with the recipe's own message. Presign enforces
         // it too, but its refusal only reached the applicant as the generic
         // upload error (#4108).
-        if (itemMaxSize && file.size > itemMaxSize.value) {
+        if (itemMaxSize && toSend.size > itemMaxSize.value) {
           const error =
             itemMaxSize.error ??
             `This file is larger than the ${formatMb(itemMaxSize.value)} limit.`;
-          setPending((prev) => [
-            ...prev,
-            { id, name: file.name, status: "rejected", error },
-          ]);
-          setStatusMessage(`${file.name}: ${error}`);
+          showRow({ id, name: toSend.name, status: "rejected", error });
+          setStatusMessage(`${toSend.name}: ${error}`);
           trackFileError("rejected");
           return;
         }
 
         // Short-circuit oversize files before hitting the network.
-        if (maxSize && file.size > maxSize) {
+        if (maxSize && toSend.size > maxSize) {
           const error = `This file is larger than the ${formatMb(maxSize)} limit.`;
-          setPending((prev) => [
-            ...prev,
-            { id, name: file.name, status: "rejected", error },
-          ]);
-          setStatusMessage(`${file.name}: ${error}`);
+          showRow({ id, name: toSend.name, status: "rejected", error });
+          setStatusMessage(`${toSend.name}: ${error}`);
           trackFileError("rejected");
           return;
         }
 
-        setPending((prev) => [
-          ...prev,
-          { id, name: file.name, status: "uploading", progress: 0, file },
-        ]);
-        await runUpload(id, file);
+        showRow({
+          id,
+          name: toSend.name,
+          status: "uploading",
+          progress: 0,
+          file: toSend,
+          madeSmaller,
+        });
+        await runUpload(id, toSend, undefined, madeSmaller);
       }),
     );
   };
@@ -522,7 +611,8 @@ export default function FileUpload({
                 onRetry={() => {
                   // The Retry button goes away as the row restarts.
                   inputRef.current?.focus();
-                  if (p.file) void runUpload(p.id, p.file, p.key);
+                  if (p.file)
+                    void runUpload(p.id, p.file, p.key, p.madeSmaller);
                 }}
                 onRemove={() => dismissPending(p.id)}
               />
