@@ -76,7 +76,7 @@ jobs:
 
       # Sandbox's api_v2 deploy role is not a secret (deploy-api-v2-sandbox.yml).
       - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@254c19bd240aabef8777f48595e9d2d7b972184b # v6.2.1
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ inputs.environment == 'staging' && secrets.AWS_ROLE_ARN_STAGING || 'arn:aws:iam::672203047922:role/api-v2-github-actions-sandbox' }}
           aws-region: ${{ env.AWS_REGION }}
