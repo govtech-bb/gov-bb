@@ -24,6 +24,7 @@ import type {
   FormValuesByStep,
 } from "@forms/types";
 import React from "react";
+import { v4 as uuidv4 } from "uuid";
 import {
   clearFormState,
   getFormData,
@@ -280,6 +281,13 @@ function FormView() {
     formMeta.repeatSettings,
   );
 
+  // The Idempotency-Key last sent, and the answers sent with it. The API
+  // answers a key it already holds with the record it saved first, whatever
+  // the new answers are (#4424). So answers edited after Back, or after a
+  // failed submit, go under a new key; the same answers sent again keep the
+  // key, so a retry cannot save them twice.
+  const lastSentRef = React.useRef<{ key: string; payload: string }>(undefined);
+
   // Read session-storage once here so we can use it for both restoration and
   // form default values without issuing two reads.
   const savedFormData = getFormData(formMeta.formId);
@@ -374,9 +382,21 @@ function FormView() {
         date: "",
         serviceName: formMeta.formId,
       };
+      const payload = JSON.stringify(formattedData);
+      const lastSent = lastSentRef.current;
+      const idempotencyKey = !lastSent
+        ? formMeta.idempotencyKey
+        : lastSent.payload === payload
+          ? lastSent.key
+          : uuidv4();
+      lastSentRef.current = { key: idempotencyKey, payload };
       let response;
       try {
-        response = await postFormSubmission(formMeta, formattedData, preview);
+        response = await postFormSubmission(
+          { ...formMeta, idempotencyKey },
+          formattedData,
+          preview,
+        );
       } catch (error) {
         // The server told us which answers it rejected (422 + meta.errors).
         // Put those messages back on the fields they name and return the

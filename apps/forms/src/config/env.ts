@@ -9,8 +9,8 @@
  * The convenient default is kept **only** under `import.meta.env.DEV`. In a
  * production build an unset value throws with a clear message so the
  * misconfiguration fails fast instead of shipping a wrong-environment bundle.
- * (Vite freezes these at build time, so this is the fail-fast the value can
- * have — there is no later runtime read to validate.)
+ * On Amplify, build-env.ts fails the build first, so add new required names there
+ * too.
  */
 export function requireEnv(
   value: string | undefined | null,

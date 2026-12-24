@@ -50,11 +50,8 @@ const metaDescription = (head: Head) =>
   head.meta?.find((m) => m.name === 'description')?.content
 
 describe('category listings', () => {
-  const category = CATEGORY_BY_SLUG['youth-and-community']
-  const subcategory = getSubcategory(
-    'youth-and-community',
-    'youth-development-leadership',
-  )
+  const category = CATEGORY_BY_SLUG['about-barbados']
+  const subcategory = getSubcategory('about-barbados', 'national-symbols')
 
   it('a static category listing has a meta description', () => {
     expect(category.description).toBeTruthy()

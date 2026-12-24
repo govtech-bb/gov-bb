@@ -108,3 +108,51 @@ test("landing's Start click and form-start share one journey_id", async ({
   // jid never reaches a logged path.
   for (const e of events) expect(String(e.path)).not.toContain("jid");
 });
+
+// #4460: the survey opens in the application's tab, and its answers must not be
+// joinable to the application through the logs.
+test("the exit survey doesn't reuse the tab's journey_id", async ({ page }) => {
+  const events: JourneyEvent[] = [];
+  await page.route(`**${JOURNEY_PATH}`, async (route) => {
+    events.push(...(JSON.parse(route.request().postData() ?? "[]") as []));
+    await route.fulfill({ status: 204 });
+  });
+  const pageviewOf = async (path: string) => {
+    await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+    const find = () =>
+      events.find((e) => e.event === "pageview" && e.path === path);
+    await expect.poll(find).toBeTruthy();
+    return find()!;
+  };
+
+  // A sent application, put in the tab as the form leaves it.
+  await page.goto("/forms/master");
+  await page.evaluate(() =>
+    sessionStorage.setItem(
+      "submissionState_master-form-v1",
+      JSON.stringify({
+        submissionSuccess: true,
+        hasPayment: false,
+        referenceNumber: "TEST-REF-001",
+        date: "2026-12-23T12:00:00.000Z",
+        serviceName: "master",
+      }),
+    ),
+  );
+  await page.goto("/forms/master?step=submission-confirmation");
+  const feedback = page.getByRole("link", {
+    name: "Give feedback on this service",
+  });
+  await expect(feedback).toBeVisible();
+  const application = await pageviewOf("/forms/master");
+
+  // The mocked API has no survey definition, so the page shows its error
+  // state. Its events still carry the journey ID.
+  await feedback.click();
+  await page.waitForURL("**/forms/exit-survey?*");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const survey = await pageviewOf("/forms/exit-survey");
+
+  expect(survey.journey_id).toMatch(/^[0-9a-f-]{36}$/);
+  expect(survey.journey_id).not.toBe(application.journey_id);
+});

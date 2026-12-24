@@ -35,6 +35,7 @@ import {
   stepPassesValidation,
 } from "@forms/lib";
 import { trackEvent } from "../lib/analytics";
+import { EXIT_SURVEY_FORM_ID } from "../lib/start-journey";
 import { formCategory } from "../lib/form-category";
 import {
   confirmationOutcome,
@@ -57,11 +58,11 @@ import {
   resolveStepTitle,
 } from "@govtech-bb/form-conditions";
 
-// The feedback form citizens are sent to from a confirmation page, and its
-// first step. A root-relative path (not the absolute sandbox URL) so the link
-// resolves to whichever environment is serving the form — sandbox, prod, or
-// local. The originating form id is appended as `?source=` at render time.
-const EXIT_SURVEY_FORM_ID = "exit-survey";
+// The first step of the feedback form (EXIT_SURVEY_FORM_ID) citizens are sent
+// to from a confirmation page. A root-relative path (not the absolute sandbox
+// URL) so the link resolves to whichever environment is serving the form —
+// sandbox, prod, or local. The originating form id is appended as `?source=`
+// at render time.
 // Keep this name, though the step now asks about satisfaction: the Mission 6
 // feed and links people already have depend on it (#4459). See
 // exit-survey.spec.ts in the API.
@@ -704,9 +705,18 @@ function ActiveStep({
       );
       if (failedFields.length > 0) trackStepValidationError(failedFields);
     }
-    // handleSubmit resolves even when validation fails, so only advance when the
-    // form is valid — otherwise the user would be moved past their own errors.
-    if (form.state.isValid) {
+    // handleSubmit resolves even when validation fails, so only advance when
+    // the attempt reached the API: otherwise the user would be moved past
+    // their own errors. Don't judge by isValid: a box unticked while the
+    // request was pending fails its own rule, but the API already accepted
+    // the ticked answer (#4423). After a 422, onSubmit puts the API's message
+    // on a field (onServer) and returns the applicant to its step itself.
+    if (
+      form.state.isSubmitted &&
+      !Object.values(form.state.fieldMeta).some(
+        (meta) => meta?.errorMap?.onServer !== undefined,
+      )
+    ) {
       completeAndContinue(currentStep.stepId);
     }
   };

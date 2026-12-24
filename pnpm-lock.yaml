@@ -961,6 +961,9 @@ importers:
       '@govtech-bb/analytics':
         specifier: workspace:*
         version: link:../../packages/analytics
+      '@govtech-bb/content':
+        specifier: workspace:*
+        version: link:../../packages/content
       '@govtech-bb/form-conditions':
         specifier: workspace:*
         version: link:../../packages/form-conditions
@@ -1073,6 +1076,9 @@ importers:
       jest-axe:
         specifier: ^10.0.0
         version: 10.0.0
+      msw:
+        specifier: 2.15.0
+        version: 2.15.0(@types/node@26.6.4)(typescript@5.9.3)
       postal-mime:
         specifier: ^4.1.4
         version: 4.2.1
@@ -12262,7 +12268,6 @@ snapshots:
       '@inquirer/type': 4.3.2(@types/node@26.6.4)
     optionalDependencies:
       '@types/node': 26.6.4
-    optional: true
 
   '@inquirer/core@12.1.2(@types/node@24.13.2)':
     dependencies:
@@ -12303,7 +12308,6 @@ snapshots:
       signal-exit: 4.1.0
     optionalDependencies:
       '@types/node': 26.6.4
-    optional: true
 
   '@inquirer/figures@2.1.1': {}
 
@@ -12319,7 +12323,6 @@ snapshots:
   '@inquirer/type@4.3.2(@types/node@26.6.4)':
     optionalDependencies:
       '@types/node': 26.6.4
-    optional: true
 
   '@isaacs/cliui@8.0.2':
     dependencies:
@@ -19191,7 +19194,6 @@ snapshots:
       typescript: 5.9.3
     transitivePeerDependencies:
       - '@types/node'
-    optional: true
 
   multer@2.5.0:
     dependencies:

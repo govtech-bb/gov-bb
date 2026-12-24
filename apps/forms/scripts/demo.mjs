@@ -249,6 +249,9 @@ async function handle(req, res, next) {
     }
     return json(res, { status: "success", data });
   }
+  // Like an API with no GEOCODE_TOKEN_SECRET: no token, and lookups need none.
+  if (req.method === "POST" && path === `${api}/geocode/token`)
+    return json(res, { token: null }, 201);
   if (req.method === "GET" && path === `${api}/geocode`) {
     const q = (url.searchParams.get("q") || "").toLowerCase();
     if (q.includes("offline"))

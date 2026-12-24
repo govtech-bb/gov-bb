@@ -218,7 +218,8 @@ export default function SubmissionConfirmation({
             Give feedback on this service
           </LinkButton>
           <Text>
-            This will take about 30 seconds. Your responses are anonymous.
+            This will take about 30 seconds. We will not ask for your name or
+            contact details.
           </Text>
         </section>
       )}
@@ -406,7 +407,7 @@ export default function SubmissionConfirmation({
         ) : isSafePaymentUrl(paymentUrl) ? (
           <Payment
             title="Complete your payment"
-            description="Please review and complete your payment to finalize your submission"
+            description="Please review and complete your payment to finalise your submission"
             rows={paymentRows}
             note="You will be redirected to EZ Pay to securely complete your payment."
           >

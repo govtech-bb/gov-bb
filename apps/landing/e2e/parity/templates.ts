@@ -17,7 +17,11 @@ export const TEMPLATES = [
   },
   // No subcategory index or tables-and-details page is public on either
   // host yet; both checks skip these while they answer 404.
-  { name: 'subcategory-index', path: '/youth-and-community', source: 'api_v2' },
+  {
+    name: 'subcategory-index',
+    path: '/about-barbados',
+    source: 'api_v2',
+  },
   {
     name: 'service-page',
     path: '/family-birth-relationships/register-a-birth',

@@ -815,7 +815,11 @@ removed.
    reported on. The one JSON line it prints is the
    record of the run: how many categories, pages, redirects and records it
    created, updated, deleted and left alone, how many pending revisions it
-   removed, and anything it skipped. If a record does not fit the target's
+   removed (drafts, submitted and rejected changes), any collection it
+   removed because the snapshot lacks it and this build's seed does not
+   define it, and anything it skipped. `--expect` checks the snapshot, not
+   this database: what is saved here after a dry run is replaced all the
+   same. If a record does not fit the target's
    collection fields, the copy is still applied and that record is left as
    it was, but the command exits 2 so the run raises an alarm. The same
    goes for a collection whose definition this environment will not accept.
@@ -966,7 +970,7 @@ Locally, from this directory, run `pnpm check-legacy-html`; it reads `.env` like
 
 To run it in an environment, open a shell in the running task as in "Importing collections", "Running it in an environment", steps 1 and 2, then run `node dist/src/check-legacy-html.js`. Paste its output on the environment's re-save issue.
 
-To clear a page it lists, make a real edit to its body in the editor, then save. A save with no body edit keeps the page's original source, HTML included (editor_v2 keeps the source when the body is unchanged, `apps/editor_v2/src/pages/converters.ts`), and so does editing only the page's details. Adding a character and deleting it again counts as no change. Change the text, or edit the Markdown source directly. Then run the check again to confirm the page has cleared.
+To clear a page it lists, make a real edit to its body in the editor, then save. On a public or preview page, api_v2 refuses (422) any save while the body still holds HTML (#4297), including a save that changes only the page's details or hides it to preview. On a draft, a save with no body edit keeps the page's original source, HTML included (editor_v2 keeps the source when the body is unchanged, `apps/editor_v2/src/pages/converters.ts`). Adding a character and deleting it again counts as no change. Change the text, or edit the Markdown source directly, so the saved body holds no HTML. Then run the check again to confirm the page has cleared.
 
 It does not read page history. Restoring a version from before the re-save (ADR 0135) can bring HTML back after a clean run; #4297 closes that gap by refusing HTML on writes.
 

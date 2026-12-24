@@ -105,8 +105,12 @@ export function completeYears(startIso: string, endIso: string): number {
   if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e <= s) {
     return 0
   }
-  let years = e.getFullYear() - s.getFullYear()
-  const anniversary = new Date(e.getFullYear(), s.getMonth(), s.getDate())
+  // A date-only ISO string parses as midnight UTC, so read it back in UTC:
+  // local getters would shift it a day west of UTC (#4422).
+  let years = e.getUTCFullYear() - s.getUTCFullYear()
+  const anniversary = new Date(
+    Date.UTC(e.getUTCFullYear(), s.getUTCMonth(), s.getUTCDate()),
+  )
   if (e < anniversary) years--
   return Math.max(years, 0)
 }
