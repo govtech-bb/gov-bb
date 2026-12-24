@@ -30,3 +30,4 @@ export { DeleteByacServiceStatusRow1796142059129 } from "./1796142059129-DeleteB
 export { AddCamsDeliveredAtToFormSubmissions1796400240000 } from "./1796400240000-AddCamsDeliveredAtToFormSubmissions";
 export { AddUploadKeyGinIndexes1796486400000 } from "./1796486400000-AddUploadKeyGinIndexes";
 export { DropCatchmentContact1796572800000 } from "./1796572800000-DropCatchmentContact";
+export { AddCanonicalReferenceIndex1798030471000 } from "./1798030471000-AddCanonicalReferenceIndex";

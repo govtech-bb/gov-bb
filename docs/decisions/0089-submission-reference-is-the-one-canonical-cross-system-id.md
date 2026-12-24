@@ -31,9 +31,10 @@ source of truth everywhere:
    value lives on both sides, no separate internal identifier (e.g. the
    submission UUID) is sent in the handoff. Internal PKs stay internal.
 5. **Uniqueness is enforced by the database, not by trusting randomness.** A
-   unique constraint (`UQ_form_submissions_reference_code`) backs the column; the
-   service generates, attempts the insert, and on a unique-violation (23505)
-   regenerates and retries.
+   unique constraint (`UQ_form_submissions_reference_code`) backs the column, and
+   a unique index (`UQ_form_submissions_reference_code_canonical`) backs its
+   look-alike form (see Format). The service generates, attempts the insert, and
+   on a unique-violation (23505) of either one regenerates and retries.
 
 ### Format
 
@@ -48,7 +49,10 @@ source of truth everywhere:
   ambiguous I/L/O/U so the code survives being read aloud and retyped. ~34
   billion values per prefix/month.
 
-Stored and compared as canonical uppercase.
+Stored as canonical uppercase. The status lookup compares the look-alike form:
+it treats `O` as `0`, and `I` and `L` as `1`, so a reference typed with a
+look-alike still finds its submission. That form is only a comparison key: once a
+submission is found, the answer carries its reference as stored (#3601).
 
 ## Consequences
 
