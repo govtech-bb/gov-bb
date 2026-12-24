@@ -31,7 +31,8 @@ You will need:
 - the operator's name, address, telephone number and email address, if you do not operate the hotel yourself
 - the hotel's name and address
 - the number of bedrooms and guests on each floor
-- the number of toilets, baths or showers, and sinks on each floor, including how many rooms have their own
+- the number of toilets, baths or showers, and sinks on each floor
+- the number of bedrooms on each floor with a private toilet, bath or shower, or sink
 - the number of male and female staff
 - how many changing rooms, lockers, sinks and toilets staff can use
 - if you are applying for a new licence, a site plan of the hotel or your Planning and Development Department application number
