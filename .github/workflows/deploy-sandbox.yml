@@ -1161,7 +1161,6 @@ jobs:
           node-version-file: ".nvmrc"
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
-
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@254c19bd240aabef8777f48595e9d2d7b972184b # v6.2.1
         with:
@@ -1233,6 +1232,57 @@ jobs:
           echo "::add-mask::$MONITORING_API_TOKEN"
           pnpm tsx scripts/check-form-recipes-status.ts
 
+  # Fails the deploy when a recipe sends a CaMS programme code that its
+  # ministry's sandbox CaMS does not have, or has as the wrong test flag or
+  # under an archived team (#3987). api v1 audits the codes (#3986) after boot,
+  # after each recipe install from api_v2, and on a request to GET
+  # /monitoring/webhook-destinations once the last result is a minute old.
+  # scripts/check-cams-programmes.ts reads that report once api v1 serves this
+  # release and the audit read the recipes after this job started, writes it
+  # to the job summary and fails on any problem. A CaMS api v1 cannot reach is
+  # a warning only.
+  #
+  # Runs when api v1 deployed or was unaffected: recipes and CaMS programmes
+  # also change without an api v1 deploy. Runs after the form recipes import,
+  # and is skipped when that import failed, so it never judges the old set.
+  # In promote-to-staging's needs, so a missing code holds back staging.
+  #
+  # Needs the MONITORING_API_TOKEN_SANDBOX secret, equal to sandbox api v1's
+  # MONITORING_API_TOKEN. Without it this job fails.
+  check-cams-programmes:
+    name: Check CaMS programme codes
+    needs: [setup, deploy-api, import-form-recipes]
+    if: ${{ !cancelled() && needs.setup.result == 'success' && (needs.deploy-api.result == 'success' || needs.deploy-api.result == 'skipped') && (needs.import-form-recipes.result == 'success' || needs.import-form-recipes.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      # An audit from before this job may judge an older release or recipe
+      # set, or be an old result api v1 kept after a failed refresh. api v1
+      # redoes a result that is a minute old before it answers, so the check
+      # gets an audit after this time about a minute later at the latest.
+      - name: Note the start time
+        id: start
+        run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+      - name: Read api v1's CaMS programme audit
+        env:
+          API_V1_URL: https://forms.api.sandbox.alpha.gov.bb
+          ENV_LABEL: sandbox
+          AUDIT_AFTER: ${{ steps.start.outputs.at }}
+          MONITORING_API_TOKEN: ${{ secrets.MONITORING_API_TOKEN_SANDBOX }}
+        run: pnpm tsx scripts/check-cams-programmes.ts
+
   summary:
     name: Deployment summary
     needs:
@@ -1250,6 +1300,7 @@ jobs:
         preview-token,
         deploy-api-v2,
         deploy-editor-v2,
+        check-cams-programmes,
         import-form-recipes,
       ]
     if: always()
@@ -1268,6 +1319,7 @@ jobs:
           PREVIEW_TOKEN_RESULT: ${{ needs.preview-token.result }}
           API_V2_RESULT: ${{ needs.deploy-api-v2.result }}
           EDITOR_V2_RESULT: ${{ needs.deploy-editor-v2.result }}
+          CAMS_PROGRAMMES_RESULT: ${{ needs.check-cams-programmes.result }}
           FORM_RECIPES_RESULT: ${{ needs.import-form-recipes.result }}
           MIGRATIONS_GATE: ${{ needs.setup.outputs.migrations }}
         run: |
@@ -1314,6 +1366,7 @@ jobs:
             echo "| Preview token check | $(outcome "$PREVIEW_TOKEN_RESULT" | sed 's/deployed/passed/') |"
             echo "| api_v2 | $(outcome "$API_V2_RESULT") |"
             echo "| Amplify editor_v2 | $(outcome "$EDITOR_V2_RESULT") |"
+            echo "| CaMS programme codes | $(outcome "$CAMS_PROGRAMMES_RESULT" | sed 's/deployed/passed/') |"
             echo "| Form recipes import | $(outcome "$FORM_RECIPES_RESULT" | sed 's/deployed/imported/') |"
             echo ""
             echo "**API URL:** https://forms.api.sandbox.alpha.gov.bb"
@@ -1342,6 +1395,7 @@ jobs:
         preview-token,
         deploy-api-v2,
         deploy-editor-v2,
+        check-cams-programmes,
         import-form-recipes,
       ]
     if: always() && contains(needs.*.result, 'failure')
@@ -1363,7 +1417,8 @@ jobs:
   # but any failure or cancellation stops the chain, so staging never receives
   # code sandbox couldn't ship. That includes the live forms smoke and the
   # analytics build (#2756), api_v2 and editor_v2 (#3130), the preview
-  # token check (#3781) and the form recipes import (#4322).
+  # token check (#3781), the form recipes import (#4322) and the CaMS
+  # programme codes check (#3987).
   #
   # Staging deploys the exact commit sandbox proved: this job fast-forwards the
   # `staging` branch to it and dispatches deploy-staging ON `staging`, so every
@@ -1390,6 +1445,7 @@ jobs:
         smoke-test-forms,
         journey-feature-flag,
         preview-token,
+        check-cams-programmes,
       ]
     if: ${{ github.event_name == 'push' && !failure() && !cancelled() }}
     runs-on: ubuntu-latest
