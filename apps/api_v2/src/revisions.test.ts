@@ -293,9 +293,10 @@ describe("the seeded site pages, with no category or parent (#3500)", () => {
         form_id: fixture.form_id,
         body_markdown: fixture.body_markdown,
         frontmatter: fixture.frontmatter,
-        published_at: new Date(
-          fixture.published_at ?? expect.unreachable(),
-        ).toISOString(),
+        // The seed dates an undated public page, such as a feature route's.
+        published_at: fixture.published_at
+          ? new Date(fixture.published_at).toISOString()
+          : expect.any(String),
         pending_revision: null,
       });
       const live = await stored(id);
