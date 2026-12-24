@@ -111,6 +111,10 @@ describe("health, payment and journey throttling", () => {
         "x-ratelimit-limit-short": "20",
         "x-ratelimit-limit-medium": "120",
         "x-ratelimit-limit-long": "1000",
+        // On a first request, the reset is the whole window in seconds.
+        "x-ratelimit-reset-short": "10",
+        "x-ratelimit-reset-medium": "60",
+        "x-ratelimit-reset-long": "3600",
       });
       expect(responses.map((r) => r.status)).toEqual([
         ...Array(20).fill(status),
