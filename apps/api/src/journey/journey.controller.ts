@@ -1,6 +1,7 @@
 import { Body, Controller, Headers, HttpCode, Post } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { SkipThrottle } from "@nestjs/throttler";
+import { ALL_THROTTLERS } from "@/common/throttlers";
 import { JourneyService } from "./journey.service";
 
 // First-party journey analytics for the landing, forms and chat sites, replacing
@@ -24,12 +25,9 @@ export class JourneyController {
   // per-citizen limit here is possible; adding one is a separate decision. Abuse is bounded by
   // the 64 KB text / 1 MB JSON body limits (main.ts) and 25 events per request
   // (schema).
-  // A per-client-IP limit belongs in the WAF, which sees the real address; no
-  // WAF rule covers this path yet (follow-up in alpha-infra).
-  //
-  // The buckets are named explicitly: a bare @SkipThrottle() only skips a
-  // throttler called "default", and app.module registers short/medium/long.
-  @SkipThrottle({ short: true, medium: true, long: true })
+  // The per-client-IP limit is a WAF rule (alpha-infra#724 for sandbox,
+  // alpha-infra#727 for staging and prod).
+  @SkipThrottle(ALL_THROTTLERS)
   @ApiOperation({
     summary:
       "Record first-party journey events (landing, forms and chat sites)",
