@@ -369,8 +369,9 @@ export class SubmissionsService {
    *
    * Both uniqueness rules live in the DB, so a plain insert is enough and two
    * citizens submitting at once never block each other: a reference collision
-   * (`UQ_form_submissions_reference_code`) regenerates and retries, and an
-   * idempotency-key collision (`UQ_form_submissions_idempotency_key`) means a
+   * (`UQ_form_submissions_reference_code`, or its look-alike form's
+   * `UQ_form_submissions_reference_code_canonical`) regenerates and retries, and
+   * an idempotency-key collision (`UQ_form_submissions_idempotency_key`) means a
    * concurrent request with the same key won. Its row comes back with
    * `inserted: false`, and the caller answers as a replay, running no side
    * effects: the winner runs them.
