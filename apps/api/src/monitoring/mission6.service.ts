@@ -29,14 +29,17 @@ export interface Mission6PaymentsRow {
 /**
  * Feedback survey (exit-survey) responses for satisfaction (Mission 6, 6.6
  * and 6.8): how many responses in a month gave each combination of answers.
- * The combination is kept, not each question on its own, because "satisfied"
- * needs both answers of the same response. Counts only: no comments, no
- * submission ids.
+ * The combination is kept, not each question on its own, because before #4459
+ * "satisfied" needed both the ease and the clarity answer of one response.
+ * Counts only: no comments, no submission ids.
  */
 export interface Mission6SurveyRow {
   month: string;
   /** The form the feedback is about (one of our form ids), or null when none was recorded or it isn't one of our forms. */
   service: string | null;
+  /** Null on a response to the earlier questions (before #4459). */
+  satisfaction: SurveySatisfaction | null;
+  /** Null on a response to the new questions: ease and clarity are no longer asked. */
   ease: SurveyEase | null;
   clarity: SurveyClarity | null;
   technicalProblem: "yes" | "no" | null;
@@ -58,9 +61,17 @@ export interface Mission6Report {
   surveyLeftOutAsE2e: number;
 }
 
-// The exit survey's answer values (recipes/exit-survey.json, unchanged since
-// June 2026). Anything else is returned as null, never passed through.
+// The exit survey's answer values (recipes/exit-survey.json). Anything else is
+// returned as null, never passed through. Satisfaction replaced ease and
+// clarity in #4459; those two are still read for the responses that have them.
 export const SURVEY_FORM_ID = "exit-survey";
+export const SATISFACTION = [
+  "very-satisfied",
+  "satisfied",
+  "neither",
+  "dissatisfied",
+  "very-dissatisfied",
+] as const;
 const EASE = [
   "very-easy",
   "easy",
@@ -75,6 +86,7 @@ const CLARITY = [
   "unclear",
   "very-unclear",
 ] as const;
+type SurveySatisfaction = (typeof SATISFACTION)[number];
 type SurveyEase = (typeof EASE)[number];
 type SurveyClarity = (typeof CLARITY)[number];
 const oneOf = <T extends string>(
@@ -140,9 +152,13 @@ const PAYMENTS_SQL = `
 // Survey responses that reached the service (the same statuses as an
 // application), dated the same way. Each answer is read where the recipe puts
 // it (step id, then field id), or top level for an older flat submission.
+// Satisfaction sits in the step still called "difficulty-rating": the step kept
+// its id when its question changed (#4459), so referring-service is in one place
+// for old and new responses. No flat submission has a satisfaction answer.
 const SURVEY_SQL = `
   select to_char(fs.created_at - interval '4 hours', 'YYYY-MM') as month,
          coalesce(fs.values #>> '{difficulty-rating,referring-service}', fs.values ->> 'referring-service') as service,
+         fs.values #>> '{difficulty-rating,satisfaction-rating}' as satisfaction,
          coalesce(fs.values #>> '{difficulty-rating,difficulty-rating}', fs.values ->> 'difficulty-rating') as ease,
          coalesce(fs.values #>> '{clarity-rating,clarity-rating}', fs.values ->> 'clarity-rating') as clarity,
          coalesce(fs.values #>> '{technical-problems,technical-problems}', fs.values ->> 'technical-problems') as "technicalProblem"
@@ -154,6 +170,7 @@ const SURVEY_SQL = `
 interface SurveyRaw {
   month: string;
   service: string | null;
+  satisfaction: string | null;
   ease: string | null;
   clarity: string | null;
   technicalProblem: string | null;
@@ -293,6 +310,7 @@ export class Mission6Service {
       const row: Mission6SurveyRow = {
         month: r.month,
         service,
+        satisfaction: oneOf(SATISFACTION, r.satisfaction),
         ease: oneOf(EASE, r.ease),
         clarity: oneOf(CLARITY, r.clarity),
         technicalProblem: oneOf(["yes", "no"] as const, r.technicalProblem),
@@ -301,6 +319,7 @@ export class Mission6Service {
       const key = [
         row.month,
         row.service,
+        row.satisfaction,
         row.ease,
         row.clarity,
         row.technicalProblem,
@@ -318,6 +337,7 @@ export class Mission6Service {
         (a, b) =>
           by(a.month, b.month) ||
           by(a.service, b.service) ||
+          by(a.satisfaction, b.satisfaction) ||
           by(a.ease, b.ease) ||
           by(a.clarity, b.clarity) ||
           by(a.technicalProblem, b.technicalProblem),

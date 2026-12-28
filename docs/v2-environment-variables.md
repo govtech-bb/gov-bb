@@ -38,6 +38,7 @@ These are set on the ECS task definition and parsed by `apps/api_v2/src/config.t
 | `SES_FROM_ADDRESS`, `SES_REGION` | when `ses` | The same sender as `apps/api`. The region falls back to `AWS_DEFAULT_REGION`, then `us-east-1` |
 | `API_V2_EMAIL_MOVES` | sandbox only | The one-off GitHub to Workspace account move (#3418). Staging and prod have no users to move. Remove it once everyone has moved |
 | `SEED` | **must be unset** | Production refuses it |
+| `CONTENT_COPIED_FROM` | staging and sandbox only | The environment whose content this one copies, `prod`. `import-content` refuses to run without it and refuses a snapshot from anywhere else, and the editor shows that saves here are replaced by the next copy. **Never set it in prod** |
 
 ## editor_v2
 

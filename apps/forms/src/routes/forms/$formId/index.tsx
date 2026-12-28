@@ -24,6 +24,7 @@ import type {
   FormValuesByStep,
 } from "@forms/types";
 import React from "react";
+import { v4 as uuidv4 } from "uuid";
 import {
   clearFormState,
   getFormData,
@@ -280,6 +281,13 @@ function FormView() {
     formMeta.repeatSettings,
   );
 
+  // The Idempotency-Key last sent, and the answers sent with it. The API
+  // answers a key it already holds with the record it saved first, whatever
+  // the new answers are (#4424). So answers edited after Back, or after a
+  // failed submit, go under a new key; the same answers sent again keep the
+  // key, so a retry cannot save them twice.
+  const lastSentRef = React.useRef<{ key: string; payload: string }>(undefined);
+
   // Read session-storage once here so we can use it for both restoration and
   // form default values without issuing two reads.
   const savedFormData = getFormData(formMeta.formId);
@@ -302,6 +310,7 @@ function FormView() {
   // the refresh.  Must happen before useForm so the saved field values land
   // on the correct (restored) steps.
   const hasRestoredRef = React.useRef(false);
+  const removedFieldIdsRef = React.useRef(new Set<string>());
   if (!hasRestoredRef.current) {
     if (savedFormData) {
       restoreRepeatableStepsFromStorage(
@@ -309,9 +318,25 @@ function FormView() {
         formMeta,
         repeatableStepSettingsRef.current,
       );
+      // Saved answers to questions the form no longer asks (#4459). The API
+      // refuses an answer it doesn't know, so sending one back would fail on
+      // every retry and reload. Worked out once, after the restore: a form
+      // loaded again later doesn't have the restored repeats.
+      const fieldIds = new Set(
+        formMeta.steps.flatMap((step) => step.fields.map((field) => field.id)),
+      );
+      removedFieldIdsRef.current = new Set(
+        Object.keys(savedFormData).filter((id) => !fieldIds.has(id)),
+      );
     }
     hasRestoredRef.current = true;
   }
+
+  const savedAnswers = Object.fromEntries(
+    Object.entries((savedFormData ?? {}) as FormValues).filter(
+      ([id]) => !removedFieldIdsRef.current.has(id),
+    ),
+  );
 
   const form = useForm({
     // Reward early, punish late: hold validation until a submit attempt
@@ -323,7 +348,7 @@ function FormView() {
     }),
     defaultValues: {
       ...(formMeta.defaultValues as FormValues),
-      ...(savedFormData ?? {}),
+      ...savedAnswers,
       // Spread last so the URL-provided source wins over any stale persisted
       // value for the (read-only) referring-service field.
       ...sourceDefaults,
@@ -357,9 +382,21 @@ function FormView() {
         date: "",
         serviceName: formMeta.formId,
       };
+      const payload = JSON.stringify(formattedData);
+      const lastSent = lastSentRef.current;
+      const idempotencyKey = !lastSent
+        ? formMeta.idempotencyKey
+        : lastSent.payload === payload
+          ? lastSent.key
+          : uuidv4();
+      lastSentRef.current = { key: idempotencyKey, payload };
       let response;
       try {
-        response = await postFormSubmission(formMeta, formattedData, preview);
+        response = await postFormSubmission(
+          { ...formMeta, idempotencyKey },
+          formattedData,
+          preview,
+        );
       } catch (error) {
         // The server told us which answers it rejected (422 + meta.errors).
         // Put those messages back on the fields they name and return the

@@ -3,10 +3,9 @@ import { useNavigate } from '@tanstack/react-router'
 import type { ViewLevel } from '../lib/frontmatter'
 import { suggest } from '../lib/search'
 import { trackEvent } from '../lib/analytics'
+import type { SearchSource } from '../lib/analytics'
 import { loadApiV2SearchDocuments } from '../lib/api-v2-site'
 import type { ApiV2SearchDocument } from '../lib/api-v2-site'
-
-export type SearchSource = 'services' | 'results' | 'home'
 
 interface ServiceSearchOptions {
   source: SearchSource

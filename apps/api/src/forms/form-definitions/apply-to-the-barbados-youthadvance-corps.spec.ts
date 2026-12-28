@@ -3,8 +3,10 @@ import * as path from "node:path";
 import { evaluateFormConditions } from "@govtech-bb/form-conditions";
 import {
   serviceContractRecipeSchema,
+  type Primitive,
   type ServiceContract,
 } from "@govtech-bb/form-types";
+import { validateField } from "@govtech-bb/form-validation";
 import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
 import { REGISTRY_COMPONENTS } from "@govtech-bb/registry";
 
@@ -166,4 +168,45 @@ it("asks for the school's name only when Other is chosen", async () => {
   });
   expect(listed?.has("other-primary-school")).toBe(false);
   expect(listed?.has("other-secondary-school")).toBe(false);
+});
+
+describe.each([
+  [
+    "primary-school-start-year",
+    "Enter the year you started primary school in full, for example 2015",
+    "Year you started primary school must be 1990 or later",
+  ],
+  [
+    "primary-school-end-year",
+    "Enter the year you left primary school in full, for example 2015",
+    "Year you left primary school must be 1990 or later",
+  ],
+  [
+    "secondary-school-start-year",
+    "Enter the year you started secondary school in full, for example 2015",
+    "Year you started secondary school must be 1990 or later",
+  ],
+  [
+    "secondary-school-end-year",
+    "Enter the year you left secondary school in full, for example 2015",
+    "Year you left secondary school must be 1990 or later",
+  ],
+  [
+    "year",
+    "Enter the year of the qualification in full, for example 2015",
+    "Year of the qualification must be 1990 or later",
+  ],
+])("the %s field", (fieldId, inFull, tooEarly) => {
+  it.each([
+    ["85", [inFull]],
+    ["1985", [tooEarly]],
+    ["1990", []],
+  ])("checks a year of %s", async (year, expected) => {
+    const field = (await hydratedContract()).steps
+      .flatMap((step) => step.elements)
+      .find((element) => element.fieldId === fieldId);
+    expect(validateField(field as unknown as Primitive, year, {})).toEqual(
+      expected,
+    );
+  });
 });

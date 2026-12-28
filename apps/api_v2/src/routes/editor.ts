@@ -101,6 +101,7 @@ export const editorRoutes: FastifyPluginAsyncZod<{
   people: IPeople;
   tour: EditorTour;
   editorOrigin: string;
+  contentCopiedFrom: string | null;
   previewSecret: Redacted<string> | undefined;
 }> = async (
   editor,
@@ -115,6 +116,7 @@ export const editorRoutes: FastifyPluginAsyncZod<{
     people,
     tour,
     editorOrigin,
+    contentCopiedFrom,
     previewSecret,
   },
 ) => {
@@ -338,6 +340,7 @@ export const editorRoutes: FastifyPluginAsyncZod<{
         roles: [...held],
         permissions: [...permissionsOf(held)],
         tourCompletedAt: completed.value?.toISOString() ?? null,
+        contentCopiedFrom,
       };
     },
   });

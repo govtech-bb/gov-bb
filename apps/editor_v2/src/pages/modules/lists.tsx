@@ -136,8 +136,7 @@ const lists: PageHandler = {
             "table",
             "containerDirective",
             "leafDirective",
-          ].includes(child.type) ||
-          (child.type === "html" && child.value.startsWith("<a data-start-link"))
+          ].includes(child.type)
         ) {
           flush();
           // SAFETY: The block variants above are valid mdast list-item children.

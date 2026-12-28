@@ -9,8 +9,7 @@
  * - `resave`: its body changes. A PUT saves it with the page's version. A
  *   public page's save is a pending revision, which the run submits, so an
  *   approver other than the operator publishes it (ADR 0134).
- * - `kept`: the editor writes the same HTML back, such as a Start marker in a
- *   quote. Fix it by hand.
+ * - `kept`: the editor writes the same HTML back. Fix it by hand.
  * - `skipped`: its revision is under review. Approve or reject it, then run
  *   again.
  * - `failed`: the page opens only as Markdown source, its fields don't make a

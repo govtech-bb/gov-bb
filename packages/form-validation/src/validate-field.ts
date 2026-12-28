@@ -9,6 +9,8 @@ import { RULE_REGISTRY } from "./rules";
 import { runRule } from "./rules/run-rule";
 import { validateDateField } from "./validate-date";
 
+const NUMBER_ERROR_PRIORITY: ValidationType[] = ["pattern", "minYear"];
+
 const EMPTY_BY_TYPE: Partial<Record<string, unknown>> = {
   number: undefined,
   checkbox: [],
@@ -81,6 +83,17 @@ export function validateFieldEntries(
     if (!runner || !config) continue;
     const msg = runRule(runner, value, config, allValues, stepValues);
     if (msg !== null) entries.push({ code: type, message: msg });
+  }
+
+  // When a number field fails its format or minYear, that one message is
+  // shown, as date fields show one. A value in the wrong format can't be judged
+  // against a range, and a short year fails both year rules, which minYear's
+  // message is written for (#4373).
+  if (htmlType === "number") {
+    const first = NUMBER_ERROR_PRIORITY.map((code) =>
+      entries.find((e) => e.code === code),
+    ).find((e) => e !== undefined);
+    if (first) return [first];
   }
 
   return entries;

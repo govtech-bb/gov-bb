@@ -72,7 +72,7 @@ There are 2 ways to apply:
    - Barbados YouthADVANCE Corps, No. 33 Warrens Industrial Park, Warrens, St. Michael
    - Ministry of Youth, Sports and Community Empowerment, Sky Mall, Haggatt Hall, St. Michael
 
-   Return your completed form to either office.
+Return your completed form to either office.
 
 ## What happens after you apply
 

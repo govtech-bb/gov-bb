@@ -53,7 +53,6 @@ import {
   expectStep,
   fillDate,
   fillField,
-  mockGeocoder,
   openSmokeForm,
   selectDropdown,
   selectRadio,
@@ -67,8 +66,6 @@ test.describe("Barbados YouthADVANCE Corps (BYAC) — Live Smoke", () => {
   test("submits the real form end-to-end and reaches the confirmation screen", async ({
     page,
   }) => {
-    // Address line 1 is an address lookup; keep its suggestions off the network.
-    await mockGeocoder(page);
     await openSmokeForm(page, FORM_ID);
     await page.waitForURL((url) => !!url.searchParams.get("step"), {
       timeout: STEP_TIMEOUT,
@@ -277,7 +274,6 @@ test.describe("Barbados YouthADVANCE Corps (BYAC) — Live Smoke", () => {
   test("takes a parent address through the lookup when it differs", async ({
     page,
   }) => {
-    await mockGeocoder(page);
     await openSmokeForm(page, FORM_ID);
     await page.waitForURL((url) => !!url.searchParams.get("step"), {
       timeout: STEP_TIMEOUT,

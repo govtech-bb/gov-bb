@@ -56,29 +56,29 @@ describe('ancestorTrail', () => {
 
   it('labels a subcategory from api_v2 and leaves out one it does not list', () => {
     const sub = {
-      slug: 'youth-development-leadership',
-      url: '/youth-and-community/youth-development-leadership',
-      title: 'Leadership (api_v2)',
+      slug: 'national-symbols',
+      url: '/about-barbados/national-symbols',
+      title: 'Symbols (api_v2)',
       description: null,
     }
 
-    const youth = {
+    const about = {
       ...HEALTH,
-      slug: 'youth-and-community',
-      url: '/youth-and-community',
-      title: 'Youth (api_v2)',
+      slug: 'about-barbados',
+      url: '/about-barbados',
+      title: 'About (api_v2)',
     }
 
-    const path = '/youth-and-community/youth-development-leadership/a-page'
+    const path = '/about-barbados/national-symbols/a-page'
     expect(
-      ancestorTrail(path, found([{ ...youth, subcategories: [sub] }])),
+      ancestorTrail(path, found([{ ...about, subcategories: [sub] }])),
     ).toEqual([
-      { name: 'Youth (api_v2)', url: '/youth-and-community' },
-      { name: 'Leadership (api_v2)', url: sub.url },
+      { name: 'About (api_v2)', url: '/about-barbados' },
+      { name: 'Symbols (api_v2)', url: sub.url },
     ])
     expect(
-      ancestorTrail(path, found([{ ...youth, subcategories: [] }])),
-    ).toEqual([{ name: 'Youth (api_v2)', url: '/youth-and-community' }])
+      ancestorTrail(path, found([{ ...about, subcategories: [] }])),
+    ).toEqual([{ name: 'About (api_v2)', url: '/about-barbados' }])
   })
 })
 

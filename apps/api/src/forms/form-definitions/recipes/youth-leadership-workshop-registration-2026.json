@@ -271,7 +271,8 @@
         {
           "ref": "components/telephone",
           "overrides": {
-            "fieldId": "emergency-telephone"
+            "fieldId": "emergency-telephone",
+            "hint": "Make sure this number can receive phone calls. For example, 421-1234 for a Barbados number or +1 876 210 1234 for a number outside Barbados."
           }
         },
         {
@@ -346,7 +347,7 @@
   "title": "Youth Leadership Workshop: Registration Form 2026",
   "formId": "youth-leadership-workshop-registration-2026",
   "createdAt": "2026-01-01T00:00:00Z",
-  "updatedAt": "2026-10-21T16:52:59.000Z",
+  "updatedAt": "2026-12-23T09:18:14.000Z",
   "processors": [
     {
       "type": "email",
