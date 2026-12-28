@@ -1,11 +1,10 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { OnEvent } from "@nestjs/event-emitter";
-import type { ServiceContract } from "@govtech-bb/form-types";
 import { FormDefinitionsService } from "../forms/form-definitions/form-definitions.service";
 import { FormSubmissionRepository } from "../forms/submissions/form-submission.repository";
 import { NotificationLogRepository } from "../forms/submissions/notification-log.repository";
-import { readPath } from "../forms/submissions/processors/webhook-mapping";
+import { resolvePaymentCitizenEmail } from "./payment-citizen-email";
 import { resolveLandingUrl } from "@govtech-bb/form-conditions";
 import { sanitizeForLog } from "@/common/log-sanitize";
 import { NotificationOutcome } from "@/database/entities/notification-log.entity";
@@ -85,10 +84,10 @@ export class PaymentLapsedListener {
       });
       const formTitle = contract.title;
 
-      const emailPath = paymentEmailPath(contract);
-      const customerEmail = emailPath
-        ? readPath(submission.values as SubmissionValues, emailPath)
-        : null;
+      const customerEmail = resolvePaymentCitizenEmail(
+        contract,
+        submission.values as SubmissionValues,
+      );
       if (!customerEmail) {
         // No email to send to (path missing, or a form with no payment config):
         // record the gap for observability, but there is nothing to deliver.
@@ -182,13 +181,4 @@ export class PaymentLapsedListener {
       providerMessageId: fields.providerMessageId ?? null,
     });
   }
-}
-
-/** The payment processor's `customerEmailPath` from the contract, if any —
- *  the "stepId.fieldId" path the citizen's email was read from at pay time. */
-function paymentEmailPath(contract: ServiceContract): string | undefined {
-  const payment = contract.processors?.find((p) => p.type === "payment");
-  const path = (payment?.config as { customerEmailPath?: string } | undefined)
-    ?.customerEmailPath;
-  return typeof path === "string" ? path : undefined;
 }

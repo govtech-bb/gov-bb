@@ -1,4 +1,4 @@
-import { DataSource } from "typeorm";
+import { DataSource, In } from "typeorm";
 import { Injectable, Logger } from "@nestjs/common";
 import { BaseRepository } from "@/database/base.repository";
 import {
@@ -54,6 +54,28 @@ export class NotificationLogRepository extends BaseRepository<NotificationLogEnt
         err,
       );
     }
+  }
+
+  /**
+   * Whether a terminal successful send (SENT or DEFAULTED) of the given
+   * `recipientKind` already exists for this submission. Used to make a repeated
+   * scan idempotent — e.g. the payment reminder (#3776) scans still-unpaid
+   * payments hourly, and this stops a second reminder going out once one has
+   * been recorded. A lost record (record() is best-effort) degrades to at most a
+   * single duplicate on the next scan, which is acceptable for a reminder.
+   */
+  async hasSentOfKind(
+    submissionId: string,
+    recipientKind: string,
+  ): Promise<boolean> {
+    const count = await this.count({
+      where: {
+        submissionId,
+        recipientKind,
+        outcome: In([NotificationOutcome.SENT, NotificationOutcome.DEFAULTED]),
+      },
+    });
+    return count > 0;
   }
 
   /**

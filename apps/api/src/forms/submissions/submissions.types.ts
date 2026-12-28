@@ -150,6 +150,19 @@ export interface PaymentLapsedEvent {
   formId: string;
 }
 
+/**
+ * Emitted by `AbandonedPaymentReminderService` for each still-unpaid payment
+ * past the reminder age (~24h) but not yet lapsed (<72h). Drives the "complete
+ * your payment" reminder (#3776, Slice B). Like `PaymentLapsedEvent` it carries
+ * only the stable keys; the listener re-reads the payment (for the pay link and
+ * current status), the submission and the contract, and dedupes via
+ * notification_log so the reminder is sent once.
+ */
+export interface PaymentReminderEvent {
+  submissionId: string;
+  formId: string;
+}
+
 export interface SubmitDto {
   idempotencyKey: string;
   formId: string;
