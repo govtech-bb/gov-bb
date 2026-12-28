@@ -97,6 +97,17 @@ describe("project-dawn-application course choices", () => {
     expect(await error("third")).toEqual([]);
   });
 
+  it.each(["first", "second", "third"])(
+    "requires a course from the chosen institution for the %s choice",
+    async (n) => {
+      for (const institution of ["bcc", "bvtb", "sjpi"]) {
+        const id = `${n}-choice-${institution}-course`;
+        const errors = validateField(await field(`${n}-choice`, id), "", {});
+        expect(errors, id).toHaveLength(1);
+      }
+    },
+  );
+
   it("asks for a third choice only after a second", async () => {
     const without = await visible("third-choice", { "second-choice": {} });
     expect(without.hiddenStepIds.has("third-choice")).toBe(true);
