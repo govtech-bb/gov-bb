@@ -13,9 +13,11 @@ import {
   resolveFieldLabel,
   resolveStepTitle,
 } from "@govtech-bb/form-conditions";
+import { isCompleteDateValue } from "@govtech-bb/form-validation";
 import { resolveOptionDisplay } from "@govtech-bb/submission-summary";
 import { trackEvent } from "../lib/analytics";
 import { formCategory } from "../lib/form-category";
+import { formatWrittenDate } from "../lib/written-date";
 
 export default function Review({
   formMeta,
@@ -41,14 +43,8 @@ export default function Review({
 
   // Date parts are stored as digit-strings (#815); coerce to numbers for the
   // Date constructor so leading zeros ("09") format correctly.
-  const formatDate = (dateValue: DateValue) => {
-    const { day, month, year } = dateValue;
-    const formattedDate = new Date(Number(year), Number(month) - 1, Number(day))
-      .toDateString()
-      .trim()
-      .replace(/^\w+\s/, ""); // Remove the day of the week from the date string
-    return formattedDate;
-  };
+  const formatDate = ({ day, month, year }: DateValue) =>
+    formatWrittenDate(new Date(Number(year), Number(month) - 1, Number(day)));
 
   // The href a new tab, middle-click or copied link uses. The click handler
   // keeps the whole current search; this has to carry the version tokens
@@ -129,8 +125,8 @@ export default function Review({
         );
       }
       case "date": {
-        if (!value) return null;
-        return formatDate(value as DateValue);
+        // A cleared optional date keeps its object, with blank parts.
+        return isCompleteDateValue(value) ? formatDate(value) : null;
       }
       case "checkbox": {
         if (!field.options) return emptyToNull(value);

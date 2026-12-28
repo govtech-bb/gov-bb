@@ -692,6 +692,31 @@ describe("Review", () => {
     expect(screen.queryByText("Date of birth")).not.toBeInTheDocument();
   });
 
+  it("optional date field that was filled in and then cleared renders no row", () => {
+    const dateField = makeField({
+      id: "step-1.dob",
+      fieldId: "dob",
+      label: "Date of birth",
+      htmlType: "date",
+    });
+    const steps: ClientFormStep[] = [
+      makeStep({ stepId: "step-1", title: "Step One", fields: [dateField] }),
+    ];
+    const form = makeMockForm({
+      "step-1.dob": { day: undefined, month: undefined, year: undefined },
+    });
+
+    render(
+      <Review
+        formMeta={{ ...baseFormMeta, steps: steps } as FormMeta}
+        form={form as never}
+        visibleSteps={steps}
+      />,
+    );
+
+    expect(screen.queryByText("Date of birth")).not.toBeInTheDocument();
+  });
+
   it("omits only the empty fields, keeping populated ones in the same step", () => {
     const steps: ClientFormStep[] = [
       makeStep({
@@ -950,11 +975,7 @@ describe("Review", () => {
       />,
     );
 
-    const expectedDate = new Date(2026, 0, 9)
-      .toDateString()
-      .trim()
-      .replace(/^\w+\s/, "");
-    expect(screen.getByText(expectedDate)).toBeInTheDocument();
+    expect(screen.getByText("January 9th, 2026")).toBeInTheDocument();
   });
 
   it("file field with no uploaded files displays 'No file selected'", () => {
