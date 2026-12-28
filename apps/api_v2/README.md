@@ -954,7 +954,7 @@ Staging's deploy runs it once the repository variable `FORM_RECIPES_IMPORT_STAGI
 
 ## Carrying form maintenance over from service_status (#4039)
 
-Each form's `under_maintenance` flag (#4035) takes over from `service_status`'s `form_disabled` rows. `import-form-maintenance` copies an environment's rows into the flags. Run it in each environment after `import-forms` has run there, and again immediately before #3470 retires `service_status`. Otherwise those forms reopen.
+Each form's `under_maintenance` flag (#4035) takes over from `service_status`'s `form_disabled` rows. `import-form-maintenance` copies an environment's rows into the flags. Run it in each environment after `import-forms` has run there, and again immediately before #3470 retires `service_status` ("The last run before #3470" below). Otherwise those forms reopen.
 
 ```sh
 node dist/src/import-form-maintenance.js --forms-api <origin> [--dry-run]
@@ -965,7 +965,16 @@ node dist/src/import-form-maintenance.js --forms-api <origin> [--dry-run]
 - It flags every stored form whose row is `form_disabled`. It never clears a flag, and it ignores `enabled` and `disabled` rows, so a second run on the same rows changes nothing.
 - It prints `service_status: N rows from <url>`, `database: <name> host: <addr>`, then one JSON line: `{"mode":"dry-run"|"import","flagged":[…],"alreadyFlagged":[…],"noStoredForm":[…]}`. `noStoredForm` names `form_disabled` rows with no stored form; check each is a retired form, not one `import-forms` missed.
 - A dry run writes nothing. The `record_change` trigger records each flag it sets as a `form` event by `system`. Like `import-forms`, it doesn't migrate.
-- The flags don't follow feature flagging after a run. A form set `form_disabled` there is flagged only at the next run. A form re-enabled there keeps its flag, and once api v1 reads the flag (#4037) the flag keeps it down. So at the run before #3470, also clear by hand the flag of each form re-enabled since the first run (until #4036 lets an approver bring a form back).
+- The flags don't follow feature flagging after a run. A form set `form_disabled` there is flagged only at the next run. A form re-enabled there keeps its flag, and where api v1 reads its recipes from api_v2 (`RECIPE_SOURCE=api_v2`) the flag keeps it down (#4037).
+- Save the JSON line of every run without `--dry-run`: its `flagged` list names the flags the migration set. A dry run sets none, and `alreadyFlagged` can name a form someone took down in api_v2.
+- When you re-enable a form in feature flagging, clear its flag straight after if a saved `flagged` list names it: an approver brings the form back in the editor, or with `PUT /forms/:formId/maintenance` (#4036). If no saved list names it, the migration didn't set the flag. Don't clear it just because v1 now says `enabled`.
+
+### The last run before #3470
+
+1. Pause status changes in the environment, in feature flagging and through `PUT /service_status`, until #3470 has retired `service_status` there. The command reads the rows once, before it locks `forms`, so it misses a later change and that form could reopen. In sandbox, pause deploys too: their Journey 3 check changes the `e2e-maintenance-check` row.
+2. Save the frozen rows (`curl -fsS <origin>/service_status`), then run the import and save its JSON line.
+3. Run it again with `--dry-run`. `flagged` must be `[]`, and `alreadyFlagged` and `noStoredForm` together must name exactly the frozen `form_disabled` rows. If not, find what changed and go back to step 2.
+4. Compare every saved `flagged` list with the frozen rows. For each form that is no longer `form_disabled` but still flagged, confirm that it should reopen, then have an approver clear its flag. Leave every flag the migration didn't set.
 
 ## Checking for raw HTML in page bodies (#4312)
 
