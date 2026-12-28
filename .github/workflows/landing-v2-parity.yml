@@ -21,9 +21,10 @@ name: Landing v2 Parity
 #
 # On any trigger, the gate then asks sandbox landing for up to 5 public
 # catalog pages (landing's feature routes, src/routes/**/-meta.ts, are left
-# out: landing renders them itself with no x-content-source). It skips green
-# only when a page answers `x-content-source: static` and none answers from
-# api_v2 (before #3311). An api_v2 answer runs the checks; so do
+# out: landing renders them itself, and their x-content-source reports a
+# tool's own reads, not the catch-all's). It skips green only when a page
+# answers `x-content-source: static` and none answers from api_v2 (before
+# #3311). An api_v2 answer runs the checks; so do
 # `api_v2-stale` and `static-fallback` (landing reads api_v2 but api_v2
 # failed). Every other case (no header, 5xx, timeout, landing unreachable, no
 # public pages) also runs them, with a warning naming the case, so a broken
@@ -100,7 +101,8 @@ jobs:
             [ "$newer" = 0 ] ||
               skip "Skipped: a newer Deploy Sandbox run is deploying; its completion re-runs this check."
           fi
-          # Feature routes carry no x-content-source, so they prove nothing.
+          # Feature routes are left out: their x-content-source reports a
+          # tool's own reads, not the catch-all's (#3211).
           features="$(find apps/landing/src/routes -name '-meta.ts' |
             sed -e 's#^apps/landing/src/routes##' -e 's#/-meta\.ts$##' | jq -R . | jq -s .)"
           paths="$(curl -fsS --max-time 30 "$CATALOG_URL" |

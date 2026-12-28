@@ -2,7 +2,7 @@
 
 This page says how to take an environment's landing off api_v2 and back to its static markdown, and what visitors and editors see when you do. It is the written rollback #3164 asks for (#3225). Staging tries it before prod switches (#3227).
 
-Landing already falls back on its own, one request at a time, when api_v2 fails: it serves a kept copy (`x-content-source: api_v2-stale`) or the markdown (`static-fallback`), and its circuit breaker stops asking a failing api_v2 (`apps/landing/src/lib/api-v2-page.ts`). So an api_v2 outage does not need a rollback. Roll back when api_v2 is up but what it serves is wrong, for example pages missing or shown to the wrong people, broken content across many pages, or an editor_v2 fault nobody can fix forward in time.
+When api_v2 fails, landing never serves the markdown on its own (ADR 0146). It serves its kept copy of a page (`x-content-source: api_v2-stale`) when it has one, and otherwise the "temporarily unavailable" page with HTTP 503; its circuit breaker stops asking a failing api_v2 (`apps/landing/src/lib/api-v2-page.ts`). A short outage needs no rollback: pages come back when api_v2 does. A rollback is how to serve the markdown on purpose: during a long api_v2 outage, if the markdown is better than the unavailable page, or when api_v2 is up but what it serves is wrong, for example pages missing or shown to the wrong people, broken content across many pages, or an editor_v2 fault nobody can fix forward in time.
 
 ## What the switch is
 

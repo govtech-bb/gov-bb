@@ -35,7 +35,7 @@
         "tags": [
           "pages"
         ],
-        "description": "The site's read. A page is served only when it and every page above it (by `parent_id`) are visible: public, or preview too with the preview token. `hide_start_links` is set when the page has `start` sub-pages and none of them is. A stored public redirect takes precedence over a page at its source, including Draft/Preview replacements, and returns 301 with its stored Location and redirect body. Rules persist when the destination is hidden or deleted; following one still applies normal page visibility. With neither a rule nor an exact page, a bare `/<slug>` redirects (301) to the one visible page with that slug.",
+        "description": "The site's read. A page is served only when it and every page above it (by `parent_id`) are visible: public, or preview too with the preview token. `hide_start_links` is set when the page has `start` sub-pages and none of them is. A stored public redirect takes precedence over a page at its source, including Draft/Preview replacements, and returns 301 with its stored Location and redirect body. Rules persist when the destination is hidden or deleted; following one still applies normal page visibility. With neither a rule nor an exact page, a bare `/<slug>` redirects (301) to the one visible page with that slug. With the preview token, a public page with a change that is a draft or waiting for review is served as the change would make it, still at its live url, with `revision` saying what it changes; the public always gets the live page.",
         "parameters": [
           {
             "schema": {
@@ -168,6 +168,62 @@
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                       "description": "The page's last save, visibility changes included."
+                    },
+                    "revision": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "draft",
+                            "submitted"
+                          ]
+                        },
+                        "updated_at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                          "description": "When the change was last saved."
+                        },
+                        "changes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "enum": [
+                                  "url",
+                                  "category_id",
+                                  "parent_id",
+                                  "title",
+                                  "description",
+                                  "visibility",
+                                  "form_id",
+                                  "body_markdown",
+                                  "frontmatter"
+                                ]
+                              },
+                              "live": {},
+                              "proposed": {}
+                            },
+                            "required": [
+                              "field",
+                              "live",
+                              "proposed"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "The fields whose proposed value differs from the live page's, in field order, as the editor's `GET /pages/{id}/revision` lists them."
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "updated_at",
+                        "changes"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Set only for a reviewer, when the page has a change that is a draft or waiting for review. The page's other fields are then the change's, served at the live url even when the change moves the page."
                     }
                   },
                   "required": [
@@ -544,6 +600,10 @@
                         "comment": {
                           "nullable": true,
                           "description": "Why an approver rejected it; null unless rejected.",
+                          "type": "string"
+                        },
+                        "preview_token": {
+                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
                           "type": "string"
                         }
                       },
@@ -2173,6 +2233,10 @@
                           "nullable": true,
                           "description": "Why an approver rejected it; null unless rejected.",
                           "type": "string"
+                        },
+                        "preview_token": {
+                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -2605,6 +2669,10 @@
                         "comment": {
                           "nullable": true,
                           "description": "Why an approver rejected it; null unless rejected.",
+                          "type": "string"
+                        },
+                        "preview_token": {
+                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
                           "type": "string"
                         }
                       },
@@ -3525,7 +3593,7 @@
                     },
                     "decided_by": {
                       "nullable": true,
-                      "description": "The user id of the approver who rejected or published it.",
+                      "description": "The user id of the approver who rejected or published it, or of whoever discarded it.",
                       "type": "string"
                     },
                     "decided_at": {
@@ -3586,6 +3654,10 @@
                         "additionalProperties": false
                       },
                       "description": "The fields whose proposed value differs from the live page's, in field order. Empty when the revision matches the live page."
+                    },
+                    "preview_token": {
+                      "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -4118,13 +4190,152 @@
         }
       }
     },
+    "/editor/forms": {
+      "get": {
+        "summary": "List forms",
+        "tags": [
+          "forms"
+        ],
+        "description": "Every stored form's id and its recipe's title, ordered by title; a recipe with no title is listed by its form id. Requires an employee session.",
+        "security": [
+          {
+            "editorSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "forms": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "form_id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "form_id",
+                          "title"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "forms"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/editor/page-paths": {
       "get": {
         "summary": "List internal page link targets",
         "tags": [
           "pages"
         ],
-        "description": "Every stored page path, including drafts, previews and uncategorised pages, plus unambiguous bare-slug redirects. For editor link checks, not a promise that a page is public. Requires an employee session.",
+        "description": "Every stored page path, including drafts, previews and uncategorised pages, plus unambiguous bare-slug redirects, plus each tool route the site serves from code (such as a calculator's /form) whose page is stored. For editor link checks, not a promise that a page is public. Requires an employee session.",
         "security": [
           {
             "editorSession": []
@@ -9007,6 +9218,392 @@
         }
       }
     },
+    "/forms/{formId}": {
+      "get": {
+        "summary": "Whether a form is down for maintenance",
+        "tags": [
+          "forms"
+        ],
+        "description": "Any signed-in employee can read it. 404 for a form api_v2 doesn't have.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "in": "path",
+            "name": "formId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "editorSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "form_id": {
+                      "type": "string"
+                    },
+                    "under_maintenance": {
+                      "type": "boolean",
+                      "description": "Whether the form is down for maintenance. `GET /form-recipes` serves it to api v1, which takes the form down once it reads it (#4037)."
+                    }
+                  },
+                  "required": [
+                    "form_id",
+                    "under_maintenance"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/forms/{formId}/maintenance": {
+      "put": {
+        "summary": "Take a form down for maintenance, or bring it back",
+        "tags": [
+          "forms"
+        ],
+        "description": "Needs the approver role (403 otherwise). A direct change with no review, because maintenance is often urgent. Changes only the flag, not the recipe or its `sha256`; `change_events` records the change against the employee. 404 for a form api_v2 doesn't have.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "under_maintenance": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "under_maintenance"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "in": "path",
+            "name": "formId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "editorSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "form_id": {
+                      "type": "string"
+                    },
+                    "under_maintenance": {
+                      "type": "boolean",
+                      "description": "Whether the form is down for maintenance. `GET /form-recipes` serves it to api v1, which takes the form down once it reads it (#4037)."
+                    }
+                  },
+                  "required": [
+                    "form_id",
+                    "under_maintenance"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/editor/me": {
       "get": {
         "summary": "The signed-in employee, their roles and what those let them do",
@@ -9058,6 +9655,7 @@
                           "collections:edit",
                           "collections:manage",
                           "categories:manage",
+                          "forms:maintain",
                           "people:read",
                           "people:manage"
                         ]
@@ -9070,6 +9668,11 @@
                       "type": "string",
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "contentCopiedFrom": {
+                      "nullable": true,
+                      "description": "The environment this one's content is copied from, such as `prod`, or null where content is written. When set, the next copy replaces whatever is saved here, and the editor says so.",
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -9078,7 +9681,8 @@
                     "name",
                     "roles",
                     "permissions",
-                    "tourCompletedAt"
+                    "tourCompletedAt",
+                    "contentCopiedFrom"
                   ],
                   "additionalProperties": false
                 }
@@ -9750,6 +10354,10 @@
                           "nullable": true,
                           "description": "Why an approver rejected it; null unless rejected.",
                           "type": "string"
+                        },
+                        "preview_token": {
+                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -10207,7 +10815,7 @@
                     },
                     "decided_by": {
                       "nullable": true,
-                      "description": "The user id of the approver who rejected or published it.",
+                      "description": "The user id of the approver who rejected or published it, or of whoever discarded it.",
                       "type": "string"
                     },
                     "decided_at": {
@@ -10268,6 +10876,10 @@
                         "additionalProperties": false
                       },
                       "description": "The fields whose proposed value differs from the live page's, in field order. Empty when the revision matches the live page."
+                    },
+                    "preview_token": {
+                      "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -10680,7 +11292,7 @@
                     },
                     "decided_by": {
                       "nullable": true,
-                      "description": "The user id of the approver who rejected or published it.",
+                      "description": "The user id of the approver who rejected or published it, or of whoever discarded it.",
                       "type": "string"
                     },
                     "decided_at": {
@@ -10741,6 +11353,10 @@
                         "additionalProperties": false
                       },
                       "description": "The fields whose proposed value differs from the live page's, in field order. Empty when the revision matches the live page."
+                    },
+                    "preview_token": {
+                      "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -11149,6 +11765,10 @@
                           "nullable": true,
                           "description": "Why an approver rejected it; null unless rejected.",
                           "type": "string"
+                        },
+                        "preview_token": {
+                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -11418,6 +12038,402 @@
         }
       }
     },
+    "/pages/{id}/revision/discard": {
+      "post": {
+        "summary": "Discard a page's draft or submitted revision",
+        "tags": [
+          "pages"
+        ],
+        "description": "Needs the editor role, and the editor must be the revision's submitter or one of its `contributors` (403 otherwise). Closes the page's open revision, a draft or one waiting for review, as `discarded`, recording the editor in `decided_by` and the time; the page's history gains a `discarded` entry by them, and the review queue stops listing it. The live page is unchanged. The page `expected_version` is required: missing is a 400, stale a 409 `version_conflict`. 404 when the page has no draft or submitted revision; a rejected one can't be discarded. Discarding moves the page version, so an approver holding the earlier one gets a 409 on publish or reject, and a 404 once they reload. Returns the page as the editor now works on it: the live page.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "exclusiveMinimum": true,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "expected_version"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "editorSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "maxLength": 512,
+                      "pattern": "^(?:\\/[^/?#]+)+$",
+                      "description": "The site's routing key."
+                    },
+                    "category_id": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                    },
+                    "parent_id": {
+                      "nullable": true,
+                      "description": "The page this one sits beneath, in the same category; null for a page at the root of its category, which is what the category lists.",
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    },
+                    "description": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "visibility": {
+                      "type": "string",
+                      "enum": [
+                        "public",
+                        "preview",
+                        "draft"
+                      ]
+                    },
+                    "form_id": {
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "body_markdown": {
+                      "type": "string"
+                    },
+                    "frontmatter": {
+                      "type": "object",
+                      "properties": {
+                        "lede": {
+                          "type": "string"
+                        },
+                        "stage": {
+                          "type": "string"
+                        },
+                        "service_type": {
+                          "type": "string"
+                        },
+                        "keywords": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "source_url": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                    },
+                    "slug": {
+                      "type": "string",
+                      "description": "The url's last segment."
+                    },
+                    "published_at": {
+                      "nullable": true,
+                      "description": "Landing's `publish_date` for an imported page, else when the page first went public; null until it has one.",
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "updated_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                      "description": "Content timestamp at millisecond precision; use version for write preconditions."
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "exclusiveMinimum": true,
+                      "maximum": 9007199254740991
+                    },
+                    "last_edited_by": {
+                      "nullable": true,
+                      "description": "The actor of the entity's highest version_no change_event, including page review steps. Null when there is no event. Pending-revision saves are not recorded, so this is not necessarily the author of the working copy or its updated_at.",
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "The event's actor id, or `system`."
+                        },
+                        "name": {
+                          "nullable": true,
+                          "description": "Their name, or null when unavailable; `System` for system events.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "pending_revision": {
+                      "nullable": true,
+                      "description": "Set when the page is public and has a change waiting for an approver, or a rejected one that has not been replaced. The fields and `updated_at` are then the revision's, and citizens still see the live page.",
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "draft",
+                            "submitted",
+                            "rejected"
+                          ]
+                        },
+                        "comment": {
+                          "nullable": true,
+                          "description": "Why an approver rejected it; null unless rejected.",
+                          "type": "string"
+                        },
+                        "preview_token": {
+                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "comment"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "url",
+                    "category_id",
+                    "parent_id",
+                    "title",
+                    "description",
+                    "visibility",
+                    "form_id",
+                    "body_markdown",
+                    "frontmatter",
+                    "id",
+                    "slug",
+                    "published_at",
+                    "created_at",
+                    "updated_at",
+                    "version",
+                    "last_edited_by",
+                    "pending_revision"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "version_conflict"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "documentId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message",
+                    "documentId"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/{*}": {
       "get": {
         "summary": "Google Workspace sign-in and session protocol",
@@ -11484,7 +12500,7 @@
     },
     {
       "name": "forms",
-      "description": "Form recipes, as api v1 reads them; not for the site"
+      "description": "Form recipes, as api v1 reads them, and whether each form is down for maintenance; not for the site"
     },
     {
       "name": "meta",

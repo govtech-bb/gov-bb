@@ -17,15 +17,24 @@ import {
  */
 
 vi.mock('nitro/runtime-config', () => ({
-  useRuntimeConfig: () => ({ apiV2Url: 'http://api.example' }),
+  useRuntimeConfig: () => ({
+    apiV2Url: 'http://api.example',
+    previewSecret: 'preview-secret',
+  }),
 }))
-vi.mock('@tanstack/react-start/server', () => ({ getCookie: () => undefined }))
+const server = vi.hoisted(() => ({
+  getCookie: vi.fn((): string | undefined => undefined),
+  setResponseHeader: vi.fn(),
+}))
+vi.mock('@tanstack/react-start/server', () => server)
 
 let fetchImpl: ReturnType<typeof vi.fn<typeof fetch>>
 
 beforeEach(() => {
   // A fresh module per test: a fresh version watch, cache and breaker.
   vi.resetModules()
+  server.getCookie.mockReset()
+  server.setResponseHeader.mockReset()
   fetchImpl = vi.fn<typeof fetch>(async (url) =>
     String(url).endsWith('/site-version')
       ? Response.json({ version: 'v1' })
@@ -63,6 +72,23 @@ describe('readApiV2Page', () => {
       'http://api.example/site-version',
       'http://api.example/pages?url=%2Fa',
     ])
+    expect(server.setResponseHeader).not.toHaveBeenCalled()
+  })
+
+  // A client navigation reads the page with a GET at the same address for a
+  // reviewer and the public, so a shared cache must not keep a reviewer's.
+  it("marks a reviewer's read private and uncacheable (#4333)", async () => {
+    server.getCookie.mockReturnValue('preview')
+    const { readApiV2Page } = await import('./api-v2-page')
+    await readApiV2Page('/a')
+    expect(server.setResponseHeader).toHaveBeenCalledWith(
+      'Cache-Control',
+      'private, no-store',
+    )
+    const [, init] = fetchImpl.mock.calls[1]
+    expect(new Headers(init?.headers).get('x-preview-token')).toBe(
+      'preview-secret',
+    )
   })
 })
 

@@ -97,6 +97,11 @@ export interface QuietProxy {
   freeze: () => void;
   /** Freeze once the server sends a message containing `marker`, after passing that message on. */
   freezeOn: (marker: string) => void;
+  /**
+   * Hold the replies on each connection that sends a message containing
+   * `marker`, after passing that message on; other connections still pass.
+   */
+  holdOn: (marker: string) => void;
   /** Pass on what was held and everything after it. */
   thaw: () => void;
   close: () => Promise<void>;
@@ -114,6 +119,7 @@ export async function startQuietProxy(): Promise<QuietProxy> {
   const sockets = new Set<Socket>();
   let frozen = false;
   let marker: string | undefined;
+  let holding: string | undefined;
   const freeze = () => {
     frozen = true;
     for (const socket of sockets) socket.pause();
@@ -132,6 +138,7 @@ export async function startQuietProxy(): Promise<QuietProxy> {
           freeze();
         }
         to.write(chunk);
+        if (from === client && holding && chunk.includes(holding)) to.pause();
       });
       from.on("close", () => to.destroy());
       from.on("error", () => to.destroy());
@@ -150,8 +157,12 @@ export async function startQuietProxy(): Promise<QuietProxy> {
     freezeOn: (text) => {
       marker = text;
     },
+    holdOn: (text) => {
+      holding = text;
+    },
     thaw: () => {
       frozen = false;
+      holding = undefined;
       for (const socket of sockets) socket.resume();
     },
     close: async () => {

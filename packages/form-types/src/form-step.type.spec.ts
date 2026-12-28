@@ -116,6 +116,46 @@ describe("formStepSchema", () => {
     ).toBe(false);
   });
 
+  it("accepts and preserves a declarantName array", () => {
+    const declarantName = [
+      {
+        stepId: "guardian-details",
+        first: "guardian-first-name",
+        middle: "guardian-middle-names",
+        last: "guardian-last-name",
+      },
+      {
+        stepId: "applicant-details",
+        first: "applicant-first-name",
+        last: "applicant-last-name",
+      },
+    ];
+    expect(
+      formStepSchema.parse({ ...validStep, declarantName }).declarantName,
+    ).toEqual(declarantName);
+  });
+
+  it("rejects a declarantName source without a last name field", () => {
+    expect(
+      formStepSchema.safeParse({
+        ...validStep,
+        declarantName: [
+          { stepId: "guardian-details", first: "guardian-first-name" },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts a declarantLabel and rejects a blank one", () => {
+    expect(
+      formStepSchema.parse({ ...validStep, declarantLabel: "Your name:" })
+        .declarantLabel,
+    ).toBe("Your name:");
+    expect(
+      formStepSchema.safeParse({ ...validStep, declarantLabel: "  " }).success,
+    ).toBe(false);
+  });
+
   it("accepts and preserves a conditionalMarkdown array", () => {
     const conditionalMarkdown = [
       {

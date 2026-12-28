@@ -649,7 +649,8 @@ jobs:
   # screen. Each spec enters its form the way a citizen does: from the landing
   # start page, through "Start now" — so a Start link to the wrong host or form
   # fails the run (#3008). Runs once forms OR landing has deployed (either one
-  # can break that journey) and neither failed; `!cancelled()` stops a skipped
+  # can break that journey), or the form recipes import succeeded, and none
+  # failed; `!cancelled()` stops a skipped
   # dependency from skipping the smoke, and listing amplify-landing makes the
   # smoke wait for an in-flight landing deploy. No AWS creds: the reusable
   # workflow drives a headless browser against the public deployed URL, and
@@ -682,8 +683,14 @@ jobs:
   # good (#4011): their pages are information, with no form to smoke.
   smoke-test-forms:
     name: Smoke test forms
-    needs: [amplify-forms, amplify-landing]
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.amplify-forms.result == 'success' || needs.amplify-landing.result == 'success') }}
+    # import-form-recipes: so the smoke tests use what api v1 serves after the
+    # import, as Deploy Staging's do. A job's `if` waits for its needs, so even
+    # with the import off the smoke tests start only once deploy-api and
+    # deploy-api-v2 have finished; its skip is not a failure, so they still run.
+    # A successful import also runs them when neither app was built, so a
+    # re-run after a RECIPE_SOURCE switch tests the forms (#4293).
+    needs: [amplify-forms, amplify-landing, import-form-recipes]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.amplify-forms.result == 'success' || needs.amplify-landing.result == 'success' || needs.import-form-recipes.result == 'success') }}
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -1103,6 +1110,129 @@ jobs:
     if: needs.setup.outputs.editor-v2 == 'true' || needs.setup.outputs.amplify-config == 'true'
     uses: ./.github/workflows/deploy-editor-v2-sandbox.yml
 
+  # Copy this release's form recipe files into api_v2's `forms` table (#4322,
+  # step 1 of #4293), as Deploy Staging's job of the same name does (#4127):
+  # the image's `import-forms` as one-off tasks, a dry run, then the import.
+  # It waits for api v1 and api_v2 to be on this release, so a recipe never
+  # reaches the table before the code that reads it. It runs on every deploy;
+  # with nothing to change it writes nothing. editor_v2's Forms screen lists
+  # what it imports.
+  #
+  # Then it asks api v1 (GET /monitoring/recipes) about its first read of
+  # api_v2 after the import (scripts/check-form-recipes-status.ts). In `files`
+  # mode api v1 reads nothing and there is nothing to check.
+  #
+  # Off until the repository variable FORM_RECIPES_IMPORT_SANDBOX is `true`.
+  # Before that: alpha-infra must let api-v2-github-actions-sandbox call
+  # ecs:RunTask on the api-v2-sandbox task definition (it can already pass the
+  # api_v2 roles), and the MONITORING_API_TOKEN_SANDBOX secret must equal
+  # sandbox api v1's MONITORING_API_TOKEN (docs/v2-environment-variables.md).
+  # The role's OIDC trust matches this workflow's `ref:refs/heads/main`
+  # subject, so the job must not set `environment:`.
+  import-form-recipes:
+    name: Import form recipes into api_v2
+    needs: [setup, deploy-api, deploy-api-v2]
+    if: always() && vars.FORM_RECIPES_IMPORT_SANDBOX == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # The api_v2 deploy role, as deploy-api-v2-sandbox.yml uses: its ARN is
+      # not a secret.
+      AWS_ROLE_ARN: arn:aws:iam::672203047922:role/api-v2-github-actions-sandbox
+      ECS_SERVICE: api-v2-sandbox
+    steps:
+      # Fail, not skip: a skipped import would let the smoke tests pass while
+      # api v1 reads the last release's recipes from api_v2. When
+      # advance-sandbox fails, setup and both API deploys are skipped, not
+      # failed, so check setup too: else the import runs on the last release.
+      - name: Stop if api v1 or api_v2 did not deploy
+        if: needs.setup.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: |
+          echo "::error::api v1 or api_v2 did not deploy, so this release's form recipes were not imported."
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@254c19bd240aabef8777f48595e9d2d7b972184b # v6.2.1
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # The task definition and network are the running service's, so the
+      # task has the image deploy-api-v2 rolled out and the API's own
+      # configuration. Nothing from the task definition is printed.
+      - name: Run import-forms (dry run, then import)
+        id: import
+        run: |
+          set -euo pipefail
+          TASK_DEF=$(aws ecs describe-services \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
+            --query 'services[0].deployments[?status==`PRIMARY`].taskDefinition | [0]' \
+            --output text)
+          NETWORK=$(aws ecs describe-services \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
+            --query 'services[0].networkConfiguration' \
+            --output json)
+          CONTAINER=$(aws ecs describe-task-definition \
+            --task-definition "$TASK_DEF" \
+            --query 'taskDefinition.containerDefinitions[0].name' \
+            --output text)
+
+          # Runs `node dist/src/import-forms.js "$@"` to completion and fails
+          # on a non-zero exit, or on a task that never started its container.
+          import_forms() {
+            OVERRIDES=$(jq -nc --arg name "$CONTAINER" --arg flags "$*" \
+              '{containerOverrides: [{name: $name, command: (["node", "dist/src/import-forms.js"] + ($flags | split(" ") | map(select(length > 0))))}]}')
+            TASK_ARN=$(aws ecs run-task \
+              --cluster "$ECS_CLUSTER" \
+              --task-definition "$TASK_DEF" \
+              --launch-type FARGATE \
+              --network-configuration "$NETWORK" \
+              --overrides "$OVERRIDES" \
+              --query 'tasks[0].taskArn' \
+              --output text)
+            echo "import-forms $* started: $TASK_ARN"
+
+            aws ecs wait tasks-stopped --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN"
+
+            EXIT_CODE=$(aws ecs describe-tasks \
+              --cluster "$ECS_CLUSTER" \
+              --tasks "$TASK_ARN" \
+              --query "tasks[0].containers[?name=='$CONTAINER'].exitCode | [0]" \
+              --output text)
+            echo "import-forms $* exit code: $EXIT_CODE"
+            if [ "$EXIT_CODE" != "0" ]; then
+              echo "::error::import-forms $* failed (exit $EXIT_CODE). Its log: aws logs tail /ecs/api-v2-sandbox --since 15m"
+              exit 1
+            fi
+          }
+
+          import_forms --dry-run
+          import_forms
+          echo "imported-at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          echo "What each run added, updated and removed is in its log: aws logs tail /ecs/api-v2-sandbox --since 15m"
+
+      - name: Check api v1 read the imported recipes
+        env:
+          API_V1_URL: https://forms.api.sandbox.alpha.gov.bb
+          MONITORING_API_TOKEN: ${{ secrets.MONITORING_API_TOKEN_SANDBOX }}
+          IMPORTED_AT: ${{ steps.import.outputs.imported-at }}
+        run: |
+          echo "::add-mask::$MONITORING_API_TOKEN"
+          pnpm tsx scripts/check-form-recipes-status.ts
+
   summary:
     name: Deployment summary
     needs:
@@ -1120,6 +1250,7 @@ jobs:
         preview-token,
         deploy-api-v2,
         deploy-editor-v2,
+        import-form-recipes,
       ]
     if: always()
     runs-on: ubuntu-latest
@@ -1137,6 +1268,7 @@ jobs:
           PREVIEW_TOKEN_RESULT: ${{ needs.preview-token.result }}
           API_V2_RESULT: ${{ needs.deploy-api-v2.result }}
           EDITOR_V2_RESULT: ${{ needs.deploy-editor-v2.result }}
+          FORM_RECIPES_RESULT: ${{ needs.import-form-recipes.result }}
           MIGRATIONS_GATE: ${{ needs.setup.outputs.migrations }}
         run: |
           # Report each target's ACTUAL job result, not just the
@@ -1182,6 +1314,7 @@ jobs:
             echo "| Preview token check | $(outcome "$PREVIEW_TOKEN_RESULT" | sed 's/deployed/passed/') |"
             echo "| api_v2 | $(outcome "$API_V2_RESULT") |"
             echo "| Amplify editor_v2 | $(outcome "$EDITOR_V2_RESULT") |"
+            echo "| Form recipes import | $(outcome "$FORM_RECIPES_RESULT" | sed 's/deployed/imported/') |"
             echo ""
             echo "**API URL:** https://forms.api.sandbox.alpha.gov.bb"
             echo "**Landing URL:** https://sandbox.alpha.gov.bb"
@@ -1209,6 +1342,7 @@ jobs:
         preview-token,
         deploy-api-v2,
         deploy-editor-v2,
+        import-form-recipes,
       ]
     if: always() && contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
@@ -1228,8 +1362,8 @@ jobs:
   # every affected target deployed cleanly — a skipped/unaffected job is fine,
   # but any failure or cancellation stops the chain, so staging never receives
   # code sandbox couldn't ship. That includes the live forms smoke and the
-  # analytics build (#2756), api_v2 and editor_v2 (#3130), and the preview
-  # token check (#3781).
+  # analytics build (#2756), api_v2 and editor_v2 (#3130), the preview
+  # token check (#3781) and the form recipes import (#4322).
   #
   # Staging deploys the exact commit sandbox proved: this job fast-forwards the
   # `staging` branch to it and dispatches deploy-staging ON `staging`, so every
@@ -1252,6 +1386,7 @@ jobs:
         amplify-analytics,
         deploy-api-v2,
         deploy-editor-v2,
+        import-form-recipes,
         smoke-test-forms,
         journey-feature-flag,
         preview-token,

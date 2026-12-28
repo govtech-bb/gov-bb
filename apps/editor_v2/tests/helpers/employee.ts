@@ -5,7 +5,7 @@
 const ROLE_PERMISSIONS = new Map([
   ["reader", ["content:read"]],
   ["editor", ["pages:edit", "collections:edit"]],
-  ["approver", ["pages:publish", "categories:manage", "collections:manage"]],
+  ["approver", ["pages:publish", "categories:manage", "collections:manage", "forms:maintain"]],
   ["admin", ["people:read", "people:manage", "collections:manage"]],
 ]);
 

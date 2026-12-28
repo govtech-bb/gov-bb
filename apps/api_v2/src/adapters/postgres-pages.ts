@@ -58,7 +58,11 @@ import {
   type Visibility,
 } from "../modules/page";
 import type { PageChangeEvent, PageEvent } from "../modules/page-history";
-import { visibleTo, type Ancestor } from "../modules/page-visibility";
+import {
+  visibleTo,
+  type Ancestor,
+  type OpenRevision,
+} from "../modules/page-visibility";
 import {
   PAGE_REDIRECT_LIVE_ACTIONS,
   PageRedirectHistory,
@@ -151,6 +155,7 @@ const toRevision = (row: RevisionRow): PendingRevision => ({
 
 /** A page's one open revision, as the partial unique index defines it. */
 const isOpen = inArray(pageRevisions.status, OPEN_REVISION_STATUSES);
+const OpenRevisionStatus = z.enum(OPEN_REVISION_STATUSES);
 
 /** The constraints a write can break, as the field an editor can fix. */
 const REFUSALS: Readonly<Record<string, FieldError>> = {
@@ -335,6 +340,27 @@ export class PostgresPages
           where not is_cycle order by depth desc`),
     );
     return rows.ok ? ok(rows.value.rows) : rows;
+  }
+
+  /** The page's open revision; the partial unique index allows at most one. */
+  async openRevisionOf(
+    pageId: PageId,
+  ): Promise<Result<OpenRevision | null, ContentStoreUnavailable>> {
+    const rows = await attempt("openRevisionOf", () =>
+      this.db
+        .select({
+          status: pageRevisions.status,
+          fields: pageRevisions.fields,
+          updatedAt: pageRevisions.updatedAt,
+        })
+        .from(pageRevisions)
+        .where(and(eq(pageRevisions.pageId, pageId), isOpen)),
+    );
+    if (!rows.ok) return rows;
+    const [row] = rows.value;
+    return ok(
+      row ? { ...row, status: OpenRevisionStatus.parse(row.status) } : null,
+    );
   }
 
   /** The visibility of each of a page's `start` sub-pages; none when it has none. */
@@ -1037,6 +1063,7 @@ export class PostgresPages
         .where(
           and(
             eq(pageRevisions.pageId, contentPages.id),
+            // `listLegacyHtml` (legacy-html.ts) copies this rule and the ordering below in raw SQL: change both together.
             or(
               isOpen,
               and(

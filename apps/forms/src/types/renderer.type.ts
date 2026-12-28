@@ -2,7 +2,6 @@
 
 import type { ContactDetails } from "@govtech-bb/form-types";
 import type { ClientFormStep } from "./field-mapper.type";
-import type { FieldValidationProperties } from "./validation.type";
 import type { RepeatableStepSettings } from "./repeatable.type";
 
 export interface FormMeta {
@@ -21,7 +20,6 @@ export interface FormMeta {
    * same order, that the API renders the MDA email from. */
   contractSteps: ClientFormStep[];
   defaultValues: Record<string, unknown>;
-  validationProperties: Record<string, FieldValidationProperties>;
   repeatSettings: RepeatableStepSettings;
   idempotencyKey: string;
 }

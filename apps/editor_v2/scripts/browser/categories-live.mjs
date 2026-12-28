@@ -1,16 +1,21 @@
 import assert from "node:assert/strict";
 import { chromium } from "./playwright.mjs";
 
-// Opt-in, against a real api_v2 and its database: nothing here is intercepted. Run the editor with
-// VITE_AUTH_BYPASS=true and VITE_API_ORIGIN at an api_v2 started with AUTH_BYPASS=true and EDITOR_ORIGIN at the
-// editor's origin, over a disposable database: every run adds categories and a draft service it can't remove.
+// Opt-in, against a real api_v2 and its database: nothing here is intercepted. Run the editor with VITE_API_ORIGIN
+// at an api_v2 started with EDITOR_ORIGIN at the editor's origin, both on localhost, over a disposable database:
+// every run adds categories and a draft service it can't remove. Set EDITOR_SESSION_COOKIE to the name=value that
+// api_v2's `pnpm dev-session --as editor --as approver` prints after "Cookie:".
 //
-//   node scripts/browser/categories-live.mjs http://localhost:43108/ [screenshot-dir]
+//   EDITOR_SESSION_COOKIE=... node scripts/browser/categories-live.mjs http://localhost:43108/ [screenshot-dir]
 
 const [baseURL, shots = "/tmp/c3107-categories-live"] = process.argv.slice(2);
 
-if (!baseURL) {
-  console.error("Usage: node scripts/browser/categories-live.mjs <editor-url> [screenshot-dir]");
+const session = process.env.EDITOR_SESSION_COOKIE ?? "";
+
+if (!baseURL || !session.includes("=")) {
+  console.error(
+    "Usage: EDITOR_SESSION_COOKIE=<name=value> node scripts/browser/categories-live.mjs <editor-url> [screenshot-dir]",
+  );
   process.exit(2);
 }
 
@@ -34,6 +39,12 @@ const errors = [];
 /** One author's browser: its own context, so nothing is shared with the other but the content API. */
 async function author(name) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  // A cookie belongs to a host, not a port, so the editor's host sends it to the API too
+  const [cookie, ...value] = session.split("=");
+
+  await context.addCookies([
+    { name: cookie, value: value.join("="), url: baseURL, httpOnly: true, sameSite: "Lax" },
+  ]);
   const page = await context.newPage();
 
   page.on("pageerror", (error) => errors.push(`${name}: ${error.message}`));

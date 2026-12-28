@@ -89,6 +89,30 @@ describe('decideViewLevel', () => {
     })
   })
 
+  it('clears the cookie and stays on the page on preview=exit-page, keeping other query (#4369)', () => {
+    expect(
+      decide({
+        path: '/x',
+        query: 'q=hello&preview=exit-page&tab=2',
+        cookieLevel: 'preview',
+      }),
+    ).toEqual({
+      level: 'public',
+      redirectTo: '/x?q=hello&tab=2',
+      cookie: 'clear',
+    })
+  })
+
+  it.each(['exit-page', 'nope'])(
+    'never redirects to another host from a path that starts // (preview=%s)',
+    (previewParam) => {
+      expect(
+        decide({ path: '//evil.example/x', query: `preview=${previewParam}` })
+          .redirectTo,
+      ).toBe('/')
+    },
+  )
+
   it('ignores a wrong token but still strips it, preserving an existing grant', () => {
     expect(decide({ query: 'preview=nope', cookieLevel: 'preview' })).toEqual({
       level: 'preview',

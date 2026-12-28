@@ -10,7 +10,7 @@ const baseState: SubmissionState = {
   submissionSuccess: true,
   paymentSuccess: false,
   referenceNumber: "REF-001",
-  date: "19/05/2026",
+  date: "2026-05-19T15:00:00Z",
 };
 
 // The payment-redirect allowlist fails closed when unset (#1366), so set it to
@@ -390,7 +390,7 @@ describe("SubmissionConfirmation", () => {
       submissionSuccess: true,
       paymentSuccess: false,
       referenceNumber: "REF-PAY-1",
-      date: "19/05/2026",
+      date: "2026-05-19T15:00:00Z",
       amount: "$100.00",
       quantity: 1,
     };
@@ -550,7 +550,7 @@ describe("SubmissionConfirmation — no-payment success branch", () => {
           submissionSuccess: true,
           paymentSuccess: false,
           referenceNumber: "DL-REF-001",
-          date: "19/05/2026",
+          date: "2026-05-19T15:00:00Z",
         }}
       />,
     );
@@ -588,7 +588,7 @@ describe("SubmissionConfirmation — payment success branch", () => {
     submissionSuccess: true,
     paymentSuccess: true,
     referenceNumber: "PAY-REF-999",
-    date: "19/05/2026",
+    date: "2026-05-19T15:00:00Z",
   };
 
   it("renders payment success summary with amount, reference number, date", () => {
@@ -603,7 +603,38 @@ describe("SubmissionConfirmation — payment success branch", () => {
     expect(screen.getByText("Vehicle Registration")).toBeInTheDocument();
     expect(screen.getByText("$50.00")).toBeInTheDocument();
     expect(screen.getByText("PAY-REF-999")).toBeInTheDocument();
-    expect(screen.getByText("19/05/2026")).toBeInTheDocument();
+    expect(screen.getByText("Date:")).toBeInTheDocument();
+    expect(screen.getByText("May 19th, 2026")).toBeInTheDocument();
+  });
+
+  // The date is written out like the declaration step's (#4209), so 11/12/2026
+  // can't be read as 12 November.
+  describe("the date", () => {
+    const renderDate = (date: string | undefined) =>
+      render(
+        <SubmissionConfirmation
+          serviceTitle="Vehicles"
+          stepTitle="Payment Complete"
+          submissionState={{ ...paymentSuccessState, date }}
+        />,
+      );
+
+    it("is the applicant's local day, not UTC's", () => {
+      vi.stubEnv("TZ", "America/Barbados");
+      // 22:30 on May 19th in Barbados is 02:30 on May 20th in UTC.
+      renderDate("2026-05-20T02:30:00Z");
+      expect(screen.getByText("May 19th, 2026")).toBeInTheDocument();
+    });
+
+    it("shows a value that isn't a date as it is", () => {
+      renderDate("not a date");
+      expect(screen.getByText("not a date")).toBeInTheDocument();
+    });
+
+    it("leaves the row out when there is no date", () => {
+      renderDate(undefined);
+      expect(screen.queryByText("Date:")).not.toBeInTheDocument();
+    });
   });
 });
 
@@ -614,7 +645,7 @@ describe("SubmissionConfirmation — markdownContent rendering", () => {
     submissionSuccess: true,
     paymentSuccess: false,
     referenceNumber: "MD-REF-001",
-    date: "19/05/2026",
+    date: "2026-05-19T15:00:00Z",
   };
 
   // react-markdown is mocked with a passthrough renderer (see
@@ -691,7 +722,7 @@ describe("SubmissionConfirmation — contactDetails address branches", () => {
     submissionSuccess: true,
     paymentSuccess: false,
     referenceNumber: "CD-REF-001",
-    date: "19/05/2026",
+    date: "2026-05-19T15:00:00Z",
   };
 
   it("renders address with all fields including optional line2 and country", () => {
@@ -754,7 +785,7 @@ describe("SubmissionConfirmation — Submission ID label", () => {
           submissionSuccess: true,
           paymentSuccess: false,
           referenceNumber: "JPP-20260604-130732-9JZRZC",
-          date: "19/05/2026",
+          date: "2026-05-19T15:00:00Z",
         }}
       />,
     );
@@ -773,7 +804,7 @@ describe("SubmissionConfirmation — Submission ID label", () => {
           submissionSuccess: true,
           paymentSuccess: false,
           referenceNumber: "JPP-20260604-130732-9JZRZC",
-          date: "19/05/2026",
+          date: "2026-05-19T15:00:00Z",
         }}
       />,
     );
@@ -792,7 +823,7 @@ describe("SubmissionConfirmation — Submission ID label", () => {
           submissionSuccess: true,
           paymentSuccess: true,
           referenceNumber: "JPP-20260604-130732-9JZRZC",
-          date: "19/05/2026",
+          date: "2026-05-19T15:00:00Z",
         }}
       />,
     );
@@ -817,7 +848,7 @@ describe("SubmissionConfirmation — Submission ID label", () => {
           submissionSuccess: true,
           paymentSuccess: false,
           referenceNumber: "GBC-20260611-104328-SX5YJY",
-          date: "11/06/2026",
+          date: "2026-06-11T15:00:00Z",
           paymentUrl: "https://ezpay.gov.bb/pay?token=abc",
         }}
       />,
@@ -843,7 +874,7 @@ describe("SubmissionConfirmation — Submission ID label", () => {
           submissionSuccess: true,
           paymentSuccess: false,
           referenceNumber: "GBC-20260611-104328-SX5YJY",
-          date: "11/06/2026",
+          date: "2026-06-11T15:00:00Z",
           paymentUrl: undefined,
         }}
       />,
@@ -867,7 +898,7 @@ describe("SubmissionConfirmation — Submission ID label", () => {
           submissionSuccess: true,
           paymentSuccess: true,
           referenceNumber: "JPP-20260604-130732-9JZRZC",
-          date: "19/05/2026",
+          date: "2026-05-19T15:00:00Z",
         }}
       />,
     );
@@ -882,7 +913,7 @@ describe("SubmissionConfirmation — feedback link", () => {
     submissionSuccess: true,
     paymentSuccess: false,
     referenceNumber: "FB-REF-001",
-    date: "19/05/2026",
+    date: "2026-05-19T15:00:00Z",
   };
 
   it("renders the feedback link with the provided href when feedbackUrl is set", () => {
@@ -947,7 +978,7 @@ describe("SubmissionConfirmation — Print button (#2132)", () => {
     submissionSuccess: true,
     paymentSuccess: true,
     referenceNumber: "REF-PAY-OK",
-    date: "19/05/2026",
+    date: "2026-05-19T15:00:00Z",
     amount: "$100.00",
     quantity: 1,
   };
@@ -991,7 +1022,7 @@ describe("SubmissionConfirmation — Print button (#2132)", () => {
       submissionSuccess: true,
       paymentSuccess: false,
       referenceNumber: "REF-PAY-FAIL",
-      date: "19/05/2026",
+      date: "2026-05-19T15:00:00Z",
       paymentUrl: undefined,
     });
     expect(printButton()).not.toBeInTheDocument();

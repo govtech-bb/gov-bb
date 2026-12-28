@@ -21,7 +21,9 @@ You can apply online using the Apply to be a Project Protégé mentor form.
 
 1. Apply online
 
-   <a data-start-link href="/work-employment/apply-to-be-a-project-protege-mentor/start">Complete the online form</a>
+   :::action{target="form" href="/work-employment/apply-to-be-a-project-protege-mentor/start"}
+   Complete the online form
+   :::
 
 2. Get a paper form from:
 

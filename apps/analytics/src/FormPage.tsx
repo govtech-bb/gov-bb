@@ -33,6 +33,7 @@ const REASONS: Record<string, string> = {
   maxItems: 'Too many selected',
   minSelection: 'Too few selected',
   maxSelection: 'Too many selected',
+  exclusiveGroups: 'Clashing options selected',
   radio: 'No option chosen',
   fileTypes: 'File type not allowed',
   maxSize: 'File too large',
@@ -49,6 +50,7 @@ const REASONS: Record<string, string> = {
   onOrBefore: 'Date too late',
   invalid_date: 'Not a real date',
   incomplete_date: 'Date incomplete',
+  invalid_option: 'Not one of the options',
 }
 const reasonLabel = (code: string) => REASONS[code] ?? code
 

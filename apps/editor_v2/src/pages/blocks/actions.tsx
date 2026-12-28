@@ -29,7 +29,10 @@ declare module "./node" {
     action: true;
   }
 
-  /** A button goes to an address, a registered form, or the page's linked form (`target: "form"`). */
+  /**
+   * A button goes to an address, a registered form, or the page's linked form (`target: "form"`).
+   * A Start button with both `target: "form"` and `href` goes to the page's start page.
+   */
   interface PageComponentAttributes {
     href?: string;
     form?: string;
@@ -51,7 +54,11 @@ function ButtonSettings({ component, change }: BlockOptionsProps) {
   const [form, setForm] = useState(data.form ?? "");
 
   const [target, setTarget] = useState<"url" | "form" | "linked-form">(
-    data.form !== undefined ? "form" : data.href !== undefined ? "url" : "linked-form",
+    data.form !== undefined
+      ? "form"
+      : data.target !== "form" && data.href !== undefined
+        ? "url"
+        : "linked-form",
   );
 
   const [error, setError] = useState<string>();
@@ -67,7 +74,8 @@ function ButtonSettings({ component, change }: BlockOptionsProps) {
     }
 
     updateAttributes(change, {
-      href: destination,
+      // A Start button keeps its start page's address; the caret's card changes it.
+      href: target === "linked-form" && data.target === "form" ? data.href : destination,
       form: target === "form" ? form : undefined,
       target: target === "linked-form" ? "form" : undefined,
     });
@@ -178,7 +186,11 @@ export const actions = defineBlock({
 
         if (target.kind === "url") attributes.href = target.href;
         else if (target.kind === "form") attributes.form = target.formId;
-        else attributes.target = "form";
+        else {
+          attributes.target = "form";
+
+          if (target.href !== undefined) attributes.href = target.href;
+        }
 
         return [
           new PageComponentNode("action", attributes).append(
@@ -195,9 +207,9 @@ export const actions = defineBlock({
             type: "containerDirective",
             name: "action",
             attributes: {
+              target: data.target,
               href: data.href,
               form: data.form,
-              target: data.target,
               variant: data.variant,
             },
             children: [

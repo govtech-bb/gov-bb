@@ -23,10 +23,13 @@ export interface IdFormat {
  */
 export const NATIONAL_ID_LABEL = "Barbados National Identification (ID) number";
 
+/** The one example number, shared by the field's hint and its error. */
+export const NATIONAL_ID_EXAMPLE = "850101-0001";
+
 export const NATIONAL_ID_FORMAT: IdFormat = {
   pattern: "^\\d{6}-\\d{4}$",
   mask: "999999-9999",
-  error: `Enter a valid ${NATIONAL_ID_LABEL} (for example, 850101-0001)`,
+  error: `Enter a valid ${NATIONAL_ID_LABEL} (for example, ${NATIONAL_ID_EXAMPLE})`,
 };
 
 export const NATIONAL_INSURANCE_FORMAT: IdFormat = {

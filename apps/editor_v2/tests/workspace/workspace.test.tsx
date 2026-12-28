@@ -397,6 +397,44 @@ test("a role the editor has never heard of gets what its permissions allow, with
   expect(deleteButton().getAttribute("aria-describedby")).toBeNull();
 });
 
+test("an environment whose content is a copy says that saves there are replaced", async () => {
+  const me = (contentCopiedFrom: string | null) => async () =>
+    Response.json({
+      id: "me",
+      email: "author@govtech.bb",
+      name: "Author",
+      roles: ["reader", "editor"],
+      permissions: ["content:read", "pages:edit"],
+      contentCopiedFrom,
+    });
+
+  await mountWorkspace("/services/service/fees", { publicIds: ["fees"], me: me("prod") });
+  await until(() =>
+    expect(document.body.textContent).toContain(
+      "Anything you save here is replaced the next time prod is copied",
+    ),
+  );
+});
+
+test("an environment where content is written shows no notice about copies", async () => {
+  await mountWorkspace("/services/service/fees", {
+    publicIds: ["fees"],
+    me: async () =>
+      Response.json({
+        id: "me",
+        email: "author@govtech.bb",
+        name: "Author",
+        roles: ["reader", "editor"],
+        permissions: ["content:read", "pages:edit"],
+        contentCopiedFrom: null,
+      }),
+  });
+
+  // The page has loaded with the roles read, so the notice would be up by now
+  await until(() => expect(document.body.textContent).toContain("Delete page"));
+  expect(document.body.textContent).not.toContain("Anything you save here is replaced");
+});
+
 test("the workspace opens with the roles read, so a read-only notice is there from the start", async () => {
   const answer = Promise.withResolvers<void>();
 
@@ -732,6 +770,20 @@ test("the menu names the editor's screens, folded to icons beside a service's ow
   expect(document.querySelector('nav[aria-label="Service documents"]')).toBeNull();
   expect(document.querySelector("header a")?.textContent).toBe("Categories");
   await until(() => expect(document.body.textContent).toContain("No categories yet"));
+});
+
+test("Forms in the menu opens the Forms screen on its own", async () => {
+  const h = await mountWorkspace("/services");
+  await act(async () => menuLink("Forms")?.click());
+  await until(() => expect(document.querySelector("h1")?.textContent).toBe("Forms"));
+
+  expect(h.router.state.location.pathname).toBe("/forms");
+  expect([...document.querySelectorAll("h1")].map((heading) => heading.textContent)).toEqual([
+    "Forms",
+  ]);
+  expect(document.title).toBe("Forms – GovBB editor");
+  expect(menuLink("Forms")?.getAttribute("aria-current")).toBe("page");
+  expect(document.querySelector("header a")?.textContent).toBe("Forms");
 });
 
 test.each(sitePages)(

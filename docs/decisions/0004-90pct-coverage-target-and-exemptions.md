@@ -1,7 +1,7 @@
 # 0004 — 90% coverage target, exemptions, and threshold ratchet policy
 
 **Date:** 2026-05-20  
-**Status:** Accepted
+**Status:** Superseded by [ADR 0144](./0144-tests-check-behaviour-at-the-cheapest-layer-that-can-see-it.md) (2026-12-15)
 
 ## Context
 

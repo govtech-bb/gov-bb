@@ -4,7 +4,7 @@ import { err, ok, type Result } from "./result";
 
 /**
  * An `auth_user` id: what the history records as a change's actor. Not
- * always a UUID (`system`, `local-developer`), but never empty, which the
+ * always a UUID (`system`), but never empty, which the
  * history would silently read as `system`.
  */
 export const UserId = z.string().min(1).brand<"UserId">();

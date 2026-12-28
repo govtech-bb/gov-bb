@@ -24,10 +24,11 @@ import { inject } from "vitest";
 import { PostgresCollections } from "./adapters/postgres-collections";
 import { PostgresPages } from "./adapters/postgres-pages";
 import { PostgresRoles } from "./adapters/postgres-roles";
+import { PostgresFormMaintenance } from "./adapters/postgres-form-maintenance";
 import { PostgresTour } from "./adapters/postgres-tour";
 import { buildApp, type AppOptions } from "./app";
 import { ping, type Database } from "./db";
-import { storedFormRecipes } from "./form-recipes";
+import { storedFormRecipes, storedForms } from "./form-recipes";
 import { UserId, type Employee } from "./modules/auth";
 import {
   authorize,
@@ -42,6 +43,7 @@ import { EditorAccess, type SessionReader } from "./services/editor-access";
 import { EditorIndex } from "./services/editor-index";
 import { CategoryEditing } from "./services/category-editing";
 import { CollectionEditing } from "./services/collection-editing";
+import { FormMaintenance } from "./services/form-maintenance";
 import { PageEditing } from "./services/page-editing";
 import { PageResolution } from "./services/page-resolution";
 import type { ReviewNotifier } from "./services/review-notifications";
@@ -128,9 +130,9 @@ export async function createEmptyDb(): Promise<TestDb> {
 }
 
 /**
- * Content services that let an approver make public what they wrote, as
- * AUTH_BYPASS does: for setting up fixtures, and for tests about something
- * other than review (ADR 0134).
+ * Content services that let an approver make public what they wrote, which
+ * the running API never does: for setting up fixtures, and for tests about
+ * something other than review (ADR 0134).
  */
 export const SELF_APPROVAL = { allowSelfApproval: true } as const;
 
@@ -151,6 +153,8 @@ export function createTestServices(
     categories: new CategoryEditing(pages),
     collections: new CollectionEditing(new PostgresCollections(db)),
     formRecipes: () => storedFormRecipes(db),
+    forms: () => storedForms(db),
+    formMaintenance: new FormMaintenance(new PostgresFormMaintenance(db)),
   };
 }
 
@@ -247,7 +251,7 @@ export async function createTestApp(
     >
   > & {
     sessions?: SessionReader;
-    /** Let an approver make public what they changed, as AUTH_BYPASS does. */
+    /** Let an approver make public what they changed, as SELF_APPROVAL does. */
     allowSelfApproval?: boolean;
     /** Who hears of review steps; nobody by default, as with notifications off. */
     notifier?: ReviewNotifier;

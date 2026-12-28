@@ -330,6 +330,39 @@ describe("journey events", () => {
       });
     });
 
+    // The exit survey (#4460): its answers must not be joinable to the
+    // application sent earlier in the same tab.
+    describe("with ownJourneyId", () => {
+      const configureOwn = () =>
+        configureJourney({ url: URL_, app: "forms", ownJourneyId: true });
+
+      it("uses an ID that is not the tab's, and leaves the tab's as it was", () => {
+        sessionStorage.setItem("govbb_journey_id", LANDING_ID);
+        configureOwn();
+        sendJourney("pageview");
+        const [e] = sentEvents();
+        expect(e.journey_id).toMatch(UUID);
+        expect(e.journey_id).not.toBe(LANDING_ID);
+        expect(getJourneyId()).toBe(e.journey_id);
+        expect(sessionStorage.getItem("govbb_journey_id")).toBe(LANDING_ID);
+      });
+
+      it("stores nothing, so a form opened later in the tab can't pick it up", () => {
+        configureOwn();
+        getJourneyId();
+        expect(sessionStorage.length).toBe(0);
+      });
+
+      it("strips ?jid= without using or keeping it", () => {
+        window.history.replaceState({}, "", `/forms/x?jid=${LANDING_ID}`);
+        configureOwn();
+        adoptJourneyId();
+        expect(window.location.search).toBe("");
+        expect(getJourneyId()).not.toBe(LANDING_ID);
+        expect(sessionStorage.length).toBe(0);
+      });
+    });
+
     describe("adoptJourneyId", () => {
       it("keeps the ID from ?jid= and strips it from the address bar", () => {
         configureJourney({ url: URL_, app: "forms" });

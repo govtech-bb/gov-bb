@@ -3,6 +3,7 @@ import {
   maxItemsRunner,
   minSelectionRunner,
   maxSelectionRunner,
+  exclusiveGroupsRunner,
   radioRunner,
 } from "./array";
 
@@ -69,6 +70,34 @@ describe("maxSelectionRunner", () => {
     expect(maxSelectionRunner(["x", "y", "z"], cfg(2), {})).toBe(
       "Select at most 2 option(s)",
     );
+  });
+});
+
+describe("exclusiveGroupsRunner", () => {
+  const groups = cfg([["none"], ["a", "b"]], "Pick one group");
+
+  it.each([
+    [["none"]],
+    [["a", "b"]],
+    [["none", "free"]],
+    [["a", "free"]],
+    [[]],
+  ])("passes %j", (value) => {
+    expect(exclusiveGroupsRunner(value, groups, {})).toBeNull();
+  });
+
+  it.each([[["none", "a"]], [["b", "none", "free"]]])("fails %j", (value) => {
+    expect(exclusiveGroupsRunner(value, groups, {})).toBe("Pick one group");
+  });
+
+  it("uses the default error", () => {
+    expect(
+      exclusiveGroupsRunner(["none", "a"], cfg([["none"], ["a"]]), {}),
+    ).toBe("Select options from one group only");
+  });
+
+  it("returns null when config.value is not an array", () => {
+    expect(exclusiveGroupsRunner(["none", "a"], cfg(undefined), {})).toBeNull();
   });
 });
 

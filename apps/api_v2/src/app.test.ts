@@ -97,8 +97,12 @@ const START = `${ENTRY}/start`;
 const ENTRY_MARKDOWN = [
   "There are 2 ways to apply. You can:",
   "",
-  `- apply online: <a data-start-link href="${START}">Start now</a>`,
+  "- apply online",
   "- apply by post",
+  "",
+  `:::action{target="form" href="${START}"}`,
+  "Start now",
+  ":::",
 ].join("\n");
 
 describe("GET /health", () => {
@@ -449,7 +453,7 @@ describe("GET /pages?url=", () => {
       url: START,
       parent_id: parent.id,
       form_id: "severance",
-      body_markdown: "<a data-start-link>Start now</a>",
+      body_markdown: ':::action{target="form"}\nStart now\n:::',
     });
 
     const response = await read(START);
@@ -546,6 +550,7 @@ describe("GET /editor/page-paths", () => {
       [
         ENTRY,
         START,
+        `${ENTRY}/form`,
         "/fees",
         "/terms-conditions",
         "/calculate-severance-pay",
@@ -561,6 +566,37 @@ describe("GET /editor/page-paths", () => {
     const response = await inject({ url: "/editor/page-paths" });
 
     expect(response.json()).toEqual(["/one/help", "/two/help"]);
+  });
+
+  it("lists a tool route when the page it is gated on is stored, in any visibility", async () => {
+    await seedPage({
+      url: "/business-trade/crop-over-permits",
+      visibility: "draft",
+    });
+
+    const response = await inject({ url: "/editor/page-paths" });
+
+    expect(response.json()).toContain("/business-trade/crop-over-permits/form");
+  });
+
+  it("does not list a tool route whose page is not stored", async () => {
+    await seedPage({ url: "/pensions-and-gratuities/other-page" });
+
+    const response = await inject({ url: "/editor/page-paths" });
+
+    expect(response.json()).not.toContain(
+      "/pensions-and-gratuities/calculate-your-pension/form",
+    );
+  });
+
+  it("does not list the StormReady checklist, which is gated on its own page", async () => {
+    await seedPage({ url: "/health-and-emergency-services/stormready" });
+
+    const response = await inject({ url: "/editor/page-paths" });
+
+    expect(response.json()).not.toContain(
+      "/health-and-emergency-services/stormready/checklist",
+    );
   });
 
   it("does not mistake a failed lookup for an empty list", async () => {
@@ -1721,6 +1757,7 @@ describe("employee access", () => {
     ["GET", "/editor/page-paths"],
     ["GET", "/editor/site-pages"],
     ["HEAD", "/editor/site-pages"],
+    ["GET", "/editor/forms"],
     ["GET", "/services/not-a-uuid"],
     ["GET", "/editor/categories"],
     ["HEAD", "/editor/categories"],

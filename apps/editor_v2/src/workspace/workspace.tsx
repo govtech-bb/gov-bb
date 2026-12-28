@@ -12,6 +12,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ApiFailure, type EditorApi } from "../api/client";
 import {
+  contentCopiedFromQuery,
   permissionsQuery,
   serviceQuery,
   servicesQuery,
@@ -45,6 +46,7 @@ import { DocumentSessions, keptViews } from "./document-views";
 import { GovbbLogo } from "./govbb-logo";
 import { ServicesList } from "./services-list";
 import { SitePagesScreen } from "./site-pages-screen";
+import { FormsScreen } from "./forms-screen";
 import type { ServicesSearch } from "./services-search";
 import type { PageDocument, WorkspaceLocation } from "./model";
 import { pageHasUnsavedChanges, type PageSession } from "./page-session";
@@ -55,8 +57,6 @@ import { PeopleScreen } from "./people-screen";
 
 type Account = {
   email: string;
-  /** Whether the API lets someone decide on their own change: only for one local developer under the auth bypass. */
-  selfApproval?: boolean;
   onSignOut: () => Promise<string | undefined>;
   notice?: string;
 };
@@ -75,17 +75,15 @@ const ReviewScreen = lazyRouteComponent(loadReviews, "ReviewScreen");
 const READ_ONLY =
   "You can read pages, categories and collections but not change them, because you don’t have the editor role. Ask an admin to give it to you.";
 
+/** What everyone is told, on every screen, where the content is a copy of another environment's. */
+const copyNotice = (source: string) =>
+  `This is a test copy of ${source}’s content. Anything you save here is replaced the next time ${source} is copied. Write real content in the ${source} editor.`;
+
 /** Why something that needs a permission is off, where they couldn't be read; the app's banner offers Try again. */
 const UNCHECKED = "We couldn’t check your permissions.";
 
 /** Authenticated API services and page editors; no browser-local workspace is loaded. */
-export function ServiceWorkspace({
-  api,
-  email,
-  selfApproval,
-  onSignOut,
-  notice,
-}: Account & { api: EditorApi }) {
+export function ServiceWorkspace({ api, email, onSignOut, notice }: Account & { api: EditorApi }) {
   const params = useParams({ strict: false });
   const href = useRouterState({ select: (state) => state.location.href });
   const routerNavigate = useNavigate();
@@ -93,6 +91,7 @@ export function ServiceWorkspace({
   const onSitePages = !!useMatch({ from: "/_workspace/site-pages", shouldThrow: false });
   const sitePageId = onSitePages ? params.pageId : undefined;
   const onCategories = !!useMatch({ from: "/_workspace/categories", shouldThrow: false });
+  const onForms = !!useMatch({ from: "/_workspace/forms", shouldThrow: false });
   const onReviews = !!useMatch({ from: "/_workspace/reviews", shouldThrow: false });
   const reviewing = params.pageId;
   const historySearch = useSearch({ from: "/_workspace/history/$pageId", shouldThrow: false });
@@ -222,6 +221,7 @@ export function ServiceWorkspace({
   const sitePageRead = useQuery({ ...pageQuery(api, sitePageId ?? ""), enabled: false });
   const sitePage = sitePageRead.data;
   const permissionsRead = useQuery(permissionsQuery(api));
+  const copiedFrom = useQuery(contentCopiedFromQuery(api)).data;
   const permissions = permissionsRead.data;
   // They couldn't be read: what needs them says so, rather than that it needs a role this person may well have
   const unchecked = !permissions && permissionsRead.errorUpdateCount > 0;
@@ -358,7 +358,9 @@ export function ServiceWorkspace({
             ? { label: "Collections", render: <Link to="/collections" /> }
             : onPeople
               ? { label: "People", render: <Link to="/people" /> }
-              : { label: "Services", render: <Link to="/services" search={servicesSearch} /> },
+              : onForms
+                ? { label: "Forms", render: <Link to="/forms" /> }
+                : { label: "Services", render: <Link to="/services" search={servicesSearch} /> },
   ];
 
   const workspaceName = sitePageId ? sitePage?.title : serviceName;
@@ -396,7 +398,9 @@ export function ServiceWorkspace({
                             ? "Collections"
                             : onPeople
                               ? "People"
-                              : "Services",
+                              : onForms
+                                ? "Forms"
+                                : "Services",
                       ]
         }
       />
@@ -440,6 +444,11 @@ export function ServiceWorkspace({
       {error && (
         <Banner tone="error" layout="strip">
           {error}
+        </Banner>
+      )}
+      {copiedFrom && (
+        <Banner tone="warning" layout="strip">
+          {copyNotice(copiedFrom)}
         </Banner>
       )}
       {readOnly && recordsReadOnly && (
@@ -560,6 +569,11 @@ export function ServiceWorkspace({
               <SitePagesScreen api={api} />
             </section>
           )}
+          {!location && onForms && (
+            <section>
+              <FormsScreen api={api} />
+            </section>
+          )}
           {!location && onCategories && (
             <section>
               <CategoriesScreen
@@ -616,12 +630,7 @@ export function ServiceWorkspace({
                 }
               >
                 {reviewing ? (
-                  <ReviewScreen
-                    key={reviewing}
-                    api={api}
-                    pageId={reviewing}
-                    selfApproval={selfApproval}
-                  />
+                  <ReviewScreen key={reviewing} api={api} pageId={reviewing} />
                 ) : (
                   <ReviewQueueScreen api={api} />
                 )}
@@ -640,6 +649,7 @@ export function ServiceWorkspace({
           )}
           {!location &&
             !onSitePages &&
+            !onForms &&
             !onCategories &&
             !onCollections &&
             !onPeople &&

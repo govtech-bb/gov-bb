@@ -162,16 +162,16 @@ describe("renderStartPageMarkdown", () => {
     const withSub = parseContentMarkdown(
       renderStartPageMarkdown({
         ...base,
-        category: "youth-and-community",
-        subcategory: "arts-culture",
+        category: "about-barbados",
+        subcategory: "national-symbols",
       }),
     ).frontmatter;
-    expect(withSub.subcategory).toBe("arts-culture");
+    expect(withSub.subcategory).toBe("national-symbols");
 
     const cleared = parseContentMarkdown(
       renderStartPageMarkdown(
-        { ...base, category: "youth-and-community", subcategory: "" },
-        { baseFrontmatter: { subcategory: "arts-culture" } },
+        { ...base, category: "about-barbados", subcategory: "" },
+        { baseFrontmatter: { subcategory: "national-symbols" } },
       ),
     ).frontmatter;
     expect(cleared.subcategory).toBeUndefined();
@@ -242,9 +242,8 @@ describe("renderStartPageMarkdown", () => {
   });
 
   it("recognises the categories that the old hard-coded copy had drifted from", () => {
-    // These three existed only in landing before the taxonomy was shared (#1393).
+    // These existed only in landing before the taxonomy was shared (#1393).
     expect(isKnownCategory("social-empowerment")).toBe(true);
-    expect(isKnownCategory("ministry-of-youth")).toBe(true);
     expect(isKnownCategory("housing")).toBe(true);
   });
 

@@ -5,7 +5,7 @@ import {
   optionGroupSchema,
   type GeocodeTargets,
 } from "@govtech-bb/form-types";
-import { REGISTRY_PRIMITIVES } from "@govtech-bb/registry";
+import { BUILTIN_REGISTRY, REGISTRY_PRIMITIVES } from "@govtech-bb/registry";
 
 // Guards the embedded AI system prompt against drift from the registry.
 // Every component/block ref the prompt tells the model to emit must resolve
@@ -173,6 +173,16 @@ describe("AI system prompt", () => {
   it("surfaces every registry block", () => {
     const missing = REGISTRY_BLOCKS.filter((ref) => !prompt.includes(ref));
     expect(missing).toEqual([]);
+  });
+
+  it("gives the emergency phone hint to use when home-telephone is hidden (#4439)", () => {
+    const { hint: example } = BUILTIN_REGISTRY["components/telephone"] as {
+      hint: string;
+    };
+    expect(prompt).toContain("If you hide `home-telephone`");
+    expect(prompt).toContain(
+      `"hint": "Make sure this number can receive phone calls. ${example}"`,
+    );
   });
 
   it("steers the declaration step away from blocks/applicant-declaration (ADR 0131)", () => {

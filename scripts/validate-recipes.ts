@@ -7,6 +7,10 @@ import {
   serializeRecipe,
   serviceContractRecipeSchema,
 } from "@govtech-bb/form-types";
+import {
+  collectMissingDeclarantNameFields,
+  getCatalog,
+} from "@govtech-bb/form-builder";
 import { BUILTIN_REGISTRY } from "@govtech-bb/registry";
 import {
   checkRegistryRefsResolve,
@@ -18,6 +22,9 @@ import {
 import { checkWebhookRecipe } from "./webhook-recipe-guards";
 import { checkFileFieldsDeclareTypes } from "./file-field-guards";
 import { checkRequiredErrorsAreSpecific } from "./required-error-guards";
+import { checkChoiceValuesAreOptions } from "./choice-value-guards";
+import { checkConditionsTargetEarlier } from "./condition-order-guards";
+import { checkEmergencyPhoneShowsExample } from "./emergency-phone-guards";
 
 // Recipes live colocated with the API's form-definitions module — the same
 // path the API file loader, the dump script, the Dockerfile, and the form
@@ -28,6 +35,14 @@ import { checkRequiredErrorsAreSpecific } from "./required-error-guards";
 const RECIPES_ROOT = path.resolve(
   __dirname,
   "../apps/api/src/forms/form-definitions/recipes",
+);
+
+// The parish values the API writes into an address lookup's parish field
+// from the coordinate (catchment routing). The geocoder writes the same ones;
+// geocode.service.spec.ts pins that.
+const PARISH_BOUNDARIES = path.resolve(
+  __dirname,
+  "../apps/api/src/catchment/parish-boundaries.geojson",
 );
 
 // `--write` normalizes files in place instead of only reporting them, so a
@@ -59,6 +74,11 @@ async function main(): Promise<void> {
   const nonCanonical: string[] = [];
   const rewritten: string[] = [];
   const allRefs: RefLocation[] = [];
+  const parishValues = (
+    JSON.parse(await fs.readFile(PARISH_BOUNDARIES, "utf8")) as {
+      features: { properties: { parish: string } }[];
+    }
+  ).features.map((f) => f.properties.parish);
 
   for (const file of files) {
     const filePath = path.join(RECIPES_ROOT, file);
@@ -121,6 +141,14 @@ async function main(): Promise<void> {
     errors.push(...checkFileFieldsDeclareTypes(recipe, relative));
     errors.push(
       ...checkRequiredErrorsAreSpecific(recipe, relative, BUILTIN_REGISTRY),
+    );
+    errors.push(...checkChoiceValuesAreOptions(recipe, relative, parishValues));
+    errors.push(...checkConditionsTargetEarlier(recipe, relative));
+    errors.push(...checkEmergencyPhoneShowsExample(recipe, relative));
+    errors.push(
+      ...collectMissingDeclarantNameFields(recipe, getCatalog()).map(
+        ({ message }) => `${relative}: ${message}`,
+      ),
     );
     allRefs.push(...refsOf(recipe, file));
   }

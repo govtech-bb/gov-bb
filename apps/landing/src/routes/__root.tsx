@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import {
   HeadContent,
   Outlet,
@@ -10,10 +10,14 @@ import { SkipLink } from '@govtech-bb/react'
 import { SiteFooter } from '../components/SiteFooter'
 import { BreadcrumbRegion } from '../components/BreadcrumbRegion'
 import Header from '../components/Header'
-import { CATEGORY_BY_SLUG, isCategoryVisible } from '../content/registry'
 import { ErrorPage } from '../components/ErrorPage'
 import { trackEvent, UMAMI_SCRIPT_ATTRIBUTES } from '../lib/analytics'
 import { categoryTreeQuery } from '../lib/api-v2-categories'
+import {
+  isApiV2Unavailable,
+  unavailableHeaders,
+} from '../lib/api-v2-unavailable'
+import { aboutBarbadosListed } from '../lib/listed-categories'
 import { COOKIE_MAX_AGE_SECONDS, resolveViewLevel } from '../lib/preview'
 import {
   deriveVisibilityOverlay,
@@ -147,6 +151,9 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 
     return { level, serviceStatuses, categoryTree: tree }
   },
+  // Any route's api_v2 outage (ADR 0146): never stored, and retried after the
+  // breaker's open window. src/server.ts makes the response a 503.
+  headers: unavailableHeaders,
   head: ({ matches }) => ({
     meta: [
       { charSet: 'utf-8' },
@@ -156,12 +163,15 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
       // itself with the homepage's title (#4020). When the root is the
       // not-found boundary, as it is here, the router marks it `_notFound`
       // and leaves its status 'success'; a deeper boundary gets 'notFound'.
+      // The unavailable page names itself too (ADR 0146).
       {
         title: matches.some(
           (match) => match._notFound || match.status === 'notFound',
         )
           ? 'Page not found | Government of Barbados'
-          : 'Government Services | Government of Barbados',
+          : matches.some((match) => isApiV2Unavailable(match.error))
+            ? 'Page not available | Government of Barbados'
+            : 'Government Services | Government of Barbados',
       },
       { name: 'theme-color', content: '#000000' },
       // Open Graph / Twitter defaults. Per-page routes override the title,
@@ -271,19 +281,16 @@ function NotFoundPage() {
 
 function RootLayout() {
   const { level, serviceStatuses, categoryTree } = Route.useRouteContext()
-  // api_v2 mode (ADR 0132): listed only when the viewer's tree lists it. An
-  // unreadable tree hides it too, never falling back to the static category.
-  const showAboutBarbados =
-    categoryTree.kind === 'disabled'
-      ? isCategoryVisible(
-          CATEGORY_BY_SLUG['about-barbados'],
-          level,
-          deriveVisibilityOverlay(serviceStatuses),
-        )
-      : categoryTree.kind === 'found' &&
-        categoryTree.categories.some(
-          (category) => category.url === '/about-barbados',
-        )
+  // Worked out again only when the root context changes, not on every render.
+  const showAboutBarbados = useMemo(
+    () =>
+      aboutBarbadosListed(
+        categoryTree,
+        level,
+        deriveVisibilityOverlay(serviceStatuses),
+      ),
+    [categoryTree, level, serviceStatuses],
+  )
 
   return (
     <>

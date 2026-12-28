@@ -9,9 +9,9 @@ name: Landing v2 perf
 # apps/landing/e2e/parity/templates.ts).
 #
 # The gate job probes up to 5 public catalog pages (leaving out landing's
-# feature routes, `src/routes/**/-meta.ts`, which never send
-# x-content-source), then decides, the same way as landing-v2-parity.yml and
-# landing-v2-smoke.yml:
+# feature routes, `src/routes/**/-meta.ts`, whose x-content-source reports a
+# tool's own reads, not the catch-all's), then decides, the same way as
+# landing-v2-parity.yml and landing-v2-smoke.yml:
 #  - any page answers `api_v2`, `api_v2-stale` or `static-fallback` (landing
 #    reads api_v2; the last two mean api_v2 failed): run;
 #  - otherwise any page answers `static` (as before #3311): skip, green;
@@ -90,7 +90,8 @@ jobs:
             [ "$newer" = 0 ] ||
               skip "Skipped: a newer Deploy Sandbox run is deploying; its completion re-runs this check."
           fi
-          # Feature routes carry no x-content-source, so they prove nothing.
+          # Feature routes are left out: their x-content-source reports a
+          # tool's own reads, not the catch-all's (#3211).
           features="$(find apps/landing/src/routes -name '-meta.ts' |
             sed -e 's#^apps/landing/src/routes##' -e 's#/-meta\.ts$##' | jq -R . | jq -s .)"
           paths="$(curl -fsS --max-time 30 "$CATALOG_URL" |

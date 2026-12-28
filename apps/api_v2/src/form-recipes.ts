@@ -32,7 +32,7 @@ export const RECIPES_FOLDER = existsSync(BUILT_RECIPES_FOLDER)
   : SOURCE_RECIPES_FOLDER;
 
 /** `forms.form_id`'s length. */
-const FORM_ID_MAX_LENGTH = 100;
+export const FORM_ID_MAX_LENGTH = 100;
 
 /** One recipe file: its form id, which is its file name, and its text as written. */
 export interface RecipeFile {
@@ -152,6 +152,35 @@ export async function storedFormRecipes(
     return ok(rows.sort((a, b) => byFormId(a.formId, b.formId)));
   } catch (cause) {
     return err(new ContentStoreUnavailable("storedFormRecipes", cause));
+  }
+}
+
+/** A stored form as the editor's list shows it. */
+export interface FormSummary {
+  formId: string;
+  /** The recipe's title, or its form id when it has none. */
+  title: string;
+}
+
+/** Every stored form's id and title, ordered by title. */
+export async function storedForms(
+  db: Database,
+): Promise<Result<FormSummary[], ContentStoreUnavailable>> {
+  try {
+    const rows = await db
+      .select({
+        formId: forms.formId,
+        title: sql<string>`coalesce(${forms.recipe} ->> 'title', ${forms.formId})`,
+      })
+      .from(forms);
+    return ok(
+      rows.sort(
+        (a, b) =>
+          a.title.localeCompare(b.title) || byFormId(a.formId, b.formId),
+      ),
+    );
+  } catch (cause) {
+    return err(new ContentStoreUnavailable("storedForms", cause));
   }
 }
 

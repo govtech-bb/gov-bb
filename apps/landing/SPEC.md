@@ -26,7 +26,7 @@ The site clearly signals its **alpha** stage and the migration relationship with
   - An **official-website banner** at the top (coat of arms + "Official government website" caption).
   - An **alpha stage banner** linking to `/what-we-mean-by-alpha`. This is suppressed on organisation pages that have been migrated from gov.bb (those carry a different banner).
   - A **header** with the alpha.gov.bb logo, linking home.
-  - A **footer** with Home, Terms & Conditions and Careers links, plus a Barbados Coat of Arms and copyright line.
+  - A **footer** with Home and Terms & Conditions links, plus a Barbados Coat of Arms and copyright line.
 - Pages render server-side via TanStack Start (Nitro, AWS Amplify preset) and hydrate on the client.
 - Per-page `<title>` and `<meta name="description">` are set from route definitions or markdown frontmatter.
 

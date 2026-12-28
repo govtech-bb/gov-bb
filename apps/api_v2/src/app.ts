@@ -15,7 +15,7 @@ import {
   validatorCompiler,
 } from "fastify-type-provider-zod";
 import { OPENAPI_DOCUMENT } from "./openapi";
-import type { StoredFormRecipe } from "./form-recipes";
+import type { FormSummary, StoredFormRecipe } from "./form-recipes";
 import type { ContentStoreUnavailable } from "./modules/page";
 import type { Redacted } from "./modules/redacted";
 import type { Result } from "./modules/result";
@@ -27,6 +27,7 @@ import type { EmployeeGate } from "./services/editor-access";
 import type { EditorTour } from "./services/editor-tour";
 import type { IPeople } from "./services/people";
 import type { ICategoryEditing } from "./services/category-editing";
+import type { FormMaintenance } from "./services/form-maintenance";
 import type { CollectionEditing } from "./services/collection-editing";
 import type { EditorIndex } from "./services/editor-index";
 import type { PageEditing } from "./services/page-editing";
@@ -67,6 +68,10 @@ export interface AppOptions {
   readonly formRecipes: () => Promise<
     Result<StoredFormRecipe[], ContentStoreUnavailable>
   >;
+  /** Every stored form's id and title, for the editor's list. */
+  readonly forms: () => Promise<Result<FormSummary[], ContentStoreUnavailable>>;
+  /** Each form's maintenance flag, which approvers set (#4036). */
+  readonly formMaintenance: FormMaintenance;
   readonly access: EmployeeGate;
   /** Who has signed in and which roles they hold, for the admin routes. */
   readonly people: IPeople;
@@ -78,6 +83,8 @@ export interface AppOptions {
     readonly editorOrigin: string;
     /** Where every route is mounted: "" for the root, or e.g. "/v2" (#3745). */
     readonly basePath?: string;
+    /** The environment this one's content is copied from; unset where it is written. */
+    readonly contentCopiedFrom?: string;
   };
   /** The site's preview token; without it, preview reads are refused. */
   readonly previewSecret?: Redacted<string>;
@@ -203,10 +210,14 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
         index: options.index,
         categories: options.categories,
         collections: options.collections,
+        forms: options.forms,
+        formMaintenance: options.formMaintenance,
         access: options.access,
         people: options.people,
         tour: options.tour,
         editorOrigin: config.editorOrigin,
+        contentCopiedFrom: config.contentCopiedFrom ?? null,
+        previewSecret: options.previewSecret,
       });
       await api.register(authRoutes, {
         auth: options.auth,

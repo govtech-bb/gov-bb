@@ -101,14 +101,20 @@ describe('the api_v2 seed', () => {
 describe('resolveNisRates', () => {
   it('uses the in-code rates, with no request, when api_v2 is not configured', async () => {
     const fetchImpl = stubFetch()
-    expect(await resolveNisRates(null, fetchImpl)).toBe(NIS)
+    expect(await resolveNisRates(null, fetchImpl)).toEqual({
+      data: NIS,
+      source: 'static',
+    })
     expect(fetchImpl).not.toHaveBeenCalled()
     expect(fallbacks()).toEqual([])
   })
 
   it('reads the collection with the landing token, and the seed gives the in-code rates', async () => {
     const fetchImpl = stubFetch(json(200, body(seedWith())))
-    expect(await resolveNisRates(BASE, fetchImpl, 'secret')).toEqual(NIS)
+    expect(await resolveNisRates(BASE, fetchImpl, 'secret')).toEqual({
+      data: NIS,
+      source: 'api_v2',
+    })
     const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit]
     expect(url).toBe(`${BASE}/collections/nis-rates/records`)
     expect(init.headers).toEqual({ 'x-landing-token': 'secret' })
@@ -120,8 +126,8 @@ describe('resolveNisRates', () => {
       json(200, body(seedWith())),
       json(200, body(seedWith({ 'se-rate': 0.2, 'funeral-grant': 2500 }))),
     )
-    const before = await resolveNisRates(BASE, fetchImpl)
-    const after = await resolveNisRates(BASE, fetchImpl)
+    const before = (await resolveNisRates(BASE, fetchImpl)).data
+    const after = (await resolveNisRates(BASE, fetchImpl)).data
 
     expect(fetchImpl).toHaveBeenCalledTimes(2)
     expect(after).toEqual({ ...NIS, SE_RATE: 0.2, FUNERAL_GRANT: 2500 })
@@ -135,7 +141,10 @@ describe('resolveNisRates', () => {
 
   it('uses the in-code rates and warns when the collection is not there (404)', async () => {
     const fetchImpl = stubFetch(json(404, { error: 'not found' }))
-    expect(await resolveNisRates(BASE, fetchImpl)).toBe(NIS)
+    expect(await resolveNisRates(BASE, fetchImpl)).toEqual({
+      data: NIS,
+      source: 'static',
+    })
     expect(fallbacks()).toEqual([
       expect.objectContaining({
         collection: 'nis-rates',
@@ -146,14 +155,27 @@ describe('resolveNisRates', () => {
   })
 
   it.each([
-    ['a 500', () => json(500, {}), 'status'],
-    ['a 401', () => json(401, {}), 'rejected'],
-    ['a malformed body', () => json(200, { records: 'none' }), 'malformed'],
-    ['a network error', () => new Error('ECONNREFUSED'), 'network'],
+    ['a 500', () => json(500, {}), 'status', 'static-fallback'],
+    ['a 401', () => json(401, {}), 'rejected', 'static'],
+    [
+      'a malformed body',
+      () => json(200, { records: 'none' }),
+      'malformed',
+      'static-fallback',
+    ],
+    [
+      'a network error',
+      () => new Error('ECONNREFUSED'),
+      'network',
+      'static-fallback',
+    ],
   ])(
     'uses the in-code rates on %s, with no error page',
-    async (_, response, reason) => {
-      expect(await resolveNisRates(BASE, stubFetch(response()))).toBe(NIS)
+    async (_, response, reason, source) => {
+      expect(await resolveNisRates(BASE, stubFetch(response()))).toEqual({
+        data: NIS,
+        source,
+      })
       // readPublic's line, and no second one from this reader.
       expect(logged()).toEqual([
         expect.objectContaining({ event: 'api_v2_fallback', reason }),
@@ -172,8 +194,9 @@ describe('resolveNisRates', () => {
         ),
     )
     const rates = resolveNisRates(BASE, fetchImpl)
-    await vi.advanceTimersByTimeAsync(API_V2_TIMEOUT_MS)
-    expect(await rates).toBe(NIS)
+    // The read and its one retry (#4337).
+    await vi.advanceTimersByTimeAsync(2 * API_V2_TIMEOUT_MS)
+    expect(await rates).toEqual({ data: NIS, source: 'static-fallback' })
     expect(logged()).toEqual([
       expect.objectContaining({ event: 'api_v2_fallback', reason: 'timeout' }),
     ])
@@ -185,7 +208,10 @@ describe('resolveNisRates', () => {
     warn.mockClear()
     error.mockClear()
     const fetchImpl = stubFetch()
-    expect(await resolveNisRates(BASE, fetchImpl)).toBe(NIS)
+    expect(await resolveNisRates(BASE, fetchImpl)).toEqual({
+      data: NIS,
+      source: 'static-fallback',
+    })
     expect(fetchImpl).not.toHaveBeenCalled()
     // The breaker logged once, when it opened; a refused read logs nothing.
     expect(logged()).toEqual([])

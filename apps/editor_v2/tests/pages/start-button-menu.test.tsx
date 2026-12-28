@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 import { act } from "react";
 import { screen } from "@testing-library/react";
-import { UNDO_COMMAND } from "lexical";
+import { $getRoot, UNDO_COMMAND } from "lexical";
 import { parseContentMarkdown } from "@govtech-bb/govbbmarkd";
 import { govbbPageCodec } from "../../src/presets/govbb-page";
 import {
@@ -23,7 +23,7 @@ test.each([
       'Outside list\n\n1. First route\n\n   <a data-start-link href="/first">Other start</a>\n\n2. Second route\n\n   <a data-start-link href="/second">Start now</a>\n',
     );
     await selectPageText(caret);
-    const start = pageControl<HTMLElement>('ol > li:nth-child(2) [data-page-component="start"]');
+    const start = pageControl<HTMLElement>('ol > li:nth-child(2) [data-page-component="action"]');
 
     if (hover) await hoverPageMenu(start);
     else
@@ -40,7 +40,7 @@ test("nested hover settings do not change the root block used by delete and undo
   );
 
   const before = govbbPageCodec.encode(editor.getEditorState().toJSON());
-  await hoverPageMenu(pageControl<HTMLElement>('[data-page-component="start"]'));
+  await hoverPageMenu(pageControl<HTMLElement>('[data-page-component="action"]'));
 
   const remove = [
     ...pageControl(".page-block-menu").querySelectorAll<HTMLElement>('[role="menuitem"]'),
@@ -108,6 +108,28 @@ test("action settings switch between registered forms, URLs and the linked form 
   expect(linked).toContain('target="form"');
   expect(linked).not.toContain("href=");
   expect(parseContentMarkdown(linked).errors).toEqual([]);
+});
+
+test("a Start button to the page's start page keeps its address through its settings", async () => {
+  const editor = await renderPageEditor(
+    ':::action{target="form" href="/apply/start"}\nStart now\n:::\n',
+  );
+
+  const start = pageControl<HTMLElement>('[data-page-component="action"]');
+  await hoverPageMenu(start);
+  expect(pageControl<HTMLSelectElement>(".page-component-settings select").value).toBe(
+    "linked-form",
+  );
+  await applySettings();
+  await act(async () => {
+    editor.update(() => $getRoot().getAllTextNodes()[0]!.setTextContent("Start here"), {
+      discrete: true,
+    });
+  });
+  expect(start.dataset.destination).toBe("/apply/start");
+  expect(govbbPageCodec.encode(editor.getEditorState().toJSON())).toBe(
+    ':::action{target="form" href="/apply/start"}\nStart here\n:::\n',
+  );
 });
 
 test.each([

@@ -3,6 +3,12 @@ import type { PageDocument, ServicePageRole } from "./model";
 
 const ROLE_ORDER: Record<ServicePageRole, number> = { entry: 0, start: 1, supporting: 2 };
 
+/** The service a page belongs to: its entry page is the page, or sits above it by url. */
+export const serviceOf = (
+  services: readonly ServiceSummary[] | undefined,
+  page: { id: string; url: string },
+) => services?.find((item) => page.id === item.id || page.url.startsWith(`${item.url}/`));
+
 /** A page of an opened service as the workspace lists it. */
 export function pageDocumentFromApi(page: {
   id: string;

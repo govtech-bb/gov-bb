@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { getPensionRates } from './-lib/rates'
 import { PensionCalculator } from './-ui/PensionCalculator'
 import { gateOnContentUrl } from '@/lib/content-gate'
+import { toolHeaders } from '@/lib/tool-source'
 import { pageHead } from '../../../lib/page-head'
 
 const CONTENT_URL = 'pensions-and-gratuities/calculate-your-pension'
@@ -22,9 +23,11 @@ export const Route = createFileRoute(
     ),
   // The rates, from api_v2 at request time (#4071).
   loader: () => getPensionRates(),
+  headers: ({ match, loaderData }) =>
+    toolHeaders(match.context.contentSource, loaderData?.source),
   component: PensionCalculatorRoute,
 })
 
 function PensionCalculatorRoute() {
-  return <PensionCalculator rates={Route.useLoaderData()} />
+  return <PensionCalculator rates={Route.useLoaderData().data} />
 }

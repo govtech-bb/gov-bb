@@ -25,6 +25,7 @@ import {
   isWaysParagraph,
 } from '@govtech-bb/govbbmarkd/form-links'
 import type { ViewLevel } from '../lib/frontmatter'
+import { parseContentMarkdown } from '@govtech-bb/govbbmarkd'
 
 // The tests below walk loosely typed hast; ask the plugin what a start link is
 // rather than restating its predicate.
@@ -202,6 +203,42 @@ describe('start links to a /start step point at a page that exists (#3260)', () 
   })
 })
 
+// #4150: Start buttons are `:::action` blocks, so #3609 can escape raw HTML.
+describe('Start buttons are written in Markdown, not HTML', () => {
+  type Node = { type: string; value?: string; children?: Node[] }
+  const htmlStartLink = (node: Node): boolean =>
+    (node.type === 'html' && /\bdata-start-link\b/i.test(node.value ?? '')) ||
+    (node.children ?? []).some(htmlStartLink)
+
+  it('no page holds a data-start-link in raw HTML', () => {
+    expect(
+      PAGES.filter((page) =>
+        htmlStartLink(
+          parseContentMarkdown(page.body, { frontmatter: false }).root,
+        ),
+      ).map((page) => page.url),
+    ).toEqual([])
+  })
+
+  it('finds a marker however its attributes are written', () => {
+    for (const body of [
+      '<a href="/x/start" data-start-link>Start</a>',
+      '1. Apply\n\n   <A  DATA-START-LINK   href="/x/start">Start</A>',
+    ])
+      expect(
+        htmlStartLink(parseContentMarkdown(body, { frontmatter: false }).root),
+      ).toBe(true)
+    expect(
+      htmlStartLink(
+        parseContentMarkdown(
+          ':::action{target="form" href="/x/start"}\nStart\n:::',
+          { frontmatter: false },
+        ).root,
+      ),
+    ).toBe(false)
+  })
+})
+
 describe('isSubPage', () => {
   it('flags a service step page whose parent URL is itself a page', () => {
     const start = findPage(
@@ -218,7 +255,7 @@ describe('isSubPage', () => {
   })
 
   it('does not flag a page nested only under a subcategory directory', () => {
-    const page = PAGES.find((p) => p.url.endsWith('/community-canvas'))
+    const page = PAGES.find((p) => p.url.endsWith('/coat-of-arms'))
     expect(page).toBeDefined()
     expect(isSubPage(page!)).toBe(false)
   })
@@ -374,14 +411,14 @@ describe('isCategoryVisible', () => {
     expect(isCategoryVisible(family, 'draft')).toBe(true)
   })
 
-  it('hides youth-and-community for the public (all its services are preview)', () => {
-    const youth = CATEGORY_BY_SLUG['youth-and-community']
-    expect(isCategoryVisible(youth, 'public')).toBe(false)
+  it('hides about-barbados for the public (all its pages are preview)', () => {
+    const about = CATEGORY_BY_SLUG['about-barbados']
+    expect(isCategoryVisible(about, 'public')).toBe(false)
   })
 
-  it('shows the sub-categorised youth-and-community to a reviewer at preview level', () => {
-    const youth = CATEGORY_BY_SLUG['youth-and-community']
-    expect(isCategoryVisible(youth, 'preview')).toBe(true)
+  it('shows the sub-categorised about-barbados to a reviewer at preview level', () => {
+    const about = CATEGORY_BY_SLUG['about-barbados']
+    expect(isCategoryVisible(about, 'preview')).toBe(true)
   })
 })
 
@@ -565,7 +602,7 @@ describe('route lists nest the start link (#2483)', () => {
       misshapen,
       'These pages have a "There are N ways" lead-in but a start link outside a list item. ' +
         'Hiding the online route would lower the count and orphan its heading. ' +
-        'Write the routes as a numbered list with the <a data-start-link> indented inside ' +
+        'Write the routes as a numbered list with the :::action Start button indented inside ' +
         'the online item (see apply-for-hotel-licence.md).',
     ).toEqual([])
   })

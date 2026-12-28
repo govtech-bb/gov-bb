@@ -9,6 +9,7 @@ import { summaryValueToText } from "@govtech-bb/submission-summary";
 import { markdownUrlTransform } from "./markdown-url-transform";
 import { LANDING_URL } from "../config/landing";
 import { isSafePaymentUrl } from "../lib/security/safe-payment-url";
+import { formatWrittenDate } from "../lib/written-date";
 import type { SubmissionConfirmationProps } from "../types/props.type";
 import {
   Button,
@@ -28,16 +29,12 @@ const formatMoney = (value?: string | number) => {
   return str.startsWith("$") ? str : `$${str}`;
 };
 
-// `submittedAt` arrives as an ISO string; recipes/tests may pass a pre-formatted
-// DD/MM/YYYY value. Pass through anything already containing "/", otherwise
-// render Barbados-style day/month/year.
+// `submittedAt` arrives as an ISO string. Show it written out, like the
+// declaration step's date (#4209): "May 19th, 2026".
 const formatDate = (value?: string) => {
   if (!value) return value;
-  if (value.includes("/")) return value;
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime())
-    ? value
-    : parsed.toLocaleDateString("en-GB");
+  return Number.isNaN(parsed.getTime()) ? value : formatWrittenDate(parsed);
 };
 
 // A full page load, not a router navigation, so the browser gets the new form
@@ -221,7 +218,8 @@ export default function SubmissionConfirmation({
             Give feedback on this service
           </LinkButton>
           <Text>
-            This will take about 30 seconds. Your responses are anonymous.
+            This will take about 30 seconds. We will not ask for your name or
+            contact details.
           </Text>
         </section>
       )}
@@ -409,7 +407,7 @@ export default function SubmissionConfirmation({
         ) : isSafePaymentUrl(paymentUrl) ? (
           <Payment
             title="Complete your payment"
-            description="Please review and complete your payment to finalize your submission"
+            description="Please review and complete your payment to finalise your submission"
             rows={paymentRows}
             note="You will be redirected to EZ Pay to securely complete your payment."
           >

@@ -51,7 +51,10 @@ it("keeps the server's refusal on the file field when its step shows again", asy
       <FieldRenderer
         form={form}
         field={fileField}
-        validationProperties={buildFieldValidationProperties(fileField)}
+        validationProperties={buildFieldValidationProperties(
+          fileField,
+          () => [],
+        )}
       />
     ) : null;
   }

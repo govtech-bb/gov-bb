@@ -129,8 +129,8 @@ interface HomeHeroProps {
   questions: Array<string>
   viewer: ViewLevel
   overlay: ReadonlyMap<string, ViewLevel>
-  /** Reads api_v2's search documents. */
-  loadDocuments?: () => Promise<readonly ApiV2SearchDocument[]>
+  /** Reads api_v2's search documents: null when api_v2 can't give them. */
+  loadDocuments?: () => Promise<readonly ApiV2SearchDocument[] | null>
   /** The popular searches' services api_v2 serves, when it is configured.
    *  Unset, the static registry decides. */
   servedServices?: readonly string[]

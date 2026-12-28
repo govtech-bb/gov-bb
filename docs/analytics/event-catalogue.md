@@ -29,6 +29,11 @@ No event goes to only one of them. What differs is the shape each one stores:
 | Page view  | A Umami page view                                                            | An event named `pageview`                                                                |
 | Referrer   | The entry page keeps Umami's own; later pages send the previous path         | `referrer` on a tab's first page view: host name only, our own sites left out            |
 
+**The exit survey has its own journey ID.** It opens in the same tab as the
+application, so sharing the tab's ID would let its answers be matched to the
+applicant (#4460). Its events and its submission use the page load's ID instead,
+so a reload part way through starts a new one.
+
 **Packed names in Umami.** When the event data has a `form`, Umami stores the
 name as `<form>:<event>`, for example
 `get-birth-certificate:form-step-view`. Umami cuts names off at 50 characters,
@@ -185,13 +190,12 @@ through `trackEvent` instead.
 | `featured-bank-holidays` | none     | The citizen selects bank holidays in the homepage's featured list.      |
 | `footer-home`            | none     | The citizen selects Home in the footer.                                 |
 | `footer-terms`           | none     | The citizen selects the terms link in the footer.                       |
-| `footer-careers`         | none     | The citizen selects the careers link in the footer.                     |
 | `feedback-submit`        | none     | The citizen submits the `/feedback` form.                               |
 | `feedback-success`       | none     | The `/feedback` form is accepted.                                       |
 | `feedback-error`         | `reason` | The `/feedback` form fails. `reason` is `validation` or `server`.       |
 | `tell-us-submit`         | none     | The Tally form on `/tell-us` is submitted.                              |
 
-The featured assistant and tracker links and the footer careers link go to
-other sites, so each of those clicks also sends `outbound-click`. So do the
+The featured assistant and tracker links go to other sites, so each of those
+clicks also sends `outbound-click`. So do the
 homepage's "Try asking" questions, which go to the chat app and also send
 `chat-suggestion`.

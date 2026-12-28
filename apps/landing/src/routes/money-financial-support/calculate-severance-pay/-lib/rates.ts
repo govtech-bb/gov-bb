@@ -2,6 +2,8 @@ import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import { apiV2Base, landingToken } from '@/lib/api-v2-page'
 import { readPublic } from '@/lib/api-v2-reader'
+import { readSource } from '@/lib/tool-source'
+import type { Sourced } from '@/lib/tool-source'
 import { DEFAULT_SEVERANCE_RATES } from './compute'
 import type { InsurableCeiling, SeveranceRates } from './compute'
 
@@ -96,13 +98,13 @@ function warn(detail: Record<string, unknown>) {
   )
 }
 
-/** The collection's rates, each one it can't give replaced by its in-code value. */
+/** The collection's rates, each one it can't give replaced by its in-code value, with the read's source. */
 export async function resolveSeveranceRates(
   base: string | null,
   fetchImpl: typeof fetch = fetch,
   token?: string,
-): Promise<SeveranceRates> {
-  if (!base) return DEFAULT_SEVERANCE_RATES
+): Promise<Sourced<SeveranceRates>> {
+  if (!base) return { data: DEFAULT_SEVERANCE_RATES, source: 'static' }
   const result = await readPublic(
     base,
     `/collections/${SEVERANCE_RATES_COLLECTION}/records`,
@@ -112,7 +114,7 @@ export async function resolveSeveranceRates(
   )
   if (result.kind === 'miss') {
     if (result.reason === 'not_found') warn({ reason: 'not_found' })
-    return DEFAULT_SEVERANCE_RATES
+    return { data: DEFAULT_SEVERANCE_RATES, source: readSource(result) }
   }
 
   const stored = new Map(
@@ -157,7 +159,7 @@ export async function resolveSeveranceRates(
     rates.maxYearsCounted = DEFAULT_SEVERANCE_RATES.maxYearsCounted
     rates.tierBoundaries = DEFAULT_SEVERANCE_RATES.tierBoundaries
   }
-  return rates
+  return { data: rates, source: 'api_v2' }
 }
 
 /** Server function: `resolveSeveranceRates` against the configured api_v2. */

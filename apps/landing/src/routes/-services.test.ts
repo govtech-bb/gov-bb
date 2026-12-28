@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ServicesRouteModule from './services'
 import type * as RegistryModule from '../content/registry'
+import { isApiV2Unavailable } from '../lib/api-v2-unavailable'
 
 const siteMocks = vi.hoisted(() => ({
   getApiV2CatalogEntries: vi.fn(),
@@ -71,6 +72,23 @@ describe('/services loader (#3244)', () => {
     },
   )
 
+  // #4337: never an empty or static list while api_v2 is down.
+  it('shows the unavailable page when api_v2 has no catalog to give', async () => {
+    siteMocks.getApiV2CatalogEntries.mockResolvedValue(null)
+    const err = await load({ kind: 'found', categories: [] }).catch(
+      (e: unknown) => e,
+    )
+    expect(isApiV2Unavailable(err)).toBe(true)
+  })
+
+  it('shows the unavailable page when the call for the catalog fails', async () => {
+    siteMocks.getApiV2CatalogEntries.mockRejectedValue(new Error('offline'))
+    const err = await load({ kind: 'found', categories: [] }).catch(
+      (e: unknown) => e,
+    )
+    expect(isApiV2Unavailable(err)).toBe(true)
+  })
+
   it('leaves the static list in place when api_v2 is off', async () => {
     expect(await load({ kind: 'disabled' })).toBeNull()
     expect(siteMocks.getApiV2CatalogEntries).not.toHaveBeenCalled()
@@ -112,9 +130,17 @@ describe('/services page (#3244)', () => {
     expect(html.match(/<li/g)).toHaveLength(1)
   })
 
+  it('is headed "Government services" in the h1 and the tab title', () => {
+    expect(render([])).toMatch(/<h1[^>]*>Government services<\/h1>/)
+    const head = (Route.options.head as () => { meta: object[] })()
+    expect(head.meta).toContainEqual({
+      title: 'Government services | Government of Barbados',
+    })
+  })
+
   // An empty api_v2 list replaces the static one, never falls back to it.
   it('shows no services for an empty api_v2 list', () => {
-    expect(render([])).toContain('No alpha services yet.')
+    expect(render([])).toContain('No government services yet.')
   })
 })
 

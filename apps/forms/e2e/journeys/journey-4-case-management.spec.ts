@@ -2,11 +2,11 @@
  * Journey 4 (#3011/#3861): a submission reaches case-management (CaMS) and back.
  *
  * Runs post-deploy against STAGING (its own `playwright.journey.config.ts`, NOT
- * the smoke config — it must never be swept into `test:smoke`). It runs for real
- * now (provisioned in #3899/#4002; the CaMS read + removeTestCase endpoints are
- * live, case-management#821), but is not yet a gate: the job is
- * `continue-on-error` while it is stabilised (#4006). See the re-arming note in
- * deploy-staging.yml.
+ * the smoke config — it must never be swept into `test:smoke`). Provisioned in
+ * #3899/#4002 (the CaMS read + removeTestCase endpoints are live,
+ * case-management#821). It is a **real gate** (re-armed #4008): a red J4 fails
+ * the Deploy Staging run and blocks the prod deploy. See
+ * docs/e2e-j4-case-management.md.
  *
  * The journey, against a DEDICATED non-public test service (`e2e-j4-case-check`)
  * whose webhook maps to a reserved `E2E_`-prefixed test programme (ADR 0087):

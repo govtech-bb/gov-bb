@@ -27,20 +27,35 @@ Save checklist as PDF
 :::
 ::::
 
-<muted caption>The checklist lets you tick items off and saves your progress on this device. &ldquo;Save checklist as PDF&rdquo; opens the checklist and prompts your browser to save or print a copy.</muted>
+:::muted{caption}
+The checklist lets you tick items off and saves your progress on this device. &ldquo;Save checklist as PDF&rdquo; opens the checklist and prompts your browser to save or print a copy.
+:::
 
 ### Highlights from the checklist
 
-<highlights>
-<highlight title="Water">Store at least 3 gallons of drinking water per person for 3 days. Fill baths, buckets and other containers before a storm.</highlight>
-<highlight title="Documents">Keep your national ID, insurance documents and birth certificates in a waterproof bag. Have cash in small bills available.</highlight>
-<highlight title="Communication">Charge all devices and power banks. Keep a battery-powered radio to receive DEM updates. Write down important phone numbers and emergency contacts.</highlight>
-<highlight title="Before a storm">Board up windows if needed, bring in outdoor items, fill your vehicle with gas, and make sure family members know your emergency plan and shelter arrangements.</highlight>
-</highlights>
+::::highlights
+:::highlight{title="Water"}
+Store at least 3 gallons of drinking water per person for 3 days. Fill baths, buckets and other containers before a storm.
+:::
+
+:::highlight{title="Documents"}
+Keep your national ID, insurance documents and birth certificates in a waterproof bag. Have cash in small bills available.
+:::
+
+:::highlight{title="Communication"}
+Charge all devices and power banks. Keep a battery-powered radio to receive DEM updates. Write down important phone numbers and emergency contacts.
+:::
+
+:::highlight{title="Before a storm"}
+Board up windows if needed, bring in outdoor items, fill your vehicle with gas, and make sure family members know your emergency plan and shelter arrangements.
+:::
+::::
 
 ## Key contacts during a storm
 
-<muted>Tap a number to call. Lines can be busy during a storm — keep trying.</muted>
+:::muted
+Tap a number to call. Lines can be busy during a storm — keep trying.
+:::
 
 <contacts>
 <contact label="DEM Emergency Line" number="246-438-7575" tel="tel:+12464387575" emergency></contact>

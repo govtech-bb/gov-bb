@@ -17,13 +17,14 @@ If that file is missing or moved, STOP and tell the user — never write from me
 
 Do not skip the read because the change "is just one heading". Most unaided mistakes are pattern violations on a small edit — for example adding a `## Payment` heading to a licence page, which that pattern does not have.
 
-Three adaptations to the prompt's rules in this context:
+Four adaptations to the prompt's rules in this context:
 
 | The prompt says                                            | In this skill                                                                                         |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | End the reply with a fenced ```json block of page fields   | Write a `.md` file with YAML frontmatter; the JSON output contract does not apply                      |
 | You may receive the current page as JSON                   | Read the `.md` file from `apps/landing/src/content/` directly                                          |
 | Single-shot, never ask questions                           | Conversational — ask the author when the source is genuinely ambiguous, but apply the rules yourself   |
+| Write the Start button as `<a data-start-link>Start now</a>` | Write it as a `:::action{target="form"}` block (Step 3); a content test refuses the HTML marker (#4150) |
 
 The prompt tells you to flag missing information rather than invent it. Do that here too, in conversation — a fee, a deadline or a phone number that nobody confirmed is worse than an obvious gap, because a gap gets fixed and a plausible invention ships.
 
@@ -59,13 +60,15 @@ Neither `preview` nor `draft` is a confidentiality boundary — the content stil
 
 This is where hand-written pages break, because the markdown is rewritten at render time.
 
-The Start button is a literal marker on its own line:
+The Start button is an action block, with its label on its own line:
 
 ```markdown
-<a data-start-link>Start now</a>
+:::action{target="form"}
+Start now
+:::
 ```
 
-Use it at most once per page. With a `form_id` in frontmatter the destination is wired for you; an explicit `href` is only for pages that link elsewhere.
+Use it at most once per page. With a `form_id` in frontmatter the destination is wired for you. On a page whose button leads to its own `/start` page, add that address: `:::action{target="form" href="/<category>/<service>/start"}`. Don't write the old `<a data-start-link>` HTML marker: a content test refuses it.
 
 When a service has more than one route, `rehypeHideStartLinks` (`apps/landing/src/utils/markdown/plugins/hideStartLinks.ts`) hides the online route for a visitor who cannot see the page's `/start` sub-page, and counts the remaining routes down. That rewrite only stays coherent if you author the list the way it expects:
 
@@ -78,7 +81,9 @@ There are 2 ways to apply for a swimming pool licence. You can:
 
    Allow about 5-10 minutes to complete the form.
 
-   <a data-start-link>Start now</a>
+   :::action{target="form"}
+   Start now
+   :::
 
 2. **Get a paper application from the polyclinic**
 
@@ -114,7 +119,7 @@ Do not run `landing:build` to check your work — its prebuild fetches from a li
 | Writing the copy from memory of the house style                      | Read `content-prompt.ts` first — it is the live ruleset and it changes                  |
 | `There are two (2) ways to…`                                         | `There are 2 ways to…` — the count rewrite cannot match the parenthesised form          |
 | Start link sitting below the route list                              | Nest it inside the online route's list item so the whole route is removed together      |
-| More than one `<a data-start-link>` on a page                        | One per page; the pattern decides where it goes                                         |
+| More than one `:::action{target="form"}` on a page                   | One per page; the pattern decides where it goes                                         |
 | Repeating the frontmatter `title` as an `#` or `##` heading          | The site renders the title; body headings start at `##`                                 |
 | Omitting `visibility` expecting the page to stay hidden              | It defaults to `public` — set it explicitly                                             |
 | Adding a `## Payment` heading to a licence page                      | That pattern folds payment method into `## Cost`                                        |

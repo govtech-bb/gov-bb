@@ -62,6 +62,9 @@ test.each([
   ["http://www.gov.bb/family/birth-certificate/start", "/family/birth-certificate/start"],
   ["/", "/"],
   ["/caf%C3%A9", "/caf%C3%A9"],
+  // #4124: a page's address can have a dot, so only file extensions are skipped
+  ["/notices/budget-2.0", "/notices/budget-2.0"],
+  ["https://www.gov.bb/Departments/x.aspx", "/Departments/x.aspx"],
 ])("resolves %s as a site pathname", (url, target) => {
   expect(collectInternalPageLinks(pageState(`[Go](${url})`), pageUrl)).toMatchObject([
     { url, target },
@@ -78,6 +81,10 @@ test.each([
   "mailto:help@gov.bb",
   "tel:+12465351000",
   "irc:help",
+  // #4124: a file, not a page, so the page list never has it
+  "https://www.gov.bb/media_files/PostOffice_RedirNotice.pdf",
+  "/media_files/form.PDF",
+  "guide.docx?v=2#top",
 ])("does not check %s against internal pages", (url) => {
   expect(collectInternalPageLinks(pageState(`[Go](${url})`), pageUrl)).toEqual([]);
 });

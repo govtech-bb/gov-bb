@@ -203,7 +203,10 @@ describe('permitsFromRecords', () => {
 describe('resolveCropOverPermits', () => {
   it('uses the in-code permits, with no request, when api_v2 isn’t configured', async () => {
     const fetchImpl = stubFetch()
-    expect(await resolveCropOverPermits(null, fetchImpl)).toBe(PERMITS)
+    expect(await resolveCropOverPermits(null, fetchImpl)).toEqual({
+      data: PERMITS,
+      source: 'static',
+    })
     expect(fetchImpl).not.toHaveBeenCalled()
   })
 
@@ -213,8 +216,10 @@ describe('resolveCropOverPermits', () => {
       json(200, body(editing('loud-music', { lead: '8 weeks' }))),
     )
     const first = await resolveCropOverPermits(BASE, fetchImpl, 'secret')
-    expect(byId(first, 'loud-music').lead).toBe('6 weeks')
-    const second = await resolveCropOverPermits(BASE, fetchImpl, 'secret')
+    expect(first.source).toBe('api_v2')
+    expect(byId(first.data, 'loud-music').lead).toBe('6 weeks')
+    const second = (await resolveCropOverPermits(BASE, fetchImpl, 'secret'))
+      .data
     expect(byId(second, 'loud-music').lead).toBe('8 weeks')
 
     expect(fetchImpl).toHaveBeenCalledTimes(2)
@@ -225,7 +230,10 @@ describe('resolveCropOverPermits', () => {
 
   it('uses the in-code permits, with a warning, when the collection isn’t imported yet', async () => {
     const fetchImpl = stubFetch(json(404, { error: 'not_found' }))
-    expect(await resolveCropOverPermits(BASE, fetchImpl)).toBe(PERMITS)
+    expect(await resolveCropOverPermits(BASE, fetchImpl)).toEqual({
+      data: PERMITS,
+      source: 'static',
+    })
     expect(warned()).toEqual([
       {
         event: 'api_v2_collection_fallback',
@@ -245,9 +253,10 @@ describe('resolveCropOverPermits', () => {
     'uses the in-code permits on %s, logged once by the reader',
     async (_, response, reason) => {
       const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-      expect(await resolveCropOverPermits(BASE, stubFetch(response))).toBe(
-        PERMITS,
-      )
+      expect(await resolveCropOverPermits(BASE, stubFetch(response))).toEqual({
+        data: PERMITS,
+        source: 'static-fallback',
+      })
       expect(error).toHaveBeenCalledTimes(1)
       expect(JSON.parse(String(error.mock.calls[0][0]))).toMatchObject({
         event: 'api_v2_fallback',
@@ -263,7 +272,10 @@ describe('resolveCropOverPermits', () => {
     for (let i = 0; i < 3; i++)
       await resolveCropOverPermits(BASE, stubFetch(json(500, {})))
     const fetchImpl = stubFetch()
-    expect(await resolveCropOverPermits(BASE, fetchImpl)).toBe(PERMITS)
+    expect(await resolveCropOverPermits(BASE, fetchImpl)).toEqual({
+      data: PERMITS,
+      source: 'static-fallback',
+    })
     expect(fetchImpl).not.toHaveBeenCalled()
   })
 })

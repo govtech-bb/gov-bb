@@ -30,6 +30,7 @@ import {
   createTestDb,
   createTestServices,
   expectOk,
+  registerEmployees,
   SELF_APPROVAL,
   TEST_EDITOR,
   TEST_EMPLOYEE,
@@ -113,6 +114,7 @@ it("finds the editor's writes, so an empty route list cannot pass", () => {
       "POST /pages/:id/revision/submit",
       "POST /pages/:id/revision/reject",
       "POST /pages/:id/revision/publish",
+      "POST /pages/:id/revision/discard",
       "POST /pages/:id/history/:version/restore",
       "POST /editor/categories",
       "PUT /editor/categories/:id",
@@ -122,6 +124,7 @@ it("finds the editor's writes, so an empty route list cannot pass", () => {
       "PUT /collections/:key/records/:recordKey",
       "DELETE /collections/:key/records/:recordKey",
       "POST /collections",
+      "PUT /forms/:formId/maintenance",
     ]),
   );
 });
@@ -168,6 +171,7 @@ it("refuses a valid request to every write route to an employee who holds only R
                (select json_agg(r order by r.id) from page_revisions r) as revisions,
                (select json_agg(c order by c.id) from data_collections c) as collections,
                (select json_agg(r order by r.id) from collection_records r) as records,
+               (select json_agg(f order by f.id) from forms f) as forms,
                (select count(*)::int from change_events) as events,
                (select json_agg(r order by r.user_id, r.role) from user_roles r) as roles`)
     ).rows;
@@ -203,7 +207,26 @@ async function requestFor(
           ? roleWrite(method, url)
           : url.startsWith("/editor/waiting-roles")
             ? waitingWrite(method, url, n)
-            : pageWrite(method, url, n);
+            : url.startsWith("/forms/")
+              ? formWrite(url, n)
+              : pageWrite(method, url, n);
+}
+
+/** A signed-in request to take down a form of the database's own. */
+async function formWrite(url: string, n: number): Promise<InjectOptions> {
+  const formId = `existing-${n}`;
+  const recipe = JSON.stringify({ formId });
+  await db.execute(
+    sql`insert into forms (form_id, recipe, recipe_sha256)
+        values (${formId}, ${recipe}::json,
+                encode(sha256(convert_to(${recipe}, 'UTF8')), 'hex'))`,
+  );
+  return {
+    method: "PUT",
+    url: url.replace(":formId", formId),
+    headers: TEST_HEADERS,
+    payload: { under_maintenance: true },
+  };
 }
 
 /** A signed-in request to give a role by email, or to take away one of the database's own. */
@@ -259,6 +282,16 @@ async function pageWrite(
                 (page_id, status, fields, live_updated_at, created_by, contributors, submitted_by)
               select id, 'submitted', ${JSON.stringify(fields)}::jsonb, updated_at,
                      'other-author', '{other-author}', 'other-author'
+              from content_pages where id = ${id}
+              `,
+    );
+  // Discarding needs an open revision the employee wrote, and the version read.
+  if (url.endsWith("/revision/discard"))
+    await db.execute(
+      sql`insert into page_revisions
+                (page_id, status, fields, live_updated_at, created_by, contributors)
+              select id, 'draft', ${JSON.stringify(fields)}::jsonb, updated_at,
+                     ${TEST_EMPLOYEE.id}, ${`{${TEST_EMPLOYEE.id}}`}
               from content_pages where id = ${id}
               `,
     );
@@ -461,6 +494,8 @@ const NOT_PAGE_VISIBILITY: Readonly<Record<string, string>> = {
   "DELETE /collections/:key/records/:recordKey":
     "deletes a collection record; pages are untouched",
   "POST /collections": "creates a data collection; pages are untouched",
+  "PUT /forms/:formId/maintenance":
+    "takes a form down or brings it back; pages are untouched",
   "PUT /editor/employees/:id/roles/:role": "grants a role, in user_roles",
   "DELETE /editor/employees/:id/roles/:role": "revokes a role, in user_roles",
   "POST /editor/waiting-roles": "gives a role by email, in waiting_roles",
@@ -517,14 +552,16 @@ async function routesChangingWhatCitizensSee(employee: Employee) {
           sql`insert into content_pages (id, url, slug, title, visibility, body_markdown)
               values (${target}, ${`/existing-${n}`}, 'existing', 'Existing', ${from}, '')`,
         );
-        // Read the page root after setting up its revision.
+        // Read the page root after setting up its revision. Only its
+        // author may discard one, so the employee wrote that one.
+        const author = url.endsWith("/discard") ? employee.id : "probe-author";
         if (url.includes("/revision/"))
           await db.execute(
             sql`insert into page_revisions
                       (page_id, status, fields, live_updated_at, created_by, contributors, submitted_by)
                     select id, ${url.endsWith("/submit") ? "draft" : "submitted"},
                            ${JSON.stringify(fields)}::jsonb, updated_at,
-                           'probe-author', '{probe-author}', 'probe-author'
+                           ${author}, ${`{${author}}`}, ${author}
                     from content_pages where id = ${target}
                     `,
           );
@@ -629,6 +666,36 @@ it("refuses publishing or rejecting a revision to someone who can't publish, cha
     expect(await revisions(), url).toEqual(before);
   }
   await signedIn.close();
+});
+
+it("needs the editor role to discard a revision, so an approver who holds no other role is refused, changing nothing (#4160)", async () => {
+  const approverOnly: Employee = { ...NO_ROLES, roles: ["approver"] };
+  await registerEmployees(db, [approverOnly]);
+  const request = await pageWrite("POST", "/pages/:id/revision/discard", 0);
+  const before = (
+    await db.execute(
+      sql`select json_agg(r order by r.id) from page_revisions r`,
+    )
+  ).rows;
+  const signedIn = await createTestApp(db, {
+    sessions: { findSession: async () => ok(approverOnly) },
+  });
+  const response = await signedIn.inject(request);
+  await signedIn.close();
+  expect(response.statusCode).toBe(403);
+  expect(response.json()).toEqual({
+    error: "forbidden",
+    message: expect.stringMatching(
+      /^You don't have permission to .* Ask an admin for the editor role\.$/,
+    ),
+  });
+  expect(
+    (
+      await db.execute(
+        sql`select json_agg(r order by r.id) from page_revisions r`,
+      )
+    ).rows,
+  ).toEqual(before);
 });
 
 it("needs categories:manage for every category write, so landing shows only an approver's changes (#3201)", async () => {

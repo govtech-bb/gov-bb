@@ -79,21 +79,55 @@ test("⌘K away from a link makes one at the caret with its address as its words
   expect(page(editor)).toBe("See [/fees](/fees) for more\n");
 });
 
-test("a Start button shows its destination, ⌘K changes it, and it can go back to the linked form", async () => {
-  const editor = await renderPageEditor('<a data-start-link href="/apply">Start now</a>\n');
-  await caretIn(editor, "Start now");
-  expect(popover()?.getAttribute("aria-label")).toBe("Button destination");
-  expect(popover()?.textContent).toContain("/apply");
+test.each([
+  '<a data-start-link href="/apply">Start now</a>\n',
+  ':::action{target="form" href="/apply"}\nStart now\n:::\n',
+])(
+  "a Start button shows its destination, ⌘K changes it, and it can go back to the linked form: %s",
+  async (source) => {
+    const editor = await renderPageEditor(source);
+    await caretIn(editor, "Start now");
+    expect(popover()?.getAttribute("aria-label")).toBe("Button destination");
+    expect(popover()?.textContent).toContain("/apply");
 
-  await pressLink();
-  await apply("/apply-online");
-  expect(page(editor)).toBe('<a data-start-link href="/apply-online">Start now</a>\n');
+    await pressLink();
+    await apply("/apply-online");
+    expect(page(editor)).toBe(':::action{target="form" href="/apply-online"}\nStart now\n:::\n');
 
-  await caretIn(editor, "Start now");
+    await caretIn(editor, "Start now");
+    await act(async () => button("Use linked form")!.click());
+    expect(page(editor)).toBe(':::action{target="form"}\nStart now\n:::\n');
+    await caretIn(editor, "Start now");
+    expect(popover()?.textContent).toContain("Linked form");
+
+    await pressLink();
+    await apply("/apply/start");
+    expect(page(editor)).toBe(':::action{target="form" href="/apply/start"}\nStart now\n:::\n');
+  },
+);
+
+// The saved `:::action{target="form"}` reopens as an action, which must stay a Start button when it is given an address
+test("a Start button sent to the linked form, saved and reopened, keeps its Start button form when given an address", async () => {
+  const first = await renderPageEditor('<a data-start-link href="/apply">Start now</a>\n');
+  await caretIn(first, "Start now");
   await act(async () => button("Use linked form")!.click());
-  expect(page(editor)).toBe("<a data-start-link>Start now</a>\n");
+  const saved = page(first);
+  expect(saved).toBe(':::action{target="form"}\nStart now\n:::\n');
+
+  await renderInPage(null);
+  const reopened = await renderPageEditor(saved);
+  await caretIn(reopened, "Start now");
+  await pressLink();
+  await apply("/service/start");
+  expect(page(reopened)).toBe(':::action{target="form" href="/service/start"}\nStart now\n:::\n');
+});
+
+test("a Start marker without an address that is given one saves as the action form", async () => {
+  const editor = await renderPageEditor("<a data-start-link>Start now</a>\n");
   await caretIn(editor, "Start now");
-  expect(popover()?.textContent).toContain("Linked form");
+  await pressLink();
+  await apply("/apply/start");
+  expect(page(editor)).toBe(':::action{target="form" href="/apply/start"}\nStart now\n:::\n');
 });
 
 test("the host's pages are found by title, and one picked links with its title", async () => {

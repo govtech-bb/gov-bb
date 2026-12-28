@@ -1,5 +1,16 @@
 [
   {
+    "path": "/",
+    "reason": "Environment data, not content: the home page lists only categories with a public page, and suggests the first 3 curated questions whose page is public. Sandbox's service_status publishes the science camp and the textbook grant page, and hides the NHC land page; prod does the opposite (see the /education, /housing and textbook grant entries).",
+    "diffs": [
+      "main text 88.8% similar",
+      "link missing: \"https://chat.alpha.gov.bb/?q=How+do+I+get+a+document+notarised%3F\"",
+      "link missing: \"/housing\"",
+      "link not in static: \"https://chat.alpha.gov.bb/?q=How+do+I+get+a+primary+school+textbook+grant%3F\"",
+      "link not in static: \"/education\""
+    ]
+  },
+  {
     "path": "/business-trade",
     "reason": "Lists the 5 Environmental Health licence pages that sandbox service_status publishes and prod does not (see the /business-trade/apply-for-* entries).",
     "diffs": [
@@ -37,10 +48,41 @@
     "diffs": ["status: 200 ≠ static 404"]
   },
   {
-    "path": "/health-and-emergency-services/stormready",
-    "reason": "The import-time contact conversion (#3261, #3405) replaces the legacy grid and Emergency badge with four headings, their anchor links and Telephone field labels. Contact names, displayed numbers and telephone destinations are unchanged; static Markdown keeps the legacy grid.",
+    "path": "/business-trade/loud-music-permit",
+    "reason": "Sandbox's database is behind the code, tracked in #4152: since its cutover it takes page text from the editor, so #4019's permit wording reached prod but not sandbox.",
     "diffs": [
-      "main text 97.0% similar",
+      "heading missing: \"Who needs a permit to play loud music?\"",
+      "heading missing: \"How to apply for a permit\"",
+      "heading not in static: \"Who needs a license to play loud music?\"",
+      "heading not in static: \"How to apply for a license\"",
+      "link missing: \"/business-trade/loud-music-permit#who-needs-a-permit-to-play-loud-music\"",
+      "link missing: \"/business-trade/loud-music-permit#how-to-apply-for-a-permit\"",
+      "link not in static: \"/business-trade/loud-music-permit#who-needs-a-license-to-play-loud-music\"",
+      "link not in static: \"/business-trade/loud-music-permit#how-to-apply-for-a-license\""
+    ]
+  },
+  {
+    "path": "/education",
+    "reason": "Environment data, not content: its only page is the science camp, which sandbox service_status publishes and prod does not, so the category has no public page on prod (404 there).",
+    "diffs": ["status: 200 ≠ static 404"]
+  },
+  {
+    "path": "/education/apply-national-science-camp-2026",
+    "reason": "Environment data, not content: service_status is enabled on sandbox and disabled on prod (404 there).",
+    "diffs": ["status: 200 ≠ static 404"]
+  },
+  {
+    "path": "/family-birth-relationships/register-a-birth",
+    "reason": "Sandbox's database is behind the code, tracked in #4152: since its cutover it takes page text from the editor, so #4015's description reached prod but not sandbox.",
+    "diffs": [
+      "description: \"Register a birth in Barbados online. All births must be legally registered within 28 days. A birth registration is required before a birth certificate can be issued.\" ≠ static \"Register a birth in person at the registry office in the district where the child was born. All births must be registered within 28 days, and a birth must be registered before a birth certificate can be issued.\""
+    ]
+  },
+  {
+    "path": "/health-and-emergency-services/stormready",
+    "reason": "The import-time contact conversion (#3261, #3405) replaces the legacy grid and Emergency badge with four headings, their anchor links and Telephone field labels. Contact names, displayed numbers and telephone destinations are unchanged; static Markdown keeps the legacy grid. Also, the 8 Dec editor change on sandbox (stage and service type, #4016) moved its Last updated date to 8 December; prod shows the 4 June publish_date.",
+    "diffs": [
+      "main text 96.2% similar",
       "heading not in static: \"DEM Emergency Line\"",
       "heading not in static: \"Barbados Met Office\"",
       "heading not in static: \"Police\"",
@@ -52,14 +94,72 @@
     ]
   },
   {
-    "path": "/services",
-    "reason": "Lists the 5 Environmental Health licence pages that sandbox service_status publishes and prod does not (see the /business-trade/apply-for-* entries). The main text also differs on pages whose environment data differs (#4060), so its similarity is not recorded.",
+    "path": "/health-and-emergency-services/stormready/checklist",
+    "reason": "Not published on sandbox yet: since #4093 its route is gated on its own api_v2 page, which has to be added in editor_v2 and published on sandbox and staging (#4082). It is 404 there until then.",
+    "diffs": ["status: 404 ≠ static 200"]
+  },
+  {
+    "path": "/housing",
+    "reason": "Environment data, not content: its only public page on prod is the NHC land page, which sandbox does not publish (see its entry), so the category has no public page on sandbox.",
+    "diffs": ["status: 404 ≠ static 200"]
+  },
+  {
+    "path": "/housing/apply-to-buy-nhc-land-or-property",
+    "reason": "Environment data, not content: service_status is disabled on sandbox, so the import made the page preview there, and enabled on prod.",
+    "diffs": ["status: 404 ≠ static 200"]
+  },
+  {
+    "path": "/money-financial-support",
+    "reason": "Environment data, not content: lists the textbook grant page, which sandbox publishes and prod does not (see its entry).",
     "diffs": [
+      "main text 93.7% similar",
+      "link not in static: \"/money-financial-support/get-a-primary-school-textbook-grant\""
+    ]
+  },
+  {
+    "path": "/money-financial-support/apply-financial-assistance",
+    "reason": "Sandbox's database is behind the code, tracked in #4152: since its cutover it takes page text from the editor, so #4018's corrections reached prod but not sandbox.",
+    "diffs": [
+      "main text 97.0% similar",
+      "heading missing: \"How to apply for financial assistance\"",
+      "heading not in static: \"How to apply for financial assitance\"",
+      "link missing: \"/money-financial-support/apply-financial-assistance#how-to-apply-for-financial-assistance\"",
+      "link not in static: \"/money-financial-support/apply-financial-assistance#how-to-applyfor-financial-assitance\""
+    ]
+  },
+  {
+    "path": "/money-financial-support/get-a-primary-school-textbook-grant",
+    "reason": "Environment data, not content: service_status is form_disabled on sandbox, which keeps the page public with its form closed, and disabled on prod, which hides the page (404 there).",
+    "diffs": ["status: 200 ≠ static 404"]
+  },
+  {
+    "path": "/services",
+    "reason": "Environment data, not content: lists the 5 Environmental Health licence pages, the science camp and the textbook grant page, which sandbox service_status publishes and prod does not, and leaves out the NHC land page, which prod publishes and sandbox does not (see each page's entry). Its main text also takes sandbox's conductor licence title (#4152).",
+    "diffs": [
+      "main text 86.9% similar",
+      "link missing: \"/housing/apply-to-buy-nhc-land-or-property\"",
+      "link not in static: \"/education/apply-national-science-camp-2026\"",
+      "link not in static: \"/money-financial-support/get-a-primary-school-textbook-grant\"",
       "link not in static: \"/business-trade/apply-for-hotel-licence\"",
       "link not in static: \"/business-trade/apply-for-swimming-pool-licence\"",
       "link not in static: \"/business-trade/apply-for-offensive-matter-licence\"",
       "link not in static: \"/business-trade/apply-for-offensive-waste-licence\"",
       "link not in static: \"/business-trade/apply-for-lodging-barracks-licence\""
+    ]
+  },
+  {
+    "path": "/whats-changing",
+    "reason": "Prod is behind main: #4017 removed the page and sends its address to the home page. Prod gets the redirect at its next release.",
+    "diffs": ["status: 301 ≠ static 200", "redirect: \"/\" ≠ static null"]
+  },
+  {
+    "path": "/work-employment/apply-for-conductor-licence",
+    "reason": "An editor change on sandbox on 9 Dec dropped the apostrophe from the title, tracked in #4152. That issue also brings sandbox up to #4011's information page, which prod gets at its next release.",
+    "diffs": [
+      "title: \"Apply for a conductors licence\" ≠ static \"Apply for a conductor's licence\"",
+      "main text 97.5% similar",
+      "heading missing: \"Apply for a conductor's licence\"",
+      "heading not in static: \"Apply for a conductors licence\""
     ]
   }
 ]

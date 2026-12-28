@@ -28,13 +28,9 @@ function $findButton(node: LexicalNode) {
 function $applyButton(key: NodeKey, url: string) {
   const button = $getNodeByKey(key);
 
+  // A Start button keeps its target, so it is still hidden with its start page.
   if ($isButton(button))
-    button.setAttributes({
-      ...button.getAttributes(),
-      href: url,
-      form: undefined,
-      target: undefined,
-    });
+    button.setAttributes({ ...button.getAttributes(), href: url, form: undefined });
 }
 
 function $removeButton(key: NodeKey) {

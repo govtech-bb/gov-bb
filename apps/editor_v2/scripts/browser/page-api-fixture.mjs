@@ -79,7 +79,7 @@ export async function installPageApi(context, service, initialPages) {
 
     if (
       request.resourceType() === "document" ||
-      !/^\/(services(?:\/[^?]+)?|pages(?:\/[^?]+)?|editor\/(categories|page-paths)|version)$/.test(
+      !/^\/(services(?:\/[^?]+)?|pages(?:\/[^?]+)?|categories|editor\/(categories|page-paths)|version)$/.test(
         path,
       )
     )
@@ -98,6 +98,9 @@ export async function installPageApi(context, service, initialPages) {
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
 
     if (path === "/editor/categories") return reply({ categories: [category] });
+
+    // The public site lists no About Barbados, so the site preview leaves its link out (#3343).
+    if (path === "/categories") return reply({ categories: [] });
 
     if (path === "/editor/page-paths")
       return reply([...new Set([...pages.values(), ...services.values()].map((page) => page.url))]);

@@ -3,9 +3,12 @@ import * as path from "node:path";
 import { evaluateFormConditions } from "@govtech-bb/form-conditions";
 import {
   serviceContractRecipeSchema,
+  type Primitive,
   type ServiceContract,
 } from "@govtech-bb/form-types";
+import { validateField } from "@govtech-bb/form-validation";
 import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { REGISTRY_COMPONENTS } from "@govtech-bb/registry";
 
 // Hidden answers are never cleared from form state, only judged as empty while
 // hidden (#3948), so the routes below must hold for any answer left behind.
@@ -103,4 +106,107 @@ it("asks for an emergency contact once a corrected date of birth hides the paren
 
   expect(cond.hiddenStepIds.has("parent-or-guardian")).toBe(true);
   expect(cond.activeStepIds.has("emergency-contact")).toBe(true);
+});
+
+// The school dropdowns take their lists from the registry and add "Other" with
+// `includeOther`, so a school added to the registry reaches this form too
+// (#3949). A copied list would stop getting those changes.
+const SCHOOL_REFS = {
+  "primary-school": "components/primary-school",
+  "secondary-school": "components/secondary-school",
+} as const;
+
+it("does not copy the school lists into the recipe", async () => {
+  const raw = JSON.parse(await fs.readFile(RECIPE_PATH, "utf8")) as {
+    steps: {
+      elements: { ref: string; overrides?: Record<string, unknown> }[];
+    }[];
+  };
+  const schools = raw.steps
+    .flatMap((step) => step.elements)
+    .filter((el) => Object.values(SCHOOL_REFS).some((ref) => ref === el.ref));
+
+  expect(schools).toHaveLength(2);
+  for (const school of schools) {
+    expect(school.overrides).not.toHaveProperty("options");
+    expect(school.overrides?.includeOther).toBe(true);
+  }
+});
+
+it("offers every registry school, with Other last", async () => {
+  const fields = (await hydratedContract()).steps.flatMap(
+    (step) => step.elements,
+  );
+
+  for (const [fieldId, ref] of Object.entries(SCHOOL_REFS)) {
+    const served = fields.find((field) => field.fieldId === fieldId);
+    const registry = REGISTRY_COMPONENTS[ref] as { options: unknown[] };
+    expect(served && "options" in served && served.options).toEqual([
+      ...registry.options,
+      { label: "Other", value: "other" },
+    ]);
+  }
+});
+
+it("asks for the school's name only when Other is chosen", async () => {
+  const contract = await hydratedContract();
+  const active = (values: Record<string, string>) =>
+    evaluateFormConditions(contract, {
+      "your-education": values,
+    }).activeFieldsByInstance.get("your-education")?.[0];
+
+  const other = active({
+    "primary-school": "other",
+    "secondary-school": "other",
+  });
+  expect(other?.has("other-primary-school")).toBe(true);
+  expect(other?.has("other-secondary-school")).toBe(true);
+
+  const listed = active({
+    "primary-school": "a-dacosta-edwards",
+    "secondary-school": "alexandra-school",
+  });
+  expect(listed?.has("other-primary-school")).toBe(false);
+  expect(listed?.has("other-secondary-school")).toBe(false);
+});
+
+describe.each([
+  [
+    "primary-school-start-year",
+    "Enter the year you started primary school in full, for example 2015",
+    "Year you started primary school must be 1990 or later",
+  ],
+  [
+    "primary-school-end-year",
+    "Enter the year you left primary school in full, for example 2015",
+    "Year you left primary school must be 1990 or later",
+  ],
+  [
+    "secondary-school-start-year",
+    "Enter the year you started secondary school in full, for example 2015",
+    "Year you started secondary school must be 1990 or later",
+  ],
+  [
+    "secondary-school-end-year",
+    "Enter the year you left secondary school in full, for example 2015",
+    "Year you left secondary school must be 1990 or later",
+  ],
+  [
+    "year",
+    "Enter the year of the qualification in full, for example 2015",
+    "Year of the qualification must be 1990 or later",
+  ],
+])("the %s field", (fieldId, inFull, tooEarly) => {
+  it.each([
+    ["85", [inFull]],
+    ["1985", [tooEarly]],
+    ["1990", []],
+  ])("checks a year of %s", async (year, expected) => {
+    const field = (await hydratedContract()).steps
+      .flatMap((step) => step.elements)
+      .find((element) => element.fieldId === fieldId);
+    expect(validateField(field as unknown as Primitive, year, {})).toEqual(
+      expected,
+    );
+  });
 });

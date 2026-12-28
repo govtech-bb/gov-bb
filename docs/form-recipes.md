@@ -134,15 +134,35 @@ the forms smoke tests without deploying anything new.
    v1 `FORM_RECIPES_URL` and `RECIPE_SOURCE=shadow`. Roll api_v2, then api
    v1, and re-run Deploy Staging. The import job now fails if any stored
    recipe differs from api v1's file.
-3. alpha-infra sets `RECIPE_SOURCE=api_v2`. Roll api v1, run "Check staging
-   api v1's form recipes" with `api_v2`, then re-run Deploy Staging for the
-   smoke tests.
+3. alpha-infra sets `RECIPE_SOURCE=api_v2`. Roll api v1, run "Check api v1's
+   form recipes" with `staging` and `api_v2`, then re-run Deploy Staging for
+   the smoke tests.
 
 **Rollback.** alpha-infra sets `RECIPE_SOURCE=files`, and api v1 is rolled.
 api v1 then makes no request to api_v2 and serves the recipe files in its
-image. Run "Check staging api v1's form recipes" with `files`, then re-run
-Deploy Staging for the smoke tests. The import can stay on: in `files` mode it
-changes nothing api v1 serves.
+image. Run "Check api v1's form recipes" with `staging` and `files`, then
+re-run Deploy Staging for the smoke tests. The import can stay on: in `files`
+mode it changes nothing api v1 serves.
+
+### Switching sandbox to `api_v2` (#4293)
+
+Deploy Sandbox has the same "Import form recipes into api_v2" job (#4322),
+off until the repository variable `FORM_RECIPES_IMPORT_SANDBOX` is `true`.
+It runs with the api_v2 deploy role, `api-v2-github-actions-sandbox`, so
+alpha-infra must first let that role call `ecs:RunTask` on the
+`api-v2-sandbox` task definition. Roll the services with
+`aws ecs update-service --cluster modular-forms-sandbox --service modular-forms-api-sandbox --task-definition modular-forms-api-sandbox`
+for api v1, and the same with `api-v2-sandbox` for api_v2.
+
+Then follow the staging steps above, with the sandbox names: the secret
+`MONITORING_API_TOKEN_SANDBOX`, the variable `FORM_RECIPES_IMPORT_SANDBOX`,
+Deploy Sandbox in place of Deploy Staging, and `sandbox` in place of
+`staging` when you run "Check api v1's form recipes". The import job's own
+check accepts any mode, so only that run confirms api v1 is in the mode you
+set. Once the import is on, a successful import also starts Deploy Sandbox's
+forms smoke tests, so a re-run tests the forms even when it builds neither
+forms nor landing. The first import also fills editor_v2's Forms screen,
+which lists what the `forms` table holds.
 
 ### `NODE_ENV`
 

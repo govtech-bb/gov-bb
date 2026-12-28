@@ -57,6 +57,14 @@ export type SitePageSummary = Json<
   paths["/editor/site-pages"]["get"]["responses"][200]
 >["pages"][number];
 
+/** A form in the editor's list: its id and its recipe's title. */
+export type FormSummary = Json<paths["/editor/forms"]["get"]["responses"][200]>["forms"][number];
+
+/** A form's maintenance flag: whether citizens can start it. */
+export type FormStatus = Json<paths["/forms/{formId}"]["get"]["responses"][200]>;
+
+type FormMaintenanceInput = Json<paths["/forms/{formId}/maintenance"]["put"]["requestBody"]>;
+
 /** A service opened in the editor: its summary and every page in it. */
 export type ServiceDetail = Json<paths["/services/{id}"]["get"]["responses"][200]>;
 
@@ -331,7 +339,7 @@ const isCategory = (value: unknown): value is ApiCategory =>
   "last_edited_by" in value &&
   isLastEditedBy(value.last_edited_by);
 
-const isCategoryList = (value: unknown): value is { categories: ApiCategory[] } =>
+export const isCategoryList = (value: unknown): value is { categories: ApiCategory[] } =>
   value instanceof Object &&
   "categories" in value &&
   Array.isArray(value.categories) &&
@@ -363,6 +371,9 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 const nullableText = (value: unknown): value is string | null => value === null || isText(value);
 
+const optionalText = (value: unknown): value is string | undefined =>
+  value === undefined || isText(value);
+
 const isPageFields = (value: unknown): value is SavePageInput & { parent_id: string | null } =>
   isObject(value) &&
   isText(value.url) &&
@@ -375,7 +386,7 @@ const isPageFields = (value: unknown): value is SavePageInput & { parent_id: str
   isText(value.body_markdown) &&
   isObject(value.frontmatter);
 
-const isPage = (value: unknown): value is ApiPage =>
+export const isPage = (value: unknown): value is ApiPage =>
   isObject(value) &&
   isText(value.id) &&
   isText(value.slug) &&
@@ -387,7 +398,8 @@ const isPage = (value: unknown): value is ApiPage =>
   (value.pending_revision === null ||
     (isObject(value.pending_revision) &&
       ["draft", "submitted", "rejected"].includes(String(value.pending_revision.status)) &&
-      nullableText(value.pending_revision.comment))) &&
+      nullableText(value.pending_revision.comment) &&
+      optionalText(value.pending_revision.preview_token))) &&
   isPageFields(value);
 
 const isPageHistory = (value: unknown): value is { entries: PageHistoryEntry[] } =>
@@ -427,6 +439,7 @@ const isRevision = (value: unknown): value is ApiRevision =>
   isPageFields(value.fields) &&
   ["draft", "submitted", "rejected", "published", "discarded"].includes(String(value.status)) &&
   nullableText(value.comment) &&
+  optionalText(value.preview_token) &&
   isStamp(value.live_updated_at) &&
   isStamp(value.updated_at) &&
   Array.isArray(value.contributors) &&
@@ -514,6 +527,7 @@ export function createEditorApi(apiOrigin: string, landingOrigin?: string) {
       | CreateRecordInput
       | NewCollectionInput
       | WaitingRoleInput
+      | FormMaintenanceInput
       | { expected_version: number; comment?: string },
   ) {
     const headers = new Headers();
@@ -623,9 +637,21 @@ export function createEditorApi(apiOrigin: string, landingOrigin?: string) {
   return {
     services,
     sitePages: async () => (await read<{ pages: SitePageSummary[] }>("/editor/site-pages")).pages,
+    forms: async () => (await read<{ forms: FormSummary[] }>("/editor/forms")).forms,
+    /** Whether a form is under maintenance; a 404 when api_v2 has no form with that id. */
+    form: (formId: string) => read<FormStatus>(`/forms/${encodeURIComponent(formId)}`),
+    /** Takes a form down for maintenance, or brings it back; only someone with `forms:maintain` may. */
+    setFormMaintenance: async (formId: string, underMaintenance: boolean): Promise<FormStatus> =>
+      (
+        await send("PUT", `/forms/${encodeURIComponent(formId)}/maintenance`, {
+          under_maintenance: underMaintenance,
+        })
+      ).json(),
     pagePaths: () =>
       read<Json<paths["/editor/page-paths"]["get"]["responses"][200]>>("/editor/page-paths"),
     service: (id: string) => read<ServiceDetail>(`/services/${id}`),
+    /** The categories the public site lists, from the site's own read: no preview token, so the public's view. */
+    siteCategories: () => read<Json<paths["/categories"]["get"]["responses"][200]>>("/categories"),
     /** The one shared category list: each top-level category, then its subcategories, in their order. */
     categories: async (): Promise<
       CategoryResult<
@@ -815,6 +841,12 @@ export function createEditorApi(apiOrigin: string, landingOrigin?: string) {
           expected_version: expectedVersion,
         }),
         isRevision,
+      ),
+    /** Takes back the page's open change at the version the editor holds; the live page stays as it is. */
+    discardRevision: async (id: string, expectedVersion: number) =>
+      checkedReply(
+        await send("POST", `/pages/${id}/revision/discard`, { expected_version: expectedVersion }),
+        isPage,
       ),
     deletePage: async (id: string, expectedVersion: number) => {
       await send("DELETE", `/pages/${id}?expected_version=${expectedVersion}`);

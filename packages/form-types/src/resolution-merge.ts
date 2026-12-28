@@ -25,6 +25,7 @@ export function applyFieldOverrides(
   const {
     validations: overrideValidations,
     ui: overrideUi,
+    includeOther,
     ...restOverrides
   } = overrides;
 
@@ -33,7 +34,7 @@ export function applyFieldOverrides(
     overrideValidations,
   );
   const mergedUi = shallowMergeDefined(baseUi, overrideUi);
-  return {
+  const merged = {
     ...restPrimitive,
     ...restOverrides,
     ...(mergedValidations !== undefined
@@ -41,4 +42,18 @@ export function applyFieldOverrides(
       : {}),
     ...(mergedUi !== undefined ? { ui: mergedUi } : {}),
   } as Primitive;
+  return includeOther ? withOther(merged) : merged;
+}
+
+const OTHER = { label: "Other", value: "other" };
+
+// "Other" goes last, in a new array and as a new object: the options may still
+// be the registry's shared list, and a shared "Other" would carry any in-place
+// change into every later request. A field with no options list (a text field,
+// or an accordion, whose options sit in `groups`) is returned as it is.
+function withOther(field: Primitive): Primitive {
+  if (!("options" in field) || !Array.isArray(field.options)) return field;
+  if (field.options.some((option) => option.value === OTHER.value))
+    return field;
+  return { ...field, options: [...field.options, { ...OTHER }] } as Primitive;
 }

@@ -1,7 +1,10 @@
 import { createServerFn } from '@tanstack/react-start'
-import { fetchCollectionRecords } from './api-v2-collections'
+import { CollectionRecords } from './api-v2-collections'
 import type { RecordValue } from './api-v2-collections'
 import { apiV2Base, landingToken } from './api-v2-page'
+import { readPublic } from './api-v2-reader'
+import { readSource } from './tool-source'
+import type { Sourced } from './tool-source'
 import { getBankHolidaysForYear, startOfDay } from './bank-holidays'
 import type { Holiday } from './bank-holidays'
 
@@ -108,20 +111,24 @@ export function holidaysForYear(
   return holidays.sort((a, b) => a.date.getTime() - b.date.getTime())
 }
 
-/** The collection's holidays, or none when api_v2 isn't configured or the read fails. */
+/** The collection's holidays, or none when api_v2 isn't configured or the read fails, with the read's source. */
 export async function resolvePublicHolidays(
   base: string | null,
   fetchImpl: typeof fetch = fetch,
   landingToken?: string,
-): Promise<Array<OneOffHoliday>> {
-  if (!base) return []
-  const body = await fetchCollectionRecords(
+): Promise<Sourced<Array<OneOffHoliday>>> {
+  if (!base) return { data: [], source: 'static' }
+  const result = await readPublic(
     base,
-    PUBLIC_HOLIDAYS_COLLECTION,
+    `/collections/${PUBLIC_HOLIDAYS_COLLECTION}/records`,
+    CollectionRecords,
     fetchImpl,
     landingToken,
   )
-  return body ? oneOffHolidays(body.records) : []
+  return {
+    data: result.kind === 'ok' ? oneOffHolidays(result.value.records) : [],
+    source: readSource(result),
+  }
 }
 
 /** Server function: `resolvePublicHolidays` against the configured api_v2. */

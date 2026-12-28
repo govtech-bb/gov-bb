@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { CoverageCalculator } from './-ui/CoverageCalculator'
 import { getNisRates } from './-lib/rates'
 import { gateOnContentUrl } from '@/lib/content-gate'
+import { toolHeaders } from '@/lib/tool-source'
 import { pageHead } from '../../../lib/page-head'
 
 const CONTENT_URL =
@@ -23,9 +24,11 @@ export const Route = createFileRoute(
     ),
   // The rates, read at request time from api_v2 (#4072); see -lib/rates.ts.
   loader: () => getNisRates(),
+  headers: ({ match, loaderData }) =>
+    toolHeaders(match.context.contentSource, loaderData?.source),
   component: NisCoverageCalculator,
 })
 
 function NisCoverageCalculator() {
-  return <CoverageCalculator rates={Route.useLoaderData()} />
+  return <CoverageCalculator rates={Route.useLoaderData().data} />
 }

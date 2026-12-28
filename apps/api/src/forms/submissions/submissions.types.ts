@@ -101,8 +101,8 @@ export interface SubmissionCreatedEvent {
   /**
    * The polyclinic catchment resolved from the event location (coordinates →
    * point-in-polygon, else parish). Present only for forms with a
-   * `catchmentRouting` block; drives webhook programme_code + the
-   * `catchment.mdaEmail` recipient. Serialisable so it survives the SQS hop.
+   * `catchmentRouting` block; drives the webhook programme_code. Serialisable so
+   * it survives the SQS hop.
    */
   resolvedCatchment?: CatchmentResolution;
 }

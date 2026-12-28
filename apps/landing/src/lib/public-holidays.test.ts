@@ -227,7 +227,9 @@ describe('holidaysForYear', () => {
 describe('resolvePublicHolidays', () => {
   it('reads the public-holidays collection with landing’s token', async () => {
     const fetchImpl = stubFetch(json(200, records(FINAL)))
-    expect(await resolvePublicHolidays(BASE, fetchImpl, 'secret')).toEqual([
+    expect(
+      (await resolvePublicHolidays(BASE, fetchImpl, 'secret')).data,
+    ).toEqual([
       {
         date: '2027-03-15',
         name: 'Cricket World Cup Final',
@@ -243,16 +245,21 @@ describe('resolvePublicHolidays', () => {
   it('ignores an invalid record and keeps the rest', async () => {
     const bad = { ...FINAL, key: 'bad', date: 'next Tuesday' }
     expect(
-      await resolvePublicHolidays(
-        BASE,
-        stubFetch(json(200, records(bad, FINAL))),
-      ),
+      (
+        await resolvePublicHolidays(
+          BASE,
+          stubFetch(json(200, records(bad, FINAL))),
+        )
+      ).data,
     ).toEqual(oneOffHolidays(records(FINAL).records))
   })
 
   it('is empty, with no request, when api_v2 isn’t configured', async () => {
     const fetchImpl = stubFetch(json(200, records(FINAL)))
-    expect(await resolvePublicHolidays(null, fetchImpl)).toEqual([])
+    expect(await resolvePublicHolidays(null, fetchImpl)).toEqual({
+      data: [],
+      source: 'static',
+    })
     expect(fetchImpl).not.toHaveBeenCalled()
   })
 
@@ -264,7 +271,7 @@ describe('resolvePublicHolidays', () => {
         BASE,
         stubFetch(json(404, { error: 'not_found' })),
       ),
-    ).toEqual([])
+    ).toEqual({ data: [], source: 'static' })
     expect(error).not.toHaveBeenCalled()
     expect(warn).not.toHaveBeenCalled()
   })
@@ -272,7 +279,7 @@ describe('resolvePublicHolidays', () => {
   it('is empty when the collection has no records', async () => {
     expect(
       await resolvePublicHolidays(BASE, stubFetch(json(200, records()))),
-    ).toEqual([])
+    ).toEqual({ data: [], source: 'api_v2' })
   })
 
   it.each([
@@ -281,6 +288,9 @@ describe('resolvePublicHolidays', () => {
     ['a network failure', new Error('ECONNREFUSED')],
   ])('is empty on %s', async (_, response) => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    expect(await resolvePublicHolidays(BASE, stubFetch(response))).toEqual([])
+    expect(await resolvePublicHolidays(BASE, stubFetch(response))).toEqual({
+      data: [],
+      source: 'static-fallback',
+    })
   })
 })

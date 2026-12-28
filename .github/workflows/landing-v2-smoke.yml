@@ -13,7 +13,11 @@ name: Landing v2 Smoke
 #   link, and a 404 `/start` step;
 # - accessibility (#3145): an axe scan of every catalog page and the start
 #   steps its Start links lead through fails on any serious or critical WCAG
-#   A/AA violation, as forms-a11y.yml does for forms.
+#   A/AA violation, as forms-a11y.yml does for forms;
+# - every interactive tool (#3211) comes back `x-content-source: api_v2`, so
+#   a tool can't hide a failing api_v2 behind its in-code data. A tool whose
+#   page is in Preview is opened with the preview grant. Deploy Staging runs
+#   this check against staging too (its tool-smoke job).
 #
 # The gate job decides whether the smoke runs. On a Deploy Sandbox
 # completion it skips green, with a notice, when that run did not succeed,
@@ -25,9 +29,9 @@ name: Landing v2 Smoke
 #
 # On any trigger, the gate then asks sandbox landing for up to 5 public
 # catalog pages (landing's feature routes, src/routes/**/-meta.ts, are left
-# out: landing renders them itself with no x-content-source). It skips green
-# only when a page answers `x-content-source: static` and none answers from
-# api_v2 (before #3311). An api_v2 answer runs the smoke; so do
+# out: landing renders them itself, and the tool check covers them). It
+# skips green only when a page answers `x-content-source: static` and none
+# answers from api_v2 (before #3311). An api_v2 answer runs the smoke; so do
 # `api_v2-stale` and `static-fallback` (landing reads api_v2 but api_v2
 # failed). Every other case (no header, 5xx, timeout, landing unreachable, no
 # public pages) also runs it, with a warning naming the case, so a broken
@@ -106,7 +110,7 @@ jobs:
             [ "$newer" = 0 ] ||
               skip "Skipped: a newer Deploy Sandbox run is deploying; its completion re-runs the smoke."
           fi
-          # Feature routes carry no x-content-source, so they prove nothing.
+          # Feature routes are left out: the tool check (#3211) covers them.
           features="$(find apps/landing/src/routes -name '-meta.ts' |
             sed -e 's#^apps/landing/src/routes##' -e 's#/-meta\.ts$##' | jq -R . | jq -s .)"
           paths="$(curl -fsS --max-time 30 "$SMOKE_API_V2_URL/catalog" |

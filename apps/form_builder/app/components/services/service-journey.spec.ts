@@ -293,7 +293,6 @@ it("keeps public contact and fixed-address notifications out of applicant receip
   draft.recipe!.processors = [
     { type: "email", config: { recipientField: "contactDetails.email" } },
     { type: "email", config: { recipientField: "review@example.test" } },
-    { type: "email", config: { recipientField: "catchment.mdaEmail" } },
   ];
   const actions = serviceJourney(draft, false).nodes.filter(
     (n) => n.kind === "delivery",
@@ -301,7 +300,6 @@ it("keeps public contact and fixed-address notifications out of applicant receip
   expect(actions.map((n) => n.title)).toEqual([
     "Email department",
     "Email recipient",
-    "Email local office",
   ]);
   expect(actions[0].description).toBe("To: help@example.test");
   expect(actions[1].description).toBe("To: review@example.test");

@@ -4,6 +4,7 @@ import {
   formatCollisionIssues,
   collectUnknownRefs,
   collectGenericRequiredMessages,
+  collectMissingDeclarantNameFields,
 } from "@govtech-bb/form-builder";
 import type { RequiredMessageDefect } from "@govtech-bb/form-builder";
 import {
@@ -34,7 +35,7 @@ const REQUIRED_DEFECT_CAUSE: Record<RequiredMessageDefect, string> = {
 };
 
 /**
- * The full author-time recipe validation, in six layers, run against the live
+ * The full author-time recipe validation, in seven layers, run against the live
  * catalog (builtin + DB custom components):
  *
  *   1. `validateFormContract` — the `serviceContractRecipeSchema` parse
@@ -63,7 +64,11 @@ const REQUIRED_DEFECT_CAUSE: Record<RequiredMessageDefect, string> = {
  *      `pnpm validate-recipes` runs the same rule over the committed recipes;
  *      this is the half that catches a recipe before it is deployed from the
  *      builder, including one built on a DB custom component (#2714).
- *   6. `checkCatchmentRoutingHasMapping` — a catchment-routed recipe must keep
+ *   6. `collectMissingDeclarantNameFields` — every step and field a
+ *      `declarantName` source names must exist once refs resolve, or the
+ *      declaration shows no name (#4195). Catalog-aware for the same reason as
+ *      layer 3. `pnpm validate-recipes` runs the same check.
+ *   7. `checkCatchmentRoutingHasMapping` — a catchment-routed recipe must keep
  *      a webhook with `mapping.programmeCode`, or the API refuses it at boot
  *      and the form is not served (#2877). The builder lets an author Remove
  *      that webhook (Save draft stays possible); this is what stops the draft
@@ -119,6 +124,12 @@ export async function validateRecipeFully(
     );
   if (genericRequiredIssues.length > 0) {
     return fail(genericRequiredIssues);
+  }
+
+  const declarantNameIssues: ValidationIssue[] =
+    collectMissingDeclarantNameFields(result.data, catalog);
+  if (declarantNameIssues.length > 0) {
+    return fail(declarantNameIssues);
   }
 
   const catchmentIssues: ValidationIssue[] = checkCatchmentRoutingHasMapping(

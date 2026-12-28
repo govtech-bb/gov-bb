@@ -32,11 +32,6 @@ export function submissionActionSummary(
           title: "Email department",
           description: `To: ${contactEmail || "public contact email"}`,
         };
-      case "catchment":
-        return {
-          title: "Email local office",
-          description: "To: office serving the applicant’s area",
-        };
       case "literal":
         return { title: "Email recipient", description: `To: ${recipient}` };
     }

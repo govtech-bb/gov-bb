@@ -1,7 +1,8 @@
 /**
  * "Given Postgres stops answering without closing the socket, when a request
  * waits on it, then api_v2 answers 500 within seconds and recovers once the
- * database answers again" — #2845.
+ * database answers again" — #2845. An editor request whose session check is
+ * what waits answers 503 `auth_unavailable` instead.
  *
  * An RDS failover or a network partition does not hang up: the pool's sockets
  * stay open and nothing comes back on them. Without a limit of its own, a
@@ -18,6 +19,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
   AUTH_ENV,
+  createEmployeeSession,
   createScratchDatabase,
   databaseQuery,
   DB,
@@ -40,6 +42,7 @@ describe.skipIf(!HAS_DATABASE)("api_v2 when Postgres goes quiet", () => {
   let server: Server;
   let database: string;
   let proxy: QuietProxy;
+  let cookie: string;
 
   beforeAll(async () => {
     database = await createScratchDatabase();
@@ -49,9 +52,8 @@ describe.skipIf(!HAS_DATABASE)("api_v2 when Postgres goes quiet", () => {
       SEED: "true",
       DB_HOST: "127.0.0.1",
       DB_PORT: String(proxy.port),
-      // No session lookup per request, so a write's first query is its own.
-      AUTH_BYPASS: "true",
     });
+    ({ cookie } = await createEmployeeSession(database, server.url));
   });
 
   afterAll(async () => {
@@ -75,6 +77,7 @@ describe.skipIf(!HAS_DATABASE)("api_v2 when Postgres goes quiet", () => {
       headers: {
         "Content-Type": "application/json",
         origin: AUTH_ENV.EDITOR_ORIGIN,
+        cookie,
       },
       body: JSON.stringify({
         url,
@@ -121,15 +124,16 @@ describe.skipIf(!HAS_DATABASE)("api_v2 when Postgres goes quiet", () => {
     expect((await page()).status).toBe(200);
   });
 
-  it("answers a write 500 while the database is quiet, then recovers", async () => {
-    // A pooled connection the transaction will take, rather than a new one.
+  it("answers a write 503 while the database is quiet, then recovers", async () => {
+    // A pooled connection the session lookup will take, rather than a new one.
     expect((await write()).status).toBe(201);
 
     proxy.freeze();
     try {
+      // A write's first query is its session's, so that is what times out.
       const response = await write();
-      expect(response.status).toBe(500);
-      expect(await response.json()).toEqual({ error: "internal_error" });
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ error: "auth_unavailable" });
     } finally {
       proxy.thaw();
     }
@@ -158,11 +162,12 @@ describe.skipIf(!HAS_DATABASE)("api_v2 when Postgres goes quiet", () => {
     }
     for (const response of await warming) expect(response.status).toBe(201);
 
-    // Every idle client's `begin` goes unanswered.
-    proxy.freeze();
+    // Every idle client's `begin` goes unanswered: the first is the session
+    // check's, where it moves roles waiting for the user's email.
+    proxy.holdOn("begin");
     try {
       for (const response of await writes(POOL_MAX))
-        expect(response.status).toBe(500);
+        expect(response.status).toBe(503);
     } finally {
       proxy.thaw();
     }

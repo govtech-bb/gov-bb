@@ -2,7 +2,10 @@ import { createFileRoute } from '@tanstack/react-router'
 import { CropOverPermitsForm } from './-ui/CropOverPermitsForm'
 import { getCropOverPermits } from './-lib/permit-details'
 import { PERMITS } from './-lib/permits'
+import type { Permit } from './-lib/permits'
 import { gateOnContentUrl } from '@/lib/content-gate'
+import { toolHeaders } from '@/lib/tool-source'
+import type { Sourced } from '@/lib/tool-source'
 import { pageHead } from '../../../lib/page-head'
 
 const CONTENT_URL = 'business-trade/crop-over-permits'
@@ -22,10 +25,16 @@ export const Route = createFileRoute('/business-trade/crop-over-permits/form')({
   // The permit details from api_v2 (#3209), read at request time. A failed
   // read gives the in-code permits (ADR 0140), and so does a client
   // navigation whose call to the server fn fails.
-  loader: () => getCropOverPermits().catch(() => PERMITS),
+  loader: () =>
+    getCropOverPermits().catch((): Sourced<Array<Permit>> => ({
+      data: PERMITS,
+      source: 'static-fallback',
+    })),
+  headers: ({ match, loaderData }) =>
+    toolHeaders(match.context.contentSource, loaderData?.source),
   component: CropOverPermitsPage,
 })
 
 function CropOverPermitsPage() {
-  return <CropOverPermitsForm permits={Route.useLoaderData()} />
+  return <CropOverPermitsForm permits={Route.useLoaderData().data} />
 }

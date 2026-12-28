@@ -5,7 +5,6 @@ import { parseContentMarkdown } from "./page-markdown.ts";
 import {
   parseLegacyHighlights,
   parseLegacyPageStartLink,
-  serializeLegacyHighlights,
   serializeLegacyPageStartLink,
 } from "./legacy-markdown.ts";
 
@@ -114,75 +113,6 @@ describe("legacy Markdown compatibility", () => {
         text: [{ type: "text", value: "Keep your ID <dry>." }],
       },
     ]);
-  });
-
-  it("round trips literal highlight titles and text as one HTML block", () => {
-    const characters = fc.array(
-      fc.constantFrom(
-        "A",
-        "&",
-        ";",
-        "#",
-        "<",
-        ">",
-        "*",
-        ":",
-        "\\",
-        "_",
-        '"',
-        "'",
-        " ",
-        " ",
-        "😀",
-        "é",
-        "中",
-      ),
-      { maxLength: 40 },
-    );
-    fc.assert(
-      fc.property(
-        fc.array(fc.tuple(characters, characters), {
-          minLength: 1,
-          maxLength: 4,
-        }),
-        (items) => {
-          const highlights = items.map(([title, text]) => ({
-            title: title.join(""),
-            text: [{ type: "text" as const, value: text.join("") }],
-          }));
-          const root = parseContentMarkdown(
-            serializeLegacyHighlights(highlights),
-          ).root;
-          expect(root.children).toHaveLength(1);
-          const node = root.children[0];
-          if (!node) throw new Error("Expected the serialized highlights");
-          expect(parseLegacyHighlights(node)).toEqual(
-            highlights.map(({ title, text }) => ({
-              title,
-              // Spaces collapse, as they do on the page
-              text: text
-                .map((part) => ({
-                  ...part,
-                  value: part.value.replace(/ +/g, " "),
-                }))
-                .filter((part) => part.value),
-            })),
-          );
-        },
-      ),
-      { numRuns: 500 },
-    );
-  });
-
-  it("does not write highlight text other than plain text and line breaks", () => {
-    expect(() =>
-      serializeLegacyHighlights([
-        {
-          title: "Water",
-          text: [{ type: "strong", children: [{ type: "text", value: "3" }] }],
-        },
-      ]),
-    ).toThrow("A highlight can only hold plain text and line breaks");
   });
 
   it.each([

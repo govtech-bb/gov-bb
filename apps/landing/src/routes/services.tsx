@@ -4,6 +4,7 @@ import { HelpfulBox } from '../components/HelpfulBox'
 import { ServiceSearch } from '../components/ServiceSearch'
 import { isDigitalService, isVisible, PAGES } from '../content/registry'
 import { getApiV2CatalogEntries } from '../lib/api-v2-site'
+import { apiV2Unavailable } from '../lib/api-v2-unavailable'
 import { sitePath } from '../lib/breadcrumb-trail'
 import { pageHead } from '../lib/page-head'
 import { deriveVisibilityOverlay } from '../lib/service-status'
@@ -11,25 +12,30 @@ import { deriveVisibilityOverlay } from '../lib/service-status'
 export const Route = createFileRoute('/services')({
   head: () =>
     pageHead(
-      'Alpha services',
+      'Government services',
       'Browse all digital government services available on alpha.gov.bb.',
       { path: '/services' },
     ),
   // api_v2 mode replaces the static list (ADR 0132); the catalog is A to Z.
-  loader: async ({ context }) =>
-    context.categoryTree.kind === 'disabled'
-      ? null
-      : (await getApiV2CatalogEntries())
-          .filter((p) => p.stage === 'alpha')
-          .map((p) => {
-            const href = sitePath(p.url)
-            return {
-              title: p.title,
-              href,
-              slug: href.slice(1),
-              digital: p.digital,
-            }
-          }),
+  // With no catalog to show, the unavailable page, never the static list
+  // (ADR 0146).
+  loader: async ({ context }) => {
+    if (context.categoryTree.kind === 'disabled') return null
+    // A failed call from the browser is an outage too, as for search.
+    const catalog = await getApiV2CatalogEntries().catch(() => null)
+    if (!catalog) throw apiV2Unavailable('catalog for /services')
+    return catalog
+      .filter((p) => p.stage === 'alpha')
+      .map((p) => {
+        const href = sitePath(p.url)
+        return {
+          title: p.title,
+          href,
+          slug: href.slice(1),
+          digital: p.digital,
+        }
+      })
+  },
   component: ServicesPage,
 })
 
@@ -68,7 +74,7 @@ function ServicesPage() {
       <section className="pt-4 pb-8">
         <div className="govbb-width-container">
           <Heading as="h1" className="mb-s">
-            Alpha services
+            Government services
           </Heading>
           <Text as="p" className="mb-s">
             These services are in alpha.
@@ -96,7 +102,7 @@ function ServicesPage() {
               ))}
             </ul>
           ) : (
-            <Text as="p">No alpha services yet.</Text>
+            <Text as="p">No government services yet.</Text>
           )}
         </div>
       </section>

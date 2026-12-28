@@ -58,6 +58,7 @@ function makeFindAllMocks(entities: FormDefinitionEntity[]) {
   const fileLoader = {
     findAll: vi.fn(),
     findByFormId: vi.fn(),
+    underMaintenance: vi.fn().mockReturnValue(new Set()),
   } as unknown as Mocked<RecipeFileLoaderService>;
 
   // Force "db" mode (NODE_ENV=development) so these tests, which target the
@@ -154,6 +155,7 @@ function makeMocks(
   const fileLoader = {
     findAll: vi.fn(),
     findByFormId: vi.fn(),
+    underMaintenance: vi.fn().mockReturnValue(new Set()),
   } as unknown as Mocked<RecipeFileLoaderService>;
 
   const config = {
@@ -1729,5 +1731,107 @@ describe("FormDefinitionsService — service_status overrides (#1896)", () => {
 
       expect(serviceStatus.getStatus).not.toHaveBeenCalled();
     });
+  });
+});
+
+// With RECIPE_SOURCE=api_v2, api_v2's maintenance flag (#4035) arrives with
+// the installed recipes and counts as a form_disabled row (#4037).
+describe("FormDefinitionsService — a form api_v2 flags as under maintenance (#4037)", () => {
+  const PUBLIC_ENTRY = {
+    formId: "passport-renewal",
+    title: "Passport Renewal",
+    version: "1.0.0",
+    visibility: "public" as const,
+  };
+
+  function flagged(formIds: string[]) {
+    const mocks = makeMocks({ source: "api_v2" });
+    (mocks.fileLoader.findAll as Mock).mockReturnValue([PUBLIC_ENTRY]);
+    (mocks.fileLoader.findByFormId as Mock).mockReturnValue(MOCK_RECIPE);
+    (mocks.fileLoader.underMaintenance as Mock).mockReturnValue(
+      new Set(formIds),
+    );
+    return mocks;
+  }
+
+  const ROWS = [
+    undefined,
+    ServiceStatus.ENABLED,
+    ServiceStatus.DISABLED,
+    ServiceStatus.FORM_DISABLED,
+  ];
+
+  it.each(ROWS)(
+    "leaves it out of the public list and lists it as under maintenance, with a %s row",
+    async (row) => {
+      const { serviceStatus, service } = flagged(["passport-renewal"]);
+      serviceStatus.list.mockResolvedValue(
+        row ? [{ slug: "passport-renewal", status: row }] : [],
+      );
+
+      expect(await service.findAll()).toEqual([]);
+      expect(await service.findMaintenanceFormIds()).toEqual([
+        "passport-renewal",
+      ]);
+      expect(
+        await service.findClosedFormIds(new Date("2100-01-01T00:00:00Z")),
+      ).toEqual([]);
+    },
+  );
+
+  it.each(ROWS)(
+    "404s the public single-form read, with a %s row",
+    async (row) => {
+      const { serviceStatus, service } = flagged(["passport-renewal"]);
+      serviceStatus.getStatus.mockResolvedValue(row ?? null);
+
+      expect(
+        await service.getRecipe({ formId: "passport-renewal" }),
+      ).toBeNull();
+      await expect(
+        service.findByFormId({ formId: "passport-renewal" }),
+      ).rejects.toThrow(NotFoundException);
+    },
+  );
+
+  it("still resolves it for a reviewer", async () => {
+    const { service } = flagged(["passport-renewal"]);
+
+    expect(
+      await service.getRecipe({
+        formId: "passport-renewal",
+        bypassVisibility: true,
+      }),
+    ).toBe(MOCK_RECIPE);
+  });
+
+  it("still takes down a form that isn't flagged but whose row is form_disabled", async () => {
+    const { serviceStatus, service } = flagged([]);
+    serviceStatus.list.mockResolvedValue([
+      { slug: "passport-renewal", status: ServiceStatus.FORM_DISABLED },
+    ]);
+    serviceStatus.getStatus.mockResolvedValue(ServiceStatus.FORM_DISABLED);
+
+    expect(await service.findAll()).toEqual([]);
+    expect(await service.findMaintenanceFormIds()).toEqual([
+      "passport-renewal",
+    ]);
+    expect(await service.getRecipe({ formId: "passport-renewal" })).toBeNull();
+  });
+
+  it("changes nothing for a form that isn't flagged", async () => {
+    const { service } = flagged(["another-form"]);
+
+    expect(await service.findAll()).toEqual([
+      {
+        formId: "passport-renewal",
+        title: "Passport Renewal",
+        version: "1.0.0",
+      },
+    ]);
+    expect(await service.findMaintenanceFormIds()).toEqual([]);
+    expect(await service.getRecipe({ formId: "passport-renewal" })).toBe(
+      MOCK_RECIPE,
+    );
   });
 });

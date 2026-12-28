@@ -124,15 +124,35 @@ describe("design-system prose page template", () => {
     expect(html).not.toContain("Bring");
   });
 
+  // govbbmarkd's legacy sanitiser drops these before the preview's check sees them (#4296)
   it.each([
     "<script>alert(1)</script>",
     '<svg><set attributeName="href" to="javascript:alert(1)" /></svg>',
     '<img src="x" onerror="alert(1)">',
     "<style>body { display: none }</style>",
     '<iframe src="https://example.com"></iframe>',
-    '<form><input name="password"></form>',
-  ])("refuses executable or embedded HTML: %s", (body) => {
-    expect(() => prepareProsePage({ ...document, body })).toThrow("Site preview");
+  ])("drops executable or embedded HTML: %s", (body) => {
+    const { hast } = prepareProsePage({ ...document, body });
+
+    type Node = (typeof hast.children)[number];
+
+    const names = (nodes: Node[]): string[] =>
+      nodes.flatMap((node) =>
+        node.type === "element"
+          ? [node.tagName, ...Object.keys(node.properties), ...names(node.children)]
+          : [],
+      );
+
+    expect(names(hast.children)).not.toEqual(
+      expect.arrayContaining([expect.stringMatching(/^(script|style|svg|set|iframe|on.*)$/i)]),
+    );
+    expect(JSON.stringify(hast)).not.toContain("alert(1)");
+  });
+
+  it("still refuses a form input", () => {
+    expect(() =>
+      prepareProsePage({ ...document, body: '<form><input name="password"></form>' }),
+    ).toThrow("Site preview");
   });
 
   it("refuses unsafe source URLs and malformed display metadata", () => {

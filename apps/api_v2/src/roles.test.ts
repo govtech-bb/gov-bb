@@ -46,8 +46,8 @@ let services: ReturnType<typeof createTestServices>;
 
 beforeEach(async () => {
   ({ db, close } = await createTestDb());
-  // Fixtures are set up as AUTH_BYPASS would, so only the app under test
-  // holds an approver to the self-approval rule.
+  // Fixtures are set up with self-approval allowed, so only the app under
+  // test holds an approver to the self-approval rule.
   services = createTestServices(db, SELF_APPROVAL);
   // The cookie names the fixture; its roles come from the database.
   app = await createTestApp(db, { sessions: sessionsFor(FIXTURES) });
@@ -406,7 +406,22 @@ describe("GET /editor/me", () => {
       roles: ["reader", "editor"],
       permissions: ["content:read", "pages:edit", "collections:edit"],
       tourCompletedAt: null,
+      contentCopiedFrom: null,
     });
+  });
+
+  it("says where this environment's content is copied from", async () => {
+    const copy = await createTestApp(db, {
+      config: { ...TEST_HTTP_CONFIG, contentCopiedFrom: "prod" },
+    });
+    try {
+      const response = await requestAs(copy, TEST_EDITOR, {
+        url: "/editor/me",
+      });
+      expect(response.json()).toMatchObject({ contentCopiedFrom: "prod" });
+    } finally {
+      await copy.close();
+    }
   });
 });
 
@@ -602,6 +617,7 @@ describe("GET /editor/roles", () => {
         PERMISSIONS["pages:publish"],
         PERMISSIONS["categories:manage"],
         PERMISSIONS["collections:manage"],
+        PERMISSIONS["forms:maintain"],
       ],
       everyone: false,
     });

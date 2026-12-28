@@ -198,6 +198,10 @@ const baseSchema = z
     // gracefully to per-app URL tokens).
     PREVIEW_COOKIE_DOMAIN: z.string().optional(),
 
+    // Signs the geocode tokens (#3091). OPTIONAL on purpose: unset turns the
+    // token check off, so the API boots before the secret exists (#4485).
+    GEOCODE_TOKEN_SECRET: z.string().optional(),
+
     // Smoke submission (empty disables the processor-drop escape hatch, #1252)
     SMOKE_SUBMISSION_TOKEN: z.string().default(""),
 

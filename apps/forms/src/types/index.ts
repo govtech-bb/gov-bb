@@ -8,7 +8,6 @@ export type {
 export { formValuesSchema } from "./field-mapper.type";
 export type { FormMeta } from "./renderer.type.ts";
 export type {
-  FormValidation,
   FieldValidationProperties,
   FieldValidationErrors,
 } from "./validation.type.ts";

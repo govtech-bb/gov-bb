@@ -5,28 +5,28 @@ import { POLYCLINIC_CONTACTS } from "@govtech-bb/form-conditions";
  * shapes + names; the serving-catchment redirects, the programme codes and the
  * parish fallback map live here.
  *
- * The per-catchment MDA inboxes used to live here too. They are now rows in
- * `catchment_contact` (see `CatchmentContactService`), so an environment can
- * hold its own real addresses and rotating one needs no deploy. That does not
- * cover `CATCHMENT_CONTACT` below — a published citizen-facing contact line is
- * a different thing from a private notification inbox; see its own note.
+ * The per-catchment MDA notification inboxes used to live here, then moved to a
+ * `catchment_contact` table. That path is retired (#3967): no recipe routes an
+ * email to a catchment inbox any more, so this data now only drives the
+ * programme code and the `{polyclinic}` name. `CATCHMENT_CONTACT` below is
+ * unrelated — a published citizen-facing contact line, not a notification inbox.
  */
 
 /**
  * GeoJSON catchment → the polyclinic whose Environmental Health Department
  * actually serves it, for the catchments where those differ. Applied to the
- * **whole** resolution: the programme code, the MDA inbox, and the polyclinic
- * named in the `{polyclinic}` token on the confirmation page and in the
- * applicant email. A catchment absent from here serves itself.
+ * **whole** resolution: the programme code and the polyclinic named in the
+ * `{polyclinic}` token on the confirmation page and in the applicant email. A
+ * catchment absent from here serves itself.
  *
  * `Frederick Miller Polyclinic` has no Environmental Health Department of its
  * own; its area falls under St. Philip. It stays a real catchment in the
  * GeoJSON — that geometry is the true primary-care catchment and is reachable
  * by a coordinate hit (no parish maps to it) — but nothing routed by it should
  * ever name Frederick Miller. Redirecting here rather than dissolving the
- * polygon into St. Philip keeps the geography honest and keeps the name, the
- * code, and the inbox from drifting apart, which is exactly how the
- * confirmation page came to name a polyclinic the submission had not gone to.
+ * polygon into St. Philip keeps the geography honest and keeps the name and the
+ * code from drifting apart, which is exactly how the confirmation page came to
+ * name a polyclinic the submission had not gone to.
  *
  * Both the key and the value must name real GeoJSON catchments, and a value
  * must not itself be redirected (no chains) — `CatchmentRoutingService`
@@ -90,11 +90,10 @@ export const PARISH_DEFAULTS: Record<string, string> = {
  * `CATCHMENT_*` name because `CatchmentRoutingService` validates it at boot
  * alongside `CATCHMENT_SUFFIX` and against the same GeoJSON catchment names.
  *
- * Unlike the MDA inboxes this file gave up to `catchment_contact`, these are
- * the *published* phone/email a citizen is told to call, not a private
+ * These are the *published* phone/email a citizen is told to call, not a private
  * notification address, and they change on the Ministry's timescale rather than
  * an environment's — so they stay in code and rotating one is a deploy. If that
- * becomes the wrong trade they belong as columns on `catchment_contact`, read at
- * response time the way `resolveMdaEmail` already is — tracked in #2661.
+ * becomes the wrong trade they belong in a DB table read at response time —
+ * tracked in #2661.
  */
 export const CATCHMENT_CONTACT = POLYCLINIC_CONTACTS;

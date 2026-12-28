@@ -49,6 +49,17 @@ const visibleIn = (result: ConditionResult, field: ClientPrimitive) =>
   result.activeFieldsByInstance.get(field.stepId)?.[0]?.has(field.fieldId) ??
   false;
 
+// Read from the walk rather than judged on `getVisibleValues`: the API judges
+// each optionalIf at its field's turn, before later answers are dropped (#3999).
+export const isFieldOptional = (
+  field: ClientPrimitive,
+  formValues: Record<string, unknown>,
+  steps: ClientFormStep[],
+): boolean =>
+  evaluateConditions(steps, formValues)
+    .optionalFieldsByInstance.get(field.stepId)?.[0]
+    ?.has(field.fieldId) ?? false;
+
 export const isFieldVisible = (
   field: ClientPrimitive,
   formApi: AnyFormApi,

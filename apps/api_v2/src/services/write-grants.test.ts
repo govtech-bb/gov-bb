@@ -3,6 +3,7 @@ import { ok } from "../modules/result";
 import { grantFor, TEST_EMPLOYEE } from "../test-db";
 import type { CategoryRecords } from "./category-editing";
 import type { CollectionStore } from "./collection-editing";
+import type { FormMaintenanceRecords } from "./form-maintenance";
 import type { PageRecords } from "./page-editing";
 import type { PeopleRecords } from "./people";
 
@@ -14,6 +15,7 @@ describe("a write transaction", () => {
       categories: CategoryRecords,
       collections: CollectionStore,
       people: PeopleRecords,
+      forms: FormMaintenanceRecords,
     ) => {
       const nothing = async () => ok(undefined);
 
@@ -47,6 +49,12 @@ describe("a write transaction", () => {
         grantFor(TEST_EMPLOYEE, "people:read"),
         nothing,
       );
+      await forms.setUnderMaintenance(
+        // @ts-expect-error: a page grant doesn't change a form's maintenance flag.
+        grantFor(TEST_EMPLOYEE, "pages:publish"),
+        "a-form",
+        true,
+      );
       await pages.atomically(grantFor(TEST_EMPLOYEE, "pages:publish"), nothing);
       await people.atomically(
         grantFor(TEST_EMPLOYEE, "people:manage"),
@@ -59,6 +67,11 @@ describe("a write transaction", () => {
       await collections.atomically(
         grantFor(TEST_EMPLOYEE, "collections:manage"),
         nothing,
+      );
+      await forms.setUnderMaintenance(
+        grantFor(TEST_EMPLOYEE, "forms:maintain"),
+        "a-form",
+        true,
       );
     };
 

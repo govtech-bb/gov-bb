@@ -4,6 +4,10 @@ import type { Handlers } from "mdast-util-to-hast";
 import { unified } from "unified";
 import remarkRehype from "remark-rehype";
 import rehypeRaw from "rehype-raw";
+import rehypeSanitize, {
+  defaultSchema,
+  type Options as Schema,
+} from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
 import rehypeAutolinkHeadings from "rehype-autolink-headings";
 import {
@@ -19,9 +23,9 @@ import componentDirectives from "#govbbmarkd/plugins/component-directives";
 import contentUrls from "#govbbmarkd/plugins/content-urls";
 import tableScopes from "#govbbmarkd/plugins/table-scopes";
 
-/** @deprecated Raw HTML passthrough is only for existing trusted pages; omit this option for escaped HTML. */
+/** @deprecated Raw HTML passthrough is only for existing pages; omit this option for escaped HTML. */
 export interface LegacyMarkdownHtml {
-  /** @deprecated Preserves legacy HTML, including attributes; this is not sanitization. */
+  /** @deprecated Preserves legacy HTML that the legacy HTML schema allows; anything else is removed. */
   readonly html: "legacy";
 }
 
@@ -54,11 +58,100 @@ function escapeHtml() {
   };
 }
 
-function markdownCompiler(html: "escape" | "legacy", handlers?: Handlers) {
+/**
+ * What `legacy` keeps of raw HTML (#4296). After rehype-raw, component output
+ * and authored HTML look the same, so this allows every element and attribute
+ * the components compile to, and the legacy tags pages still use. It runs
+ * before the plugins that add ids, classes and ARIA of their own. `label`,
+ * `summary` and `title` are allowed on every element by the default schema.
+ */
+const legacyHtmlSchema: Schema = {
+  ...defaultSchema,
+  // Ids stay as authored, as before: footnotes, the outline and in-page links
+  // depend on them. Prefixing them is GitHub's guard against DOM clobbering,
+  // and #3609's `escape` is the real fix. `name` is still prefixed, because a
+  // named `img` can override `document` properties.
+  clobber: ["name"],
+  tagNames: [
+    ...(defaultSchema.tagNames ?? []),
+    // Components
+    "buttons",
+    "contact-record",
+    "link-button",
+    "notice",
+    "show-hide",
+    "summary-item",
+    "summary-list",
+    // Legacy HTML
+    "contact",
+    "contacts",
+    "highlight",
+    "highlights",
+    "muted",
+  ],
+  attributes: {
+    ...defaultSchema.attributes,
+    a: [
+      ...(defaultSchema.attributes?.a ?? []),
+      "dataStartLink",
+      "dataFormId",
+      "variant",
+    ],
+    // A legacy contact draws its `tel` as a link
+    contact: ["number", ["tel", /^tel:/i], "emergency"],
+    "contact-record": ["collection", "record", "fields"],
+    "link-button": ["href", "variant"],
+    muted: ["caption"],
+    "summary-item": ["dataSummaryKey"],
+    table: [
+      ...(defaultSchema.attributes?.table ?? []),
+      "dataCaption",
+      "dataRowHeaders",
+      "dataNumericColumns",
+    ],
+  },
+  // `href` and `src` are left to contentUrls, which blanks unsafe ones as it
+  // always has.
+  protocols: {
+    cite: defaultSchema.protocols?.cite ?? [],
+    longDesc: defaultSchema.protocols?.longDesc ?? [],
+  },
+  strip: [...(defaultSchema.strip ?? []), "style"],
+};
+
+/** The editor's legacy preview marks the elements its own renderers replace. */
+const legacyPreviewSchema: Schema = {
+  ...legacyHtmlSchema,
+  attributes: {
+    ...legacyHtmlSchema.attributes,
+    "*": [
+      ...(legacyHtmlSchema.attributes?.["*"] ?? []),
+      "dataGovbbmarkdRenderer",
+    ],
+  },
+};
+
+function markdownCompiler(
+  html: "escape" | "legacy",
+  handlers?: Handlers,
+  sanitize = true,
+) {
   return unified()
     .use(componentDirectives, handlers)
     .use(remarkRehype, { allowDangerousHtml: true, handlers })
-    .use(html === "legacy" ? rehypeRaw : escapeHtml)
+    .use(
+      html === "escape"
+        ? [escapeHtml]
+        : sanitize
+          ? [
+              rehypeRaw,
+              [
+                rehypeSanitize,
+                handlers ? legacyPreviewSchema : legacyHtmlSchema,
+              ],
+            ]
+          : [rehypeRaw],
+    )
     .use(contentUrls)
     .use(tableScopes)
     .use(rehypeSlug)
@@ -89,6 +182,19 @@ export function compileMarkdownTree(
       ? legacyCompiler
       : escapedCompiler;
   return compiler.runSync(root);
+}
+
+/**
+ * @internal Test only: `legacy` without the sanitiser, so a test can prove the
+ * sanitiser changes no page (#4296). Never render this tree.
+ */
+export function compileUnsanitizedLegacyMarkdown(
+  source: string,
+  options: MarkdownParseOptions = {},
+): HtmlRoot {
+  return markdownCompiler("legacy", undefined, false).runSync(
+    parseContentMarkdown(source, options).root,
+  );
 }
 
 /** Compiles validated Markdown without loading React, resolving references, or changing source bytes. */

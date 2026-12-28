@@ -126,7 +126,8 @@ export type SitePageSummary = z.infer<typeof SitePageSummary>;
 /**
  * Where a pending revision stands: an editor submits a `draft`, and an
  * approver rejects or publishes a `submitted` one (#3199). Taking the page
- * out of public view while it waits closes it as `discarded` (#3203).
+ * out of public view while it waits closes it as `discarded` (#3203), and so
+ * does its submitter or a contributor taking it back (#4160).
  */
 export const REVISION_STATUSES = [
   "draft",
@@ -171,7 +172,10 @@ export const PendingRevision = z.object({
   decided_by: z
     .string()
     .nullable()
-    .describe("The user id of the approver who rejected or published it."),
+    .describe(
+      "The user id of the approver who rejected or published it, or of " +
+        "whoever discarded it.",
+    ),
   decided_at: z.iso.datetime().nullable(),
   comment: z.string().nullable().describe("Why the approver rejected it."),
   created_at: z.iso.datetime(),
@@ -198,6 +202,23 @@ export const FieldChange = z.object({
 /** One field a revision changes. */
 export type FieldChange = z.infer<typeof FieldChange>;
 
+/**
+ * The site's preview token, for an editor to build a page's review link
+ * (#4335). Only an editor's read of an open (`draft` or `submitted`) change
+ * carries it, and only when the site has one.
+ */
+const PreviewToken = z
+  .string()
+  .optional()
+  .describe(
+    "The site's preview token, for the page's review link: its live url " +
+      "with `?preview=<token>`. Present only while the change is a draft or " +
+      "waits for review, and the site has a preview token. It is the one " +
+      "token the whole site shares: anyone holding it can see every " +
+      "preview page and form, and every open change. Share it only with " +
+      "the reviewer.",
+  );
+
 /** A pending revision, with what it changes against the live page. */
 export const RevisionView = PendingRevision.extend({
   version: EditVersion,
@@ -207,6 +228,7 @@ export const RevisionView = PendingRevision.extend({
       "The fields whose proposed value differs from the live page's, in " +
         "field order. Empty when the revision matches the live page.",
     ),
+  preview_token: PreviewToken,
 });
 
 /** A pending revision, with what it changes. */
@@ -243,6 +265,7 @@ export const EditorPage = PageDocument.extend({
         .string()
         .nullable()
         .describe("Why an approver rejected it; null unless rejected."),
+      preview_token: PreviewToken,
     })
     .nullable()
     .describe(
@@ -535,6 +558,15 @@ export class RevisionStateConflict extends Error {
     message: string,
   ) {
     super(message);
+  }
+}
+
+/** An editor tried to discard a revision they neither changed nor submitted (#4160). */
+export class NotRevisionAuthor extends Error {
+  /** Stable protocol-projection discriminator. */
+  readonly _tag = "NotRevisionAuthor" as const;
+  constructor() {
+    super("You can only discard a change you made or submitted.");
   }
 }
 

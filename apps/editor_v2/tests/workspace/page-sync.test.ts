@@ -133,6 +133,70 @@ describe("saving a page", () => {
     },
   );
 
+  it("refuses a changed body it couldn't open again, such as a highlight with no title, even as a draft", () => {
+    const original = { ...page, visibility: "draft" as const };
+    const untitled = "::::highlights\n:::highlight{title}\nBring ID.\n:::\n::::";
+
+    const prepared = preparePageSave(
+      { page: original, markdown: pageToMarkdown(original, []) },
+      pageToMarkdown({ ...original, body_markdown: untitled }, []),
+      [],
+    );
+
+    expect(prepared).toMatchObject({
+      ok: false,
+      outcome: {
+        kind: "invalid",
+        errors: [
+          {
+            field: "body_markdown",
+            message: expect.stringMatching(/^Line 8, column 1: .*needs a title/),
+          },
+        ],
+      },
+    });
+
+    // An unchanged body is the server's to judge, as before
+    const kept = { ...original, body_markdown: untitled };
+    expect(
+      preparePageSave(
+        { page: kept, markdown: pageToMarkdown(kept, []) },
+        pageToMarkdown(kept, []),
+        [],
+      ).ok,
+    ).toBe(true);
+  });
+
+  it("refuses a changed body holding HTML on the line that holds it, but saves an unchanged legacy body", () => {
+    const withHtml = "First line\n\nSecond line<br>";
+
+    expect(
+      preparePageSave(base, pageToMarkdown({ ...page, body_markdown: withHtml }, []), []),
+    ).toEqual({
+      ok: false,
+      outcome: {
+        kind: "invalid",
+        errors: [
+          {
+            field: "body_markdown",
+            message:
+              "Line 8, column 12: GovBB Markdown: Markdown can't contain HTML. Use a block instead.",
+          },
+        ],
+      },
+    });
+
+    // The editor leaves an unchanged legacy body to the API, which keeps a draft saveable
+    const legacy = { ...page, body_markdown: withHtml };
+    expect(
+      preparePageSave(
+        { page: legacy, markdown: pageToMarkdown(legacy, []) },
+        pageToMarkdown({ ...legacy, title: "Renamed" }, []),
+        [],
+      ).ok,
+    ).toBe(true);
+  });
+
   it("saves real body edits, shares undo with details, and keeps that body on later detail saves", async () => {
     const original = { ...page, body_markdown: "\nFirst line  \nSecond line\n\n" };
     let base = { page: original, markdown: pageToMarkdown(original, []) };
@@ -192,7 +256,7 @@ describe("saving a page", () => {
       await Promise.resolve();
       editor.dispatchCommand(REDO_COMMAND, undefined);
       await Promise.resolve();
-      const body = "First line<br>Second line\n\nNew instructions";
+      const body = "First line\\\nSecond line\n\nNew instructions";
       expect(await save()).toMatchObject({ title: "Renamed", body_markdown: body });
 
       editor.update(() => $setPageMetadata({ description: "Changed later" }), { discrete: true });

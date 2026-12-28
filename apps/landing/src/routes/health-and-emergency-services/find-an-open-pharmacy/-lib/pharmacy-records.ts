@@ -21,6 +21,8 @@ import { CollectionRecords } from '@/lib/api-v2-collections'
 import type { RecordValue } from '@/lib/api-v2-collections'
 import { apiV2Base, landingToken } from '@/lib/api-v2-page'
 import { readPublic } from '@/lib/api-v2-reader'
+import { readSource } from '@/lib/tool-source'
+import type { Sourced } from '@/lib/tool-source'
 import {
   PARISHES,
   PHARMACIES,
@@ -214,13 +216,13 @@ const IN_CODE: PharmacyList = {
   lastUpdated: PHARMACIES_LAST_UPDATED,
 }
 
-/** The pharmacies from api_v2, or the in-code list (see the top of this file). */
+/** The pharmacies from api_v2, or the in-code list (see the top of this file), with the read's source. */
 export async function resolvePharmacies(
   base: string | null,
   fetchImpl: typeof fetch = fetch,
   landingToken?: string,
-): Promise<PharmacyList> {
-  if (!base) return IN_CODE
+): Promise<Sourced<PharmacyList>> {
+  if (!base) return { data: IN_CODE, source: 'static' }
   const path = `/collections/${PHARMACIES_COLLECTION}/records`
   const result = await readPublic(
     base,
@@ -229,7 +231,8 @@ export async function resolvePharmacies(
     fetchImpl,
     landingToken,
   )
-  if (result.kind === 'ok') return pharmacyList(result.value.records)
+  if (result.kind === 'ok')
+    return { data: pharmacyList(result.value.records), source: 'api_v2' }
   if (result.reason === 'not_found')
     console.warn(
       JSON.stringify({
@@ -238,7 +241,7 @@ export async function resolvePharmacies(
         url: path,
       }),
     )
-  return IN_CODE
+  return { data: IN_CODE, source: readSource(result) }
 }
 
 /** Server function: `resolvePharmacies` against the configured api_v2. */

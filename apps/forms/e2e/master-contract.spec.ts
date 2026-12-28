@@ -12,6 +12,7 @@
  */
 import { test, expect } from "./helpers/api-mock";
 import { FormPage } from "./helpers/form-page";
+import { expectSubmissionReference } from "./helpers/smoke";
 import { TEST_PNG, TEST_PNG_2, TEST_PNG_3 } from "./helpers/test-data";
 
 test.describe("Master Contract — Happy Path", () => {
@@ -256,8 +257,10 @@ test.describe("Master Contract — Happy Path", () => {
     await form.clickSubmit();
     await form.waitForStep("submission-confirmation");
 
-    // Confirmation page should contain the reference number from the mock
-    await expect(page.getByText("TEST-REF-001")).toBeVisible();
+    // Confirmation page shows the reference from the mock. Read it from the
+    // on-screen reference list, not page-wide: the printed copy of the answers
+    // repeats the Submission ID and would trip strict mode (#3861).
+    await expectSubmissionReference(page, "Submission ID", "TEST-REF-001");
   });
 
   // ─── Back Navigation ────────────────────────────────────────────────────────

@@ -24,6 +24,7 @@ const ALLOWED = {
   "collections:edit": ["editor"],
   "collections:manage": ["approver", "admin"],
   "categories:manage": ["approver"],
+  "forms:maintain": ["approver"],
   "people:read": ["admin"],
   "people:manage": ["admin"],
 } as const satisfies Record<Permission, readonly Role[]>;
@@ -79,6 +80,7 @@ describe("the permissions table", () => {
       "pages:publish",
       "collections:manage",
       "categories:manage",
+      "forms:maintain",
       "people:read",
       "people:manage",
     ]);
@@ -106,6 +108,7 @@ describe("the permissions table", () => {
           "publish or reject a change",
           "add, change, move and delete categories",
           "create a collection",
+          "take a form down for maintenance and bring it back",
         ],
         everyone: false,
       },

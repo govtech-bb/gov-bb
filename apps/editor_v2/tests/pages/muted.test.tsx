@@ -60,14 +60,22 @@ test("muting is a colour in the selection toolbar, which takes it off again", as
   expect(colour("Default").getAttribute("aria-checked")).toBe("true");
   await act(async () => colour("Muted").click());
   expect(body(editor)).toBe(
-    "<muted>Fees for a licence</muted>\n\n<muted caption>Small print</muted>\n",
+    ":::muted\nFees for a licence\n:::\n\n:::muted{caption}\nSmall print\n:::\n",
   );
 
   await selectWords("Small print");
   await act(async () => colourMenu()!.click());
   expect(colour("Muted").getAttribute("aria-checked")).toBe("true");
   await act(async () => colour("Default").click());
-  expect(body(editor)).toBe("<muted>Fees for a licence</muted>\n\nSmall print\n");
+  expect(body(editor)).toBe(":::muted\nFees for a licence\n:::\n\nSmall print\n");
+});
+
+test("muted text written as a directive opens as muted text, and keeps its caption", async () => {
+  const editor = await renderPageEditor(
+    ":::muted{caption}\nSmall print\n:::\n\n:::muted\nKeep trying.\n:::\n",
+  );
+
+  expect(blocks(editor)).toEqual(["muted caption: Small print", "muted: Keep trying."]);
 });
 
 test("only a page's own paragraphs take a colour, as only they are muted on landing", async () => {

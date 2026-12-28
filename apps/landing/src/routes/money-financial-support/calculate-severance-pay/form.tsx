@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { getSeveranceRates } from './-lib/rates'
 import { SeveranceCalculator } from './-ui/SeveranceCalculator'
 import { gateOnContentUrl } from '@/lib/content-gate'
+import { toolHeaders } from '@/lib/tool-source'
 import { pageHead } from '../../../lib/page-head'
 
 const CONTENT_URL = 'money-financial-support/calculate-severance-pay'
@@ -22,9 +23,11 @@ export const Route = createFileRoute(
     ),
   // The rates, read on every load so an edit in editor_v2 needs no deploy.
   loader: () => getSeveranceRates(),
+  headers: ({ match, loaderData }) =>
+    toolHeaders(match.context.contentSource, loaderData?.source),
   component: SeveranceCalculatorPage,
 })
 
 function SeveranceCalculatorPage() {
-  return <SeveranceCalculator rates={Route.useLoaderData()} />
+  return <SeveranceCalculator rates={Route.useLoaderData().data} />
 }

@@ -20,7 +20,9 @@ There are 2 ways to complete the form. You can:
 
 1. #### Complete the online form
 
-   <a data-start-link href="/work-employment/register-for-community-sports-training-programme/start">Register now</a>
+   :::action{target="form" href="/work-employment/register-for-community-sports-training-programme/start"}
+   Register now
+   :::
 
 2. #### Collect a paper form
 

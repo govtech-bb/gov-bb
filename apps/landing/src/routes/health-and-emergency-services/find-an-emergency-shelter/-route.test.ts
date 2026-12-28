@@ -50,14 +50,26 @@ describe('the shelter loaders', () => {
     vi.stubEnv('VITE_API_V2_URL', 'http://api.example')
     getShelters.mockRejectedValue(new Error('offline'))
     getShelterGuidance.mockRejectedValue(new Error('offline'))
-    expect(await load(find)).toBe(EMERGENCY_SHELTERS)
-    expect(await load(guidance)).toBe(IN_CODE_GUIDANCE)
+    expect(await load(find)).toEqual({
+      data: EMERGENCY_SHELTERS,
+      source: 'static-fallback',
+    })
+    expect(await load(guidance)).toEqual({
+      data: IN_CODE_GUIDANCE,
+      source: 'static-fallback',
+    })
   })
 
   it('use the in-code data, with no server fn call, when api_v2 is not configured', async () => {
     vi.stubEnv('VITE_API_V2_URL', '')
-    expect(await load(find)).toBe(EMERGENCY_SHELTERS)
-    expect(await load(guidance)).toBe(IN_CODE_GUIDANCE)
+    expect(await load(find)).toEqual({
+      data: EMERGENCY_SHELTERS,
+      source: 'static',
+    })
+    expect(await load(guidance)).toEqual({
+      data: IN_CODE_GUIDANCE,
+      source: 'static',
+    })
     expect(getShelters).not.toHaveBeenCalled()
     expect(getShelterGuidance).not.toHaveBeenCalled()
   })

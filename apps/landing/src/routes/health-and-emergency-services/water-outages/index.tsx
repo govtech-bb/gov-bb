@@ -4,6 +4,7 @@ import {
   useRouterState,
 } from '@tanstack/react-router'
 import { gateOnContentUrl } from '@/lib/content-gate'
+import { toolHeaders } from '@/lib/tool-source'
 import { pageHead } from '../../../lib/page-head'
 import { META } from './-meta'
 import { findParish } from './-lib/parishes'
@@ -21,6 +22,8 @@ export const Route = createFileRoute(
   }),
   beforeLoad: ({ context }) => gateOnContentUrl(META.url, context),
   loader: () => getWaterOutages(),
+  // The page's api_v2 record, read by the gate: the feed stays on api v1 (ADR 0140).
+  headers: ({ match }) => toolHeaders(match.context.contentSource),
   head: ({ match }) =>
     pageHead(META.title, META.description, {
       noindex: match.context.serviceLevel !== 'public',

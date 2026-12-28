@@ -665,7 +665,8 @@ try {
     await reset(
       'Outside list\n\n1. First route\n\n   <a data-start-link href="/first">Other start</a>\n\n2. Second route\n\n   <a data-start-link href="/second">Start now</a>',
     );
-    const nestedStart = body.locator('ol > li:nth-child(2) [data-page-component="start"]');
+    // An HTML marker with an address opens as the action form (#4150)
+    const nestedStart = body.locator('ol > li:nth-child(2) [data-page-component="action"]');
     await body.getByText(caret, { exact: true }).click();
     await nestedStart.click();
     await button("Change destination").click();
@@ -677,7 +678,7 @@ try {
     assert.equal(await nestedStart.getAttribute("data-destination"), "/edited");
     assert.equal(
       await body
-        .locator('ol > li:first-child [data-page-component="start"]')
+        .locator('ol > li:first-child [data-page-component="action"]')
         .getAttribute("data-destination"),
       "/first",
     );
@@ -685,7 +686,7 @@ try {
     await page.keyboard.press("End");
     await page.keyboard.type(" online");
     const edited = await markdown();
-    assert.match(edited, /<a data-start-link href="\/edited">Start now online<\/a>/);
+    assert.match(edited, /:::action\{target="form" href="\/edited"\}\n\s*Start now online\n\s*:::/);
     await page
       .locator("[data-document-bar]:visible")
       .getByText("Unsaved changes", { exact: true })
@@ -698,13 +699,13 @@ try {
   }
 
   await reset('<a data-start-link href="/apply">Start now</a>');
-  const startButton = body.locator('[data-page-component="start"]');
+  const startButton = body.locator('[data-page-component="action"]');
   const plainStart = await markdown();
   await startButton.selectText();
   await page.keyboard.press("ControlOrMeta+b");
   await startButton.locator("strong").waitFor();
   const formattedStart = await markdown();
-  assert.match(formattedStart, /<strong>Start now<\/strong>/);
+  assert.match(formattedStart, /:::action\{target="form" href="\/apply"\}\n\*\*Start now\*\*\n:::/);
   await button("Undo").click();
   assert.equal(await startButton.locator("strong").count(), 0);
   assert.equal(await markdown(), plainStart);

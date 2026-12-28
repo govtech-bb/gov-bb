@@ -156,7 +156,7 @@ test.each([
           type: "list",
           ordered: false,
         });
-        expect(encoded).toContain('<a data-start-link href="/apply">Start now</a>');
+        expect(encoded).toContain(':::action{target="form" href="/apply"}');
       }
 
       const reopened = page(encoded);

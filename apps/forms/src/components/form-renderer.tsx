@@ -35,6 +35,7 @@ import {
   stepPassesValidation,
 } from "@forms/lib";
 import { trackEvent } from "../lib/analytics";
+import { EXIT_SURVEY_FORM_ID } from "../lib/start-journey";
 import { formCategory } from "../lib/form-category";
 import {
   confirmationOutcome,
@@ -57,11 +58,14 @@ import {
   resolveStepTitle,
 } from "@govtech-bb/form-conditions";
 
-// The feedback form citizens are sent to from a confirmation page, and its
-// first step. A root-relative path (not the absolute sandbox URL) so the link
-// resolves to whichever environment is serving the form — sandbox, prod, or
-// local. The originating form id is appended as `?source=` at render time.
-const EXIT_SURVEY_FORM_ID = "exit-survey";
+// The first step of the feedback form (EXIT_SURVEY_FORM_ID) citizens are sent
+// to from a confirmation page. A root-relative path (not the absolute sandbox
+// URL) so the link resolves to whichever environment is serving the form —
+// sandbox, prod, or local. The originating form id is appended as `?source=`
+// at render time.
+// Keep this name, though the step now asks about satisfaction: the Mission 6
+// feed and links people already have depend on it (#4459). See
+// exit-survey.spec.ts in the API.
 const EXIT_SURVEY_FIRST_STEP = "difficulty-rating";
 
 /** Stable empty map for steps with no `conditionalLabel` fields (#2521), so
@@ -491,14 +495,34 @@ function ActiveStep({
   // steps / first instances (renders exactly as before).
   const instanceMarker = getInstanceMarker(currentStep);
 
-  // Resolve the validators for a field. Pre-built validators live in
-  // formMeta.validationProperties (keyed by field id), but repeat-instance
-  // fields (`step~N_*`) are created after buildValidation runs, so they have no
-  // entry. Fall back to building them from the field's own `validations` so
-  // every repeat instance is validated like the first. (See #432.)
-  const resolveValidators = (field: ClientPrimitive) =>
-    formMeta.validationProperties[field.id] ??
-    buildFieldValidationProperties(field);
+  // Validators are built here, not in buildForm, so they read the live step
+  // list: "Add another" replaces formMeta.steps, and a repeat instance
+  // (`step~N_*`, #432) only exists after that. optionalIf is judged against it
+  // (#3999).
+  const liveSteps = React.useRef(formMeta.steps);
+  liveSteps.current = formMeta.steps;
+  // formMeta is the cache key: a refetched contract may change the rules.
+  // Within it, each field's validators are rebuilt when its resolved label
+  // changes: a date field's default messages ("Enter <label>") read the label,
+  // and conditionalLabel can change it on a later answer.
+  const validatorsById = React.useMemo(
+    () =>
+      new Map<
+        string,
+        { label: string; validators: FieldValidationProperties }
+      >(),
+    [formMeta],
+  );
+  const resolveValidators = (field: ClientPrimitive) => {
+    const cached = validatorsById.get(field.id);
+    if (cached?.label === field.label) return cached.validators;
+    const validators = buildFieldValidationProperties(
+      field,
+      () => liveSteps.current,
+    );
+    validatorsById.set(field.id, { label: field.label, validators });
+    return validators;
+  };
 
   const handlePrevious = () => {
     const prevStep = visibleSteps[stepIndex - 1];
@@ -568,6 +592,7 @@ function ActiveStep({
         collectStepErrorCodes(
           failedFields,
           form.state.values as Record<string, unknown>,
+          formMeta.steps,
         ),
       ),
     );
@@ -680,9 +705,18 @@ function ActiveStep({
       );
       if (failedFields.length > 0) trackStepValidationError(failedFields);
     }
-    // handleSubmit resolves even when validation fails, so only advance when the
-    // form is valid — otherwise the user would be moved past their own errors.
-    if (form.state.isValid) {
+    // handleSubmit resolves even when validation fails, so only advance when
+    // the attempt reached the API: otherwise the user would be moved past
+    // their own errors. Don't judge by isValid: a box unticked while the
+    // request was pending fails its own rule, but the API already accepted
+    // the ticked answer (#4423). After a 422, onSubmit puts the API's message
+    // on a field (onServer) and returns the applicant to its step itself.
+    if (
+      form.state.isSubmitted &&
+      !Object.values(form.state.fieldMeta).some(
+        (meta) => meta?.errorMap?.onServer !== undefined,
+      )
+    ) {
       completeAndContinue(currentStep.stepId);
     }
   };
@@ -867,7 +901,12 @@ function ActiveStep({
           )}
 
           {currentStep.stepId === "declaration" && (
-            <ApplicantNameDisplay form={form} />
+            <ApplicantNameDisplay
+              form={form}
+              steps={formMeta.steps}
+              declarantName={currentStep.declarantName}
+              declarantLabel={currentStep.declarantLabel}
+            />
           )}
 
           {fieldGroups.map((group) => {

@@ -32,8 +32,9 @@ export class UnsupportedPageContent extends Error {
   }
 }
 
-export function pageConversion(definition: PageEditorDefinition): PageConversion {
+export function pageConversion(definition: PageEditorDefinition, exact = false): PageConversion {
   return {
+    exact,
     $import(node) {
       const handler = definition.pageHandlers.find((item) => item.accepts(node));
 

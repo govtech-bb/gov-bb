@@ -82,6 +82,23 @@ describe("checkOverrideKeys", () => {
     expect(checkOverrideKeys(recipe)).toEqual([]);
   });
 
+  it("accepts includeOther on a shared select (#3949)", () => {
+    const recipe = {
+      steps: [
+        {
+          stepId: "your-education",
+          elements: [
+            {
+              ref: "components/primary-school",
+              overrides: { label: "Primary school", includeOther: true },
+            },
+          ],
+        },
+      ],
+    };
+    expect(checkOverrideKeys(recipe)).toEqual([]);
+  });
+
   it("tolerates malformed shapes without throwing", () => {
     for (const recipe of [
       null,

@@ -6,7 +6,9 @@
 sitemap and search; see "Accepted gaps"; amended 2026-10-30 — page
 visibility is set in api_v2 in any environment whose landing reads it, see
 "After cutover"; the form column is unchanged; amended 2026-11-16 — the
-server function enforces the page-row freeze too, see "After cutover")
+server function enforces the page-row freeze too, see "After cutover";
+amended 2026-12-09 — api_v2's form maintenance flag counts as a
+`form_disabled` row, see "Form maintenance in api_v2")
 **Related:** [#1650](https://github.com/govtech-bb/gov-bb/issues/1650) (epic:
 feature-flagging on `service_status`), [#1896](https://github.com/govtech-bb/gov-bb/issues/1896)
 (forms API gate), [#1897](https://github.com/govtech-bb/gov-bb/issues/1897)
@@ -170,3 +172,28 @@ Consequences:
 - api v1's `GET /services` reads api_v2's catalog where `API_V2_URL` is set
   ([#3249](https://github.com/govtech-bb/gov-bb/issues/3249)): it lists
   api_v2's visibility and ignores `service_status` there.
+
+## Form maintenance in api_v2 (amended 2026-12-09)
+
+[#4035](https://github.com/govtech-bb/gov-bb/issues/4035) gives each form in
+api_v2 an `under_maintenance` flag. Where api v1 reads its recipes from api_v2
+(`RECIPE_SOURCE=api_v2`), it takes the flags from the same read and installs
+them with the recipes ([#4037](https://github.com/govtech-bb/gov-bb/issues/4037)).
+A flagged form counts as a `form_disabled` row, whatever its own row says: it
+leaves the public list, joins the maintenance list and 404s for the public. A
+`form_disabled` row still takes a form down, so while both exist a form is down
+if either says so, and nothing reopens by accident. Landing needs no change:
+`/form-definitions` and `/form-definitions/maintenance` already carry the
+result. With `RECIPE_SOURCE=files` or `shadow`, api v1 applies no flag.
+
+`service_status` keeps the form column until
+[#3470](https://github.com/govtech-bb/gov-bb/issues/3470) retires it, after
+[#4039](https://github.com/govtech-bb/gov-bb/issues/4039) has carried each
+environment's `form_disabled` rows into the flag.
+
+Rejected:
+
+- api v1 asks api_v2 for a form's flag on each request: a cross-service call on
+  every form read, where the recipe read already runs once a minute.
+- The flag clears a `form_disabled` row: a form would reopen when an editor
+  clears the flag while its row still says it is down.

@@ -2,8 +2,8 @@ import { useId, useState } from 'react'
 import { Autocomplete } from '@govtech-bb/react'
 import type { ViewLevel } from '../lib/frontmatter'
 import type { ApiV2SearchDocument } from '../lib/api-v2-site'
+import type { SearchSource } from '../lib/analytics'
 import { useServiceSearch } from './useServiceSearch'
-import type { SearchSource } from './useServiceSearch'
 
 interface ServiceSearchProps {
   source: Exclude<SearchSource, 'home'>
@@ -12,8 +12,8 @@ interface ServiceSearchProps {
   defaultValue?: string
   /** api_v2's search documents the page already has: a start, refreshed on edits. */
   documents?: readonly ApiV2SearchDocument[]
-  /** Reads api_v2's search documents. */
-  loadDocuments?: () => Promise<readonly ApiV2SearchDocument[]>
+  /** Reads api_v2's search documents: null when api_v2 can't give them. */
+  loadDocuments?: () => Promise<readonly ApiV2SearchDocument[] | null>
 }
 
 export function ServiceSearch({

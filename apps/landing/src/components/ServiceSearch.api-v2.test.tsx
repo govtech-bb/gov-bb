@@ -22,16 +22,18 @@ const ZEBRA: ApiV2SearchDocument = {
 const NONE: readonly ApiV2SearchDocument[] = []
 
 /** Renders the search with `lists` loaded in turn, one per edit. */
-function renderWith(...lists: Array<readonly ApiV2SearchDocument[]>) {
+function renderWith(...lists: Array<readonly ApiV2SearchDocument[] | null>) {
   return renderGiven(undefined, ...lists)
 }
 
 /** As `renderWith`, starting from `documents` as a page's loader gives them. */
 function renderGiven(
   documents: readonly ApiV2SearchDocument[] | undefined,
-  ...lists: Array<readonly ApiV2SearchDocument[]>
+  ...lists: Array<readonly ApiV2SearchDocument[] | null>
 ) {
-  const loadDocuments = vi.fn(async () => lists.shift() ?? NONE)
+  const loadDocuments = vi.fn(async () =>
+    lists.length > 0 ? lists.shift()! : NONE,
+  )
   render(
     <ServiceSearch
       source="services"
@@ -67,6 +69,18 @@ describe('ServiceSearch with api_v2 documents', () => {
 
     type('zebra')
     await screen.findByRole('option', { name: ZEBRA.title })
+  })
+
+  // #4337: no suggestions from the static pages alone while api_v2 is down.
+  it('suggests nothing, not even a static page, while api_v2 cannot give its documents', async () => {
+    const STATIC = 'Get a copy of a birth certificate'
+    const type = renderGiven([ZEBRA], null, [ZEBRA])
+    type('get a copy of a bir')
+    expect(screen.queryByRole('option', { name: STATIC })).not.toBeNull()
+    await vi.waitFor(() => expect(screen.queryAllByRole('option')).toEqual([]))
+
+    type('get a copy of a birt')
+    await screen.findByRole('option', { name: STATIC })
   })
 
   it('treats given documents as a start, replaced once a load drops a page', async () => {

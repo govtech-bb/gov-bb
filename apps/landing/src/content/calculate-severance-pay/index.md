@@ -26,7 +26,9 @@ You can use this tool if:
 
 You will answer a short set of questions about why you were sent home, when you worked for the employer, and your usual gross pay. We then estimate how much you may be owed.
 
-<a data-start-link href="/money-financial-support/calculate-severance-pay/start">Start your estimate now</a>
+:::action{target="form" href="/money-financial-support/calculate-severance-pay/start"}
+Start your estimate now
+:::
 
 ## Do not wait too long
 

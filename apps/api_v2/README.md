@@ -20,7 +20,18 @@ Use `http://localhost:3000` for the editor and set its public `VITE_API_ORIGIN` 
 
 Generate `BETTER_AUTH_SECRET` with `openssl rand -base64 32` and keep it stable. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from the OAuth client, and `GOOGLE_ALLOWED_DOMAINS` to the Workspace domains whose accounts may sign in (`govtech.bb`). The provider requests only `openid`, `email` and `profile`. Missing credentials or an empty domain list prevent startup in every environment.
 
-For local development only, `AUTH_BYPASS=true` skips sign-in. BetterAuth is not started, so the credentials above are unused and placeholders will do, and every editor request runs as a fixed local developer. Pair it with the editor's `VITE_AUTH_BYPASS=true`. Under the bypass `API_V2_ADMIN_EMAILS` may be left empty, since the local developer holds every role; otherwise startup refuses without it. Because a bypassed API admits any caller, startup refuses it in production and whenever `EDITOR_ORIGIN` is not `localhost` or `127.0.0.1`, and a bypassed API listens on `127.0.0.1` only. The developer is added to `auth_user` at startup, so their edits are recorded against them. #3342 replaces the bypass with a real local session.
+To sign in locally without Google, run `pnpm dev-session` from this directory once api_v2 has started (it migrates the database). It inserts or reuses a verified local employee in `auth_user`, gives them the roles you ask for, and has BetterAuth mint and store a real session, so the API admits it through the same session check as a Google sign-in. It prints the session cookie and a `document.cookie = …` line: paste that line into the browser console of the editor tab (`http://localhost:3000`) and reload. Sign out first if you signed in with Google: the console can't replace that HttpOnly cookie. Cookies belong to a host, not a port, so the one cookie reaches the API on `localhost:3020`; use `localhost` for both. The Google credentials above can then be placeholders. The session lasts eight hours, like any other; run the command again for a new one. It refuses to run when `NODE_ENV=production`.
+
+```sh
+pnpm dev-session                          # editor@dev.localhost, as an editor
+pnpm dev-session --as approver            # approver@dev.localhost, as an approver
+pnpm dev-session --as admin               # admin@dev.localhost, which API_V2_ADMIN_EMAILS must list
+pnpm dev-session --as editor --as approver --email you@govtech.bb
+```
+
+Without `--email`, each set of roles has its own user, such as `approver-editor@dev.localhost`, and any set with `admin` is `admin@dev.localhost`. Run it with the same settings as the API (`DB_NAME`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`), or the API won't know the session. It runs only for an API and editor on `localhost` or `127.0.0.1`.
+
+Local roles follow the same rules as everywhere else (ADR 0134). `--as` gives the user exactly the roles it names, as an admin would, recorded with no grantor; run it again to change them. An admin is someone `API_V2_ADMIN_EMAILS` lists, so `--as admin` needs a listed `--email` (`.env.example` lists `admin@dev.localhost`), and a listed email is refused without it. An approver can't approve their own change, so to try review, sign in as an editor in one browser profile and as an approver in another.
 
 | Variable                                           | Purpose/default                                                                                                                                                                                                         |
 | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -34,10 +45,9 @@ For local development only, `AUTH_BYPASS=true` skips sign-in. BetterAuth is not 
 | `BETTER_AUTH_SECRET`                               | Required secret of at least 32 characters                                                                                                                                                                               |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`         | Required server-side Google OAuth client credentials                                                                                                                                                                    |
 | `GOOGLE_ALLOWED_DOMAINS`                           | Required comma-separated Workspace domains whose verified accounts may sign in, such as `govtech.bb`                                                                                                                    |
-| `AUTH_BYPASS`                                      | Local development only: `true` skips sign-in (see above)                                                                                                                                                                |
-| `PREVIEW_SECRET`                                   | Optional; the site's preview token. Unset, every preview read is refused                                                                                                                                                |
+| `PREVIEW_SECRET`                                   | Optional; the site's preview token. Unset, every preview read is refused. Editor reads of an open change hand it to every signed-in employee for the review link (#4335) |
 | `LANDING_SECRET`                                   | Optional; landing's token. Landing sends it as `x-landing-token` and is then not rate-limited. Unset, nobody is exempt                                                                                                  |
-| `API_V2_ADMIN_EMAILS`                              | Required unless `AUTH_BYPASS=true`: comma-separated emails granted `admin` and `editor` whenever they sign in (see Roles). Startup refuses an empty list, since without an admin nobody can grant `approver` (ADR 0134) |
+| `API_V2_ADMIN_EMAILS`                              | Required: comma-separated emails granted `admin` and `editor` whenever they sign in (see Roles). Startup refuses an empty list, since without an admin nobody can grant `approver` (ADR 0134) |
 | `REVIEW_NOTIFICATIONS`                             | `off` (default), `log` or `ses`: whether review steps email people (see Review emails). `log` writes each email to the log instead, for local runs and tests; production refuses it                                     |
 | `SES_FROM_ADDRESS`                                 | Required when `REVIEW_NOTIFICATIONS=ses`: the verified SES sender, as apps/api's `SES_FROM_ADDRESS`. Startup refuses `ses` without it                                                                                   |
 | `SES_REGION`                                       | Optional SES region; falls back to `AWS_DEFAULT_REGION`, then `us-east-1`                                                                                                                                               |
@@ -46,13 +56,13 @@ Production requires HTTPS API/editor origins on the same site, such as separate 
 
 ## Boundaries
 
-`main.ts` is the composition root. It parses configuration, creates one logger and pool, connects, migrates and seeds, then constructs the adapters (`PostgresPages`, BetterAuth or the local bypass), the services over them, and the HTTP app, and on shutdown closes the app before the pool. `src/test-db.ts` composes the same graph for tests.
+`main.ts` is the composition root. It parses configuration, creates one logger and pool, connects, migrates and seeds, then constructs the adapters (`PostgresPages`, BetterAuth), the services over them, and the HTTP app, and on shutdown closes the app before the pool. `src/test-db.ts` composes the same graph for tests.
 
 | Layer             | Directory                  | Owns                                                                                                                                                                                          |
 | ----------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Domain            | `src/modules`              | Page shapes and write rules (placement, publication, redirects), what a viewer may see, categories and what they list, service grouping, search text, auth admission. Pure: no I/O, no clock. |
 | Application       | `src/services`             | One use case each (`PageResolution`, `SiteNavigation`, `PageEditing`, `CategoryEditing`, `EditorIndex`, `EditorAccess`), with the ports it needs declared beside it.                          |
-| Outbound adapters | `src/adapters`             | `PostgresPages` (all content SQL, including the recursive hierarchy reads and the live page write), BetterAuth, the local bypass.                                                             |
+| Outbound adapters | `src/adapters`             | `PostgresPages` (all content SQL, including the recursive hierarchy reads and the live page write), BetterAuth.                                                             |
 | Inbound adapters  | `src/routes`, `src/app.ts` | Zod request/response contracts, the HTTP mapping of each result.                                                                                                                              |
 
 Adapters do I/O and make no decisions, with one exception (ADR 0137). `PostgresPages.writeLivePage` is the only way to write a live page, for both create and save. It runs the steps in order: it writes the page, files the page's uncategorised sub-pages under its category, updates its redirects and re-cuts its search chunks from the saved body. This way no caller can get the order wrong or forget to re-index. The redirect decisions it applies come from `src/modules/page-redirect-history.ts`.
@@ -71,7 +81,7 @@ Signing in decides who is an employee; roles decide what they can do (ADR 0134).
 
 - `reader` reads all the content. Every signed-in employee holds it without a row in `user_roles`, and nobody can grant or revoke it (ADR 0134, amended for #3697).
 - `editor` writes: creating, saving and deleting pages. A new user holds only `reader` at their first sign-in: they can read the editor but not write until an admin grants `editor` (ADR 0134, amended for #3412). Under GitHub sign-in api_v2 granted it by default, and migration `009_default_editor_role` granted it once to everyone who had signed in before; those grants stay.
-- `approver` changes what citizens see: changing a page's `visibility`, deleting a `public` page, adding, moving, renaming or deleting a hidden `start` sub-page of a `public` page (it decides whether that page's Start link shows), rejecting or publishing a pending revision, and creating, editing, reordering and deleting categories, so landing shows only category changes an approver made (#3201). These are direct actions, with no request waiting for a second approver, except that an approver can't make public content they changed (see Making a page public). An editor who isn't an approver can make every other edit, and submit a revision for review.
+- `approver` changes what citizens see: changing a page's `visibility`, deleting a `public` page, adding, moving, renaming or deleting a hidden `start` sub-page of a `public` page (it decides whether that page's Start link shows), rejecting or publishing a pending revision, and creating, editing, reordering and deleting categories, so landing shows only category changes an approver made (#3201), and taking a form down for maintenance and bringing it back (#4036). These are direct actions, with no request waiting for a second approver, except that an approver can't make public content they changed (see Making a page public). An editor who isn't an approver can make every other edit, and submit a revision for review.
 - `admin` lists employees and grants and revokes roles (`/editor/employees…`), recording who granted each. An admin can also give a role by email to someone who hasn't signed in yet (`/editor/waiting-roles…`, body `{ email, role }`, on an allowed sign-in domain): it waits in `waiting_roles` and becomes theirs with their first request, when the session check moves it to `user_roles`. An admin or an approver creates data collections (`POST /collections`, #3681). A signed-in employee whose email `API_V2_ADMIN_EMAILS` lists is granted `admin` and `editor`, with no grantor, if they lack them, so a listed admin can write as well as grant roles; an admin cannot revoke a listed admin's roles for good.
 
 What each role lets a person do is one table, `ROLE_PERMISSIONS` in `src/modules/permissions.ts`, the only place that ties a role to a permission. The editor scope's `onRequest` hook only says who is asking. Each service decides what they may do: it calls `authorize(actor, permission)` before it reads or writes, and a store opens a write transaction only with the grant that check returns, so a write that skips its check doesn't compile. A refusal is a 403 `{error: "forbidden", message}`, whose message names what was refused and the roles that allow it, and the database is unchanged. Reads stay open to every signed-in employee, except the list of people, which needs `people:read`. `src/route-auth.test.ts` sends a valid request to every write route as an employee who holds only `reader`, and fails if any of them writes. Fastify checks a request's shape before the service runs, so someone without the permission who sends a malformed request gets a 400, not a 403; nothing is read or written either way.
@@ -80,11 +90,11 @@ Every role given or taken away adds a row to `change_events` (#3705, migration `
 
 ### Making a page public
 
-Making a page public approves its content, so the self-approval rule (ADR 0134) applies to it as it does to a revision (#3201). A save that makes a page public is a 403, and nothing is written, when the approver changed the page's content since it was last public, or ever when it never was: in an earlier save, or in this one. Another approver makes it public. Who changed it comes from the page's `change_events`: the actor of each `created`, `updated`, `published`, `unpublished` or `reverted` entry since the last one whose snapshot is public, counting only entries whose row differs from the one before in more than `visibility` and its stamps (and, for a sub-page, its category, which follows its parent's when a write above it carries it along), so an approver who only took the page out of public view, or moved it between Draft and Preview, may still make it public. Creating a page as `public` needs the approver role, and is refused to an approver for the same reason, so outside `AUTH_BYPASS` nobody creates a page as `public`: create it as Preview or Draft. Under `AUTH_BYPASS` the rule is relaxed, as it is for revisions. So an approver can't skip review by taking a public page private, editing it and making it public again, nor by deleting it and creating it again as `public`.
+Making a page public approves its content, so the self-approval rule (ADR 0134) applies to it as it does to a revision (#3201). A save that makes a page public is a 403, and nothing is written, when the approver changed the page's content since it was last public, or ever when it never was: in an earlier save, or in this one. Another approver makes it public. Who changed it comes from the page's `change_events`: the actor of each `created`, `updated`, `published`, `unpublished` or `reverted` entry since the last one whose snapshot is public, counting only entries whose row differs from the one before in more than `visibility` and its stamps (and, for a sub-page, its category, which follows its parent's when a write above it carries it along), so an approver who only took the page out of public view, or moved it between Draft and Preview, may still make it public. Creating a page as `public` needs the approver role, and is refused to an approver for the same reason, so nobody creates a page as `public`: create it as Preview or Draft. So an approver can't skip review by taking a public page private, editing it and making it public again, nor by deleting it and creating it again as `public`.
 
 Unpublishing a page and deleting a `public` page stay direct approver actions: they take content away from citizens rather than show them unreviewed content. Deleting a Preview or Draft page needs only the editor role (#3187), unless it is a `start` sub-page of a `public` page: that is an approver's, because removing it can show the page's Start link.
 
-Under `AUTH_BYPASS` the local developer holds every role. `GET /editor/me` returns the signed-in employee, their roles and their permissions; the editor decides what to offer from the permissions. It also returns `tourCompletedAt`, when they finished the editor's guided tour or null, from api_v2's own `auth_user.tour_completed_at` column, which BetterAuth isn't told of, so its user-update endpoint can't set it. `POST /editor/me/tour` sets it to now for the caller, whatever their roles; a second call keeps the first time (#4076). `GET /editor/roles` describes every role in words.
+`GET /editor/me` returns the signed-in employee, their roles and their permissions; the editor decides what to offer from the permissions. It also returns `tourCompletedAt`, when they finished the editor's guided tour or null, from api_v2's own `auth_user.tour_completed_at` column, which BetterAuth isn't told of, so its user-update endpoint can't set it. `POST /editor/me/tour` sets it to now for the caller, whatever their roles; a second call keeps the first time (#4076). `GET /editor/roles` describes every role in words.
 
 ### Write preconditions and cutover
 
@@ -111,9 +121,9 @@ public ETags remain version-free.
 
 ### Pending revisions
 
-A save that keeps a `public` page public, whoever sends it, approvers included, goes into the page's pending revision in `page_revisions` (migration `010_page_revisions`, #3198). The live row, its search chunks and every site read stay as they were until an approver publishes the revision (#3199). A page has at most one open revision, and a later save updates it. The revision keeps the fields as the save sent them, the live `updated_at` it was saved over, who started it, and everyone who saved to it, since none of them may approve it (ADR 0134). It is refused with the same field-level 422s as a live save, and it goes when its page is deleted.
+A save that keeps a `public` page public, whoever sends it, approvers included, goes into the page's pending revision in `page_revisions` (migration `010_page_revisions`, #3198). The live row, its search chunks and every public site read stay as they were until an approver publishes the revision (#3199). A reviewer with the preview token sees the open revision on `GET /pages?url=` (see Preview, #4332). A page has at most one open revision, and a later save updates it. The revision keeps the fields as the save sent them, the live `updated_at` it was saved over, who started it, and everyone who saved to it, since none of them may approve it (ADR 0134). It is refused with the same field-level 422s as a live save, and it goes when its page is deleted.
 
-The editor reads and saves the working copy. `GET /pages/:id` and the save response lay the revision over the live page, set `pending_revision`, and return the enclosing page's numeric `version`. Send that version as `expected_version` on the next write. `updated_at` remains a display timestamp. `GET /pages/:id/revision` returns the revision with the page's version, or 404 when there is none.
+The editor reads and saves the working copy. `GET /pages/:id` and the save response lay the revision over the live page, set `pending_revision`, and return the enclosing page's numeric `version`. Send that version as `expected_version` on the next write. `updated_at` remains a display timestamp. `GET /pages/:id/revision` returns the revision with the page's version, or 404 when there is none. While the revision is `draft` or `submitted` and `PREVIEW_SECRET` is set, these answers, and the restore and submit answers, also carry the secret as `preview_token` (on `pending_revision` for the page), so the editor can build the review link: the live url with `?preview=<token>` (#4335). That gives the secret to every signed-in employee who can open the page. It is the one token the site shares, so it also opens preview pages and forms. Site reads and the editor's other reads never carry it.
 
 Editor page responses also include `last_edited_by: { id, name } | null` (#3171), from the page's highest `version_no` change event joined to `auth_user`. Review steps count; pending-revision saves do not create events, so this may not identify the working copy's last saver or the author of its `updated_at`. A system event returns `{ id: "system", name: "System" }`. No event returns null; an event whose actor's name is unavailable keeps its id with `name: null`, as history does. Public page, category, catalog and search reads never include attribution, even for signed-in callers.
 
@@ -127,15 +137,16 @@ Open and save these pages through the existing `/pages/:id` endpoints. Public-pa
 
 ### Reviewing a revision
 
-Migration `011_revision_review` (#3199) adds the review statuses and who moved a revision through them. A revision goes `draft` → `submitted` → `rejected` or `published`, or `discarded` when an approver unpublishes the page while it waits (`015`, #3203):
+Migration `011_revision_review` (#3199) adds the review statuses and who moved a revision through them. A revision goes `draft` → `submitted` → `rejected` or `published`, or `discarded` when an approver unpublishes the page while it waits (`015`, #3203) or when its editor takes it back (#4160):
 
 - `POST /pages/:id/revision/submit` (editor role) sends the page's draft for review and records the submitter. With no draft it is a 404; already submitted, a 409 `under_review`. A rejected revision can be submitted again as it is: it is copied into a new submitted revision with the same `updated_at` (its content hasn't changed), and the rejected one keeps its comment as history. The copy's `contributors` are the rejected round's plus its submitter, and a new draft saved over a rejected revision inherits them the same way, so whoever submitted an earlier round still can't approve it.
 - `POST /pages/:id/revision/reject` (approver role) takes `{ comment, expected_version }`, with a comment of 1 to 2000 characters after trimming. The live page is unchanged. The rejected revision is kept with its comment and the rejecter, and the editor keeps working from it: `GET /pages/:id` lays it over the live page with `pending_revision: { status: "rejected", comment }`. The next save starts a new draft beside it, carrying its contributors over, since it starts from their content. A live write retires a rejection: it no longer shows once the live page has moved past the version it was saved over.
 - `POST /pages/:id/revision/publish` (approver role) approves and publishes in one transaction: the revision's fields are checked again as a save checks them (placement, a url a category owns, and the database's own refusals), since its parent, its category or its url can have changed while it waited. A stale revision is a 422 naming the field, and nothing changes. Otherwise the revision is marked `published` with the approver and the time (an `approved` `change_events` entry), then the live row is written, its search chunks re-cut and an `updated` (or `published`) entry appended, both by the approver.
+- `POST /pages/:id/revision/discard` (editor role) takes the page's open revision back, a `draft` or one `submitted` for review, and closes it as `discarded` with the editor and the time in `decided_by` and `decided_at`, as an approver's unpublish closes a submitted one. Unlike unpublish, which drops a draft without a trace, it marks a draft `discarded` too, so the page's history shows a `discarded` entry with no `submitted` before it. The live page is unchanged, the page's history gets a `discarded` entry by the editor, and the review queue stops listing it. **Only its submitter or one of its `contributors` may discard it**; any other editor, an approver included, gets a 403. Every save to a revision adds the saver to `contributors` (whoever starts a draft is its first), so a draft, which has no submitter yet, can be discarded by whoever saved to it, and a submitted one also by whoever submitted it. A draft started over a rejected revision inherits that round's contributors and submitter, as above. With no draft or submitted revision it is a 404; a rejected revision is not open, and retires when the live page moves on. The next save starts a new draft from the live page.
 
-Submit and publish take `{ expected_version }`; reject takes `{ comment, expected_version }`. Every command checks the page's version under its row lock before review-state rules. Missing versions return 400; stale versions return 409 `version_conflict`. With a current version, publish and reject return 404 when nothing waits for review and 409 `not_submitted` for a draft. Submit, reject, publish and revision saves all advance the page version, even when the live content is unchanged.
+Submit, publish and discard take `{ expected_version }`; reject takes `{ comment, expected_version }`. Every command checks the page's version under its row lock before review-state rules. Missing versions return 400; stale versions return 409 `version_conflict`. With a current version, publish and reject return 404 when nothing waits for review and 409 `not_submitted` for a draft, and discard returns 404 when the page has no open revision. Who may act (self-approval for publish and reject, submitter or contributor for discard) is checked after that, so a 404 comes before a 403. Submit, reject, publish, discard and revision saves all advance the page version, even when the live content is unchanged: an approver holding the version from before a discard gets 409 `version_conflict`, and 404 once they reload.
 
-**Self-approval** (ADR 0134): the approver who publishes or rejects a revision must not be its submitter or one of its `contributors`; otherwise it is a 403. It is allowed only under `AUTH_BYPASS`, where `main.ts` passes `allowSelfApproval` to `PageEditing` so one developer can try the whole flow.
+**Self-approval** (ADR 0134): the approver who publishes or rejects a revision must not be its submitter or one of its `contributors`; otherwise it is a 403. There is no exception, locally either: `main.ts` never passes `allowSelfApproval` to `PageEditing`; only test fixtures do.
 
 **One open revision.** A page has at most one revision that is `draft` or `submitted` (`page_revisions_open_page_id_key`). Editors keep working while a change waits (#3203). A save to a submitted revision updates it in place and it stays in the review queue. Like every save, it requires the page's `expected_version`. The saver joins its `contributors`, so whoever changes a waiting revision cannot approve it. The page version advances, and an approver holding the earlier version receives 409 `version_conflict` on publish or reject.
 
@@ -356,6 +367,9 @@ erDiagram
 | GET      | `/revisions?status=submitted`          | Employee; the review queue: revisions waiting for an approver          |
 | GET      | `/services`                            | Employee service index, grouped by `parent_id`                         |
 | GET      | `/editor/site-pages`                   | Employee; uncategorised root pages in every visibility                 |
+| GET      | `/editor/forms`                        | Employee; every stored form's id and title, by title                   |
+| GET      | `/forms/:formId`                       | Employee; whether the form is down for maintenance                     |
+| PUT      | `/forms/:formId/maintenance`           | Approver; take the form down or bring it back, no review (#4036)       |
 | GET      | `/services/:id`                        | Employee; one service's pages with their roles, entry first            |
 | GET      | `/editor/categories`                   | Employee; every shared category, counts, address protection and stamps |
 | POST     | `/editor/categories`                   | Approver; append a category or subcategory                             |
@@ -369,13 +383,14 @@ erDiagram
 | PUT      | `/collections/:key/records/:recordKey` | Editor; replace data with record and collection versions              |
 | DELETE   | `/collections/:key/records/:recordKey` | Editor; delete a record with query `expected_version`                      |
 | GET      | `/version`                             | Employee change token                                                  |
-| POST     | `/pages`                               | Employee create; as `public`, refused (approver under `AUTH_BYPASS`); a hidden `start` sub-page of a `public` page, approver only |
+| POST     | `/pages`                               | Employee create; as `public`, refused; a hidden `start` sub-page of a `public` page, approver only |
 | PUT      | `/pages/:id`                           | Editor save with body `expected_version`; public pages save to a revision |
 | DELETE   | `/pages/:id`                           | Employee delete; a `public` page, or a hidden `start` sub-page of one, approver only |
 | POST     | `/pages/:id/history/:version/restore`  | Editor; save a history version's fields as a new change (ADR 0135)     |
 | POST     | `/pages/:id/revision/submit`           | Editor; submit the draft revision for review                           |
 | POST     | `/pages/:id/revision/reject`           | Approver, not its author or submitter; reject with a `comment`         |
 | POST     | `/pages/:id/revision/publish`          | Approver, not its author or submitter; publish it to the live page     |
+| POST     | `/pages/:id/revision/discard`          | Editor, its submitter or a contributor; discard the draft or submitted revision |
 | GET      | `/editor/me`                           | Employee; who is signed in, with their roles                           |
 | POST     | `/editor/me/tour`                      | Employee; record that they finished the editor tour (204, once)        |
 | GET      | `/editor/employees`                    | Admin; everyone who has signed in, with their roles                    |
@@ -387,7 +402,7 @@ Missing, expired, or revoked sessions produce JSON 401 responses; disallowed emp
 
 The database writes the history itself: a trigger (`record_change`, migration `007`) adds a `change_events` row for every insert, update and delete of a content table (`content_pages`, `categories`, `data_collections`, `collection_records`, `page_redirects`), including the sub-pages a parent's move carries with it. Its `actor` is the transaction's `app.user_id`, which the editor's writes set (transaction-local, so a pooled connection never carries it into the next request), or `system`, a user with no account, when nothing set it: the seed, the import, raw SQL. `actor` references `auth_user`, so a user with history cannot be deleted. An update that changes nothing but `updated_at` is not recorded; a page going public is `published` and one leaving public is `unpublished`. The snapshot is the row as stored. A new content table attaches `record_change` in the migration that creates it, or `migrate.test.ts` fails.
 
-Review is recorded the same way (`record_review`, migration `013`): when a page's revision changes status, the page's own history gets `submitted` (a first submission or a resubmission), `rejected`, `approved` (on publish) or `discarded` (unpublished while waiting, migration `015`), by the transaction's user, numbered after the page's last event. The snapshot is the revision row, so it names the submitter (`submitted_by`), the approver or rejecter (`decided_by`) and a rejection's `comment`. A page's history therefore holds two snapshot shapes under `entity_kind = 'content_page'`: review events (`submitted`, `rejected`, `approved`, `discarded`) store a `page_revisions` row, whose `snapshot->>'id'` is the revision's id (the page's is `snapshot->>'page_id'`), and every other event stores a `content_pages` row. Anything that rebuilds a page's state from its history must filter on `action`. A publish then logs the live write as `updated` (or `published`) by the same approver, so a page's history reads who submitted a change, who approved it, and when it went live. Saves to a revision, draft or submitted, are not recorded.
+Review is recorded the same way (`record_review`, migration `013`): when a page's revision changes status, the page's own history gets `submitted` (a first submission or a resubmission), `rejected`, `approved` (on publish) or `discarded` (unpublished while waiting, migration `015`, or taken back by its editor, #4160), by the transaction's user, numbered after the page's last event. The snapshot is the revision row, so it names the submitter (`submitted_by`), the approver, rejecter or discarder (`decided_by`) and a rejection's `comment`. A page's history therefore holds two snapshot shapes under `entity_kind = 'content_page'`: review events (`submitted`, `rejected`, `approved`, `discarded`) store a `page_revisions` row, whose `snapshot->>'id'` is the revision's id (the page's is `snapshot->>'page_id'`), and every other event stores a `content_pages` row. Anything that rebuilds a page's state from its history must filter on `action`. A publish then logs the live write as `updated` (or `published`) by the same approver, so a page's history reads who submitted a change, who approved it, and when it went live. Saves to a revision, draft or submitted, are not recorded.
 
 Restoring a version is a new change, never a rewind (ADR 0135, #3231). `POST /pages/:id/history/:version/restore` (editor role; the page's `expected_version` in JSON, 400 without it and 409 `version_conflict` when stale) reads the named entry's snapshot and saves its fields over the page as it stands now, keeping the page's current `visibility`, through the same rules as `PUT /pages/:id`. Every earlier entry stays. On a page that isn't public the write is live, and `record_change` logs it as `reverted` with the version it brought back in `change_events.restored_from` (migration `022_restored_from`); the restore sets `app.restored_page` and `app.restored_from` for its transaction, so only that page's update is `reverted`, and a sub-page the save files under its category is `updated`. On a public page the restore goes into the pending revision, to be submitted and approved like any other change, so the live write is logged as an approved `updated` and no `reverted` entry is written. A review step, a deletion, a redacted entry or a snapshot that doesn't parse as the page's fields is a 409 `not_restorable`; a version the page doesn't have is a 404. `GET /pages/:id/history` returns `restored_from` on each entry.
 
@@ -399,11 +414,11 @@ The editor loads record detail through authenticated `GET /collections/:key/reco
 
 A field's type sets the kind of value a record holds for it (#3782, ADR 0140): `text`, `slug` and `email` hold a string; `number` a finite JSON number, decimals allowed (a rate such as `0.1725`); `boolean` `true` or `false`; `date` a string holding a real calendar date as `YYYY-MM-DD`; and `list` an array of up to `LIST_MAX_ITEMS` (50) strings, each trimmed, not blank and up to `LIST_ITEM_MAX` (300) characters. Nested data is flattened into fields of these types; there is no JSON type, and a field's type can't change once the collection exists. A value of the wrong kind, such as `"12"` in a number field or `2026-13-40` in a date field, is a 400 `validation_failed` naming the field, and nothing is written. Records are stored in `collection_records.data` as `jsonb`, so each value keeps its JSON type and no migration was needed.
 
-Preview: the site's server sends its `PREVIEW_SECRET` as `x-preview-token`, and the same reads then include `preview` content. Those responses are `no-store` with no ETag, so preview content never enters a shared cache. A wrong token, or any token when `PREVIEW_SECRET` is unset here, is a 401 rather than a quiet fall-back to the public view. `draft` content is only ever served to the editor.
+Preview: the site's server sends its `PREVIEW_SECRET` as `x-preview-token`, and the same reads then include `preview` content. `GET /pages?url=` then also serves a public page's open change, a `draft` or `submitted` revision, laid over the live page at its live url, with `revision: { status, updated_at, changes }` (ADR 0145, #4332). `changes` is the list `GET /pages/:id/revision` gives. The breadcrumbs and category follow the revision, leaving out a page above it the reviewer may not see. Listings, the catalog, search and redirects keep the live values. The token therefore opens every pending change on the site to anyone who holds it: a rollout gate, not a confidentiality boundary. Those responses are `no-store` with no ETag, so preview content never enters a shared cache. A wrong token, or any token when `PREVIEW_SECRET` is unset here, is a 401 rather than a quiet fall-back to the public view. `draft` content is only ever served to the editor.
 
 The hierarchy is `parent_id`, not the url. A page is served only when it and every page above it are visible; its breadcrumbs are its category (and parent category, for a subcategory), then the pages above it; a category lists only the pages at its root (`parent_id` null), so `start` steps and sub-pages never appear in a listing. A sub-page must share its parent's category (moving the parent moves its sub-pages), a page cannot sit beneath itself, and a page with sub-pages cannot be deleted: each is a field-specific 422.
 
-`GET /pages?url=` returns `{url, frontmatter, body_markdown, form_id, hide_start_links, breadcrumbs, category, subcategory}`. `category` and `subcategory` are slugs, null when the page has none. `hide_start_links` is true when the page has `start` sub-pages and the viewer can see none of them. `visibility` is `preview` when the page or any page above it is preview; the site shows its review banner and `noindex` from it (#3246). Whether a form is open is the forms API's to say: `form_id` is a name, and the site asks the forms API for the form's status. The API serves markdown as written; the site owns sanitization and rendering. Editor writes return field-specific 422s for invalid references or duplicates, 409 for a stale supplied version, and stamp `published_at` only on first publication. `content_updated_at`, the site's "Last updated" line, is moved by a trigger only when the title, description, body, frontmatter or form changes, so a visibility change or a move keeps it (migration `016_content_updated_at`, #3105). A save replaces the page, so it sends every field; only `parent_id` may be left out, which keeps the page's parent. Changing `url` moves that page alone; its sub-pages keep theirs. Public moves create redirects at publication (see below). Each write still records an append-only audit snapshot (see above); `GET /pages/:id/history` lists them read-only, newest first, with who made each change and which fields it changed (#3423); a restore adds an entry and removes none (see above). A request its route's schema refuses (a missing field, an id that is not a UUID, an explicitly malformed version, a url over 512 characters, a title over 300) is a 400; Fastify's own refusals keep their status (a body that is not JSON is a 415), and an unknown route is a JSON 404.
+`GET /pages?url=` returns `{url, frontmatter, body_markdown, form_id, hide_start_links, breadcrumbs, category, subcategory}`, and `revision` for a reviewer when the page has an open change (see Preview). `category` and `subcategory` are slugs, null when the page has none. `hide_start_links` is true when the page has `start` sub-pages and the viewer can see none of them. `visibility` is `preview` when the page or any page above it is preview; the site shows its review banner and `noindex` from it (#3246). Whether a form is open is the forms API's to say: `form_id` is a name, and the site asks the forms API for the form's status. The API serves markdown as written; the site owns sanitization and rendering. Editor writes return field-specific 422s for invalid references or duplicates, 409 for a stale supplied version, and stamp `published_at` only on first publication. `content_updated_at`, the site's "Last updated" line, is moved by a trigger only when the title, description, body, frontmatter or form changes, so a visibility change or a move keeps it (migration `016_content_updated_at`, #3105). A save replaces the page, so it sends every field; only `parent_id` may be left out, which keeps the page's parent. Changing `url` moves that page alone; its sub-pages keep theirs. Public moves create redirects at publication (see below). Each write still records an append-only audit snapshot (see above); `GET /pages/:id/history` lists them read-only, newest first, with who made each change and which fields it changed (#3423); a restore adds an entry and removes none (see above). A request its route's schema refuses (a missing field, an id that is not a UUID, an explicitly malformed version, a url over 512 characters, a title over 300) is a 400; Fastify's own refusals keep their status (a body that is not JSON is a 415), and an unknown route is a JSON 404.
 
 ### Page paths
 
@@ -757,6 +772,87 @@ gh variable delete CONTENT_FREEZE            # off
 
 The "Generated Files Up To Date" job (#3136) stays on: it also regenerates a v1 file (`services-index.generated.ts`) and writes only generated files, so the freeze check never trips on it, and with the markdown frozen its `estate.json` regen is a no-op. From then on `estate.json` no longer tracks the prod database; it is read only by local `SEED` and fresh imports. After the prod import, content changes go through the editor only.
 
+## Copying prod's content down (proposed, ADR 0147)
+
+Real content is written in prod. Staging and sandbox hold a copy of prod's
+content, and each copy replaces what was saved there. Two commands do it,
+both compiled into the image and run inside the live container, as the
+estate import is.
+
+**What travels:** categories, live pages, redirects and collection records,
+and the definition of a collection the target does not have. **What never
+does:** people, sessions, roles, the history, pending revisions, form recipes
+and the field list of a collection the target already has.
+
+**What a copy leaves alone:** a page or record that is in this build's seed
+data and that prod has never had. It arrived with code prod does not run
+yet, such as a new tool's page, and the report lists it under
+`kept_ahead_of_source`. Anything prod once had and no longer shows is still
+removed.
+
+1. **In prod, export.** It only reads.
+
+   ```sh
+   node dist/src/export-content.js --name prod --out /tmp/prod-content.json
+   ```
+
+   Add `--no-drafts` to leave out draft pages, which is what the deployed
+   task does, or `--public-only` to leave out every page the public cannot
+   already read. The summary line names the snapshot by a hash of its content.
+
+2. **In staging or sandbox, check, then copy.**
+
+   ```sh
+   node dist/src/import-content.js --from /tmp/prod-content.json --dry-run
+   node dist/src/import-content.js --from /tmp/prod-content.json
+   ```
+
+   `--from` also takes an https address or `s3://<bucket>/<key>`, and
+   `--out` takes `s3://<bucket>/<key>` too (and is required in production,
+   where stdout is the task's log). `?versionId=<id>` on a bucket address
+   reads an earlier snapshot, which is how a copy is undone. `--expect
+   <hash>` makes the copy refuse unless the snapshot is the one a dry run
+   reported on. The one JSON line it prints is the
+   record of the run: how many categories, pages, redirects and records it
+   created, updated, deleted and left alone, how many pending revisions it
+   removed (drafts, submitted and rejected changes), any collection it
+   removed because the snapshot lacks it and this build's seed does not
+   define it, and anything it skipped. `--expect` checks the snapshot, not
+   this database: what is saved here after a dry run is replaced all the
+   same. If a record does not fit the target's
+   collection fields, the copy is still applied and that record is left as
+   it was, but the command exits 2 so the run raises an alarm. The same
+   goes for a collection whose definition this environment will not accept.
+   A copy that would delete more than a tenth of the pages here refuses
+   unless it is given `--allow-deletes`; a dry run says when that applies. A second run of the same snapshot
+   changes nothing.
+
+`CONTENT_COPIED_FROM=prod` marks an environment as a copy. Staging and
+sandbox set it; **prod never does**. Without it `import-content` refuses, so
+a copy cannot land on prod by mistake, and with it `export-content` refuses.
+It is a guard against mistakes, not against someone who can start tasks in
+prod with their own settings or reach its database. The
+editor shows a notice on every screen where it is set.
+
+Deployed, neither command is typed by hand. Each environment has a task
+that runs it (alpha-infra `modules/api-v2-content-copy`): prod's export
+writes `s3://gov-bb-api-v2-content-snapshots-prod/snapshots/latest.json`, a
+bucket in prod that staging's and sandbox's import tasks may only read. The
+import is started from the **Copy content down** workflow
+(`.github/workflows/copy-content-down.yml`), a dry run unless "apply" is
+ticked, or by a schedule that is off until the team has watched a few runs.
+The runbook is alpha-infra `docs/runbooks/api-v2-content-copy.md`.
+
+Neither command migrates, and both refuse a database that is behind their
+build: the API migrates its own database when it starts. They read only the
+database settings and `CONTENT_COPIED_FROM` (`parseCopyConfig`), so a copy
+task holds the database secret and no other. The import gives each statement
+a minute and the whole run nine, because it holds the content tables
+against writes until it commits.
+
+Locally, `pnpm --filter @govtech-bb/api-v2 export-content` and
+`import-content` run the same commands against the database in `.env`.
+
 ## Importing collections into an existing estate (#3783)
 
 `import-estate` creates the seed's data collections (`src/seed-data/collections.ts`) only in a database it loads for the first time. `import-collections` brings a database that already has its estate up to the same seed, so a collection or record added to the seed later reaches every environment. It is compiled into the image beside `import-estate.js` and runs the same way:
@@ -839,9 +935,11 @@ It prints `database: <name> host: <addr>`, then one JSON line: `{"mode":"dry-run
 
 `GET /form-recipes` returns the table to a caller that sends `FORM_RECIPES_SECRET` as `x-form-recipes-token` (#3213): every recipe with its hash, in form id order, with an ETag of the body. The preview token does not open it, and without the secret set it refuses everyone. No environment runs the import yet, and api v1 does not read the route: it still serves its files.
 
+`GET /editor/forms` lists the same table for signed-in employees (#3215): `{ forms: [{ form_id, title }] }`, ordered by title, with a recipe that has no title listed by its form id. It returns nothing else from the recipe. The editor shows it under Forms.
+
 ### Running it in staging
 
-Staging's deploy runs it once the repository variable `FORM_RECIPES_IMPORT_STAGING` is `true` (#3217): the "Import form recipes into api_v2" job in `deploy-staging.yml` starts the image's `import-forms` as a one-off task, a dry run and then the import. It runs after both api v1 and api_v2 are on the release, so a recipe never reaches the table before the code that reads it, and the forms smoke tests wait for it. No other environment runs it yet.
+Staging's deploy runs it once the repository variable `FORM_RECIPES_IMPORT_STAGING` is `true` (#3217): the "Import form recipes into api_v2" job in `deploy-staging.yml` starts the image's `import-forms` as a one-off task, a dry run and then the import. It runs after both api v1 and api_v2 are on the release, so a recipe never reaches the table before the code that reads it, and the forms smoke tests wait for it. Deploy Sandbox has the same job, on once the repository variable `FORM_RECIPES_IMPORT_SANDBOX` is `true` (#4322); its task log is `/ecs/api-v2-sandbox`.
 
 - **Its output** is in the task's log, not the workflow's: `aws logs tail /ecs/api-v2-staging --since 15m` shows each run's `database:` line and its JSON line. The workflow shows each task's exit code.
 - **Whether api v1 agrees** is in api v1's `GET /monitoring/recipes`, which the same job reads once api v1 has read api_v2 after the import. In `shadow` mode the job fails on any form whose stored recipe differs from api v1's file, is missing, or has no file; in `api_v2` mode it fails when that read failed. `check-form-recipes.yml` runs the check by hand.
@@ -868,6 +966,48 @@ node dist/src/import-form-maintenance.js --forms-api <origin> [--dry-run]
 - It prints `service_status: N rows from <url>`, `database: <name> host: <addr>`, then one JSON line: `{"mode":"dry-run"|"import","flagged":[…],"alreadyFlagged":[…],"noStoredForm":[…]}`. `noStoredForm` names `form_disabled` rows with no stored form; check each is a retired form, not one `import-forms` missed.
 - A dry run writes nothing. The `record_change` trigger records each flag it sets as a `form` event by `system`. Like `import-forms`, it doesn't migrate.
 - The flags don't follow feature flagging after a run. A form set `form_disabled` there is flagged only at the next run. A form re-enabled there keeps its flag, and once api v1 reads the flag (#4037) the flag keeps it down. So at the run before #3470, also clear by hand the flag of each form re-enabled since the first run (until #4036 lets an approver bring a form back).
+
+## Checking for raw HTML in page bodies (#4312)
+
+Landing will escape raw HTML in page bodies (#3609), so the tags would show as text. Before that switch, each environment's database must hold none. This command lists what is left. It only reads: the pages are fixed by re-saving them in the editor (ADR 0129; #4313 has the steps). It is compiled into the image beside `import-estate.js`:
+
+```sh
+node dist/src/check-legacy-html.js [--json]
+```
+
+Locally, from this directory, run `pnpm check-legacy-html`; it reads `.env` like `pnpm dev`. For JSON on stdout, use `pnpm -s check-legacy-html --json`: without `-s`, pnpm prints its own failure line to stdout when the command exits 1.
+
+- It reads every page's live body, at every visibility, and the body of every revision that can still be published: the open ones (`draft` or `submitted`), and a `rejected` one the editor still offers, since it can be submitted again as it is. Like the editor, it takes at most one revision per page: an open one first, otherwise the last decided rejection. It reads in one read-only transaction and does not migrate.
+- It parses each body with govbbmarkd, as landing does, and lists each raw HTML node: an inline tag, an HTML comment, or a whole block of HTML lines, which it reports once with its line range. `<` in text, inline code and fenced code are not HTML.
+- It prints `database: <name> host: <addr>` to stderr, then one line per node, `<url> (<visibility>, live|<status> revision <id>) line N|lines N-M: <first line of the HTML>`, then `N raw HTML nodes in M pages, from B bodies read`. `--json` prints `{"bodies":B,"pages":M,"found":[{url,visibility,source,revision_id,line,column,end_line,html},…]}` instead.
+- Exit code 0 when there is none, 1 when there is some, 2 when it can't read (configuration or database).
+- Exit 0 on an empty database too, so check that `B` is at least the environment's page count before you treat a run as clean.
+
+To run it in an environment, open a shell in the running task as in "Importing collections", "Running it in an environment", steps 1 and 2, then run `node dist/src/check-legacy-html.js`. Paste its output on the environment's re-save issue.
+
+To clear a page it lists, make a real edit to its body in the editor, then save. On a public or preview page, api_v2 refuses (422) any save while the body still holds HTML (#4297), including a save that changes only the page's details or hides it to preview. On a draft, a save with no body edit keeps the page's original source, HTML included (editor_v2 keeps the source when the body is unchanged, `apps/editor_v2/src/pages/converters.ts`). Adding a character and deleting it again counts as no change. Change the text, or edit the Markdown source directly, so the saved body holds no HTML. Then run the check again to confirm the page has cleared.
+
+It does not read page history. Restoring a version from before the re-save (ADR 0135) can bring HTML back after a clean run; #4297 closes that gap by refusing HTML on writes.
+
+### Re-saving the pages it lists
+
+`resave-legacy-html` (#4313, ADR 0129's 16 Dec amendment) makes that re-save for every listed page through the editor API, signed in as you. Run it from your machine:
+
+```sh
+read -rs EDITOR_SESSION; export EDITOR_SESSION
+pnpm --filter @govtech-bb/editor-v2 resave-legacy-html --base-url https://<api origin> --editor-origin https://<editor origin>
+```
+
+The session is the editor's session cookie, `<name>=<value>`, copied as in "Drift before cutover", step 2. `--editor-origin` is the API's `EDITOR_ORIGIN`. Sandbox's origins are in [docs/v2-environment-variables.md](../../docs/v2-environment-variables.md). Only writes check the Origin, so the dry run can't catch a wrong `--editor-origin`: with `--apply`, it makes every save a `failed` row with a 403.
+
+- It reads the working copy of each page the services list and site pages list, with `GET /pages/:id`: the open revision, a rejected one the editor still offers, or the live page. It changes only a body that holds raw HTML. A sub-page of a site page with no category is in neither list, so the run never reads it. A page the check lists that the run doesn't print needs fixing by hand.
+- It saves over an open draft and submits it, and it submits a rejected revision again. So another editor's unfinished edits, or the change that was rejected, go to an approver along with the HTML fix. Before using `--apply`, look in the dry run for `draft revision` and `rejected revision` rows, and talk to those pages' editors first, or fix those pages by hand.
+- It converts the body with the editor's own code, as a save after a real edit does, and saves it with `PUT /pages/:id` and the page's version. Nothing but the body changes. A page that isn't public is written at once. A public page's save is a pending revision, which it submits, and an approver other than you publishes it (ADR 0134).
+- A dry run by default: it only reads, and prints one row per page that holds HTML: `resave`, `kept` (the editor writes the same HTML back, such as a Start marker in a quote: fix it by hand), `skipped` (its revision is under review: approve or reject it, then run again) or `failed`. Add `--apply` to write; `resave` rows then read `resaved`.
+- If a public page saves and its submit then fails, its row says `saved as a draft revision but not submitted`. Every later run prints a `failed` row for a public page whose draft has no HTML while its live body still has some. This also catches a save that timed out after api_v2 stored it. Submit that draft in the editor.
+- Exit code 0 when no page failed, 1 when one did, 2 when it stopped (a missing or refused session, a role without `editor`, or a read it can't go on without).
+
+The rewrite normalises the whole body, as any editor save does: list markers, indentation and links can change while the page reads the same, and a list with blank lines between its items is written without them. Run the check again afterwards, and paste both outputs on the environment's re-save issue.
 
 ## History protection
 
