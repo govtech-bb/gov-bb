@@ -1,4 +1,5 @@
 import { Test, TestingModule } from "@nestjs/testing";
+import { EventEmitter2 } from "@nestjs/event-emitter";
 import { DataSource, In, LessThan } from "typeorm";
 import { AbandonedPaymentCleanupService } from "./abandoned-payment-cleanup.service";
 import {
@@ -13,6 +14,7 @@ describe("AbandonedPaymentCleanupService.runOnce", () => {
   const dataSource = {
     getRepository: vi.fn().mockReturnValue(paymentsRepo),
   } as unknown as DataSource;
+  const events = { emit: vi.fn() };
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -20,6 +22,7 @@ describe("AbandonedPaymentCleanupService.runOnce", () => {
       providers: [
         AbandonedPaymentCleanupService,
         { provide: DataSource, useValue: dataSource },
+        { provide: EventEmitter2, useValue: events },
       ],
     }).compile();
     service = module.get(AbandonedPaymentCleanupService);
@@ -36,6 +39,50 @@ describe("AbandonedPaymentCleanupService.runOnce", () => {
 
     expect(result.cancelled).toBe(0);
     expect(paymentsRepo.save).not.toHaveBeenCalled();
+    // Nothing cancelled → no lapse emails (#3776).
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it("emits one payment.lapsed event per cancelled payment, after persistence (#3776)", async () => {
+    const stale = [
+      {
+        id: "p-1",
+        submissionId: "s-1",
+        formId: "f-1",
+        status: PaymentStatus.PENDING,
+      },
+      {
+        id: "p-2",
+        submissionId: "s-2",
+        formId: "f-2",
+        status: PaymentStatus.INITIATED,
+      },
+    ];
+    paymentsRepo.find.mockResolvedValue(stale);
+    const order: string[] = [];
+    paymentsRepo.save.mockImplementation(async (e) => {
+      order.push("save");
+      return e;
+    });
+    events.emit.mockImplementation(() => {
+      order.push("emit");
+      return true;
+    });
+
+    await service.runOnce({ ttlHours: 72 });
+
+    expect(events.emit).toHaveBeenCalledTimes(2);
+    expect(events.emit).toHaveBeenCalledWith("payment.lapsed", {
+      submissionId: "s-1",
+      formId: "f-1",
+    });
+    expect(events.emit).toHaveBeenCalledWith("payment.lapsed", {
+      submissionId: "s-2",
+      formId: "f-2",
+    });
+    // The cancellation must be persisted before any email is emitted, so the
+    // notice never claims a lapse that didn't stick.
+    expect(order).toEqual(["save", "emit", "emit"]);
   });
 
   it("cancels stale PENDING/INITIATED payments without touching submission rows", async () => {

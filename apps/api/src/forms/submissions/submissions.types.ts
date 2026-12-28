@@ -138,6 +138,18 @@ export interface PaymentRequiredEvent {
   paymentUrl: string;
 }
 
+/**
+ * Emitted by `AbandonedPaymentCleanupService` for each payment it cancels once
+ * the TTL (72h) lapses. Drives the "your application was not submitted" email
+ * (#3776). Carries only the stable keys — the listener re-reads the submission
+ * and the contract to resolve the recipient and reference code, the same source
+ * the original payment-required email used, so nothing extra is stored.
+ */
+export interface PaymentLapsedEvent {
+  submissionId: string;
+  formId: string;
+}
+
 export interface SubmitDto {
   idempotencyKey: string;
   formId: string;
