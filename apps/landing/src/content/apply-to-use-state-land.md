@@ -64,7 +64,7 @@ There are 2 ways to apply.
 
 ## Cost
 
-There is no application fee. If your application is approved, the Ministry will tell you if there is a fee and how much it is.
+There is no cost to apply. If your application is approved, you may have to pay to use the land. The Ministry will tell you if there is a fee and how much it is.
 
 ## What happens next
 

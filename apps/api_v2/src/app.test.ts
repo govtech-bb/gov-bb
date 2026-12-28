@@ -97,8 +97,12 @@ const START = `${ENTRY}/start`;
 const ENTRY_MARKDOWN = [
   "There are 2 ways to apply. You can:",
   "",
-  `- apply online: <a data-start-link href="${START}">Start now</a>`,
+  "- apply online",
   "- apply by post",
+  "",
+  `:::action{target="form" href="${START}"}`,
+  "Start now",
+  ":::",
 ].join("\n");
 
 describe("GET /health", () => {
@@ -449,7 +453,7 @@ describe("GET /pages?url=", () => {
       url: START,
       parent_id: parent.id,
       form_id: "severance",
-      body_markdown: "<a data-start-link>Start now</a>",
+      body_markdown: ':::action{target="form"}\nStart now\n:::',
     });
 
     const response = await read(START);

@@ -166,9 +166,9 @@
       "stepId": "current-status",
       "elements": [
         {
-          "ref": "components/generic-radio",
+          "ref": "components/generic-checkbox",
           "overrides": {
-            "hint": "Please select the option that best describes your current situation",
+            "hint": "Select all that apply.",
             "label": "Current Status",
             "fieldId": "current-status",
             "options": [
@@ -189,6 +189,10 @@
                 "value": "in-school-part-time"
               },
               {
+                "label": "Doing vocational training or a course, for example City and Guilds or NVQ",
+                "value": "vocational-training"
+              },
+              {
                 "label": "Unemployed",
                 "value": "unemployed"
               },
@@ -205,6 +209,19 @@
               "required": {
                 "error": "Please select your current status",
                 "value": true
+              },
+              "exclusiveGroups": {
+                "value": [
+                  [
+                    "unemployed"
+                  ],
+                  [
+                    "employed-full-time",
+                    "employed-part-time",
+                    "self-employed"
+                  ]
+                ],
+                "error": "Select 'Unemployed', or select 'Employed (Full-time)', 'Employed (Part-time)' or 'Self-employed', not both"
               }
             }
           }
@@ -217,8 +234,10 @@
             "behaviours": [
               {
                 "type": "fieldConditionalOn",
-                "value": "other",
-                "operator": "equal",
+                "value": [
+                  "other"
+                ],
+                "operator": "in",
                 "targetFieldId": "current-status"
               }
             ]
@@ -703,7 +722,7 @@
   "title": "Youth Development Programme – Performing Arts Registration 2025–2026",
   "formId": "ydp-performing-arts-registration-2025-2026",
   "createdAt": "2025-01-01T00:00:00Z",
-  "updatedAt": "2026-11-16T10:49:46.798Z",
+  "updatedAt": "2026-12-18T11:16:54.000Z",
   "processors": [
     {
       "type": "email",

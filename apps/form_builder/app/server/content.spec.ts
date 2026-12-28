@@ -672,7 +672,7 @@ it("keeps the created branch within the 63-char Amplify preview label for a long
         title: "Web design for entrepreneurs",
         body: "Training details",
         linkType: "none",
-        category: "youth-and-community",
+        category: "youth",
         visibility: "draft",
         expectedRevision: { source: "absent" },
       },

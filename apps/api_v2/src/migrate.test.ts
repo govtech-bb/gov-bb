@@ -6,7 +6,12 @@ import type { Pool } from "pg";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { Database } from "./db";
-import { migrate, MIGRATIONS_FOLDER, readJournal } from "./migrate";
+import {
+  migrate,
+  MIGRATIONS_FOLDER,
+  pendingMigrations,
+  readJournal,
+} from "./migrate";
 import * as schema from "./schema";
 import { createEmptyDb, createTestDb } from "./test-db";
 
@@ -173,6 +178,22 @@ describe("migrate", () => {
     const again = await migrate(pool);
 
     expect(again).toEqual([]);
+    await close();
+  });
+
+  it("names what a database is behind by, without applying it", async () => {
+    const { db, pool, exec, close } = await freshDb();
+    expect(await pendingMigrations(pool)).toEqual(ALL);
+    expect(await tableNames(db)).toEqual([]);
+
+    await migrate(pool);
+    expect(await pendingMigrations(pool)).toEqual([]);
+
+    // A database one release behind: its ledger lacks the newest migration.
+    await exec(
+      "delete from drizzle.__drizzle_migrations where created_at = (select max(created_at) from drizzle.__drizzle_migrations)",
+    );
+    expect(await pendingMigrations(pool)).toEqual(ALL.slice(-1));
     await close();
   });
 

@@ -672,3 +672,41 @@ describe("GovBB Markdown", () => {
     );
   });
 });
+
+describe("refusing raw HTML", () => {
+  const errors = (source: string, options?: MarkdownParseOptions) =>
+    parseContentMarkdown(source, { frontmatter: false, ...options }).errors.map(
+      ({ code, line, column, message }) => ({ code, line, column, message }),
+    );
+  const rawHtml = (line: number, column: number) => ({
+    code: "raw-html",
+    line,
+    column,
+    message:
+      "GovBB Markdown: Markdown can't contain HTML. Use a block instead.",
+  });
+
+  it("reports each piece of HTML where it starts", () => {
+    expect(errors("Line one<br>", { rawHtml: "error" })).toEqual([
+      rawHtml(1, 9),
+    ]);
+    expect(
+      errors("Intro\n\nSee <a data-start-link>Start now</a>", {
+        rawHtml: "error",
+      }),
+    ).toEqual([rawHtml(3, 5), rawHtml(3, 33)]);
+    expect(
+      errors("# Title\n\n<script>alert(1)</script>", { rawHtml: "error" }),
+    ).toEqual([rawHtml(3, 1)]);
+  });
+
+  it("lets through a less-than sign and HTML inside code", () => {
+    expect(
+      errors("5 < 6\n\n`<br>`\n\n```html\n<br>\n```", { rawHtml: "error" }),
+    ).toEqual([]);
+  });
+
+  it("keeps HTML without the option", () => {
+    expect(errors("Line one<br>")).toEqual([]);
+  });
+});

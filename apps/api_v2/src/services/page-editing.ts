@@ -877,6 +877,7 @@ function markdownRejection(fields: SaveFields): PageRejected | null {
   if (fields.visibility === "draft") return null;
   const { errors } = parseContentMarkdown(fields.body_markdown, {
     frontmatter: false,
+    rawHtml: "error",
   });
   return errors.length
     ? new PageRejected(

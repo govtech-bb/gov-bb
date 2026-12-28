@@ -223,13 +223,13 @@ async function run(apply: boolean, editorOrigin = ORIGIN) {
 test("a dry run lists what it would re-save and writes nothing", async () => {
   const { code, lines } = await run(false);
 
-  expect(code).toBe(0);
+  expect(code).toBe(1);
   expect(writes).toEqual([]);
   expect(lines.filter((line) => /^(resave|kept|skipped|failed) /.test(line))).toEqual([
     "resave /business/a: preview: 3 of 3 HTML nodes rewritten",
     "resave /business/a/start: public: 2 of 2 HTML nodes rewritten",
     "resave /business/c: public, rejected revision: 2 of 2 HTML nodes rewritten",
-    "kept /business/d: preview: the editor writes its 2 HTML nodes back: fix them by hand",
+    "failed /business/d: preview opens only as Markdown source: fix it in the editor",
     "skipped /business/e: public, submitted revision is under review: approve or reject it, then run again",
   ]);
 });
@@ -237,7 +237,7 @@ test("a dry run lists what it would re-save and writes nothing", async () => {
 test("applying saves each page without its HTML and submits a public page's revision", async () => {
   const { code } = await run(true);
 
-  expect(code).toBe(0);
+  expect(code).toBe(1);
   expect(writes.map(({ method, url }) => `${method} ${url}`)).toEqual([
     "PUT /pages/a",
     "PUT /pages/b",
@@ -296,6 +296,7 @@ test("a saved page whose submit is refused fails, and so does every later run un
   expect(again.lines.filter((line) => line.startsWith("failed "))).toEqual([
     "failed /business/a/start: public, draft revision: the draft has no HTML, but the live page still has 2 HTML nodes: submit the draft in the editor",
     "failed /business/c: public, draft revision: the draft has no HTML, but the live page still has 2 HTML nodes: submit the draft in the editor",
+    "failed /business/d: preview opens only as Markdown source: fix it in the editor",
   ]);
 });
 
