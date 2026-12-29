@@ -1359,6 +1359,11 @@ describe("Review", () => {
         name: "Tell us about your dependent(s) — Dependent 2",
       }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", {
+        name: "Change Tell us about your dependent(s) — Dependent 2",
+      }),
+    ).toBeInTheDocument();
   });
 
   // -------------------------------------------------------------------------

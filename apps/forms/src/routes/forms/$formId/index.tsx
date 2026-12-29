@@ -32,7 +32,7 @@ import {
   clearFormStartTime,
 } from "../../../lib/session-storage";
 import { elapsedSeconds } from "../../../lib/submit-duration";
-import { buildPrintedAnswers } from "../../../lib/printed-answers";
+import { buildApplicantAnswers } from "../../../lib/applicant-answers";
 import {
   formatDataForSubmission,
   postFormSubmission,
@@ -334,12 +334,8 @@ function FormView() {
       // Use the answers TanStack actually submits, even if the screen has
       // not rendered the last edit yet. Keep this view across the request.
       const submitted = evaluateFormView(steps, values);
-      const {
-        hiddenFields,
-        visibleFieldIdsByStep,
-        visibleRepeats,
-        datePartsById,
-      } = submitted.submissionFields(repeatSettings);
+      const { hiddenFields, visibleRepeats, datePartsById } =
+        submitted.submissionFields(repeatSettings);
       const formattedData = formatDataForSubmission(
         values,
         visibleRepeats,
@@ -465,20 +461,10 @@ function FormView() {
         ? resolveConditionalMarkdown(confirmationStep, submitted.visibleValues)
         : undefined;
 
-      // Same moment, same reason (#2587): build the answers for the printed
-      // confirmation while they are still here. Built from the shared summary
-      // builder, so the paper copy reads like the email the MDA received.
-      const printedAnswers = buildPrintedAnswers({
-        steps: formMeta.steps,
-        visibleFieldIdsByStep,
-        values: formattedData,
-        repeatSettings: visibleRepeats,
-      });
-
       const { subState, event } = resolveSubmissionOutcome(
         response,
         resolvedMarkdown,
-        printedAnswers,
+        buildApplicantAnswers(submitted),
       );
       if (subState) {
         setSubmissionState(subState);

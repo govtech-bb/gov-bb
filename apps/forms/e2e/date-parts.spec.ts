@@ -72,9 +72,13 @@ test("date answers keep only the requested parts through reload, submission and 
   await form.waitForStep("check-your-answers");
   await page.reload();
   await form.expectStepHeading("Check your answers");
-  for (const answer of ["November 15th, 2023", "September 2024", "2020"]) {
-    await expect(page.getByText(answer, { exact: true })).toBeVisible();
-  }
+  const reviewed = page.locator(".govbb-summary-section dd");
+  await expect(reviewed).toHaveText([
+    "November 15th, 2023",
+    "September 2024",
+    "2020",
+  ]);
+  const answers = await reviewed.allTextContents();
 
   const submission = page.waitForRequest(
     (request) =>
@@ -87,7 +91,8 @@ test("date answers keep only the requested parts through reload, submission and 
     end: { year: "2020" },
   });
   await form.waitForStep("submission-confirmation");
-  await expect(
-    page.locator(".form-page__printed-answers-section dd"),
-  ).toHaveText(["15 November 2023", "September 2024", "2020"]);
+  const printed = page.locator(".form-page__printed-answers-section dd");
+  await expect(printed).toHaveText(answers);
+  await page.reload();
+  await expect(printed).toHaveText(answers);
 });

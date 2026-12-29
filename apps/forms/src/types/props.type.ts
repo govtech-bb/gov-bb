@@ -1,6 +1,6 @@
 import type { ContactDetails } from "@govtech-bb/form-types";
 import type { EvaluatedFormView } from "@forms/lib";
-import type { SummarySection } from "@govtech-bb/submission-summary";
+import type { ApplicantAnswerSection } from "../lib/applicant-answers";
 import type { AnyFormApi } from "@tanstack/react-form";
 import type { ClientFormStep, ClientPrimitive } from "./field-mapper.type";
 import type { FormMeta } from "./renderer.type";
@@ -170,7 +170,7 @@ export interface SubmissionState {
    * Only the rendered rows are kept, never the raw value tree: branch-skipped
    * questions are already out, and files are already named.
    */
-  sections?: SummarySection[];
+  sections?: ApplicantAnswerSection[];
   referenceNumber: string;
   // Optional: payment ("gated") submissions are not finalised yet, so the
   // server returns `submittedAt: null` — there is no submission date to show

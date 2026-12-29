@@ -454,9 +454,7 @@ describe("buildSubmissionSections", () => {
   });
 });
 
-// The email and the printed confirmation both show a file as its name; only
-// the CMS renders the nodes themselves. One implementation, so the two text
-// surfaces cannot drift.
+// The email shows file names. The CMS uses the upload nodes themselves.
 describe("summaryValueToText", () => {
   it("passes an already-formatted answer through", () => {
     expect(summaryValueToText("5 June 2026")).toBe("5 June 2026");

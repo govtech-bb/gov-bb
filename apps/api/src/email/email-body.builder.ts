@@ -155,11 +155,8 @@ export class EmailBodyBuilder {
 
     const suppressedSteps = SUPPRESSED_STEPS.get(contract.formId);
 
-    // Ordering, section titles, field labels, option/date rendering and the
-    // visibility filtering are shared with the mapped case webhook and the
-    // printed confirmation through @govtech-bb/submission-summary. What stays
-    // here is email-specific: the per-form step suppression below, and
-    // flattening file nodes to the filename list this template renders.
+    // The email shares submission sections with the mapped case webhook.
+    // Step suppression and the filename list are specific to this template.
     const sections: EmailSection[] = buildSubmissionSections({
       contract,
       values: values as SubmissionValues,

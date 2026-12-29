@@ -45,8 +45,33 @@ describe("SubmissionConfirmation — printed answers (#2587)", () => {
     );
     expect(screen.getByText("First name")).toBeInTheDocument();
     expect(screen.getByText("Addie")).toBeInTheDocument();
-    // The email renders the same date this way — the page must not drift.
+    // A receipt saved by an older version already contains formatted text.
     expect(screen.getByText("5 June 1994")).toBeInTheDocument();
+  });
+
+  it("does not repeat a question already used as the heading on review", () => {
+    render(
+      <SubmissionConfirmation
+        serviceTitle="Passport"
+        stepTitle="Submitted"
+        submissionState={{
+          ...baseState,
+          sections: [
+            {
+              stepId: "where",
+              title: "Which parish?",
+              titleIsQuestion: true,
+              fields: [
+                { fieldId: "parish", label: "Parish", value: "St Michael" },
+              ],
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByText("Which parish?")).toBeInTheDocument();
+    expect(screen.getByText("St Michael")).toBeInTheDocument();
+    expect(screen.queryByText("Parish")).not.toBeInTheDocument();
   });
 
   it("heads each section with the step title the applicant saw", () => {

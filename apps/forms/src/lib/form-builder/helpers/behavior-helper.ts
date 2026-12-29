@@ -68,31 +68,21 @@ export function evaluateFormView(
       ? steps.filter((step) => !hiddenStepIds.has(step.stepId))
       : steps,
     visibleFields: (step: ClientFormStep) => step.fields.filter(isFieldVisible),
-    // The payload and printed copy need opposite sides of the same decision.
     // A hidden repeat must not contribute even an empty entry.
     submissionFields(repeats: RepeatableStepSettings) {
       const hiddenFields: ClientPrimitive[] = [];
       const datePartsById: Record<string, DateInputParts> = {};
-      const visibleFieldIdsByStep: Record<string, string[]> = {};
       const visibleRepeats: RepeatableStepSettings = {};
       for (const step of steps) {
         const id = step.stepId;
         const active = activeFieldsByInstance.get(id)?.[0];
-        if (active) {
-          visibleFieldIdsByStep[id] = [...active];
-          if (repeats[id]) visibleRepeats[id] = repeats[id];
-        }
+        if (active && repeats[id]) visibleRepeats[id] = repeats[id];
         for (const field of step.fields) {
           if (!active?.has(field.fieldId)) hiddenFields.push(field);
           else if (field.dateParts) datePartsById[field.id] = field.dateParts;
         }
       }
-      return {
-        hiddenFields,
-        visibleFieldIdsByStep,
-        visibleRepeats,
-        datePartsById,
-      };
+      return { hiddenFields, visibleRepeats, datePartsById };
     },
     // optionalIf is judged at the field's turn, not against the final visible values.
     isFieldOptional: (field: ClientPrimitive) =>
