@@ -186,9 +186,8 @@ const repeatableRepeatSettings: RepeatableStepSettings = {
   "child-details": {
     minRepeats: 1,
     maxRepeats: 5,
-    stepData: {},
     orderedStepIds: ["child-details~1", "child-details~2"],
-    sharedData: { "child-school": "", "child-principal-name": "" },
+    sharedFieldIds: ["child-school", "child-principal-name"],
   },
 };
 
@@ -274,10 +273,7 @@ const ordinaryRepeatableSteps = [
 const ordinaryRepeatableValues = {
   kids: [
     { "has-allergy": "yes", allergy: "Peanuts" },
-    // Started typing an answer, then switched to "no" — the branch hides
-    // `allergy` for this instance, but the value it briefly held is still in
-    // the submitted values (formatDataForSubmission prunes hidden fields from
-    // the flat values, never from a repeat instance's own stepData).
+    // Even if the caller passes a hidden answer, the printed copy must omit it.
     { "has-allergy": "no", allergy: "Shellfish" },
   ],
 };
@@ -286,8 +282,8 @@ const ordinaryRepeatSettings: RepeatableStepSettings = {
   kids: {
     minRepeats: 1,
     maxRepeats: 5,
-    stepData: {},
     orderedStepIds: ["kids", "kids~1"],
+    sharedFieldIds: [],
   },
 };
 

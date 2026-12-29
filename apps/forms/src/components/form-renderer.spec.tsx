@@ -160,9 +160,6 @@ vi.mock("@forms/lib", async () => ({
   getFullFieldId: (step: string, field: string) => `${step}_${field}`,
   addRepeatableStep: vi.fn(() => []),
   removeRepeatableStep: vi.fn(() => []),
-  stepFieldIdConcactenator: "_",
-  repeatStepConcactenator: "~",
-  getRepeatStepCount: vi.fn(() => undefined),
   getInstanceMarker: vi.fn(() => undefined),
   buildFieldValidationProperties: vi.fn(() => ({
     onDynamic: vi.fn(),
@@ -2090,54 +2087,6 @@ describe("FormRenderer", () => {
       />,
     );
     expect(screen.getByText("Fill in your details")).toBeInTheDocument();
-  });
-
-  it("useEffect: assigns repeatableStepValues to stepData when settings are present", async () => {
-    const { getRepeatStepCount } = vi.mocked(formsLibMock);
-    (getRepeatStepCount as Mock).mockReturnValue(0);
-
-    // Start stepData EMPTY so the assertion can only pass if the useEffect
-    // actually populates it. A pre-populated `{ "step-1": {} }` would make
-    // the toBeDefined assertion tautologically true regardless of whether
-    // the effect ran.
-    const stepData: Record<string, Record<string, string>> = {};
-    const repeatableSettings = {
-      "step-1": {
-        minRepeats: 1,
-        maxRepeats: 3,
-        orderedStepIds: ["step-1~1"],
-        stepData,
-        sharedData: { field: undefined },
-      },
-    };
-
-    mockUseStore.mockImplementation(
-      (_store: unknown, selector: (state: any) => any) => {
-        if (!selector) return {};
-        try {
-          return selector({
-            values: { "step-1_field": "hello" },
-            fieldMeta: {},
-          });
-        } catch {
-          return {};
-        }
-      },
-    );
-
-    const step = makeStep("step-1");
-    render(
-      <FormRenderer
-        form={mockForm}
-        formMeta={makeMeta() as any}
-        stepId="step-1"
-        visibleSteps={[step]}
-        repeatableStepSettingsRef={{ current: repeatableSettings } as any}
-        submissionState={mockSubmissionState as any}
-      />,
-    );
-
-    expect(stepData["step-1"]).toEqual({ "step-1_field": "hello" });
   });
 
   // #801: distinguish repeatable-step instances beyond the first.

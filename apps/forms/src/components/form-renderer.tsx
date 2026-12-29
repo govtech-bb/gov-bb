@@ -4,7 +4,6 @@ import type {
   FieldValidationErrors,
   FieldValidationProperties,
   FormRendererProps,
-  FormValues,
 } from "@forms/types";
 import type { InsetFieldEntry } from "./field-renderer";
 import FieldRenderer from "./field-renderer";
@@ -25,9 +24,6 @@ import {
   getFullFieldId,
   addRepeatableStep,
   removeRepeatableStep,
-  stepFieldIdConcactenator,
-  repeatStepConcactenator,
-  getRepeatStepCount,
   getInstanceMarker,
   getVisibleValues,
   buildFieldValidationProperties,
@@ -378,7 +374,6 @@ export default function FormRenderer({
     <ActiveStep
       form={form}
       formMeta={formMeta}
-      stepId={stepId}
       currentStep={currentStep}
       stepIndex={stepIndex}
       hidePrevious={hidePrevious}
@@ -396,7 +391,7 @@ export default function FormRenderer({
 
 type StepGuard = ReturnType<typeof useStepGuard>;
 
-interface ActiveStepProps extends FormRendererProps {
+interface ActiveStepProps extends Omit<FormRendererProps, "stepId"> {
   currentStep: FormRendererProps["visibleSteps"][number];
   stepIndex: number;
   hidePrevious: boolean;
@@ -413,7 +408,6 @@ interface ActiveStepProps extends FormRendererProps {
 function ActiveStep({
   form,
   formMeta,
-  stepId,
   currentStep,
   stepIndex,
   hidePrevious,
@@ -535,46 +529,6 @@ function ActiveStep({
       navigateToStep(prevStep.stepId);
     }
   };
-
-  // shallow so this only re-renders (and re-runs the effect below) when a
-  // repeatable-step value actually changes, not on every store update (#1991).
-  const repeatableStepValues = useStore(
-    form.store,
-    (state) =>
-      Object.fromEntries(
-        Object.entries(state.values).filter(([key]) =>
-          key.startsWith(`${stepId}${stepFieldIdConcactenator}`),
-        ),
-      ) as FormValues,
-    shallow,
-  );
-
-  React.useEffect(() => {
-    if (!repeatableStepValues) return;
-    const [baseStepId, stepRepeatId] = [
-      currentStep.stepId.split(repeatStepConcactenator)[0],
-      getRepeatStepCount(currentStep.stepId),
-    ];
-    const repeatableStepSettings =
-      repeatableStepSettingsRef.current[baseStepId];
-    if (repeatableStepSettings === undefined || stepRepeatId === undefined)
-      return;
-
-    repeatableStepSettings.stepData[currentStep.stepId] = repeatableStepValues;
-
-    // If this is the source step (that contains shared fields)
-    if (repeatableStepSettings.sharedData && stepRepeatId === 0) {
-      // Then set those shared fields
-      for (const [stepFieldId, fieldValue] of Object.entries(
-        repeatableStepValues,
-      )) {
-        const fieldId = stepFieldId.split(stepFieldIdConcactenator)[1];
-        if (!fieldId) continue;
-        if (repeatableStepSettings.sharedData[fieldId] !== undefined)
-          repeatableStepSettings.sharedData[fieldId] = fieldValue;
-      }
-    }
-  }, [repeatableStepValues]);
 
   const repeatableStepSettings = repeatableStepSettingsRef.current;
 
