@@ -1,7 +1,7 @@
 # 0129 — Deployed content databases are loaded once, then written only by the editor
 
 **Date:** 2026-10-13
-**Status:** Accepted (amended 2026-11-02 — once per environment, #3238; amended 2026-11-24 — `sync-estate` before cutover, #3711; amended 2026-12-16 — `resave-legacy-html` after cutover, #4313)
+**Status:** Accepted (amended 2026-11-02 — once per environment, #3238; amended 2026-11-24 — `sync-estate` before cutover, #3711; amended 2026-12-16 — `resave-legacy-html` after cutover, #4313; amended 2026-12-29 — the editor-only rule is prod's, #4346)
 
 ## Context
 
@@ -152,3 +152,53 @@ limits:
   is left as it is. A dry run is the default.
 
 The runbook is "Re-saving the pages it lists" in `apps/api_v2/README.md`.
+
+## Amendment (2026-12-29) — the editor-only rule is prod's (#4346)
+
+Sandbox and staging landing read api_v2, but prod does not yet, and the team
+still publishes content by merging markdown PRs. Under the rule above, a
+merged change reaches prod with the release and never reaches sandbox or
+staging: between 9 and 29 Dec 2026, 4 content files were added and 92
+changed on `main`, and each needed someone to repeat it in two editors.
+
+So "loaded once, then written only by the editor" applies to **prod's
+database only**, from prod's cutover to api_v2 (#3228). Until then the
+markdown is the source of truth, and sandbox and staging follow it:
+
+- **A command writes the merged markdown to both.** `import-pages` (#4554)
+  runs on deploy (#4555): sandbox on merge, and staging once sandbox's
+  deploy is green. CI already keeps `estate.json` current on every PR, and
+  the image carries it.
+- **The markdown wins.** A page that differs is replaced, including one
+  changed in that environment's editor, and its pending change is removed.
+  PR review takes the place of the approver (ADR 0134) for these writes.
+  They are recorded as `system`.
+- **A page already there keeps its visibility.** The import applied
+  `service_status` to it (ADR 0110), so the frontmatter's level can be out
+  of date, and writing it would unpublish pages. The command reports each
+  difference, and a person changes it in the editor.
+- **It never deletes.** The old address of a page that a PR moved or
+  removed is reported, and a person removes it in the editor.
+- **It refuses in prod**, where `CONTENT_COPIED_FROM` is never set. Prod's
+  database is loaded once (#3230), as decided above.
+
+This replaces, for sandbox and staging until prod's cutover, point 4's "no
+sync from markdown back into a database" and the "before cutover only"
+limit of the 24 Nov amendment.
+
+**It ends at prod's cutover.** After the markdown freeze and prod's import,
+the command and its jobs are removed (#4556). Then ADR 0147's copy from
+prod, if accepted, keeps both environments up to date. The two must not
+overlap: a deploy would replace the copied content with old markdown. So
+the removal comes before the first copy from prod is applied (#4384).
+
+Rejected:
+
+- **Repeat each change by hand in both editors** (option 1 of #4346). It was
+  the rule until now, and changes were missed (#4152).
+- **Only create missing pages** (option 2). Most changes are edits to pages
+  that exist.
+- **Freeze the markdown now** (option 3). Prod still serves it.
+- **Skip a page an editor changed, and report it.** It keeps work done in
+  those editors, but the environments then drift from `main` page by page,
+  which is the problem to fix. Real content is not written there.
