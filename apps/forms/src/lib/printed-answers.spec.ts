@@ -187,7 +187,7 @@ const repeatableRepeatSettings: RepeatableStepSettings = {
     minRepeats: 1,
     maxRepeats: 5,
     stepData: {},
-    orderedStepIds: ["child-details", "child-details~1", "child-details~2"],
+    orderedStepIds: ["child-details~1", "child-details~2"],
     sharedData: { "child-school": "", "child-principal-name": "" },
   },
 };

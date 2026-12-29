@@ -456,7 +456,6 @@ describe("setupRepeatSteps", () => {
     expect(result[1].stepId).toBe("personalInfo~1");
     expect(result[1].fields.some((f) => f.fieldId === "addAnother")).toBe(true);
     expect(repeatSettings["personalInfo"].orderedStepIds).toEqual([
-      "personalInfo",
       "personalInfo~1",
     ]);
   });
@@ -487,9 +486,7 @@ describe("setupRepeatSteps", () => {
     expect(instanceFieldIds).toContain("childClass");
     expect(instanceFieldIds).not.toContain("childSchool");
 
-    // The config carries sharedData keyed by the shared fieldId — this is the
-    // signal the submit-time fold uses to treat the base step as a shared-values
-    // page (not an instance) and exclude it (#1257).
+    // The school is collected once and submitted with every child.
     expect(
       Object.keys(repeatSettings["childDetails"].sharedData ?? {}),
     ).toEqual(["childSchool"]);
@@ -587,7 +584,6 @@ describe("setupRepeatSteps", () => {
     // ~1 is the only instance and 1 < max(3) → has addAnother.
     expect(result[1].fields.some((f) => f.fieldId === "addAnother")).toBe(true);
     expect(repeatSettings["personalInfo"].orderedStepIds).toEqual([
-      "personalInfo",
       "personalInfo~1",
     ]);
   });
@@ -1288,6 +1284,37 @@ describe("restoreRepeatableStepsFromStorage", () => {
       });
     });
 
+    it("keeps the shared page in navigation but out of the entry list on restore and removal", () => {
+      const { repeatSettings, formMeta } = setUpVolunteers();
+      const answers = {
+        ...savedData,
+        "volunteers~1_addAnother": "yes",
+        "volunteers~2_volunteer-name": "Jo Example",
+      };
+      restoreRepeatableStepsFromStorage(answers, formMeta, repeatSettings);
+      expect(repeatSettings.volunteers.orderedStepIds).toEqual([
+        "volunteers~1",
+        "volunteers~2",
+      ]);
+      expect(
+        formMeta.steps[2].fields.some((f) => f.fieldId === "addAnother"),
+      ).toBe(false);
+
+      removeRepeatableStep({
+        currentStep: formMeta.steps[1],
+        visibleSteps: formMeta.steps,
+        repeatableStepSettings: repeatSettings,
+        formMeta,
+      });
+      expect(formMeta.steps.map((step) => step.stepId)).toEqual([
+        "volunteers",
+        "volunteers~1",
+      ]);
+      expect(repeatSettings.volunteers.orderedStepIds).toEqual([
+        "volunteers~1",
+      ]);
+    });
+
     it("sends the shared answers in the next submission", () => {
       const { repeatSettings, formMeta } = setUpVolunteers();
 
@@ -1298,9 +1325,11 @@ describe("restoreRepeatableStepsFromStorage", () => {
         [],
       );
 
-      expect(payload.volunteers).toEqual([
-        { "team-name": "Demo volunteers", "volunteer-name": "Sam Example" },
-      ]);
+      expect(payload).toEqual({
+        volunteers: [
+          { "team-name": "Demo volunteers", "volunteer-name": "Sam Example" },
+        ],
+      });
     });
 
     // The new definition can hide a shared field that the old one showed.

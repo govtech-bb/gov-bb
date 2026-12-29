@@ -118,12 +118,7 @@ function foldRepeatInstances(
  * visible ids under the base step id, and `buildSubmissionSections` applies
  * that one union to every instance alike.
  *
- * `orderedStepIds` gives the instance pages in submission order:
- * `formatDataForSubmission` builds `values[stepId][i]` from
- * `orderedStepIds[i]` directly for an ordinary repeatable (the base step is
- * instance 1), or from `orderedStepIds[i + 1]` for a `sharedFields` repeatable
- * (the base step is a separate shared-values page, not an instance — its own
- * fields are shared by every instance instead).
+ * `orderedStepIds[i]` is the page that supplied `values[stepId][i]`.
  */
 function pruneHiddenRepeatAnswers(
   values: Record<string, unknown>,
@@ -136,16 +131,13 @@ function pruneHiddenRepeatAnswers(
     const instances = values[stepId];
     if (!Array.isArray(instances)) continue;
 
-    const hasSharedFields = Object.keys(config.sharedData ?? {}).length > 0;
-    const instanceStepIds = hasSharedFields
-      ? config.orderedStepIds.slice(1)
-      : config.orderedStepIds;
-    const sharedFieldIds = hasSharedFields
-      ? (visibleFieldIdsByStep[stepId] ?? [])
-      : [];
+    const sharedFieldIds = Object.keys(config.sharedData ?? {}).filter((id) =>
+      visibleFieldIdsByStep[stepId]?.includes(id),
+    );
 
     pruned[stepId] = instances.map((instance, i) => {
-      const visibleForInstance = visibleFieldIdsByStep[instanceStepIds[i]];
+      const visibleForInstance =
+        visibleFieldIdsByStep[config.orderedStepIds[i]];
       // No recorded visibility for this instance (shouldn't happen for a
       // submitted one) — leave it untouched rather than dropping real answers.
       if (!visibleForInstance) return instance;

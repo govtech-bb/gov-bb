@@ -346,10 +346,6 @@ export const formatDataForSubmission = (
     collapsedRepeatables[stepId] = [];
 
     const sharedData = currentRepeatSettings.sharedData;
-    // sharedData is populated (one key per shared fieldId) exactly when the
-    // step has a sharedFields behaviour. In that case the base step is a
-    // separate "shared values" page, NOT an instance — see setupRepeatSteps.
-    const hasSharedFields = Object.keys(sharedData ?? {}).length > 0;
     // A shared answer can outlive its field's visibility: the restore after
     // a reload refills it from storage (#3901). Send only the shared answers
     // that the base step still shows. `sharedData` itself keeps them all.
@@ -362,12 +358,6 @@ export const formatDataForSubmission = (
     );
 
     for (const orderedStepId of currentRepeatSettings.orderedStepIds) {
-      // Don't fold the base step as an instance for a shared-fields step: its
-      // only fields are the shared ones (folded into each ~N instance via
-      // `sharedData` below). Including it would emit an incomplete instance
-      // missing the per-instance required fields → POST /submissions 422 (#1257).
-      if (hasSharedFields && orderedStepId === stepId) continue;
-
       if (orderedStepId !== stepId) {
         const hasVisibleValues = Object.keys(values).filter((stepFieldID) =>
           stepFieldID.startsWith(orderedStepId),
@@ -404,7 +394,7 @@ export const formatDataForSubmission = (
         ...visibleSharedData,
       });
     }
-    toDelete.push(...currentRepeatSettings.orderedStepIds.slice(1));
+    toDelete.push(...currentRepeatSettings.orderedStepIds);
   }
 
   // Strip UI-only control fields from repeatable instances.
