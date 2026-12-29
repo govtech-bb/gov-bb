@@ -83,7 +83,7 @@ export const CUSTOM_ATTRIBUTE_DESCRIPTORS: Record<
   text: [], // `mask` is read but a wrong mask silently blocks input — hand-edit only
   textarea: [], // nothing beyond Label/Hint
   number: [], // Session 2: `step`
-  date: [], // nothing beyond Label/Hint
+  date: [], // `dateParts` is hand-edit only
   time: [], // Session 2: `step` (seconds between picker values)
   tel: [], // nothing beyond Label/Hint
   email: [], // nothing beyond Label/Hint

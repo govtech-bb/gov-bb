@@ -32,7 +32,8 @@ import type {
   ClientPrimitive,
   UploadedFile,
 } from "@forms/types";
-import type { AnyFieldApi, AnyFormApi } from "@tanstack/react-form";
+import type { AnyFieldApi } from "@tanstack/react-form";
+import { evaluateFormView } from "./helpers/behavior-helper";
 
 // ---------------------------------------------------------------------------
 // Minimal fixture helpers
@@ -71,9 +72,10 @@ function makeContract(
 
 // A field's validators with only its own step in the form.
 function buildOnOwnStep(field: ClientPrimitive) {
-  return buildFieldValidationProperties(field, () => [
-    { stepId: field.stepId, title: field.stepId, fields: [field] },
-  ]);
+  const step = { stepId: field.stepId, title: field.stepId, fields: [field] };
+  return buildFieldValidationProperties(field, (values) =>
+    evaluateFormView([step], values),
+  );
 }
 
 // The live form keys its value map by the composite `field.id`
@@ -176,6 +178,85 @@ describe("buildFieldValidationProperties", () => {
       htmlType: "date",
       validations: { required: { value: true, error: "Required." } },
     });
+
+    it("judges month/year dates the same on screen and on return from Change", () => {
+      const field = makeField("start", "step1", {
+        htmlType: "date",
+        dateParts: ["month", "year"],
+        validations: { required: { value: true } },
+      });
+      const step = { stepId: "step1", title: "Dates", fields: [field] };
+      const { onDynamic } = buildOnOwnStep(field);
+      // A draft made before the recipe stopped asking for a day.
+      const value = { day: "15", month: "09", year: "2024" };
+      expect(
+        onDynamic?.({ value, fieldApi: makeFieldApi({}) }),
+      ).toBeUndefined();
+      expect(
+        stepPassesValidation(
+          step,
+          evaluateFormView([step], { step1_start: value }),
+        ),
+      ).toBe(true);
+      expect(
+        collectStepErrorCodes(
+          [field],
+          evaluateFormView([step], { step1_start: { year: "2024" } }),
+        ),
+      ).toEqual([{ fieldId: "start", codes: ["incomplete_date"] }]);
+    });
+
+    it.each(["step1", "step2"])(
+      "ignores the old draft month on step1 when validating the end date on %s",
+      (stepId) => {
+        const since = makeField("since", "step1", {
+          htmlType: "date",
+          dateParts: ["year"],
+        });
+        const end = makeField("end", stepId, {
+          htmlType: "date",
+          label: "End date",
+          dateParts: ["month", "year"],
+          validations: {
+            after: {
+              referenceFieldId: "since",
+              targetStepId: stepId === "step1" ? undefined : "step1",
+            },
+          },
+        });
+        const step = {
+          stepId,
+          title: "Dates",
+          fields: stepId === "step1" ? [since, end] : [end],
+        };
+        const steps =
+          stepId === "step1"
+            ? [step]
+            : [{ stepId: "step1", title: "Start", fields: [since] }, step];
+        const { onDynamic } = buildFieldValidationProperties(end, (values) =>
+          evaluateFormView(steps, values),
+        );
+        const value = { month: "10", year: "2024" };
+        const values = {
+          step1_since: { day: "15", month: "09", year: "2024" },
+          [end.id]: value,
+        };
+        const fieldApi = makeFieldApi(values, end.id);
+        expect(onDynamic!({ value, fieldApi })).toEqual([
+          {
+            message: "End date must be after 2024",
+            parts: ["month", "year"],
+            code: "after",
+          },
+        ]);
+        expect(
+          stepPassesValidation(step, evaluateFormView(steps, values)),
+        ).toBe(false);
+        expect(
+          onDynamic!({ value: { month: "01", year: "2025" }, fieldApi }),
+        ).toBeUndefined();
+      },
+    );
 
     it("returns a structured error when date is undefined and field is required", () => {
       const { onDynamic } = buildOnOwnStep(dateField);
@@ -337,14 +418,11 @@ describe("buildFieldValidationProperties", () => {
     it("reports the code to analytics and fails the step", () => {
       const values = { step1_frequency: "fortnightly" };
       const steps = [{ stepId: "step1", title: "Step 1", fields: [frequency] }];
-      expect(collectStepErrorCodes([frequency], values, steps)).toEqual([
+      const view = evaluateFormView(steps, values);
+      expect(collectStepErrorCodes([frequency], view)).toEqual([
         { fieldId: "frequency", codes: ["invalid_option"] },
       ]);
-      const formApi = {
-        state: { values },
-        getFieldValue: (id: string) => (values as Record<string, unknown>)[id],
-      } as unknown as AnyFormApi;
-      expect(stepPassesValidation(steps[0]!, formApi, steps)).toBe(false);
+      expect(stepPassesValidation(steps[0]!, view)).toBe(false);
     });
 
     it("judges a checkbox accordion against the options in its groups", () => {
@@ -872,7 +950,7 @@ describe("buildFieldValidationProperties", () => {
     it("requires the field when the target's step is hidden", () => {
       const { onDynamic } = buildFieldValidationProperties(
         qualification,
-        () => steps,
+        (values) => evaluateFormView(steps, values),
       );
       const fieldApi = makeFieldApi(
         { licence_type: "renewal", ...ticked },
@@ -887,7 +965,7 @@ describe("buildFieldValidationProperties", () => {
       const values = { licence_type: "renewal", ...ticked };
       const { onDynamic } = buildFieldValidationProperties(
         qualification,
-        () => steps,
+        (answers) => evaluateFormView(steps, answers),
       );
       expect(
         onDynamic!({ value: null, fieldApi: makeFieldApi(values) }),
@@ -921,26 +999,24 @@ describe("buildFieldValidationProperties", () => {
         steps[1]!,
       ];
       const values = { licence_type: "renewal", ...ticked };
-      const { onDynamic } = buildFieldValidationProperties(
-        summary,
-        () => laterSteps,
+      const { onDynamic } = buildFieldValidationProperties(summary, (answers) =>
+        evaluateFormView(laterSteps, answers),
       );
       expect(
         onDynamic!({ value: "", fieldApi: makeFieldApi(values, summary.id) }),
       ).toBeUndefined();
-      expect(collectStepErrorCodes([summary], values, laterSteps)).toEqual([]);
+      expect(
+        collectStepErrorCodes([summary], evaluateFormView(laterSteps, values)),
+      ).toEqual([]);
     });
 
     it("reports the required code to analytics and fails the step", () => {
       const values = { licence_type: "renewal", ...ticked };
-      expect(collectStepErrorCodes([qualification], values, steps)).toEqual([
+      const view = evaluateFormView(steps, values);
+      expect(collectStepErrorCodes([qualification], view)).toEqual([
         { fieldId: "qualification", codes: ["required"] },
       ]);
-      const formApi = {
-        state: { values },
-        getFieldValue: (id: string) => (values as Record<string, unknown>)[id],
-      } as unknown as AnyFormApi;
-      expect(stepPassesValidation(steps[2]!, formApi, steps)).toBe(false);
+      expect(stepPassesValidation(steps[2]!, view)).toBe(false);
     });
 
     // "Add another" swaps in a new step list after the validator is built, so
@@ -978,9 +1054,8 @@ describe("buildFieldValidationProperties", () => {
         ],
       };
       let liveSteps: ClientFormStep[] = [];
-      const { onDynamic } = buildFieldValidationProperties(
-        reason,
-        () => liveSteps,
+      const { onDynamic } = buildFieldValidationProperties(reason, (answers) =>
+        evaluateFormView(liveSteps, answers),
       );
       liveSteps = [instance];
 
@@ -1094,26 +1169,25 @@ describe("collectStepErrorCodes for an address that writes a routing coordinate"
   };
 
   it("reports an address that was typed but not located", () => {
-    expect(collectStepErrorCodes([address(required)], typed, [])).toEqual([
-      { fieldId: "event-address", codes: ["addressNotLocated"] },
-    ]);
+    expect(
+      collectStepErrorCodes([address(required)], evaluateFormView([], typed)),
+    ).toEqual([{ fieldId: "event-address", codes: ["addressNotLocated"] }]);
   });
 
   it("reports it on an address field with no rules of its own", () => {
-    expect(collectStepErrorCodes([address()], typed, [])).toEqual([
-      { fieldId: "event-address", codes: ["addressNotLocated"] },
-    ]);
+    expect(
+      collectStepErrorCodes([address()], evaluateFormView([], typed)),
+    ).toEqual([{ fieldId: "event-address", codes: ["addressNotLocated"] }]);
   });
 
   it("reports nothing for a located address", () => {
     expect(
       collectStepErrorCodes(
         [address(required)],
-        {
+        evaluateFormView([], {
           "event_event-address": "Kensington Oval",
           "event_event-coordinates": "13.104995,-59.622524",
-        },
-        [],
+        }),
       ),
     ).toEqual([]);
   });
@@ -1122,10 +1196,7 @@ describe("collectStepErrorCodes for an address that writes a routing coordinate"
     expect(
       collectStepErrorCodes(
         [address(required)],
-        {
-          "event_event-address": "",
-        },
-        [],
+        evaluateFormView([], { "event_event-address": "" }),
       ),
     ).toEqual([{ fieldId: "event-address", codes: ["required"] }]);
   });
@@ -1135,7 +1206,9 @@ describe("collectStepErrorCodes for an address that writes a routing coordinate"
     const lookup = new Promise<void>((resolve) => (arrive = resolve));
     locatingPlace("event_event-address", lookup);
 
-    expect(collectStepErrorCodes([address(required)], typed, [])).toEqual([]);
+    expect(
+      collectStepErrorCodes([address(required)], evaluateFormView([], typed)),
+    ).toEqual([]);
     arrive();
     // Await the registry's own promise, not `lookup`: it settles only after
     // the entry is removed, so the next test starts with nothing pending.
@@ -1149,11 +1222,9 @@ describe("collectStepErrorCodes for an address that writes a routing coordinate"
       title: "Event",
       fields: [address(required)],
     };
-    const formApi = {
-      state: { values: typed },
-      getFieldValue: (id: string) => (typed as Record<string, unknown>)[id],
-    } as unknown as AnyFormApi;
-    expect(stepPassesValidation(step, formApi, [step])).toBe(false);
+    expect(stepPassesValidation(step, evaluateFormView([step], typed))).toBe(
+      false,
+    );
   });
 });
 
@@ -1184,13 +1255,6 @@ describe("stepPassesValidation", () => {
     value: "yes",
   };
 
-  function makeFormApi(values: Record<string, unknown>): AnyFormApi {
-    return {
-      state: { values },
-      getFieldValue: (id: string) => values[id],
-    } as unknown as AnyFormApi;
-  }
-
   function step2(
     behaviours: ClientFormStep["behaviours"] = [],
   ): ClientFormStep {
@@ -1212,8 +1276,10 @@ describe("stepPassesValidation", () => {
     expect(
       stepPassesValidation(
         step,
-        makeFormApi({ step1_hasJob: "yes", step2_employer: "Acme" }),
-        [step],
+        evaluateFormView([step], {
+          step1_hasJob: "yes",
+          step2_employer: "Acme",
+        }),
       ),
     ).toBe(true);
   });
@@ -1223,14 +1289,20 @@ describe("stepPassesValidation", () => {
     // hasJob was "no", then a Change on step1 switched it to "yes".
     const step = step2();
     expect(
-      stepPassesValidation(step, makeFormApi({ step1_hasJob: "yes" }), [step]),
+      stepPassesValidation(
+        step,
+        evaluateFormView([step], { step1_hasJob: "yes" }),
+      ),
     ).toBe(false);
   });
 
   it("ignores a required field its condition hides", () => {
     const step = step2();
     expect(
-      stepPassesValidation(step, makeFormApi({ step1_hasJob: "no" }), [step]),
+      stepPassesValidation(
+        step,
+        evaluateFormView([step], { step1_hasJob: "no" }),
+      ),
     ).toBe(true);
   });
 
@@ -1238,9 +1310,10 @@ describe("stepPassesValidation", () => {
     // Repeat steps are trusted on completion alone — see #2932.
     const repeatable = step2([{ type: "repeatable" } as never]);
     expect(
-      stepPassesValidation(repeatable, makeFormApi({ step1_hasJob: "yes" }), [
+      stepPassesValidation(
         repeatable,
-      ]),
+        evaluateFormView([repeatable], { step1_hasJob: "yes" }),
+      ),
     ).toBe(true);
   });
 });
@@ -1293,13 +1366,15 @@ describe("file field with an upload that is not added yet", () => {
   it.each(blocks)("reports %s to analytics", (code) => {
     setUploadBlock("docs_proof", code);
 
-    expect(collectStepErrorCodes([noRules], {}, [])).toEqual([
+    expect(collectStepErrorCodes([noRules], evaluateFormView([], {}))).toEqual([
       { fieldId: "proof", codes: [code] },
     ]);
   });
 
   it("reports nothing to analytics once nothing is blocking", () => {
-    expect(collectStepErrorCodes([noRules], {}, [])).toEqual([]);
+    expect(collectStepErrorCodes([noRules], evaluateFormView([], {}))).toEqual(
+      [],
+    );
   });
 
   it("falls back to the field's own rules once nothing is blocking", () => {

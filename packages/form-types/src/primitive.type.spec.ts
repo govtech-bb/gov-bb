@@ -5,6 +5,37 @@ import {
   contentVariantSchema,
 } from "./primitive.type";
 
+describe("date parts", () => {
+  const date = { fieldId: "start", label: "Start", htmlType: "date" };
+
+  it("keeps supported part lists in both recipes and hydrated dates", () => {
+    for (const dateParts of [
+      ["day", "month", "year"],
+      ["month", "year"],
+      ["year"],
+    ]) {
+      const overrides = fieldOverridesSchema.parse({ dateParts });
+      expect(primitiveSchema.parse({ ...date, ...overrides })).toEqual({
+        ...date,
+        dateParts,
+      });
+    }
+    expect(primitiveSchema.parse(date)).toEqual(date);
+  });
+
+  it("rejects incomplete, unordered or duplicate part lists", () => {
+    for (const dateParts of [
+      [],
+      ["month"],
+      ["day", "year"],
+      ["year", "month"],
+      ["year", "year"],
+    ]) {
+      expect(fieldOverridesSchema.safeParse({ dateParts }).success).toBe(false);
+    }
+  });
+});
+
 describe("content primitive", () => {
   it("parses a content element with variant + body", () => {
     const parsed = primitiveSchema.parse({

@@ -4,10 +4,8 @@ import type {
   ClientPrimitive,
   FieldValidationProperties,
 } from "@forms/types";
-import type { AnyFieldApi, AnyFormApi } from "@tanstack/react-form";
 import { valueIsEmpty } from "./validation-methods";
-import { getVisibleFields, isFieldOptional } from "./helpers/behavior-helper";
-import { buildStepScopedValues } from "./helpers/value-tree";
+import type { EvaluatedFormView } from "./helpers/behavior-helper";
 import { placeBeingLocated, ROUTING_COORDINATE } from "../api/geocode";
 import { uploadBlock, uploadBlockCode } from "../api/files";
 import {
@@ -16,11 +14,7 @@ import {
   validateField,
   validateFieldEntries,
 } from "@govtech-bb/form-validation";
-import type {
-  FieldValue,
-  Primitive,
-  SubmissionValues,
-} from "@govtech-bb/form-types";
+import type { FieldValue, Primitive } from "@govtech-bb/form-types";
 
 export const buildDefaultValues = (
   contract: ClientServiceContract,
@@ -45,6 +39,7 @@ const clientPrimitiveToPrimitive = (field: ClientPrimitive): Primitive => {
     label: field.label,
     htmlType: field.htmlType,
     validations: field.validations,
+    ...(field.dateParts && { dateParts: field.dateParts }),
     ...(field.options && { options: field.options }),
     // An accordion's options sit in its groups: without them every answer
     // would be refused as off the list (#3666).
@@ -63,26 +58,12 @@ const stripRequired = (primitive: Primitive): Primitive => {
   return { ...primitive, validations };
 };
 
-// The primitive to validate the field against: without its `required` rule
-// while its optionalIf conditions match. `formValues` is the form state with the
-// field's live value in it.
-const primitiveForValues = (
-  field: ClientPrimitive,
-  primitive: Primitive,
-  formValues: Record<string, unknown>,
-  steps: ClientFormStep[],
-): Primitive =>
-  field.behaviours?.some((b) => b.type === "optionalIf") &&
-  isFieldOptional(field, formValues, steps)
-    ? stripRequired(primitive)
-    : primitive;
-
 // Mirror of the shared validator's per-htmlType notion of "empty". When the app
 // considers the current value empty (via `valueIsEmpty`), substitute the empty
 // shape the shared `validateField` recognises so its required-first /
 // empty-skip orchestration fires on exactly the values the local path treated
-// as empty (e.g. a boolean-`false` checkbox, an incomplete date, a blank
-// number). Keep this aligned with `EMPTY_BY_TYPE` in
+// as empty (e.g. a boolean-`false` checkbox or a blank number).
+// Keep this aligned with `EMPTY_BY_TYPE` in
 // `packages/form-validation/src/validate-field.ts`.
 const SHARED_EMPTY_BY_TYPE: Record<string, unknown> = {
   number: undefined,
@@ -96,32 +77,32 @@ const emptyForType = (htmlType: string): unknown =>
 // Adapt the live current-field value for the shared validator: collapse
 // "empty" values to the shared empty shape.
 const adaptCurrentValue = (field: ClientPrimitive, value: unknown): unknown => {
+  // Change and analytics need to distinguish incomplete dates from blanks.
+  if (field.htmlType === "date") return value;
   if (valueIsEmpty(value as FieldValue)) return emptyForType(field.htmlType);
   return value;
 };
 
-// Build the `stepValues` (current step, keyed by bare fieldId) and `allValues`
-// (`SubmissionValues`, keyed by stepId) trees the shared validator needs, from
-// the form's full value map. The current field's entry is taken from the live
-// `value` (which may not yet be in form state) rather than from the snapshot.
-const buildValueTrees = (
-  field: ClientPrimitive,
-  formValues: Record<string, unknown>,
-  currentValue: unknown,
-): { stepValues: Record<string, unknown>; allValues: SubmissionValues } => {
-  const tree = buildStepScopedValues(formValues) as Record<
-    string,
-    Record<string, unknown>
-  >;
-
-  (tree[field.stepId] ??= {})[field.fieldId] = adaptCurrentValue(
-    field,
-    currentValue,
-  );
-
+// Normalise only the field being validated. The other validators share the
+// original answers and must not see this field's type-specific empty value.
+const validationInput = (field: ClientPrimitive, view: EvaluatedFormView) => {
+  const primitive = clientPrimitiveToPrimitive(field);
+  const answers = view.answersByStep[field.stepId];
+  const value = adaptCurrentValue(field, answers?.[field.fieldId]);
+  const stepValues =
+    answers && answers[field.fieldId] === value
+      ? answers
+      : { ...answers, [field.fieldId]: value };
   return {
-    stepValues: tree[field.stepId] ?? {},
-    allValues: tree as SubmissionValues,
+    primitive: view.isFieldOptional(field)
+      ? stripRequired(primitive)
+      : primitive,
+    value,
+    stepValues,
+    allValues:
+      stepValues === answers
+        ? view.answersByStep
+        : { ...view.answersByStep, [field.stepId]: stepValues },
   };
 };
 
@@ -158,13 +139,13 @@ const addressNotLocated = (
   );
 };
 
-// `getSteps` returns the live step list: "Add another" replaces it after the
-// validators are built, and optionalIf is judged against it.
+type ReadView = (values: Record<string, unknown>) => EvaluatedFormView;
+
 export const buildFieldValidationProperties = (
   field: ClientPrimitive,
-  getSteps: () => ClientFormStep[],
+  readView: ReadView,
 ): FieldValidationProperties => {
-  const properties = buildRuleValidationProperties(field, getSteps);
+  const properties = buildRuleValidationProperties(field, readView);
   if (field.htmlType === "file") {
     // A file still uploading, or refused, isn't a value yet: say why Continue
     // has to wait before judging the value itself (#2940).
@@ -213,7 +194,7 @@ export const buildFieldValidationProperties = (
 
 const buildRuleValidationProperties = (
   field: ClientPrimitive,
-  getSteps: () => ClientFormStep[],
+  readView: ReadView,
 ): FieldValidationProperties => {
   // A parish filled from a located address is read-only: the address field
   // already refuses an address that is not located, so it has nothing to check.
@@ -227,13 +208,12 @@ const buildRuleValidationProperties = (
 
   // The show-hide toggle stores a boolean (open/closed state) and never has its
   // own validation rules; a content element carries no submission value at
-  // all; fields without validations have nothing to check, except a choice
-  // field, whose answer must still be one of its options (#3666). Either way,
-  // return a pass-through handler so the pipeline ignores them.
+  // all. Choice and configured date fields must still check their shape even
+  // without an authored validation rule.
   if (
     field.htmlType === "show-hide" ||
     field.htmlType === "content" ||
-    (!field.validations && !isChoiceField(field.htmlType))
+    (!field.validations && !field.dateParts && !isChoiceField(field.htmlType))
   ) {
     return {
       onDynamic(_input) {
@@ -242,54 +222,29 @@ const buildRuleValidationProperties = (
     };
   }
 
-  const primitive = clientPrimitiveToPrimitive(field);
-
-  const valueTreesFor = (fieldApi: AnyFieldApi | undefined, value: unknown) => {
-    const formValues = (fieldApi?.form?.state?.values ?? {}) as Record<
-      string,
-      unknown
-    >;
-    return buildValueTrees(field, formValues, value);
-  };
-  const primitiveFor = (fieldApi: AnyFieldApi | undefined, value: unknown) =>
-    primitiveForValues(
-      field,
-      primitive,
-      { ...fieldApi?.form?.state?.values, [field.id]: value },
-      getSteps(),
-    );
-
   return {
     onDynamic({ value, fieldApi }) {
-      // Date fields go through the GOV.UK date validator, which needs the raw
-      // (possibly incomplete) { day, month, year } value and returns a single
-      // { message, parts } error so the renderer can highlight failing parts.
+      // The live input can be one edit ahead of the form store.
+      const values = fieldApi?.form?.state?.values ?? {};
+      const view = readView(
+        values[field.id] === value ? values : { ...values, [field.id]: value },
+      );
+      const input = validationInput(field, view);
       if (field.htmlType === "date") {
-        const { stepValues, allValues } = valueTreesFor(fieldApi, value);
-        // optionalIf applies here too: relax `required` when its condition
-        // matches, exactly as the general path below does.
         const dateError = validateDateField(
-          primitiveFor(fieldApi, value),
-          value,
-          allValues,
-          stepValues,
+          input.primitive,
+          input.value,
+          input.allValues,
+          input.stepValues,
         );
         return dateError ? [dateError] : undefined;
       }
-      // Defensive: an unrecognised value shape (neither empty, nor a known
-      // primitive/array/date) used to short-circuit as "unknownState" with no
-      // error. Preserve that by skipping validation entirely.
       if (valueIsEmpty(value as FieldValue) === undefined) return undefined;
-
-      const { stepValues, allValues } = valueTreesFor(fieldApi, value);
-
-      // `optionalIf` relaxes `required` when its condition matches; the field
-      // is never hidden, so only the required rule is dropped before validating.
       const errors = validateField(
-        primitiveFor(fieldApi, value),
-        stepValues[field.fieldId],
-        allValues,
-        stepValues,
+        input.primitive,
+        input.value,
+        input.allValues,
+        input.stepValues,
       );
       if (errors.length === 0) return undefined;
       return formatErrors(errors, field.name);
@@ -297,18 +252,10 @@ const buildRuleValidationProperties = (
   };
 };
 
-// Collect the stable reason codes for every field that fails on the current
-// step, for the `form-validation-error` analytics event. Reuses the exact
-// value-tree / optionalIf / date orchestration the display validators use (via
-// the shared `validateFieldEntries`), so the codes match what the user saw —
-// but returns codes instead of the user-facing message strings. Fields with no
-// failures are omitted. `formValues` is the live form state, keyed by the
-// composite field id (`stepId_fieldId`), as `form.state.values`; `steps` is the
-// live step list optionalIf is judged against.
+/** Stable reason codes for the fields that failed on screen or on return from Change. */
 export const collectStepErrorCodes = (
   fields: ClientPrimitive[],
-  formValues: Record<string, unknown>,
-  steps: ClientFormStep[],
+  view: EvaluatedFormView,
 ): { fieldId: string; codes: string[] }[] => {
   const out: { fieldId: string; codes: string[] }[] = [];
   for (const field of fields) {
@@ -322,15 +269,15 @@ export const collectStepErrorCodes = (
     if (field.htmlType === "show-hide" || field.htmlType === "content")
       continue;
     const codes =
-      field.validations || isChoiceField(field.htmlType)
-        ? ruleCodes(field, formValues, steps)
+      field.validations || field.dateParts || isChoiceField(field.htmlType)
+        ? ruleCodes(field, view)
         : [];
     // The address gate, judged as on screen: after the field's own rules, and
     // not while a picked place is still being located (#3400).
     if (
       codes.length === 0 &&
       !placeBeingLocated(field.id) &&
-      addressNotLocated(field, formValues[field.id], formValues)
+      addressNotLocated(field, view.values[field.id], view.values)
     ) {
       codes.push("addressNotLocated");
     }
@@ -339,29 +286,17 @@ export const collectStepErrorCodes = (
   return out;
 };
 
-// The codes of the recipe rules a field fails, from the same value-tree /
-// optionalIf / date orchestration the display validators use.
 const ruleCodes = (
   field: ClientPrimitive,
-  formValues: Record<string, unknown>,
-  steps: ClientFormStep[],
+  view: EvaluatedFormView,
 ): string[] => {
-  const { stepValues, allValues } = buildValueTrees(
+  const { primitive, value, allValues, stepValues } = validationInput(
     field,
-    formValues,
-    formValues[field.id],
+    view,
   );
-  return validateFieldEntries(
-    primitiveForValues(
-      field,
-      clientPrimitiveToPrimitive(field),
-      formValues,
-      steps,
-    ),
-    stepValues[field.fieldId],
-    allValues,
-    stepValues,
-  ).map((e) => e.code);
+  return validateFieldEntries(primitive, value, allValues, stepValues).map(
+    (e) => e.code,
+  );
 };
 
 // Whether a step the applicant is NOT on still passes validation, for the
@@ -372,15 +307,8 @@ const ruleCodes = (
 // completion alone (#2932).
 export const stepPassesValidation = (
   step: ClientFormStep,
-  formApi: AnyFormApi,
-  steps: ClientFormStep[],
+  view: EvaluatedFormView,
 ): boolean => {
   if (step.behaviours?.some((b) => b.type === "repeatable")) return true;
-  return (
-    collectStepErrorCodes(
-      getVisibleFields(step, formApi, steps),
-      formApi.state.values as Record<string, unknown>,
-      steps,
-    ).length === 0
-  );
+  return collectStepErrorCodes(view.visibleFields(step), view).length === 0;
 };

@@ -1,3 +1,4 @@
+import { DATE_PARTS, type DatePart } from "./primitive.type";
 import type { DateValueInput, FieldValue } from "./validation.type";
 
 // Emptiness semantics for a collected field value. Shared across the validation
@@ -32,10 +33,15 @@ export const valueIsEmpty = (value: FieldValue): boolean | undefined => {
   }
 };
 
-export const isDateComplete = (value: DateValueInput): boolean => {
-  // A part is present only when it is non-empty — agrees with
-  // isCompleteDateValue at the validation boundary, which rejects "" (#815).
-  const isFilled = (part: string | number | undefined): boolean =>
-    part !== undefined && part !== "";
-  return isFilled(value.day) && isFilled(value.month) && isFilled(value.year);
-};
+export function isDateComplete(
+  value: unknown,
+  parts: readonly DatePart[] = DATE_PARTS,
+): value is DateValueInput {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  return parts.every((part) => {
+    const input = (value as DateValueInput)[part];
+    return typeof input === "number"
+      ? Number.isFinite(input)
+      : typeof input === "string" && input !== "";
+  });
+}

@@ -115,6 +115,42 @@ describe("buildSubmissionSections", () => {
     expect(section.fields[0].value).toBe("5 June 2026");
   });
 
+  it("prints the requested month and year or year alone without inventing a day", () => {
+    const [section] = build(
+      [
+        {
+          ...personalStep,
+          elements: [
+            {
+              fieldId: "start",
+              label: "Start",
+              htmlType: "date",
+              dateParts: ["month", "year"],
+            },
+            {
+              fieldId: "end",
+              label: "End",
+              htmlType: "date",
+              dateParts: ["year"],
+            },
+            { fieldId: "partial", label: "Incomplete", htmlType: "date" },
+          ],
+        },
+      ],
+      {
+        personal: {
+          start: { month: "09", year: "2024" },
+          end: { year: 2025 },
+          partial: { year: 2024 },
+        },
+      },
+    );
+    expect(section.fields.map((field) => field.value)).toEqual([
+      "September 2024",
+      "2025",
+    ]);
+  });
+
   it("passes a legacy ISO date string through unchanged", () => {
     const step = {
       stepId: "personal",
@@ -418,9 +454,7 @@ describe("buildSubmissionSections", () => {
   });
 });
 
-// The email and the printed confirmation both show a file as its name; only
-// the CMS renders the nodes themselves. One implementation, so the two text
-// surfaces cannot drift.
+// The email shows file names. The CMS uses the upload nodes themselves.
 describe("summaryValueToText", () => {
   it("passes an already-formatted answer through", () => {
     expect(summaryValueToText("5 June 2026")).toBe("5 June 2026");

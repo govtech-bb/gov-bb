@@ -46,7 +46,7 @@ You will need a bank or credit union account to receive the stipend.
 
 ## How to apply
 
-Fill in the online application form. Your progress is saved automatically.
+Fill in the online application form. Your answers are only saved while this tab is open. If you close it, you will need to start again.
 
 :::action{target="form"}
 Start now

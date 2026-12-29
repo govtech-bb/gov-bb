@@ -1,10 +1,11 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { canDropPreviewToken } from "../../../lib/preview-url";
 import {
-  getVisibleSteps,
-  getVisibleFields,
-  getVisibleValues,
-  restoreRepeatableStepsFromStorage,
+  evaluateFormView,
+  buildRepeatPages,
+  nextRepeatCount,
+  restoreRepeatCounts,
+  repeatStepConcactenator,
   contractQueryOptions,
   formMetaQueryOptions,
 } from "@forms/lib";
@@ -15,20 +16,14 @@ import {
   type FormSearchParams,
 } from "../../../types/form-search-param.type";
 import { useForm, useStore, revalidateLogic } from "@tanstack/react-form";
-import { shallow } from "@tanstack/react-store";
-import type {
-  RepeatableStepSettings,
-  FormValues,
-  FormMeta,
-  SubmissionState,
-  FormValuesByStep,
-} from "@forms/types";
+import type { FormValues, FormMeta, SubmissionState } from "@forms/types";
 import React from "react";
 import { v4 as uuidv4 } from "uuid";
 import {
   clearFormState,
   getFormData,
   storeFormData,
+  unmarkStepsCompleted,
   storeSubmissionState,
   getSubmissionState,
   clearSubmissionState,
@@ -37,7 +32,7 @@ import {
   clearFormStartTime,
 } from "../../../lib/session-storage";
 import { elapsedSeconds } from "../../../lib/submit-duration";
-import { buildPrintedAnswers } from "../../../lib/printed-answers";
+import { buildApplicantAnswers } from "../../../lib/applicant-answers";
 import {
   formatDataForSubmission,
   postFormSubmission,
@@ -155,7 +150,7 @@ function RouteComponent() {
       />
     );
   }
-  return <FormView />;
+  return <FormView key={formMeta.formId} />;
 }
 
 function FormView() {
@@ -277,8 +272,17 @@ function FormView() {
     return () => document.removeEventListener("click", handleExit);
   }, [step, submissionState, formMeta.formId]);
 
-  const repeatableStepSettingsRef = React.useRef<RepeatableStepSettings>(
-    formMeta.repeatSettings,
+  // An added entry exists before its first answer. Only restore counts from
+  // saved keys when opening the application, not while the applicant edits it.
+  const [draftAnswers] = React.useState<FormValues>(
+    () => getFormData(formMeta.formId) ?? {},
+  );
+  const [repeatCounts, setRepeatCounts] = React.useState(() =>
+    restoreRepeatCounts(formMeta.steps, draftAnswers),
+  );
+  const { steps, repeatSettings } = React.useMemo(
+    () => buildRepeatPages(formMeta.steps, repeatCounts),
+    [formMeta.steps, repeatCounts],
   );
 
   // The Idempotency-Key last sent, and the answers sent with it. The API
@@ -287,10 +291,6 @@ function FormView() {
   // failed submit, go under a new key; the same answers sent again keep the
   // key, so a retry cannot save them twice.
   const lastSentRef = React.useRef<{ key: string; payload: string }>(undefined);
-
-  // Read session-storage once here so we can use it for both restoration and
-  // form default values without issuing two reads.
-  const savedFormData = getFormData(formMeta.formId);
 
   // When a citizen arrives via another form's "Give feedback" link, the URL
   // carries `?source=<originating-formId>`. Seed it into the conventional
@@ -306,37 +306,13 @@ function FormView() {
       ? { [referringServiceFieldId]: source }
       : {};
 
-  // Re-create any extra repeatable-step instances the user had added before
-  // the refresh.  Must happen before useForm so the saved field values land
-  // on the correct (restored) steps.
-  const hasRestoredRef = React.useRef(false);
-  const removedFieldIdsRef = React.useRef(new Set<string>());
-  if (!hasRestoredRef.current) {
-    if (savedFormData) {
-      restoreRepeatableStepsFromStorage(
-        savedFormData,
-        formMeta,
-        repeatableStepSettingsRef.current,
-      );
-      // Saved answers to questions the form no longer asks (#4459). The API
-      // refuses an answer it doesn't know, so sending one back would fail on
-      // every retry and reload. Worked out once, after the restore: a form
-      // loaded again later doesn't have the restored repeats.
-      const fieldIds = new Set(
-        formMeta.steps.flatMap((step) => step.fields.map((field) => field.id)),
-      );
-      removedFieldIdsRef.current = new Set(
-        Object.keys(savedFormData).filter((id) => !fieldIds.has(id)),
-      );
-    }
-    hasRestoredRef.current = true;
-  }
-
-  const savedAnswers = Object.fromEntries(
-    Object.entries((savedFormData ?? {}) as FormValues).filter(
-      ([id]) => !removedFieldIdsRef.current.has(id),
-    ),
-  );
+  // Drop obsolete draft keys only after recovering the repeated pages (#4459).
+  const [savedAnswers] = React.useState(() => {
+    const fieldIds = new Set(steps.flatMap((s) => s.fields.map((f) => f.id)));
+    return Object.fromEntries(
+      Object.entries(draftAnswers).filter(([id]) => fieldIds.has(id)),
+    );
+  });
 
   const form = useForm({
     // Reward early, punish late: hold validation until a submit attempt
@@ -355,23 +331,16 @@ function FormView() {
     },
     onSubmit: async ({ value }) => {
       const values = value as FormValues;
-      // Hidden = the complement of the evaluated visible set (#737).
-      // Keyed by stepId, the visible field ids per step — the submission
-      // payload's hidden set is its complement, and the printed confirmation's
-      // answers are built from it below, so the two cannot disagree.
-      const visibleFieldIdsByStep: Record<string, string[]> = {};
-      const hiddenFields = visibleSteps.flatMap((step) => {
-        const visible = getVisibleFields(step, form, formMeta.steps);
-        const visibleFieldIds = new Set(visible.map((field) => field.id));
-        visibleFieldIdsByStep[step.stepId] = visible.map(
-          (field) => field.fieldId,
-        );
-        return step.fields.filter((field) => !visibleFieldIds.has(field.id));
-      });
-      const formattedData: FormValuesByStep = formatDataForSubmission(
+      // Use the answers TanStack actually submits, even if the screen has
+      // not rendered the last edit yet. Keep this view across the request.
+      const submitted = evaluateFormView(steps, values);
+      const { hiddenFields, visibleRepeats, datePartsById } =
+        submitted.submissionFields(repeatSettings);
+      const formattedData = formatDataForSubmission(
         values,
-        repeatableStepSettingsRef.current,
+        visibleRepeats,
         hiddenFields,
+        datePartsById,
       );
       // A failed submission: the general failure panel, or with a stale step
       // the form-changed panel. Both start from this state.
@@ -419,7 +388,7 @@ function FormView() {
           // error for any other status that carries `meta.errors`.
           const staleStepId =
             error.status === 422
-              ? findStaleDefinitionStep(error.errors, formMeta.contractSteps)
+              ? findStaleDefinitionStep(error.errors, formMeta.steps)
               : undefined;
           if (staleStepId) {
             trackEvent("form-submit-error", {
@@ -435,7 +404,7 @@ function FormView() {
           }
           const { byFieldId, stepId } = resolveServerFieldErrors(
             error.errors,
-            visibleSteps,
+            submitted.visibleSteps,
           );
           if (stepId) {
             for (const [fieldId, messages] of Object.entries(byFieldId)) {
@@ -485,30 +454,17 @@ function FormView() {
       // have no values to branch on and would fall back to the neutral passage
       // while the applicant's email showed the real one. Persisted with the rest
       // of the outcome, so it survives the reload.
-      const confirmationStep = formMeta.steps.find(
+      const confirmationStep = submitted.steps.find(
         (step) => step.stepId === "submission-confirmation",
       );
       const resolvedMarkdown = confirmationStep
-        ? resolveConditionalMarkdown(
-            confirmationStep,
-            getVisibleValues(formMeta.steps, values as Record<string, unknown>),
-          )
+        ? resolveConditionalMarkdown(confirmationStep, submitted.visibleValues)
         : undefined;
-
-      // Same moment, same reason (#2587): build the answers for the printed
-      // confirmation while they are still here. Built from the shared summary
-      // builder, so the paper copy reads like the email the MDA received.
-      const printedAnswers = buildPrintedAnswers({
-        formMeta,
-        visibleFieldIdsByStep,
-        values: formattedData,
-        repeatSettings: repeatableStepSettingsRef.current,
-      });
 
       const { subState, event } = resolveSubmissionOutcome(
         response,
         resolvedMarkdown,
-        printedAnswers,
+        buildApplicantAnswers(submitted),
       );
       if (subState) {
         setSubmissionState(subState);
@@ -544,23 +500,44 @@ function FormView() {
     storeFormData(formMeta.formId, formValues);
   }, [formMeta.formId, formValues]);
 
-  // The steps whose conditions hold for the current answers, re-evaluated on
-  // every change, so any answer a condition reads (a date included, #3917)
-  // can show or hide a step. shallow keeps the same array while the steps
-  // shown are the same ones.
-  const visibleSteps = useStore(
-    form.store,
-    () => getVisibleSteps(formMeta.steps, form),
-    shallow,
+  const view = React.useMemo(
+    () => evaluateFormView(steps, formValues),
+    [steps, formValues],
   );
+
+  function onRepeatChange(stepId: string, answer: "yes" | "no") {
+    const base = stepId.split(repeatStepConcactenator)[0];
+    const config = repeatSettings[base];
+    const count = nextRepeatCount(config, stepId, answer);
+    // Without a page change, let the guard read the latest path after validation.
+    if (count === config.orderedStepIds.length) return;
+
+    // Removed IDs can be reused. Neither their answers nor their completion
+    // records may survive a reload or a Change from review (#432, #2812).
+    const removed = config.orderedStepIds.slice(count);
+    if (removed.length) {
+      const ids = new Set(removed);
+      for (const page of steps) {
+        if (!ids.has(page.stepId)) continue;
+        for (const field of page.fields) form.deleteField(field.id);
+      }
+      unmarkStepsCompleted(formMeta.formId, removed);
+    }
+
+    // Continue needs the next page list before React commits the new count.
+    const counts = { ...repeatCounts, [base]: count };
+    setRepeatCounts(counts);
+    const next = buildRepeatPages(formMeta.steps, counts);
+    return evaluateFormView(next.steps, form.state.values).visibleSteps;
+  }
 
   return (
     <FormRenderer
       form={form}
       formMeta={formMeta}
       stepId={step ?? ""}
-      visibleSteps={visibleSteps}
-      repeatableStepSettingsRef={repeatableStepSettingsRef}
+      view={view}
+      onRepeatChange={onRepeatChange}
       submissionState={submissionState}
       isDraft={isDraft}
       previewToken={preview}

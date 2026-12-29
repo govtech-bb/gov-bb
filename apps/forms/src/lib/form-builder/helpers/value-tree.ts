@@ -1,4 +1,3 @@
-import type { SubmissionValues } from "@govtech-bb/form-types";
 import { stepFieldIdConcactenator } from "../field-mapper";
 
 // Client form state is keyed by the composite `field.id` (`stepId_fieldId`),
@@ -18,16 +17,14 @@ export const splitCompositeId = (
   };
 };
 
-// Convert the form's full composite-keyed value map into the `SubmissionValues`
-// tree (stepId → { fieldId: value }) the shared evaluators consume. Both client
-// conditional call sites build this from `formApi.state.values`.
+// Repeats are still separate pages here. Only submission folds them into arrays.
 export const buildStepScopedValues = (
   formValues: Record<string, unknown>,
-): SubmissionValues => {
+): Record<string, Record<string, unknown>> => {
   const tree: Record<string, Record<string, unknown>> = {};
   for (const [compositeId, value] of Object.entries(formValues)) {
     const { stepId, fieldId } = splitCompositeId(compositeId);
     (tree[stepId] ??= {})[fieldId] = value;
   }
-  return tree as SubmissionValues;
+  return tree;
 };

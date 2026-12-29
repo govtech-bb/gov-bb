@@ -1,18 +1,18 @@
-import { useStore, type AnyFormApi } from "@tanstack/react-form";
-import type { DeclarantNameSource } from "@govtech-bb/form-types";
-import type { ClientFormStep, FormValues } from "@forms/types";
-import { getVisibleValues } from "@forms/lib";
+import type {
+  DeclarantNameSource,
+  SubmissionValues,
+} from "@govtech-bb/form-types";
+import type { EvaluatedFormView } from "@forms/lib";
 import { formatWrittenDate } from "../lib/written-date";
 
 interface ApplicantNameDisplayProps {
-  form: AnyFormApi;
-  steps: ClientFormStep[];
+  view: EvaluatedFormView;
   declarantName?: DeclarantNameSource[];
   declarantLabel?: string;
 }
 
 /**
- * Field-id suffixes that identify the applicant's name parts, normalized to
+ * Field ids that identify the applicant's name parts, normalized to
  * lowercase with separators stripped. Recipes name these fields differently —
  * most use the `applicant-details` block (`applicant-first-name`, …), some use
  * camelCase ids (`firstName`, `otherNames`, … e.g. the temp-teacher form),
@@ -47,40 +47,28 @@ const NAME_PART_IDS = {
 
 const normalize = (value: string) => value.toLowerCase().replace(/[-_]/g, "");
 
-/**
- * The field id is everything after the first `_` — the `${stepId}_` separator.
- * Step ids are hyphenated slugs so they never contain `_`, which keeps this
- * unambiguous (repeatable suffixes like `qualifications~1` stay on the stepId
- * side).
- */
-const fieldIdOf = (key: string) => key.slice(key.indexOf("_") + 1);
-
-/** First non-empty string value whose field id matches one of `ids`. */
-function findNamePart(
-  values: FormValues,
-  ids: Set<string>,
-): string | undefined {
-  for (const [key, value] of Object.entries(values)) {
-    if (typeof value !== "string" || value.trim() === "") continue;
-    if (ids.has(normalize(fieldIdOf(key)))) return value;
-  }
-  return undefined;
-}
-
 type NameParts = { first?: string; middle?: string; last?: string };
 
 const filled = (value: unknown) =>
   typeof value === "string" && value.trim() !== "" ? value : undefined;
 
+/** Recipes without a declared name source use the first visible match. */
+function findNamePart(visible: SubmissionValues, ids: Set<string>) {
+  for (const answers of Object.values(visible)) {
+    for (const [fieldId, value] of Object.entries(answers)) {
+      const part = filled(value);
+      if (part && ids.has(normalize(fieldId))) return part;
+    }
+  }
+}
+
 /** The name parts of the first source on a visible step with a first or last
  * name. Only visible answers count, so a route the user switched away from
  * can't put its name on the declaration. */
 function findDeclarantName(
-  values: FormValues,
-  steps: ClientFormStep[],
+  visible: SubmissionValues,
   sources: DeclarantNameSource[],
 ): NameParts {
-  const visible = getVisibleValues(steps, values);
   for (const source of sources) {
     const answers = visible[source.stepId];
     if (!answers || Array.isArray(answers)) continue;
@@ -94,26 +82,22 @@ function findDeclarantName(
 }
 
 export default function ApplicantNameDisplay({
-  form,
-  steps,
+  view,
   declarantName,
   declarantLabel = "Applicant's name:",
 }: ApplicantNameDisplayProps) {
-  const formValues = useStore(
-    form.store,
-    (state) => state.values as FormValues,
-  );
+  const { visibleValues } = view;
 
   const {
     first: firstName,
     middle: middleName,
     last: lastName,
   } = declarantName
-    ? findDeclarantName(formValues, steps, declarantName)
+    ? findDeclarantName(visibleValues, declarantName)
     : {
-        first: findNamePart(formValues, NAME_PART_IDS.first),
-        middle: findNamePart(formValues, NAME_PART_IDS.middle),
-        last: findNamePart(formValues, NAME_PART_IDS.last),
+        first: findNamePart(visibleValues, NAME_PART_IDS.first),
+        middle: findNamePart(visibleValues, NAME_PART_IDS.middle),
+        last: findNamePart(visibleValues, NAME_PART_IDS.last),
       };
 
   if (!firstName && !lastName) {

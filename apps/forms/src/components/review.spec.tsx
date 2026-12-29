@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
-import Review from "./review";
-import { addRepeatableStep, setupRepeatSteps } from "@forms/lib";
+import ReviewPage from "./review";
+import { buildRepeatPages, evaluateFormView } from "@forms/lib";
 import type { ClientFormStep, FormMeta } from "@forms/types";
 
 // Mock TanStack Router — Review calls useNavigate({ from: "/forms/$formId/" })
@@ -45,12 +45,24 @@ function makeStep(
 const baseFormMeta: Pick<FormMeta, "formId"> = { formId: "test-form" };
 
 function makeMockForm(values: Record<string, unknown> = {}) {
-  return {
-    // getVisibleFields evaluates fieldConditionalOn behaviours against the
-    // composite-keyed value map in `state.values` (#737).
-    state: { values },
-    getFieldValue: vi.fn((fieldId: string) => values[fieldId]),
-  };
+  return { values };
+}
+
+function Review({
+  formMeta,
+  form,
+  visibleSteps,
+  ...tokens
+}: {
+  formMeta: FormMeta;
+  form: ReturnType<typeof makeMockForm>;
+  visibleSteps: ClientFormStep[];
+  previewToken?: string;
+  draftToken?: string;
+}) {
+  const view = evaluateFormView(formMeta.steps, form.values);
+  expect(view.visibleSteps).toEqual(visibleSteps);
+  return <ReviewPage formId={formMeta.formId} view={view} {...tokens} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -461,45 +473,35 @@ describe("Review", () => {
   });
 
   it("does not render the add another question for any copy of a repeatable step, but keeps each copy's answers (#2983)", () => {
-    const behaviour = {
-      type: "repeatable",
-      min: 1,
-      max: 5,
-      addAnotherLabel: "Do you want to add another pool?",
-    } as const;
-    const repeatableStepSettings = {};
-    const formMeta = {
-      ...baseFormMeta,
-      steps: setupRepeatSteps(
-        [
-          makeStep({
-            stepId: "pools",
-            title: "Pool details",
-            behaviours: [behaviour],
-            fields: [
-              makeField({
-                id: "pools_pool-name",
-                fieldId: "pool-name",
-                stepId: "pools",
-                label: "Pool name",
-              }),
-            ],
-          }),
-        ],
-        repeatableStepSettings,
-      ),
-    } as FormMeta;
-    const steps = addRepeatableStep({
-      currentStep: formMeta.steps[0],
-      repeatableStepSettings,
-      repeatableBehaviour: behaviour,
-      visibleSteps: formMeta.steps,
-      formMeta,
-    });
+    const { steps } = buildRepeatPages(
+      [
+        makeStep({
+          stepId: "pools",
+          title: "Pool details",
+          behaviours: [
+            {
+              type: "repeatable",
+              min: 1,
+              max: 5,
+              addAnotherLabel: "Do you want to add another pool?",
+            },
+          ],
+          fields: [
+            makeField({
+              id: "pools_pool-name",
+              fieldId: "pool-name",
+              stepId: "pools",
+              label: "Pool name",
+            }),
+          ],
+        }),
+      ],
+      { pools: 2 },
+    );
 
     render(
       <Review
-        formMeta={formMeta}
+        formMeta={{ ...baseFormMeta, steps } as FormMeta}
         form={
           makeMockForm({
             "pools_pool-name": "Main pool",
@@ -520,7 +522,7 @@ describe("Review", () => {
     expect(screen.getByText("Kiddie pool")).toBeInTheDocument();
     expect(
       screen
-        .getAllByRole("link", { name: "Change Pool details" })
+        .getAllByRole("link", { name: /^Change Pool details/ })
         .map((link) => link.getAttribute("href")),
     ).toEqual([
       expect.stringContaining("step=pools&"),
@@ -550,11 +552,7 @@ describe("Review", () => {
         ],
       }),
     ];
-    // A content element carries no submission value in practice, but nothing
-    // about its htmlType prevents a stray value from landing at its field key
-    // (form.getFieldValue is a bare lookup, unrelated to htmlType). Inject one
-    // here so this test actually pins the explicit `htmlType !== "content"`
-    // guard rather than passing by coincidence via the empty-value filter.
+    // Even a stray value at a content element's key must not create a row.
     const form = makeMockForm({
       "step-1.guidance": "SHOULD NOT APPEAR",
       "step-1.passport-number": "AB123456",
@@ -1419,6 +1417,11 @@ describe("Review", () => {
         name: "Tell us about your dependent(s) — Dependent 2",
       }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", {
+        name: "Change Tell us about your dependent(s) — Dependent 2",
+      }),
+    ).toBeInTheDocument();
   });
 
   // -------------------------------------------------------------------------
@@ -1597,5 +1600,102 @@ describe("Review — checkbox-accordion (#3064)", () => {
     expect(
       screen.queryByText("Food and drink you will serve"),
     ).not.toBeInTheDocument();
+  });
+});
+
+// A step whose only question hides its label uses the step title as the
+// question, so a row label would repeat it (#4368).
+describe("Review — one-question steps (#4368)", () => {
+  const question = makeField({
+    id: "step-1_source",
+    fieldId: "source",
+    label: "Source",
+    ui: { hideLabel: true },
+  });
+  const followUp = makeField({
+    id: "step-1_details",
+    fieldId: "details",
+    label: "Tell us more",
+    behaviours: [
+      {
+        type: "fieldConditionalOn",
+        targetStepId: "step-1",
+        targetFieldId: "source",
+        operator: "equal",
+        value: "Other",
+      },
+    ],
+  });
+  const renderStep = (
+    fields: ClientFormStep["fields"],
+    values: Record<string, unknown>,
+  ) => {
+    const steps = [
+      makeStep({ stepId: "step-1", title: "How did you hear?", fields }),
+    ];
+    return render(
+      <Review
+        formMeta={{ ...baseFormMeta, steps } as FormMeta}
+        form={makeMockForm(values) as never}
+        visibleSteps={steps}
+      />,
+    );
+  };
+
+  it("shows the answer under the heading, with no row label", async () => {
+    const { container } = renderStep([question], { "step-1_source": "Radio" });
+
+    expect(
+      screen.getByRole("heading", { name: "How did you hear?" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Radio")).toBeInTheDocument();
+    expect(screen.queryByText("Source")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Change How did you hear?" }),
+    ).toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("does not count guidance as a second question", () => {
+    const guidance = makeField({
+      id: "step-1_guidance",
+      fieldId: "guidance",
+      label: "Guidance",
+      htmlType: "content",
+    });
+    renderStep([question, guidance], { "step-1_source": "Radio" });
+
+    expect(screen.getByText("Radio")).toBeInTheDocument();
+    expect(screen.queryByText("Source")).not.toBeInTheDocument();
+  });
+
+  it("says when the question was left blank", () => {
+    renderStep([question], {});
+
+    expect(screen.getByText("No values provided")).toBeInTheDocument();
+  });
+
+  it("keeps the row label when the field shows its label on the page", () => {
+    renderStep([{ ...question, ui: undefined }], { "step-1_source": "Radio" });
+
+    expect(screen.getByText("Source")).toBeInTheDocument();
+  });
+
+  it("drops the row label only while a follow-up question is hidden", () => {
+    renderStep([question, followUp], { "step-1_source": "Radio" });
+
+    expect(screen.queryByText("Source")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["answered", "A friend"],
+    ["left blank", ""],
+  ])("keeps the row labels when a follow-up question is %s", (_, details) => {
+    renderStep([question, followUp], {
+      "step-1_source": "Other",
+      "step-1_details": details,
+    });
+
+    expect(screen.getByText("Source")).toBeInTheDocument();
   });
 });
