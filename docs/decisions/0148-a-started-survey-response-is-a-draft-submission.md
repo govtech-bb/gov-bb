@@ -41,7 +41,7 @@ once.**
    | Status lookup | A row with no `submitted_at` answers `not_found` |
    | Payments | Find a row by its payment, and a survey has none |
    | Upload clean-up | Looks for upload keys, and a survey has none |
-   | `/submissions` replay | Finds a row by idempotency key, and a survey's is `survey:` and a hash, which no application sends |
+   | `/submissions` replay | Finds a row by idempotency key, and a survey's is `survey:` and a hash, so it can't match by accident. Someone holding the key could still read that one row back |
 
 3. **Started responses are kept.** Most people answer only the first
    question, so these rows are the figure. The 7-day clean-up is for
@@ -64,14 +64,15 @@ once.**
    token a browser received last may not be the one stored last. If a token is
    refused with a 404, the client sends the first answer again with the same
    key and uses the token that returns. Because the key can fetch a working
-   token, it must be a random UUID, and the row keeps only its hash.
+   token, it must be a random (v4) UUID, and the row keeps only its hash.
 8. **A test answer is stored as `meta.test`**, set by `test: true` or by the
    smoke token. `test: true` needs no proof: it can only take an answer out of
    the counts. It still sends the email, so a check on the live site shows
    that the email works. The smoke token, sent when completing, stops the
    email, as in ADR 0087.
 9. **The row has a reference code** because the column requires one. It is
-   made like any other and never returned.
+   made like any other. The browser never gets it; the team's email shows it, as it
+   does today.
 
 ## Alternatives considered
 

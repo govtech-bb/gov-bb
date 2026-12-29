@@ -53,15 +53,16 @@ export class SurveyResponsesController {
   @ApiHeader({
     name: "idempotency-key",
     description:
-      "A random UUID per answer. A retry with the same key keeps the one " +
+      "A random (v4) UUID per answer. A retry with the same key keeps the one " +
       "response and returns a new token; the earlier token stops working. If " +
-      "a token is refused with 404, send the first answer again with the same " +
+      "`/complete` refuses a token with 404, send the first answer again with the same " +
       "key and use the token that returns.",
     required: true,
   })
   @ApiWrappedResponse({ status: 201, type: StartedSurveyResponseDto })
   @ApiResponseDoc({ status: 200, description: "A retry: already saved" })
   @ApiResponseDoc({ status: 400, description: "Unknown service or answer" })
+  @ApiResponseDoc({ status: 404, description: "The survey is switched off" })
   @ApiResponseDoc({ status: 409, description: "A retry: already complete" })
   async start(
     @Headers("idempotency-key") idempotencyKey: string | undefined,
@@ -94,7 +95,10 @@ export class SurveyResponsesController {
     description: "Malformed answers, or the survey is switched off",
   })
   @ApiResponseDoc({ status: 404, description: "Unknown ID or wrong token" })
-  @ApiResponseDoc({ status: 409, description: "Already complete" })
+  @ApiResponseDoc({
+    status: 409,
+    description: "Already complete, for example when the first reply was lost",
+  })
   @ApiResponseDoc({ status: 422, description: "An answer is missing or wrong" })
   async complete(
     @Param("id") id: string,

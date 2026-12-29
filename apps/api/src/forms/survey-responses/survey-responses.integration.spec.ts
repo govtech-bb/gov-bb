@@ -30,6 +30,7 @@ import { configs } from "@/config";
 import { FormSubmissionEntity } from "@/database/entities/form-submission.entity";
 import { SesMailer } from "@/email/ses-mailer";
 import { Mission6Service } from "@/monitoring/mission6.service";
+import { SUBMISSION_ID_TAG } from "../submissions/sqs/ses-event.types";
 import { SurveyResponsesModule } from "./survey-responses.module";
 
 const HAS_DB = !!process.env.DB_HOST;
@@ -165,10 +166,34 @@ const REST = {
       return req.send({ completionToken, values });
     }
 
+    const emailsAbout = (id: string) =>
+      sendEmail.mock.calls
+        .map(([command]) => command.input)
+        .filter((email) =>
+          email.EmailTags.some(
+            (tag: { Name: string; Value: string }) =>
+              tag.Name === SUBMISSION_ID_TAG && tag.Value === id,
+          ),
+        );
+
+    /**
+     * Emails go out after the reply. So that one too many is seen, this sends
+     * another response behind it and waits for that one's email first.
+     */
+    async function expectEmailsAbout(id: string, count: number) {
+      await vi.waitFor(() => expect(emailsAbout(id)).toHaveLength(count));
+      const next = await started();
+      await complete(next.id, next.completionToken);
+      await vi.waitFor(() => expect(emailsAbout(next.id)).toHaveLength(1));
+      expect(emailsAbout(id)).toHaveLength(count);
+    }
+
     describe("the first answer", () => {
       it.each([
         ["a form", FORM],
         ["a tool", "tool:severance-calculator"],
+        // Closed or on preview since the page was opened.
+        ["a form that isn't public", "driver-licence-renewal"],
       ])("is saved as one started response about %s", async (_, service) => {
         const res = await start({ service, answer: "very-dissatisfied" });
 
@@ -187,7 +212,7 @@ const REST = {
             "satisfaction-rating": "very-dissatisfied",
           },
         });
-        expect(sendEmail).not.toHaveBeenCalled();
+        await expectEmailsAbout(res.body.data.id, 0);
       });
 
       it("returns only the id and a token, and stores neither the token nor the key", async () => {
@@ -227,6 +252,7 @@ const REST = {
       it.each([
         ["no", null],
         ["a guessable", "1"],
+        ["a time-based", "c232ab00-9414-11ec-b3c8-9f6bdeced846"],
       ])("refuses %s Idempotency-Key", async (_, key) => {
         const res = await start(
           { service: FORM, answer: "satisfied" },
@@ -246,7 +272,7 @@ const REST = {
         expect(await rows()).toEqual([]);
       });
 
-      it("isn't an application, or an answer the counts read yet (#4023)", async () => {
+      it("isn't an answer the counts read yet (#4023)", async () => {
         await started();
 
         const feed = await new Mission6Service(db, {
@@ -338,11 +364,12 @@ const REST = {
             },
             ...REST,
           });
-          await vi.waitFor(() => expect(sendEmail).toHaveBeenCalled());
-          expect(sendEmail).toHaveBeenCalledTimes(1);
-          expect(
-            sendEmail.mock.calls[0][0].input.Destination.ToAddresses,
-          ).toEqual(["feedback@govtech.bb"]);
+          // With the audit trail every submission has.
+          expect(saved[0].meta).toMatchObject({ schemaVersion: 2 });
+          await expectEmailsAbout(id, 1);
+          expect(emailsAbout(id)[0].Destination.ToAddresses).toEqual([
+            "feedback@govtech.bb",
+          ]);
         },
       );
 
@@ -374,8 +401,8 @@ const REST = {
 
         expect(res.status).toBe(422);
         expect((await rows())[0].status).toBe("draft");
-        expect(sendEmail).not.toHaveBeenCalled();
         expect((await complete(id, completionToken)).status).toBe(200);
+        await expectEmailsAbout(id, 1);
       });
 
       it.each([
@@ -405,7 +432,7 @@ const REST = {
         expect(res.status).toBe(404);
         expect(res.body.message).toBe("Survey response not found");
         expect(await rows()).toEqual(before);
-        expect(sendEmail).not.toHaveBeenCalled();
+        await expectEmailsAbout(id, 0);
       });
 
       it("are refused the second time", async () => {
@@ -430,8 +457,15 @@ const REST = {
         );
 
         expect(all.map((r) => r.status).sort()).toEqual([200, 409, 409, 409]);
-        await vi.waitFor(() => expect(sendEmail).toHaveBeenCalled());
-        expect(sendEmail).toHaveBeenCalledTimes(1);
+        await expectEmailsAbout(id, 1);
+      });
+
+      it("are refused while the survey is switched off", async () => {
+        const { id, completionToken } = await started();
+        await surveyIs("disabled");
+
+        expect((await complete(id, completionToken)).status).toBe(400);
+        expect((await rows())[0].status).toBe("draft");
       });
     });
 
@@ -444,7 +478,7 @@ const REST = {
 
         expect((await rows())[0].meta).toMatchObject({ test: true });
         // The check on the live site has to show that the email arrives.
-        await vi.waitFor(() => expect(sendEmail).toHaveBeenCalledTimes(1));
+        await expectEmailsAbout(id, 1);
       });
 
       it("isn't what an ordinary answer, or a wrong smoke token, makes", async () => {
@@ -453,24 +487,35 @@ const REST = {
         expect((await rows())[0].meta).not.toHaveProperty("test");
       });
 
-      it("is what the smoke token makes, with no email (ADR 0087)", async () => {
-        const first = await start(
-          { service: FORM, answer: "satisfied" },
-          { smoke: SMOKE_TOKEN },
-        );
-        const { id, completionToken } = first.body.data;
+      it("stays one when the first answer is retried", async () => {
+        const key = randomUUID();
+        const body = { service: FORM, answer: "satisfied" };
+        await start({ ...body, test: true }, { key });
 
-        const res = await complete(id, completionToken, REST, SMOKE_TOKEN);
+        await start(body, { key });
 
-        expect(res.status).toBe(200);
         expect((await rows())[0].meta).toMatchObject({ test: true });
-        // Emails go out after the response, so send an ordinary one behind it:
-        // the only email is that one.
-        const next = await started();
-        await complete(next.id, next.completionToken);
-        await vi.waitFor(() => expect(sendEmail).toHaveBeenCalled());
-        expect(sendEmail).toHaveBeenCalledTimes(1);
       });
+
+      it.each([
+        ["both parts", SMOKE_TOKEN],
+        ["only the rest", undefined],
+      ])(
+        "is what the smoke token makes on %s, with no email (ADR 0087)",
+        async (_, smoke) => {
+          const first = await start(
+            { service: FORM, answer: "satisfied" },
+            { smoke },
+          );
+          const { id, completionToken } = first.body.data;
+
+          const res = await complete(id, completionToken, REST, SMOKE_TOKEN);
+
+          expect(res.status).toBe(200);
+          expect((await rows())[0].meta).toMatchObject({ test: true });
+          await expectEmailsAbout(id, 0);
+        },
+      );
     });
   },
 );

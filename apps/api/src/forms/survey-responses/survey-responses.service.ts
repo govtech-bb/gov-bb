@@ -55,8 +55,10 @@ export class SurveyResponsesService {
     isTest: boolean;
   }): Promise<{ id: string; completionToken: string; created: boolean }> {
     // A retry is given a working token, so the key has to be unguessable.
-    if (!z.uuid().safeParse(input.idempotencyKey).success) {
-      throw AppError.badRequest("Idempotency-Key header must be a UUID");
+    if (!z.uuidv4().safeParse(input.idempotencyKey).success) {
+      throw AppError.badRequest(
+        "Idempotency-Key header must be a random (v4) UUID",
+      );
     }
     await this.checkFirstAnswer(input.service, input.answer);
 
@@ -73,7 +75,7 @@ export class SurveyResponsesService {
     for (let attempt = 0; attempt < MAX_INSERT_ATTEMPTS; attempt++) {
       const id = await this.insertIfNew({
         idempotencyKey,
-        // Required and unique on every row. Never shown for a survey.
+        // Required and unique on every row. Only the team's email shows it.
         referenceCode: generateReferenceCode(SURVEY_FORM_ID),
         formId: SURVEY_FORM_ID,
         status: FormSubmissionStatus.DRAFT,
@@ -171,6 +173,7 @@ export class SurveyResponsesService {
       submission_id: row.id,
       payment_required: false,
       smoke: input.isSmoke,
+      test: stored?.test === true || input.isSmoke,
     });
 
     const processors = contract.processors ?? [];
