@@ -713,7 +713,7 @@ If any holds, stop, record it on the import issue, and fix forward.
 
 When the snapshot changes after an environment's import, the database falls behind it, and `import-estate` can't help without deleting editors' work. `sync-estate` (#3711) brings the database up to the snapshot through the editor API, so each change is recorded against you and goes through review. If no editor has written to the database (see "A database that already has content"), a forced re-import is simpler.
 
-Use it only before the environment's cutover: #3311 for sandbox, #3227 for staging. After cutover, the database is the source of truth and any difference is editors' work, so run the check only (ADR 0129).
+Use it only before the environment's cutover: #3311 for sandbox, #3227 for staging. After cutover, never run it: run the check only (ADR 0129). In prod, the database is then the source of truth and any difference is editors' work. In sandbox and staging, the markdown stays the source of truth for pages and categories until prod's cutover, and `import-pages` (#4554) writes it on deploy once that environment's repository variable is on (#4555). Until the variable is on, make each merged change again in that environment's editor_v2.
 
 What it does:
 
