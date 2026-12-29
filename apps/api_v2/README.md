@@ -630,7 +630,7 @@ Before every run, confirm in the Amplify Console that the environment's feature_
 
 Sandbox re-imports while no editor has written there (#3234). Staging (#3229) and prod (#3230) import after `v2-rewrite` merges into `main` (#3131), inside the #3164 cutover windows. Every run imports the snapshot on the deploying branch at the deployed commit.
 
-No workflow runs step 5's check on a schedule. `check-estate-drift.yml` ran it against sandbox until sandbox's cutover (#3311), then against staging until #3227 deleted it after staging's cutover, because from then on the database is the source of truth.
+No workflow runs step 5's check on a schedule. `check-estate-drift.yml` ran it against sandbox until sandbox's cutover (#3311), then against staging until #3227 deleted it after staging's cutover, because from then on the database no longer followed the snapshot.
 
 The variables each environment needs, and where each value comes from, are listed in [docs/v2-environment-variables.md](../../docs/v2-environment-variables.md). Check them before a cutover.
 
@@ -713,7 +713,7 @@ If any holds, stop, record it on the import issue, and fix forward.
 
 When the snapshot changes after an environment's import, the database falls behind it, and `import-estate` can't help without deleting editors' work. `sync-estate` (#3711) brings the database up to the snapshot through the editor API, so each change is recorded against you and goes through review. If no editor has written to the database (see "A database that already has content"), a forced re-import is simpler.
 
-Use it only before the environment's cutover: #3311 for sandbox, #3227 for staging. After cutover, the database is the source of truth and any difference is editors' work, so run the check only (ADR 0129).
+Use it only before the environment's cutover: #3311 for sandbox, #3227 for staging. After cutover, never run it: run the check only (ADR 0129). In prod, the database is then the source of truth and any difference is editors' work. In sandbox and staging, the markdown stays the source of truth for pages and categories until prod's cutover, and `import-pages` (#4554) writes it on deploy once that environment's repository variable is on (#4555). Until the variable is on, make each merged change again in that environment's editor_v2.
 
 What it does:
 
@@ -780,10 +780,10 @@ Sandbox and staging serve pages from their databases while the team still publis
 node dist/src/import-pages.js [--dry-run]
 ```
 
-- **The markdown wins.** A page or category that differs is replaced, even one an editor changed, and the page's draft, submitted or rejected change is removed. `edited_here` and `pending_changes_removed` name those pages.
+- **The markdown wins.** A page or category that differs is replaced, even one an editor changed, and the page's draft, submitted or rejected change is removed. `pending_changes_removed` names the pages that lost one. `edited_here` names each page it wrote where a person made the last change: an edit it replaced, or a page it created again because they had deleted or moved it. After a move, the page at the new address stays too, so remove one of them. A page is named once: the next import sees its own write, not the edit.
 - **A page already there keeps its visibility.** The estate import applied `service_status` to it, so a page can be `preview` in the markdown and public in the database. `visibility_kept` lists each difference; change one in editor_v2.
 - **Nothing is deleted.** `only_here` lists what the markdown does not have, such as the old address of a page a PR moved. Remove it in editor_v2.
-- **Collection records, redirects and form recipes are not touched.** A new public page does remove a redirect at its own address, which would hide it.
+- **Collection records, redirects and form recipes are not touched.** It does remove a redirect at the address of a public page it creates or moves out from under a hidden one, because the redirect would hide that page.
 
 It runs in one transaction, records history as `system`, and prints one JSON line. A second run writes nothing. It refuses where `CONTENT_COPIED_FROM` is not set, which is how prod is kept out, and on a database that is behind the build's migrations.
 

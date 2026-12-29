@@ -40,7 +40,10 @@ export type PageImportReport = {
   categories: { created: string[]; updated: string[]; unchanged: number };
   /** Page urls. */
   pages: { created: string[]; updated: string[]; unchanged: number };
-  /** The updated pages that a person had changed here. */
+  /**
+   * The created and updated pages where a person made the last change here:
+   * an edit that was replaced, or a page they deleted or moved away.
+   */
   edited_here: string[];
   /** The updated pages whose draft, submitted or rejected change was removed. */
   pending_changes_removed: string[];
@@ -127,14 +130,18 @@ async function importEstatePages(
   );
   const stored = new Map((await readPages(tx)).map((p) => [p.url, p]));
   const ids = new Map([...stored].map(([url, p]) => [url, p.id as PageId]));
-  const edited = new Set(
-    (
-      await tx.execute<{ id: string }>(
-        sql`select distinct entity_id as id from change_events
-             where entity_kind = 'content_page' and actor <> 'system'`,
-      )
-    ).rows.map((row) => row.id),
-  );
+  const lastChangedByPerson = await urlsLastChangedByPerson(tx);
+  const pages = new PostgresPages(tx);
+  // A redirect is read before a page, so one left at a public page's address
+  // would hide it.
+  const clearRedirects = async (id: PageId) => {
+    const reachable = await pages.publicPagesInSubtree(id);
+    if (!reachable.ok) throw reachable.error;
+    for (const { url } of reachable.value) {
+      const cleared = await pages.removePageRedirectAt(url);
+      if (!cleared.ok) throw cleared.error;
+    }
+  };
 
   // Parents first: a sub-page needs its parent's id, and its category.
   for (const page of parentsFirst(
@@ -181,14 +188,8 @@ async function importEstatePages(
       const id = row!.id;
       ids.set(page.url, id);
       await writeSearchChunks(tx, id, chunkMarkdown(page.body_markdown));
-      // A redirect is read before a page, so one left here would hide it.
-      const pages = new PostgresPages(tx);
-      const reachable = await pages.publicPagesInSubtree(id);
-      if (!reachable.ok) throw reachable.error;
-      for (const { url } of reachable.value) {
-        const cleared = await pages.removePageRedirectAt(url);
-        if (!cleared.ok) throw cleared.error;
-      }
+      await clearRedirects(id);
+      if (lastChangedByPerson.has(page.url)) report.edited_here.push(page.url);
       report.pages.created.push(page.url);
       continue;
     }
@@ -215,6 +216,13 @@ async function importEstatePages(
     }
     const id = have.id as PageId;
     await tx.update(contentPages).set(values).where(eq(contentPages.id, id));
+    // The key that moves sub-pages with their parent skips uncategorised ones.
+    if (have.category === null && values.categoryId !== null) {
+      const filed = await pages.fileUncategorisedBelow(id, values.categoryId);
+      if (!filed.ok) throw filed.error;
+    }
+    // Out from under a hidden page, it can become public.
+    if (have.parent !== page.parent) await clearRedirects(id);
     if (have.body_markdown !== page.body_markdown) {
       await writeSearchChunks(tx, id, chunkMarkdown(page.body_markdown));
     }
@@ -233,9 +241,29 @@ async function importEstatePages(
       )
       .returning({ id: pageRevisions.id });
     if (removed.length > 0) report.pending_changes_removed.push(page.url);
-    if (edited.has(id)) report.edited_here.push(page.url);
+    if (lastChangedByPerson.has(page.url)) report.edited_here.push(page.url);
     report.pages.updated.push(page.url);
   }
   const wanted = new Set<string>(estate.pages.map((p) => p.url));
   report.only_here.pages = [...stored.keys()].filter((url) => !wanted.has(url));
+}
+
+/**
+ * The urls where the last change was a person's. For a page that has left
+ * its url, that is whoever moved or deleted it. Review steps are left out:
+ * their snapshot is a revision, and the live page did not change.
+ */
+async function urlsLastChangedByPerson(tx: Database): Promise<Set<string>> {
+  const { rows } = await tx.execute<{ url: string }>(sql`
+    with changes as (
+      select snapshot->>'url' as url, occurred_at, event_order, version_no,
+             coalesce(lead(actor) over (partition by entity_id order by version_no), actor) as last_actor
+        from change_events
+       where entity_kind = 'content_page' and snapshot->>'url' is not null
+    ), latest as (
+      select distinct on (url) url, last_actor from changes
+       order by url, occurred_at desc, event_order desc nulls last, version_no desc
+    )
+    select url from latest where last_actor <> 'system'`);
+  return new Set(rows.map((row) => row.url));
 }

@@ -100,8 +100,8 @@ const events = async (db: Database) =>
     )
   )[0]!.n;
 
-/** Saves a page's title as a person, as the editor's writes are recorded. */
-async function editAs(db: Database, url: string, title: string) {
+/** Runs one statement as a person, as the editor's writes are recorded. */
+async function asEditor(db: Database, statement: ReturnType<typeof sql>) {
   await db.execute(
     sql`insert into auth_user (id, name, email, "emailVerified")
         values ('editor-1', 'Editor', 'editor@example.test', true)
@@ -109,9 +109,7 @@ async function editAs(db: Database, url: string, title: string) {
   );
   await db.transaction(async (tx) => {
     await tx.execute(sql`select set_config('app.user_id', 'editor-1', true)`);
-    await tx.execute(
-      sql`update content_pages set title = ${title} where url = ${url}`,
-    );
+    await tx.execute(statement);
   });
 }
 
@@ -220,12 +218,110 @@ describe("importPages", () => {
 
   it("replaces an editor's change and names the page", async () => {
     const db = await database();
-    await editAs(db, "/money/pay-tax", "The editor's title");
+    await asEditor(
+      db,
+      sql`update content_pages set title = 'The editor''s title' where url = '/money/pay-tax'`,
+    );
     const report = await importPages(db, { dryRun: false, estate: ESTATE });
     expect((await stored(db, "/money/pay-tax"))!.title).toBe(
       "Title of /money/pay-tax",
     );
     expect(report.edited_here).toEqual(["/money/pay-tax"]);
+
+    // That edit is already gone, so a later update does not name it again.
+    const later = await importPages(db, {
+      dryRun: false,
+      estate: edited("/money/pay-tax", { title: "New title" }),
+    });
+    expect(later.pages.updated).toEqual(["/money/pay-tax"]);
+    expect(later.edited_here).toEqual([]);
+  });
+
+  it("names a page it brings back after an editor deleted or moved it", async () => {
+    const db = await database();
+    await asEditor(
+      db,
+      sql`delete from content_pages where url = '/money/pay-tax/start'`,
+    );
+    await asEditor(
+      db,
+      sql`update content_pages set url = '/money/refunds' where url = '/money/get-a-refund'`,
+    );
+    const report = await importPages(db, {
+      dryRun: false,
+      estate: { ...ESTATE, pages: [...ESTATE.pages, page("/money/new")] },
+    });
+    expect(report.pages.created).toEqual([
+      "/money/get-a-refund",
+      "/money/new",
+      "/money/pay-tax/start",
+    ]);
+    expect(report.edited_here).toEqual([
+      "/money/get-a-refund",
+      "/money/pay-tax/start",
+    ]);
+    expect(report.only_here.pages).toEqual(["/money/refunds"]);
+  });
+
+  it("replaces a changed category, and names one only the database has", async () => {
+    const db = await database({
+      ...ESTATE,
+      categories: [MONEY, { ...MONEY, slug: "old", title: "Old", position: 5 }],
+    });
+    await asEditor(
+      db,
+      sql`update categories set title = 'The editor''s title', position = 9 where slug = 'money'`,
+    );
+    const report = await importPages(db, { dryRun: false, estate: ESTATE });
+    expect(
+      await rows(
+        db,
+        sql`select slug, title, position from categories order by slug`,
+      ),
+    ).toEqual([
+      { slug: "money", title: "Money", position: 0 },
+      { slug: "old", title: "Old", position: 5 },
+    ]);
+    expect(report.categories).toEqual({
+      created: [],
+      updated: ["money"],
+      unchanged: 0,
+    });
+    expect(report.only_here.categories).toEqual(["old"]);
+  });
+
+  it("files a sub-page only the database has when its parent gains a category", async () => {
+    const db = await database({
+      ...ESTATE,
+      pages: [
+        page("/about", { category: null }),
+        page("/about/team", { category: null, parent: "/about" }),
+      ],
+    });
+    await importPages(db, {
+      dryRun: false,
+      estate: { ...ESTATE, pages: [page("/about")] },
+    });
+    expect((await stored(db, "/about/team"))!.category).toBe("money");
+  });
+
+  it("clears a redirect that would hide a page moved out from under a preview one", async () => {
+    const guide = page("/money/guide", { parent: "/money/get-a-refund" });
+    const db = await database({ ...ESTATE, pages: [...ESTATE.pages, guide] });
+    await db.execute(
+      sql`insert into page_redirects (source_url, destination_url)
+          values ('/money/guide', '/money/pay-tax')`,
+    );
+    await importPages(db, {
+      dryRun: false,
+      estate: {
+        ...ESTATE,
+        pages: [...ESTATE.pages, { ...guide, parent: null }],
+      },
+    });
+    expect(await rows(db, sql`select source_url from page_redirects`)).toEqual(
+      [],
+    );
   });
 
   it("removes the pending change on a page it replaces, and no other", async () => {
