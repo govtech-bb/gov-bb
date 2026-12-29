@@ -24,10 +24,8 @@ export {
   restoreRepeatableStepsFromStorage,
 } from "./helpers/repeatable-helper";
 export {
-  getVisibleSteps,
-  getVisibleFields,
-  getVisibleValues,
-  isFieldVisible,
+  evaluateFormView,
+  type EvaluatedFormView,
 } from "./helpers/behavior-helper";
 export {
   contractQueryOptions,

@@ -1,4 +1,5 @@
-import { useEffect, useCallback } from "react";
+import { useEffect, useCallback, useLayoutEffect, useRef } from "react";
+import { shallow } from "@tanstack/react-store";
 import { useNavigate } from "@tanstack/react-router";
 import type { ClientFormStep, UseStepGuardProps } from "@forms/types";
 import {
@@ -81,6 +82,13 @@ export function useStepGuard({
     [formId, activeSteps, navigateToStepId],
   );
 
+  // Continue can wait for an address lookup while answers change. Read the
+  // path and validator from the same committed view when validation finishes.
+  const latest = useRef({ activeSteps, isStepValid });
+  useLayoutEffect(() => {
+    latest.current = { activeSteps, isStepValid };
+  }, [activeSteps, isStepValid]);
+
   // ─── Mark complete and advance to the next active step ───────────────────
   /**
    * Record `completedStepId` as done, then navigate to the immediately
@@ -94,7 +102,7 @@ export function useStepGuard({
     (completedStepId: string, stepsOverride?: ClientFormStep[]) => {
       // TODO: Validate current step before marking as completed and navigating to the next step
       markStepCompleted(formId, completedStepId);
-      const steps = stepsOverride ?? activeSteps;
+      const steps = stepsOverride ?? latest.current.activeSteps;
       const currentIdx = steps.findIndex((s) => s.stepId === completedStepId);
       // Came from a Change link: skip the steps already answered and go back
       // to the review, stopping first anywhere the change left a gap (#2812).
@@ -113,7 +121,8 @@ export function useStepGuard({
         getReviewReturnStep(
           formId,
           steps,
-          (s) => steps.indexOf(s) <= currentIdx || isStepValid(s),
+          (s) =>
+            steps.indexOf(s) <= currentIdx || latest.current.isStepValid(s),
         );
       if (returnStep) {
         navigateToStepId(returnStep.stepId);
@@ -122,11 +131,16 @@ export function useStepGuard({
       const nextStep = steps[currentIdx + 1];
       if (nextStep) navigateToStepId(nextStep.stepId);
     },
-    [formId, activeSteps, returnToReview, isStepValid, navigateToStepId],
+    [formId, returnToReview, navigateToStepId],
   );
 
-  // ─── Guard effect: enforce access rules on every relevant change ─────────
+  // Filtering hidden steps can produce a new array on every keystroke. Only
+  // recheck access when the requested page or the path to it changes.
+  const checkedPath = useRef<string[]>([]);
   useEffect(() => {
+    const path = [formId, currentStepId, ...activeSteps.map((s) => s.stepId)];
+    if (shallow(checkedPath.current, path)) return;
+    checkedPath.current = path;
     if (activeSteps.length === 0) return;
 
     // Terminal step: completed-step records are cleared on a successful

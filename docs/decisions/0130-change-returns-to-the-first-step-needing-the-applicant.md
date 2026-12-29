@@ -35,15 +35,14 @@ pass validation; otherwise check-your-answers itself.
 
 - **Validity is re-evaluated, not trusted from completion records.**
   `stepPassesValidation` (`validation-builder.ts`) judges a step with
-  `collectStepErrorCodes(getVisibleFields(step, form), values)`, which is the
-  same pure validator the analytics path uses, filtered by evaluated
-  visibility (ADR 0067). `form.validateField` can't be
-  used: TanStack only runs field validators for mounted fields.
-- **Repeatable steps are trusted on completion alone.** `getVisibleFields`
-  can't evaluate a repeat instance's conditions off-screen; it reads a render
-  flag that is stale for an instance that isn't mounted. The result was a
-  hidden required field that looked empty, which pulled the applicant back to
-  a finished repeated step (caught by the e2e test on the master form).
+  `collectStepErrorCodes(view.visibleFields(step), view)`. This uses the same
+  validator as analytics and the current evaluated view (ADR 0067).
+  `form.validateField` can't be used: TanStack only runs field validators
+  for mounted fields.
+- **Repeatable steps are trusted on completion alone.** The original
+  off-screen check used a stale render flag for unmounted instances. A hidden
+  required field looked empty and pulled the applicant back to a finished
+  repeated step (caught by the e2e test on the master form).
   Repeatable steps are still revisited when they are incomplete.
 - **The scan stops at the review.** Continue on the review marks it
   completed, so "first incomplete step" would carry an applicant who came back

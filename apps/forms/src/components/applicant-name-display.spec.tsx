@@ -1,4 +1,3 @@
-import type { Mock } from "vitest";
 /**
  * applicant-name-display.spec.tsx
  *
@@ -16,93 +15,69 @@ import type { Mock } from "vitest";
  */
 
 import { render, screen } from "@testing-library/react";
-import { useStore } from "@tanstack/react-form";
+import { evaluateFormView } from "@forms/lib";
 import type { DeclarantNameSource } from "@govtech-bb/form-types";
 import type { ClientFormStep, ClientPrimitive } from "@forms/types";
 import ApplicantNameDisplay from "./applicant-name-display";
 
-vi.mock("@tanstack/react-form", () => ({
-  useStore: vi.fn(),
-}));
-
-const mockUseStore = useStore as Mock;
-
-const mockForm = { store: {} };
+const renderName = (values: Record<string, string>) =>
+  render(<ApplicantNameDisplay view={evaluateFormView([], values)} />);
 
 describe("ApplicantNameDisplay", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("returns null when both firstName and lastName are undefined", () => {
-    mockUseStore.mockReturnValue({});
-    const { container } = render(
-      <ApplicantNameDisplay form={mockForm} steps={[]} />,
-    );
+    const { container } = renderName({});
     expect(container).toBeEmptyDOMElement();
   });
 
   it("returns null when both firstName and lastName are empty strings", () => {
-    mockUseStore.mockReturnValue({
+    const { container } = renderName({
       "applicant-details_applicant-first-name": "",
       "applicant-details_applicant-last-name": "",
     });
-    const { container } = render(
-      <ApplicantNameDisplay form={mockForm} steps={[]} />,
-    );
     expect(container).toBeEmptyDOMElement();
   });
 
   it("renders the applicant name block when firstName is set", () => {
-    mockUseStore.mockReturnValue({
+    const { container } = renderName({
       "applicant-details_applicant-first-name": "Alice",
     });
-    const { container } = render(
-      <ApplicantNameDisplay form={mockForm} steps={[]} />,
-    );
     expect(container.querySelector(".form-page__applicant")).toBeTruthy();
   });
 
   it("displays full name when both firstName and lastName are provided (applicant-details naming)", () => {
-    mockUseStore.mockReturnValue({
+    renderName({
       "applicant-details_applicant-first-name": "Alice",
       "applicant-details_applicant-last-name": "Smith",
     });
-    render(<ApplicantNameDisplay form={mockForm} steps={[]} />);
     expect(screen.getByText(/Alice Smith/)).toBeInTheDocument();
   });
 
   it("resolves camelCase name fields and includes the middle/other name", () => {
     // Temp-teacher form: personal-data_firstName / otherNames / lastName.
-    mockUseStore.mockReturnValue({
+    renderName({
       "personal-data_firstName": "Jane",
       "personal-data_otherNames": "Marie",
       "personal-data_lastName": "Doe",
     });
-    render(<ApplicantNameDisplay form={mockForm} steps={[]} />);
     expect(screen.getByText(/Jane Marie Doe/)).toBeInTheDocument();
   });
 
   it("resolves the `your-*` naming and includes the middle name", () => {
     // Food-business and restaurant licence recipes name the applicant's own
     // details `your-first-name` / `your-middle-name` / `your-last-name`.
-    mockUseStore.mockReturnValue({
+    renderName({
       "about-you_your-first-name": "Grace",
       "about-you_your-middle-name": "Adaeze",
       "about-you_your-last-name": "Belgrave",
     });
-    render(<ApplicantNameDisplay form={mockForm} steps={[]} />);
     expect(screen.getByText(/Grace Adaeze Belgrave/)).toBeInTheDocument();
   });
 
   it("omits the middle name when absent", () => {
-    mockUseStore.mockReturnValue({
+    const { container } = renderName({
       "personal-data_firstName": "Jane",
       "personal-data_lastName": "Doe",
     });
-    const { container } = render(
-      <ApplicantNameDisplay form={mockForm} steps={[]} />,
-    );
     const applicantP = container.querySelector(
       ".form-page__applicant p:first-of-type",
     );
@@ -110,12 +85,9 @@ describe("ApplicantNameDisplay", () => {
   });
 
   it("displays firstName only (and no trailing lastName) when lastName is absent", () => {
-    mockUseStore.mockReturnValue({
+    const { container } = renderName({
       "applicant-details_applicant-first-name": "Alice",
     });
-    const { container } = render(
-      <ApplicantNameDisplay form={mockForm} steps={[]} />,
-    );
     // Inspect the actual rendered text directly rather than a /Alice/ regex
     // that would also match "Alice Smith". The Applicant paragraph must end
     // with the first name and contain no second word that could leak from
@@ -132,12 +104,9 @@ describe("ApplicantNameDisplay", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 4, 22, 12));
     try {
-      mockUseStore.mockReturnValue({
+      const { container } = renderName({
         "applicant-details_applicant-first-name": "Alice",
       });
-      const { container } = render(
-        <ApplicantNameDisplay form={mockForm} steps={[]} />,
-      );
       const dateP = container.querySelector(
         ".form-page__applicant p:last-of-type",
       );
@@ -231,11 +200,9 @@ describe("ApplicantNameDisplay", () => {
         declarantLabel: "Your name:",
       },
     ) => {
-      mockUseStore.mockReturnValue(values);
       const { container } = render(
         <ApplicantNameDisplay
-          form={mockForm}
-          steps={steps}
+          view={evaluateFormView(steps, values)}
           declarantName={declarantName}
           {...labelProps}
         />,
@@ -245,6 +212,18 @@ describe("ApplicantNameDisplay", () => {
         ?.textContent?.replace(/\s+/g, " ")
         .trim();
     };
+
+    it("also ignores the hidden parent's answers without an explicit name source", () => {
+      const view = evaluateFormView(steps, {
+        "who-are-you-registering_who-are-you-registering": "someone-else",
+        ...parent,
+        "applicant-details_applicant-first-name": "Jaden",
+        "applicant-details_applicant-last-name": "Clarke",
+      });
+      render(<ApplicantNameDisplay view={view} />);
+      expect(screen.getByText(/Jaden Clarke/)).toBeInTheDocument();
+      expect(screen.queryByText(/Denise|Joy/)).toBeNull();
+    });
 
     it("shows the guardian's name when they register someone else", () => {
       expect(

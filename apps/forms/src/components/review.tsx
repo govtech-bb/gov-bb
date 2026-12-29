@@ -1,18 +1,9 @@
 import React from "react";
 import { useNavigate } from "@tanstack/react-router";
-import type { AnyFormApi } from "@tanstack/react-form";
-import type { ClientFormStep, ClientPrimitive, FormMeta } from "@forms/types";
-import {
-  getInstanceMarker,
-  getVisibleFields,
-  getVisibleValues,
-} from "@forms/lib";
+import type { ClientPrimitive } from "@forms/types";
+import { getInstanceMarker, type EvaluatedFormView } from "@forms/lib";
 import type { DateValue } from "@govtech-bb/form-types";
 import { Heading, Link, SummaryList, Text } from "@govtech-bb/react";
-import {
-  resolveFieldLabel,
-  resolveStepTitle,
-} from "@govtech-bb/form-conditions";
 import { isCompleteDateValue } from "@govtech-bb/form-validation";
 import { resolveOptionDisplay } from "@govtech-bb/submission-summary";
 import { trackEvent } from "../lib/analytics";
@@ -20,15 +11,13 @@ import { formCategory } from "../lib/form-category";
 import { formatWrittenDate } from "../lib/written-date";
 
 export default function Review({
-  formMeta,
-  form,
-  visibleSteps,
+  formId,
+  view,
   previewToken,
   draftToken,
 }: {
-  formMeta: FormMeta;
-  form: AnyFormApi;
-  visibleSteps: ClientFormStep[];
+  formId: string;
+  view: EvaluatedFormView;
   previewToken?: string;
   draftToken?: string;
 }) {
@@ -56,7 +45,7 @@ export default function Review({
     });
     if (previewToken) params.set("preview", previewToken);
     if (draftToken) params.set("draft", draftToken);
-    return `/forms/${formMeta.formId}?${params}`;
+    return `/forms/${formId}?${params}`;
   };
 
   const handleChangeClick =
@@ -73,8 +62,8 @@ export default function Review({
       }
       event.preventDefault();
       trackEvent("form-step-edit", {
-        form: formMeta.formId,
-        category: formCategory(formMeta.formId),
+        form: formId,
+        category: formCategory(formId),
         step: stepId,
       });
       // returnTo brings Continue back here rather than through every later
@@ -113,7 +102,7 @@ export default function Review({
   // return a string (filenames or "No file selected") so their row always
   // renders. Callers filter out null/"" rows so blank fields are omitted.
   const getFieldDisplayValue = (field: ClientPrimitive): string | null => {
-    const value = form.getFieldValue(field.id);
+    const value = view.values[field.id];
 
     switch (field.htmlType) {
       case "select": {
@@ -179,25 +168,19 @@ export default function Review({
     }
   };
 
-  // Step titles may carry per-answer overrides (#871); resolve each against the
-  // current values so the review heading matches what the applicant saw.
-  const stepScopedValues = getVisibleValues(
-    formMeta.steps,
-    form.state.values as Record<string, unknown>,
-  );
-
   return (
     <div>
-      {visibleSteps
+      {view.visibleSteps
         .filter((step) => !excludeStepIds.includes(step.stepId))
         .map((step) => {
-          const stepTitle = resolveStepTitle(step, stepScopedValues);
+          const stepTitle = view.title(step);
           // Compute each visible field's display value once, then drop the
           // rows that have no answer so blank fields are omitted entirely.
           // Visibility is evaluated from current form values (#737).
           // Show-hide toggles are UI controls, not answers — never a row,
           // regardless of toggle state.
-          const questions = getVisibleFields(step, form, formMeta.steps)
+          const questions = view
+            .visibleFields(step)
             .filter((field) => field.htmlType !== "show-hide")
             // Content elements carry no submission value (non-field static
             // guidance) — never a summary row, regardless of value fallback.
@@ -245,7 +228,7 @@ export default function Review({
               ) : (
                 <SummaryList
                   rows={rows.map(({ field, value }) => ({
-                    key: resolveFieldLabel(field, stepScopedValues),
+                    key: view.displayField(field).label,
                     value,
                   }))}
                 />
