@@ -125,6 +125,12 @@ export function redactEmailsIn(text: unknown, replacement?: string): string {
 // tracker's). Any case, because Express matches paths whatever their case.
 const REFERENCE_IN_URL = /(\/(?:submissions|status)\/+)[^/?#\s]+/gi;
 
+// The shape generateReferenceCode issues, `MOH-TRL-2610-47E4AE6`, and the first
+// one, `PRM-20260604-130732-9JZRZC`. The month is checked so that an address
+// ending in a year and a word (`-2026-january`) is left alone.
+const ISSUED_REFERENCE =
+  /\b(?:[A-Z0-9]{1,20}-){1,4}(?:\d{2}(?:0[1-9]|1[0-2])-[A-Z0-9]{7}|\d{8}-\d{6}-[A-Z0-9]{6})\b/gi;
+
 // Express's message for a path parameter with a stray `%`. It quotes the value
 // without saying which route it came from, so it is hidden for every route.
 const UNDECODABLE_PARAM = /(Failed to decode param ').*'/g;
@@ -132,12 +138,13 @@ const UNDECODABLE_PARAM = /(Failed to decode param ').*'/g;
 /**
  * Replaces an application reference in a URL, or in text that quotes one, with
  * `:reference`. Knowing a reference is all it takes to look an application up,
- * so it must not reach the logs or traces (#3594). It goes by the address, not
- * by what a reference looks like, so a mistyped one is hidden too. A mistyped
- * address (`/submission/…`) is not, but no lookup is served from one.
+ * so it must not reach the logs or traces (#3594). It goes by the address first,
+ * which hides a mistyped reference, then by shape, which hides a real one in a
+ * mistyped address: no lookup is served there, but the reference still works.
  */
 export function redactReferences(text: string): string {
   return text
     .replace(REFERENCE_IN_URL, "$1:reference")
+    .replace(ISSUED_REFERENCE, ":reference")
     .replace(UNDECODABLE_PARAM, "$1:reference'");
 }
