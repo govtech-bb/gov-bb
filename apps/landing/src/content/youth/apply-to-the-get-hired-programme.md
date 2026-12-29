@@ -50,7 +50,7 @@ There is no cost to apply.
 
 ## How to apply
 
-Complete the application form. Your progress is saved automatically.
+Complete the application form. Your answers are only saved while this tab is open. If you close it, you will need to start again.
 
 :::action{target="form"}
 Start now
