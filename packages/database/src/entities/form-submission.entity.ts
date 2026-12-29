@@ -2,6 +2,9 @@ import { Column, Entity } from "typeorm";
 import { TimestampedEntity } from "./entity-base";
 
 export enum FormSubmissionStatus {
+  // Not a finished submission: a satisfaction survey with only its first answer
+  // (ADR 0148). Anything that reads this table must filter by status unless it
+  // wants these too.
   DRAFT = "draft",
   SUBMITTED = "submitted",
   PENDING_PAYMENT = "pending_payment",

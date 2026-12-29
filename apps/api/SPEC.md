@@ -59,7 +59,7 @@ Drafts have a **7-day inactivity TTL**. A daily cron job (`@Cron(EVERY_DAY_AT_MI
 
 Submission semantics:
 
-- **Idempotency.** The `Idempotency-Key` header is mandatory and stored uniquely. A retry with the same key returns the original submission (`200`) or `202` if it is still being processed.
+- **Idempotency.** The `Idempotency-Key` header is mandatory and stored uniquely. A key starting with `survey:` is refused with `400`: those belong to survey responses (ADR 0148). A retry with the same key returns the original submission (`200`) or `202` if it is still being processed.
 - **Optimistic concurrency.** The insert is protected by a `SELECT … FOR UPDATE` transaction so two in-flight retries cannot create duplicate rows.
 - **Validation.** The submission pipeline runs in this order:
   1. **Shape expansion** — `expandSubmission` walks the contract and the payload to produce instance lists for repeatable steps, surfacing shape errors (e.g. instance count > step `max`).
@@ -67,7 +67,7 @@ Submission semantics:
   3. **Field validation** — only active fields on visible steps are validated against the contract's validation rules; repeatable steps additionally enforce the `min` count.
   4. **Normalisation** — `normalizeForStorage` strips values that belong to hidden steps/fields so persisted data matches what the user actually saw.
 - **Audit trail.** Each row stores a `meta` object (`SubmissionAuditTrailV2`) recording pinned form version, draft id, visible/hidden step and field ids (per-instance for repeatables), visited pages, and the submission timestamp. V1 trails remain readable for backward compatibility.
-- **Status lifecycle.** `submitted` (no payment) or `pending_payment` → `submitted` (after a successful EzPay callback). The schema also defines `draft`, `processing`, `complete`, `error` states; the latter three are not all written today but exist on the enum.
+- **Status lifecycle.** `submitted` (no payment) or `pending_payment` → `submitted` (after a successful EzPay callback). `draft` is a started survey response (ADR 0148), so anything reading the table must filter by status. The schema also defines `processing`, `complete` and `error`, which are not all written today but exist on the enum.
 - **Deferred response.** If the form contract contains a `payment` processor, the response includes a `meta.deferred` block with the hosted EzPay URL, payment id, amount, and description so the client can redirect the user.
 - **Trackable.** `meta.trackable` says whether the form sends to CaMS (`sendsToCams`), for the chat's receipt. Always true or false on a new submission. A replay works it out again from the recipe, and leaves it out if the recipe no longer resolves.
 
@@ -78,6 +78,15 @@ Status lookup semantics:
 - **CaMS.** The status comes from the application tracker's `GET /status/{reference}`, passed through unmapped (`received`, `in_progress`, `approved`, `rejected`, `closed`). With no tracker record, `cams_delivered_at` decides (#3714). The mapped webhook stamps it the first time CaMS accepts the hand-off (a 2xx). Stamped: `found` + `received` as of that moment, because the department has the application; a tracker record can be missing for a case CaMS has, since each ministry's cases from before it published statuses were never backfilled and the outbox takes a moment. Not stamped: `sending`, with `receivedAt` = `submitted_at`, because the hand-off is still under way, failed (operators are alerted) or was refused for good (`unknown_programme`, `file_threat_found`). It never says `received` until CaMS has accepted the application. Submissions from before the column existed were stamped with their `submitted_at`, so they keep the `received` they had. A smoke submission runs no webhook on a real programme, so on a CaMS form it answers `sending`; only one whose mapped webhook sends a reserved `E2E_` test programme code (`smokeAllowedProcessors`, #3533) is handed off and stamped. Whether a form goes to CaMS is read from its recipe as it is now, not as it was at submit time, so when a form moves from email to CaMS, its email-era submissions from after #3714 have no stamp and, with no tracker record, answer `sending` although the department has them by email. When moving a form, stamp them once, bounded to before the move so hand-offs that fail afterwards stay unstamped: `UPDATE "form_submissions" SET "cams_delivered_at" = "submitted_at" WHERE "form_id" = '<form>' AND "cams_delivered_at" IS NULL AND "submitted_at" IS NOT NULL AND "submitted_at" < '<time of the move, in UTC>'`. `submitted_at` has no time zone and is written from the API's clock, which is UTC, so a time given in Barbados time would end the bound 4 hours early.
 - **Deleted recipe.** The tracker decides: a record answers `found`, none answers `untracked`.
 - **Tracker failures.** Not configured, an address with no AWS region in its hostname, unreachable, slower than 5 s, a non-2xx or an unreadable body all answer `503`. The log line gives the reason, never the reference.
+
+#### Survey responses  *(tag: `Survey responses`)*
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/survey-responses` | Save the satisfaction survey's first answer: `{ service, answer, test? }`, with an `Idempotency-Key` header that must be a random (v4) UUID. `service` is a form ID, or a tool as `tool:<id>`. Returns `201` with `id` and `completionToken`. Sends no email. `404` while the survey is switched off. |
+| `POST` | `/survey-responses/:id/complete` | Send the rest: `{ completionToken, values }`. Completes the same row, once, and sends the survey's email. `400` if the answers are malformed or the survey is switched off, `404` for an unknown ID or a wrong token, `409` if already complete (so a retry after a lost reply can take it as sent), `422` if an answer is missing. |
+
+A started response is an `exit-survey` row with the status `draft` (ADR 0148). The first answer can't be changed afterwards. A retry with the same `Idempotency-Key` answers `200` with the same `id` and a **new** token, and the earlier token stops working; if `/complete` refuses a token with `404`, send the first answer again with the same key and use the token that returns. `test: true`, or a valid `X-Smoke-Submission` token, stores `meta.test`; the smoke token, sent on `/complete`, also stops the email. `POST /submissions` still takes the whole survey at once.
 
 ### 2.5 Payments  *(tag: `Payments`)*
 
@@ -167,7 +176,7 @@ PostgreSQL via TypeORM. Migrations live under `src/database/migrations/` and run
 | `form_components` | Generic versioned component records (`key`, `version`, `schema`). |
 | `custom_components` | DB-backed registry entries surfaced by `RegistryService` (cached in-process for 60 s). |
 | `form_drafts` | Client-managed `draft_id`, pinned `form_version`, merged values, last active page, status, `last_active_at`. |
-| `form_submissions` | Final submissions. Unique on `idempotency_key`; carries `values`, `meta` audit trail, status, `submitted_at`. |
+| `form_submissions` | Submissions, and started survey responses (status `draft`, ADR 0148). Unique on `idempotency_key`; carries `values`, `meta` audit trail, status, `submitted_at`. |
 | `payments` | One row per gated submission (unique on `submission_id`). Tracks provider, department, payment code, expected amount, provider token/URL, status. |
 | `payment_transactions` | Append-only transactions reported by EzPay (unique on `transaction_number`); preserves the raw provider response. |
 
@@ -193,6 +202,8 @@ Three tiers configured globally (`short`/`medium`/`long`) and tuned per controll
 | `/form-definitions/*` | 20 / 10 s | 120 / 60 s | (default) |
 | `/form-drafts/*` | 5 / 10 s | 30 / 60 s | (default) |
 | `POST /submissions` | 3 / 10 s | 10 / 60 s | 50 / 1 h |
+| `POST /survey-responses` | 5 / 10 s | 20 / 60 s | 200 / 1 h |
+| `POST /survey-responses/:id/complete` | 3 / 10 s | 10 / 60 s | 50 / 1 h |
 | `GET /submissions/:reference/status` | (default) | (default) | (default) |
 | `GET /submissions/:reference/status` with a valid `X-Chat-Caller-Token` | 50 / 10 s | 300 / 60 s | 3000 / 1 h |
 | `/payments/ezpay/webhook`, `/payments/ezpay/redirect` (each) | 20 / 10 s | 120 / 60 s | (default) |
