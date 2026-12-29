@@ -3,9 +3,20 @@ import { redactReferences } from "../common/log-sanitize";
 
 type ExportArgs = Parameters<OTLPTraceExporter["export"]>;
 
+const STACK_FRAME = /^\s+at /;
+
+// Line by line, leaving stack frames alone: `…/forms/submissions/x.service.js`
+// looks like a lookup's address, and the trace needs that file and line.
+function redactLines(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => (STACK_FRAME.test(line) ? line : redactReferences(line)))
+    .join("\n");
+}
+
 function redactValues(attributes: Record<string, unknown> = {}): void {
   for (const [key, value] of Object.entries(attributes)) {
-    if (typeof value === "string") attributes[key] = redactReferences(value);
+    if (typeof value === "string") attributes[key] = redactLines(value);
   }
 }
 

@@ -185,6 +185,11 @@ describe("redactReferences (#3594)", () => {
       "https://tracker.example/status/MOH-TRL-2610-47E4AE6",
       "https://tracker.example/status/:reference",
     ],
+    ["/submissions//MOH-TRL-2610-47E4AE6", "/submissions//:reference"],
+    [
+      "Failed to decode param 'MOH-TRL'2610-47E4AE6%'",
+      "Failed to decode param ':reference'",
+    ],
   ])("replaces the reference in %s", (text, expected) => {
     expect(redactReferences(text)).toBe(expected);
   });

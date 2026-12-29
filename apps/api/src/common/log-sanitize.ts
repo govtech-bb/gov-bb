@@ -133,7 +133,8 @@ const UNDECODABLE_PARAM = /(Failed to decode param ').*'/g;
  * Replaces an application reference in a URL, or in text that quotes one, with
  * `:reference`. Knowing a reference is all it takes to look an application up,
  * so it must not reach the logs or traces (#3594). It goes by the address, not
- * by what a reference looks like, so a mistyped one is hidden too.
+ * by what a reference looks like, so a mistyped one is hidden too. A mistyped
+ * address (`/submission/…`) is not, but no lookup is served from one.
  */
 export function redactReferences(text: string): string {
   return text
