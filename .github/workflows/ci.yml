@@ -681,6 +681,7 @@ jobs:
       # The status lookup's look-alike matching (#3601) is a SQL expression on a
       # unique index, so its spec runs here for the same reason. So does the
       # survey responses' (#4022): one row, completed once, is up to the database.
+      # And so does the Mission 6 feed's (#4023): what it counts is up to its SQL.
       - name: Run api database integration specs
         id: upload-cleanup-itest
         # Skip only when the unit tests never started (install / set-shas failed).
@@ -706,6 +707,7 @@ jobs:
             src/jobs/upload-cleanup.integration.spec.ts \
             src/forms/submissions/status/submission-status.integration.spec.ts \
             src/forms/survey-responses/survey-responses.integration.spec.ts \
+            src/monitoring/mission6.service.smoke.spec.ts \
             --coverage.enabled=false
 
       # The form recipes chain (#3216): api v1's spec against a built api_v2
