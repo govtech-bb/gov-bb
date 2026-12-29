@@ -10,13 +10,11 @@ type stepId = string;
 export interface RepeatableConfig {
   minRepeats: number;
   maxRepeats: number;
-  // Current Repeats: stepData.length
   stepData: Record<stepId, FormValues>;
+  // One id per entry, in submission order. A separate shared-values page
+  // belongs only in formMeta.steps, never in this list.
   orderedStepIds: string[];
-  // Populated (one key per shared fieldId) when the step has a sharedFields
-  // behaviour, else empty/undefined. Doubles as the signal that the base step
-  // is a separate "shared values" page (not an instance) — see the submit-time
-  // fold in forms.ts (#1257).
+  // Answers collected once and included with each entry.
   sharedData?: FormValues;
 }
 

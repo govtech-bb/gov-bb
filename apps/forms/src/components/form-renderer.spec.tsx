@@ -2105,7 +2105,7 @@ describe("FormRenderer", () => {
       "step-1": {
         minRepeats: 1,
         maxRepeats: 3,
-        orderedStepIds: ["step-1"],
+        orderedStepIds: ["step-1~1"],
         stepData,
         sharedData: { field: undefined },
       },

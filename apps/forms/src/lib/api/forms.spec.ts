@@ -982,7 +982,7 @@ describe("formatDataForSubmission", () => {
         childDetails: {
           minRepeats: 1,
           maxRepeats: 5,
-          orderedStepIds: ["childDetails", "childDetails~1"],
+          orderedStepIds: ["childDetails~1"],
           sharedData: { childSchool: "all-saints-primary" },
           stepData: {
             childDetails: { childDetails_childSchool: "all-saints-primary" },
@@ -1022,7 +1022,7 @@ describe("formatDataForSubmission", () => {
         childDetails: {
           minRepeats: 2,
           maxRepeats: 5,
-          orderedStepIds: ["childDetails", "childDetails~1", "childDetails~2"],
+          orderedStepIds: ["childDetails~1", "childDetails~2"],
           sharedData: { childSchool: "all-saints-primary" },
           stepData: {
             childDetails: { childDetails_childSchool: "all-saints-primary" },
@@ -1062,7 +1062,7 @@ describe("formatDataForSubmission", () => {
         childDetails: {
           minRepeats: 1,
           maxRepeats: 5,
-          orderedStepIds: ["childDetails", "childDetails~1"],
+          orderedStepIds: ["childDetails~1"],
           sharedData: { childSchool: "all-saints-primary" },
           stepData: {
             childDetails: { childDetails_childSchool: "all-saints-primary" },
@@ -1073,13 +1073,12 @@ describe("formatDataForSubmission", () => {
 
       const result = formatDataForSubmission(values, repeatableSettings, []);
 
-      // The non-repeatable step is grouped normally.
-      expect(result.applicantDetails).toEqual({ name: "Zoe" });
-      // The repeatable step value is the array, NOT { childSchool: ... }.
-      expect(Array.isArray(result.childDetails)).toBe(true);
-      expect(result.childDetails).toEqual([
-        { childFirstName: "Alice", childSchool: "all-saints-primary" },
-      ]);
+      expect(result).toEqual({
+        applicantDetails: { name: "Zoe" },
+        childDetails: [
+          { childFirstName: "Alice", childSchool: "all-saints-primary" },
+        ],
+      });
     });
 
     it("stops folding at the first empty ~N instance for a shared-fields step, base still excluded (#1257)", () => {
@@ -1095,7 +1094,7 @@ describe("formatDataForSubmission", () => {
         childDetails: {
           minRepeats: 2,
           maxRepeats: 5,
-          orderedStepIds: ["childDetails", "childDetails~1", "childDetails~2"],
+          orderedStepIds: ["childDetails~1", "childDetails~2"],
           sharedData: { childSchool: "all-saints-primary" },
           stepData: {
             childDetails: { childDetails_childSchool: "all-saints-primary" },
@@ -1197,7 +1196,7 @@ describe("formatDataForSubmission", () => {
         personalInfo: {
           minRepeats: 2,
           maxRepeats: 5,
-          orderedStepIds: ["personalInfo", "personalInfo~1", "personalInfo~2"],
+          orderedStepIds: ["personalInfo~1", "personalInfo~2"],
           stepData: {
             personalInfo: { personalInfo_country: "Barbados" },
             "personalInfo~1": { "personalInfo~1_name": "Alice" },

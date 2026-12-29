@@ -2,7 +2,6 @@ import type {
   ClientFormStep,
   ClientPrimitive,
   RepeatableStepSettings,
-  RepeatableConfig,
   AddRepeatableStepParams,
   RemoveRepeatableStepParams,
   FormValues,
@@ -30,160 +29,75 @@ export const getEffectiveRepeatBounds = (
 export const setupRepeatSteps = (
   formSteps: ClientFormStep[],
   repeatSettings: RepeatableStepSettings,
-): ClientFormStep[] => {
-  const updatedSteps = [...formSteps];
-  for (let i = 0; i < updatedSteps.length; i++) {
-    const step = updatedSteps[i];
-    if (!step.behaviours || step.behaviours.length === 0) continue;
-    const repeatBehaviour: RepeatableBehaviour = step.behaviours.filter(
+): ClientFormStep[] =>
+  formSteps.flatMap((step) => {
+    const repeatBehaviour = step.behaviours?.find(
       (b) => b.type === "repeatable",
-    )[0];
-    if (!repeatBehaviour) continue;
-    const sharedBehaviour: SharedFieldsBehaviour | undefined =
-      step.behaviours.filter((b) => b.type === "sharedFields")[0];
+    );
+    if (!repeatBehaviour || getRepeatStepCount(step.stepId) !== 0)
+      return [step];
 
-    const sharedFieldsIds: string[] = sharedBehaviour?.fieldIds ?? [];
-    const sharedData: FormValues = {};
-
-    for (const sharedFieldId of sharedFieldsIds) sharedData[sharedFieldId] = "";
-
-    // Need to see if this is the original step
-
-    const repeatStepCount = getRepeatStepCount(step.stepId);
-    // If not the original, just skip
-    if (repeatStepCount === undefined || repeatStepCount > 0) continue;
-
-    // Normalise bounds once: min >= 1, max is a usable finite cap or Infinity.
     const { min, max } = getEffectiveRepeatBounds(repeatBehaviour);
-
-    // We can setup the config first.
-    const repeatConfig: RepeatableConfig = {
-      minRepeats: min,
-      maxRepeats: max,
-      orderedStepIds: [step.stepId],
-      stepData: {},
-      sharedData,
-    };
-
-    // Update fields for source step based on sharedFields
+    const sharedBehaviour = step.behaviours?.find(
+      (b) => b.type === "sharedFields",
+    );
+    const sharedFieldIds = sharedBehaviour?.fieldIds ?? [];
     const sourceFields = handleMissingTargetStepIds(
       structuredClone(step.fields),
-      sharedFieldsIds,
+      sharedFieldIds,
       step.stepId,
     );
 
-    const hasSharedFields = sharedFieldsIds.length > 0;
-
-    if (hasSharedFields) {
-      // Shared-fields steps: the source step is a separate "shared values" page
-      // (it holds ONLY the shared fields, filled once) and the minimum repeat
-      // instances are materialised as ~1..~min. The "Add another?" control sits
-      // on the last generated instance. The per-instance (non-shared) fields
-      // must NOT remain on the source step — otherwise they are collected here
-      // AND on ~1, so a min:1 step asks for them twice (#1257).
-      updatedSteps[i] = {
+    // The base page is the first entry unless it collects shared answers.
+    const hasSharedFields = sharedFieldIds.length > 0;
+    const entries: ClientFormStep[] = hasSharedFields
+      ? []
+      : [{ ...step, fields: sourceFields }];
+    for (let suffix = 1; entries.length < min; suffix++) {
+      const stepId = getRepeatStepId(step.stepId, suffix);
+      const fields = handleMissingTargetStepIds(
+        structuredClone(step.fields),
+        sharedFieldIds,
+        stepId,
+      );
+      entries.push({
         ...step,
-        fields: sourceFields.filter((f) => sharedFieldsIds.includes(f.fieldId)),
-      };
-
-      // Start at 1 to account for source step
-      for (let j = 1; j <= min; j++) {
-        const repeatStepCount = j;
-        const nextStepId = getRepeatStepId(step.stepId, repeatStepCount);
-        let currentFields = structuredClone(step.fields);
-
-        // Need to ensure that each fieldConditionalOn / optionalIf in a repeatable behaviour has a `targetStepId`
-        currentFields = handleMissingTargetStepIds(
-          currentFields,
-          sharedFieldsIds,
-          nextStepId,
-        );
-
-        const nextStepFields = generateRepeatStepFields(
-          currentFields,
-          nextStepId,
+        stepId,
+        fields: generateRepeatStepFields(
+          fields,
+          stepId,
           undefined,
           sharedBehaviour,
-        );
-
-        if (j == min && j != max) {
-          const addAnother = generateRepeatableAddAnotherField(
-            nextStepId,
-            repeatBehaviour.addAnotherLabel,
-          );
-          nextStepFields.push(addAnother);
-        }
-
-        const nextStep: ClientFormStep = {
-          ...step,
-          fields: nextStepFields,
-          stepId: nextStepId,
-        };
-        updatedSteps.splice(i + repeatStepCount, 0, nextStep);
-        repeatConfig.orderedStepIds.push(nextStepId);
-      }
-    } else {
-      // No shared fields: the source step IS the first instance. Render
-      // min instances total (so min=1 shows a single instance, not a
-      // duplicate pair) and put the "Add another?" control on the last one
-      // when the user can still add more.
-      const totalInstances = min;
-      const canAddMore = totalInstances < max;
-
-      updatedSteps[i] = {
-        ...step,
-        fields:
-          totalInstances === 1 && canAddMore
-            ? [
-                ...sourceFields,
-                generateRepeatableAddAnotherField(
-                  step.stepId,
-                  repeatBehaviour.addAnotherLabel,
-                ),
-              ]
-            : sourceFields,
-      };
-
-      for (let j = 1; j <= totalInstances - 1; j++) {
-        const nextStepId = getRepeatStepId(step.stepId, j);
-        let currentFields = structuredClone(step.fields);
-
-        // Need to ensure that each fieldConditionalOn / optionalIf in a repeatable behaviour has a `targetStepId`
-        currentFields = handleMissingTargetStepIds(
-          currentFields,
-          sharedFieldsIds,
-          nextStepId,
-        );
-
-        const nextStepFields = generateRepeatStepFields(
-          currentFields,
-          nextStepId,
-          undefined,
-          sharedBehaviour,
-        );
-
-        if (j === totalInstances - 1 && canAddMore) {
-          nextStepFields.push(
-            generateRepeatableAddAnotherField(
-              nextStepId,
-              repeatBehaviour.addAnotherLabel,
-            ),
-          );
-        }
-
-        const nextStep: ClientFormStep = {
-          ...step,
-          fields: nextStepFields,
-          stepId: nextStepId,
-        };
-        updatedSteps.splice(i + j, 0, nextStep);
-        repeatConfig.orderedStepIds.push(nextStepId);
-      }
+        ),
+      });
     }
-    repeatSettings[step.stepId] = repeatConfig;
-  }
-  return updatedSteps;
-};
+
+    if (entries.length < max) {
+      const last = entries[entries.length - 1];
+      last.fields.push(
+        generateRepeatableAddAnotherField(
+          last.stepId,
+          repeatBehaviour.addAnotherLabel,
+        ),
+      );
+    }
+    repeatSettings[step.stepId] = {
+      minRepeats: min,
+      maxRepeats: max,
+      orderedStepIds: entries.map((entry) => entry.stepId),
+      stepData: {},
+      sharedData: Object.fromEntries(sharedFieldIds.map((id) => [id, ""])),
+    };
+
+    if (!hasSharedFields) return entries;
+    const sharedPage = {
+      ...step,
+      fields: sourceFields.filter((field) =>
+        sharedFieldIds.includes(field.fieldId),
+      ),
+    };
+    return [sharedPage, ...entries];
+  });
 
 export const generateRepeatStepFields = (
   currentFields: ClientPrimitive[],
