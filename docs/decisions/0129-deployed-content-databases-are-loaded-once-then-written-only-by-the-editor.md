@@ -175,17 +175,30 @@ Until then the markdown is their source of truth in sandbox and staging:
   or reordered there goes back to the markdown's on the next import. A
   replaced page's pending change is removed. PR review takes the place of
   the approver (ADR 0134) for these writes. They are recorded as `system`.
+  A page that an editor there deleted or moved, but the markdown still has,
+  is created again at its old address with the markdown's visibility. The
+  Context gives this as a problem with `SEED=true`; here it is accepted.
 - **A page already there keeps its visibility.** The import applied
   `service_status` to it (ADR 0110), so the frontmatter's level can be out
   of date, and writing it would unpublish pages. The command reports each
-  difference, and a person changes it in the editor.
-- **It never deletes a page or category.** One that only the database has,
-  such as the old address of a page that a PR moved, is reported, and a
-  person removes it in the editor.
+  difference.
+- **It never deletes a page or category itself.** One that only the database
+  has, such as the old address of a page that a PR moved, is reported.
+- **Visibility changes and page removals wait for an approver** (#4570). When
+  the markdown has changed a page's visibility, or dropped a page, since the
+  last import, the command submits that as a pending revision by `system`.
+  Nothing changes on the site until an approver publishes it, and one they
+  reject is not sent again unless the markdown changes again. The first
+  import only records what the markdown says. Differences older than it,
+  pages made in that environment's editor, and categories are only reported,
+  and a person settles them in the editor. Until #4570 is built, that is so
+  for every visibility change and removal. What people do in the editor
+  keeps ADR 0134's rules: an approver's visibility change or deletion takes
+  effect at once.
 - **It leaves the rest of the database alone.** Collection records and form
   recipes are not touched, and their own rules still apply. Nor are
-  redirects, with one exception: creating a public page removes a redirect
-  at that page's address, which would hide it.
+  redirects, with one exception: a redirect at the address of a page the
+  import makes public is removed, because it would hide that page.
 - **It refuses in prod**, where `CONTENT_COPIED_FROM` is never set. Prod's
   database is loaded once (#3230), as decided above.
 
