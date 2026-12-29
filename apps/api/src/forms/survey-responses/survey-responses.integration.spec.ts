@@ -286,14 +286,24 @@ const REST = {
         expect(await rows()).toEqual([]);
       });
 
-      it("isn't an answer the counts read yet (#4023)", async () => {
-        await started();
+      it("is counted straight away, and still once when the rest is sent (#4023)", async () => {
+        const counts = async () =>
+          (
+            await new Mission6Service(db, {
+              findAll: async () => [],
+            } as never).surveyCounts("exit-survey", new Set([FORM]))
+          ).rows;
+        const { id, completionToken } = await started();
 
-        const feed = await new Mission6Service(db, {
-          findAll: async () => [],
-        } as never).surveyCounts("exit-survey", new Set([FORM]));
+        expect(await counts()).toEqual([
+          expect.objectContaining({ responses: 1, completed: 0 }),
+        ]);
 
-        expect(feed.rows).toEqual([]);
+        await complete(id, completionToken);
+
+        expect(await counts()).toEqual([
+          expect.objectContaining({ responses: 1, completed: 1 }),
+        ]);
       });
     });
 
