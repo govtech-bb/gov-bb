@@ -110,13 +110,8 @@ function foldRepeatInstances(
  * instance's own page, mirroring the API's `normalizeForStorage`
  * (`filterToActive`).
  *
- * Without this, an answer hidden on one instance but shown on another survives
- * in `values[stepId][i]`: `formatDataForSubmission` only deletes a hidden
- * field from the flat form values, never from `repeatSettings.stepData`, so
- * the instance object handed in here still carries it. The shared builder
- * then can't tell — `foldRepeatInstances` above unions every instance's
- * visible ids under the base step id, and `buildSubmissionSections` applies
- * that one union to every instance alike.
+ * The summary builder sees the union of visible field ids. An answer shown
+ * on one entry must never make a hidden answer print on another.
  *
  * `orderedStepIds[i]` is the page that supplied `values[stepId][i]`.
  */
@@ -131,7 +126,7 @@ function pruneHiddenRepeatAnswers(
     const instances = values[stepId];
     if (!Array.isArray(instances)) continue;
 
-    const sharedFieldIds = Object.keys(config.sharedData ?? {}).filter((id) =>
+    const sharedFieldIds = config.sharedFieldIds.filter((id) =>
       visibleFieldIdsByStep[stepId]?.includes(id),
     );
 

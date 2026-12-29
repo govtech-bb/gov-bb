@@ -487,9 +487,7 @@ describe("setupRepeatSteps", () => {
     expect(instanceFieldIds).not.toContain("childSchool");
 
     // The school is collected once and submitted with every child.
-    expect(
-      Object.keys(repeatSettings["childDetails"].sharedData ?? {}),
-    ).toEqual(["childSchool"]);
+    expect(repeatSettings.childDetails.sharedFieldIds).toEqual(["childSchool"]);
   });
 
   it("legacy min:0 — clamps to 1 and renders exactly one instance with addAnother (#771)", () => {
@@ -720,7 +718,7 @@ describe("addRepeatableStep", () => {
         minRepeats: 1,
         maxRepeats: 3,
         orderedStepIds: ["personalInfo", "personalInfo~1"],
-        stepData: {},
+        sharedFieldIds: [],
       },
     };
     const formMeta = makeFormMeta([step, repeatStep1]);
@@ -777,7 +775,7 @@ describe("addRepeatableStep", () => {
         minRepeats: 1,
         maxRepeats: 3,
         orderedStepIds: ["vehicle"],
-        stepData: {},
+        sharedFieldIds: [],
       },
     };
 
@@ -814,7 +812,7 @@ describe("addRepeatableStep", () => {
         minRepeats: 1,
         maxRepeats: 3,
         orderedStepIds: ["personalInfo"],
-        stepData: {},
+        sharedFieldIds: [],
       },
     };
     const formMeta = makeFormMeta([step]);
@@ -851,7 +849,7 @@ describe("addRepeatableStep", () => {
         minRepeats: 1,
         maxRepeats: 4,
         orderedStepIds: ["personalInfo", "personalInfo~1"],
-        stepData: {},
+        sharedFieldIds: [],
       },
     };
     const formMeta = makeFormMeta([step, repeatStep1]);
@@ -880,7 +878,7 @@ describe("addRepeatableStep", () => {
         minRepeats: 2,
         maxRepeats: 2,
         orderedStepIds: ["personalInfo", "personalInfo~1"],
-        stepData: {},
+        sharedFieldIds: [],
       },
     };
     const formMeta = makeFormMeta([step, step1]);
@@ -908,7 +906,7 @@ describe("addRepeatableStep", () => {
         minRepeats: 1,
         maxRepeats: 5,
         orderedStepIds: ["personalInfo", "personalInfo~1", "personalInfo~2"],
-        stepData: {},
+        sharedFieldIds: [],
       },
     };
     const formMeta = makeFormMeta([step, step1, step2]);
@@ -968,7 +966,7 @@ describe("addRepeatableStep", () => {
         minRepeats: 1,
         maxRepeats: 3,
         orderedStepIds: ["personalInfo"],
-        stepData: {},
+        sharedFieldIds: [],
       },
     };
     const formMeta = makeFormMeta([step]);
@@ -1005,7 +1003,7 @@ describe("addRepeatableStep", () => {
         minRepeats: 1,
         maxRepeats: -2,
         orderedStepIds: ["personalInfo", "personalInfo~1"],
-        stepData: {},
+        sharedFieldIds: [],
       },
     };
     const formMeta = makeFormMeta([step, repeatStep1]);
@@ -1034,7 +1032,7 @@ describe("addRepeatableStep", () => {
         minRepeats: 1,
         maxRepeats: 4,
         orderedStepIds: ["personalInfo", "personalInfo~1"],
-        stepData: {},
+        sharedFieldIds: [],
       },
     };
     const formMeta = makeFormMeta([step, step1]);
@@ -1071,7 +1069,7 @@ describe("removeRepeatableStep", () => {
         minRepeats: 1,
         maxRepeats: 5,
         orderedStepIds: ["personalInfo", "personalInfo~1", "personalInfo~2"],
-        stepData: {},
+        sharedFieldIds: [],
       },
     };
     const formMeta = makeFormMeta([step, step1, step2]);
@@ -1099,7 +1097,7 @@ describe("removeRepeatableStep", () => {
         maxRepeats: 5,
         // personalInfo~1 not listed → target not found
         orderedStepIds: ["personalInfo"],
-        stepData: {},
+        sharedFieldIds: [],
       },
     };
     const formMeta = makeFormMeta([step, step1]);
@@ -1139,7 +1137,7 @@ describe("removeRepeatableStep", () => {
         minRepeats: 1,
         maxRepeats: 5,
         orderedStepIds: ["personalInfo", "personalInfo~1"],
-        stepData: {},
+        sharedFieldIds: [],
       },
     };
     const formMeta = makeFormMeta([step]);
@@ -1214,7 +1212,7 @@ describe("restoreRepeatableStepsFromStorage", () => {
         minRepeats: 1,
         maxRepeats: 3,
         orderedStepIds: ["personalInfo"],
-        stepData: {},
+        sharedFieldIds: [],
       },
     };
     const formMeta = makeFormMeta([step]);
@@ -1236,7 +1234,7 @@ describe("restoreRepeatableStepsFromStorage", () => {
         minRepeats: 1,
         maxRepeats: 3,
         orderedStepIds: ["personalInfo"],
-        stepData: {},
+        sharedFieldIds: [],
       },
     };
     const formMeta = makeFormMeta([step]);
@@ -1246,10 +1244,6 @@ describe("restoreRepeatableStepsFromStorage", () => {
     expect(formMeta.steps).toHaveLength(1);
   });
 
-  // #3901: the shared answers go into every instance from `sharedData`, which
-  // is filled only while the applicant is on the shared-values page. A page
-  // load past that page (a refresh, or the reload after the form changed)
-  // must still send them, so restore refills them from the saved base step.
   describe("with sharedFields", () => {
     function setUpVolunteers() {
       const repeatSettings: RepeatableStepSettings = {};
@@ -1269,18 +1263,29 @@ describe("restoreRepeatableStepsFromStorage", () => {
       return { repeatSettings, formMeta: makeFormMeta(steps) };
     }
 
-    const savedData: Record<string, unknown> = {
+    const savedData = {
       "volunteers_team-name": "Demo volunteers",
       "volunteers~1_volunteer-name": "Sam Example",
     };
 
-    it("refills the shared answers from the saved base step", () => {
+    it("submits the latest shared and individual answers after a reload", () => {
       const { repeatSettings, formMeta } = setUpVolunteers();
+      const saved = {
+        ...savedData,
+        "volunteers~2_volunteer-name": "Jo Example",
+      };
+      restoreRepeatableStepsFromStorage(saved, formMeta, repeatSettings);
 
-      restoreRepeatableStepsFromStorage(savedData, formMeta, repeatSettings);
-
-      expect(repeatSettings.volunteers.sharedData).toEqual({
-        "team-name": "Demo volunteers",
+      const edited = {
+        ...saved,
+        "volunteers_team-name": "New team",
+        "volunteers~1_volunteer-name": "Alex Example",
+      };
+      expect(formatDataForSubmission(edited, repeatSettings, [])).toEqual({
+        volunteers: [
+          { "team-name": "New team", "volunteer-name": "Alex Example" },
+          { "team-name": "New team", "volunteer-name": "Jo Example" },
+        ],
       });
     });
 
@@ -1319,11 +1324,7 @@ describe("restoreRepeatableStepsFromStorage", () => {
       const { repeatSettings, formMeta } = setUpVolunteers();
 
       restoreRepeatableStepsFromStorage(savedData, formMeta, repeatSettings);
-      const payload = formatDataForSubmission(
-        { ...savedData } as Record<string, string>,
-        repeatSettings,
-        [],
-      );
+      const payload = formatDataForSubmission(savedData, repeatSettings, []);
 
       expect(payload).toEqual({
         volunteers: [
@@ -1359,35 +1360,26 @@ describe("restoreRepeatableStepsFromStorage", () => {
         makeFormMeta(steps),
         repeatSettings,
       );
-      const payload = formatDataForSubmission(
-        { ...saved } as Record<string, string>,
-        repeatSettings,
-        [makeField("team-area", "volunteers")],
-      );
+      const payload = formatDataForSubmission(saved, repeatSettings, [
+        makeField("team-area", "volunteers"),
+      ]);
 
       expect(payload.volunteers).toEqual([
         { "team-name": "Demo volunteers", "volunteer-name": "Sam Example" },
       ]);
       expect(payload.volunteers[0]).not.toHaveProperty("team-area");
       // The form keeps the answer, in case the field shows again.
-      expect(repeatSettings.volunteers.sharedData).toEqual({
-        "team-name": "Demo volunteers",
-        "team-area": "Christ Church",
-      });
+      expect(saved["volunteers_team-area"]).toBe("Christ Church");
     });
 
     it("keeps a shared answer empty when nothing was saved for it", () => {
       const { repeatSettings, formMeta } = setUpVolunteers();
 
-      restoreRepeatableStepsFromStorage(
-        { "volunteers~1_volunteer-name": "Sam Example" },
-        formMeta,
-        repeatSettings,
-      );
-
-      expect(repeatSettings.volunteers.sharedData).toEqual({
-        "team-name": "",
-      });
+      const saved = { "volunteers~1_volunteer-name": "Sam Example" };
+      restoreRepeatableStepsFromStorage(saved, formMeta, repeatSettings);
+      expect(
+        formatDataForSubmission(saved, repeatSettings, []).volunteers,
+      ).toEqual([{ "team-name": "", "volunteer-name": "Sam Example" }]);
     });
   });
 });

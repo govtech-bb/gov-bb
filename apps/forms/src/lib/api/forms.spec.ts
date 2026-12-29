@@ -13,7 +13,7 @@
  *  - deleteFormDraft: success path returns status code
  *  - postFormSubmission: success path, response parse failure, X-Journey-Id
  *  - formatDataForSubmission: hidden fields, empty values, non-repeatable grouping,
- *    repeatable collapsing, addAnother stripping, stepData fallback
+ *    repeatable collapsing, addAnother stripping, shared answers
  */
 
 import {
@@ -733,6 +733,7 @@ describe("formatDataForSubmission", () => {
       expect(result.step1).toBeDefined();
       expect((result.step1 as FormValues).name).toBe("Alice");
       expect((result.step1 as FormValues).secret).toBeUndefined();
+      expect(values.step1_secret).toBe("hidden-value");
     });
 
     it("leaves visible fields intact when some fields are hidden", () => {
@@ -917,10 +918,7 @@ describe("formatDataForSubmission", () => {
           minRepeats: 1,
           maxRepeats: 5,
           orderedStepIds: ["personalInfo", "personalInfo~1"],
-          stepData: {
-            personalInfo: { personalInfo_name: "Alice" },
-            "personalInfo~1": { "personalInfo~1_name": "Bob" },
-          },
+          sharedFieldIds: [],
         },
       };
 
@@ -944,10 +942,7 @@ describe("formatDataForSubmission", () => {
           minRepeats: 1,
           maxRepeats: 5,
           orderedStepIds: ["personalInfo", "personalInfo~1"],
-          stepData: {
-            personalInfo: { personalInfo_name: "Alice" },
-            "personalInfo~1": {},
-          },
+          sharedFieldIds: [],
         },
       };
 
@@ -964,7 +959,7 @@ describe("formatDataForSubmission", () => {
     // ---- 4b. shared-fields fold (#1257) ----------------------------------
     // When a repeatable step has sharedFields, the base step is a separate
     // "shared values" page — NOT an instance. The fold must materialise
-    // instances from ~1..~min only, merging sharedData into each, so a min:1
+    // instances from ~1..~min only, merging shared answers into each, so a min:1
     // form submits exactly ONE complete instance (per-instance fields + shared
     // values). Folding the base as instance 0 (the old behaviour) produced an
     // incomplete instance — the shared-only base — and 422'd on submit.
@@ -983,14 +978,7 @@ describe("formatDataForSubmission", () => {
           minRepeats: 1,
           maxRepeats: 5,
           orderedStepIds: ["childDetails~1"],
-          sharedData: { childSchool: "all-saints-primary" },
-          stepData: {
-            childDetails: { childDetails_childSchool: "all-saints-primary" },
-            "childDetails~1": {
-              "childDetails~1_childFirstName": "Alice",
-              "childDetails~1_childClass": "Class 4",
-            },
-          },
+          sharedFieldIds: ["childSchool"],
         },
       };
 
@@ -1023,12 +1011,7 @@ describe("formatDataForSubmission", () => {
           minRepeats: 2,
           maxRepeats: 5,
           orderedStepIds: ["childDetails~1", "childDetails~2"],
-          sharedData: { childSchool: "all-saints-primary" },
-          stepData: {
-            childDetails: { childDetails_childSchool: "all-saints-primary" },
-            "childDetails~1": { "childDetails~1_childFirstName": "Alice" },
-            "childDetails~2": { "childDetails~2_childFirstName": "Bob" },
-          },
+          sharedFieldIds: ["childSchool"],
         },
       };
 
@@ -1063,11 +1046,7 @@ describe("formatDataForSubmission", () => {
           minRepeats: 1,
           maxRepeats: 5,
           orderedStepIds: ["childDetails~1"],
-          sharedData: { childSchool: "all-saints-primary" },
-          stepData: {
-            childDetails: { childDetails_childSchool: "all-saints-primary" },
-            "childDetails~1": { "childDetails~1_childFirstName": "Alice" },
-          },
+          sharedFieldIds: ["childSchool"],
         },
       };
 
@@ -1095,12 +1074,7 @@ describe("formatDataForSubmission", () => {
           minRepeats: 2,
           maxRepeats: 5,
           orderedStepIds: ["childDetails~1", "childDetails~2"],
-          sharedData: { childSchool: "all-saints-primary" },
-          stepData: {
-            childDetails: { childDetails_childSchool: "all-saints-primary" },
-            "childDetails~1": { "childDetails~1_childFirstName": "Alice" },
-            "childDetails~2": {},
-          },
+          sharedFieldIds: ["childSchool"],
         },
       };
 
@@ -1129,12 +1103,7 @@ describe("formatDataForSubmission", () => {
           minRepeats: 1,
           maxRepeats: 5,
           orderedStepIds: ["personalInfo"],
-          stepData: {
-            personalInfo: {
-              personalInfo_name: "Alice",
-              personalInfo_addAnother: "yes",
-            },
-          },
+          sharedFieldIds: [],
         },
       };
 
@@ -1146,63 +1115,50 @@ describe("formatDataForSubmission", () => {
     });
   });
 
-  // ---- 6. stepData fallback (empty stepData) -----------------------------
-
-  describe("stepData fallback", () => {
-    it("derives field values from flat form values when stepData is empty", () => {
-      const values: FormValues = {
-        personalInfo_name: "Charlie",
-        personalInfo_email: "charlie@example.com",
-      };
-
-      const repeatableSettings: RepeatableStepSettings = {
-        personalInfo: {
-          minRepeats: 1,
-          maxRepeats: 5,
-          orderedStepIds: ["personalInfo"],
-          // stepData is empty — triggers the fallback branch
-          stepData: {
-            personalInfo: {},
-          },
-        },
-      };
-
-      const result = formatDataForSubmission(values, repeatableSettings, []);
-
-      const instances = result.personalInfo as FormValues[];
-      expect(instances).toHaveLength(1);
-      expect(instances[0].name).toBe("Charlie");
-      expect(instances[0].email).toBe("charlie@example.com");
+  it("filters each entry independently and keeps false and zero answers", () => {
+    const values = {
+      personalInfo_name: "Charlie",
+      personalInfo_email: "charlie@example.com",
+      "personalInfo~1_name": "Jo",
+      "personalInfo~1_email": "old@example.com",
+      "personalInfo~1_contact": false,
+      "personalInfo~1_dependents": 0,
+    };
+    const settings = {
+      personalInfo: {
+        minRepeats: 1,
+        maxRepeats: 5,
+        orderedStepIds: ["personalInfo", "personalInfo~1"],
+        sharedFieldIds: [],
+      },
+    };
+    expect(
+      formatDataForSubmission(values, settings, [
+        makeHiddenField("personalInfo~1_email"),
+      ]),
+    ).toEqual({
+      personalInfo: [
+        { name: "Charlie", email: "charlie@example.com" },
+        { name: "Jo", contact: false, dependents: 0 },
+      ],
     });
   });
 
-  // ---- 7. sharedData merged into each instance --------------------------
-
-  describe("sharedData merging", () => {
-    it("spreads sharedData into each ~N instance (base excluded, #1257)", () => {
-      // A shared-fields step always has the base as a separate shared-values
-      // page plus ~1..~min instances (setupRepeatSteps never populates
-      // sharedData without generating ~1). The shared values merge into each
-      // materialised instance; the base is not folded as an instance.
+  describe("shared answers", () => {
+    it("includes only the declared shared fields in each entry", () => {
       const values: FormValues = {
         personalInfo_country: "Barbados",
+        personalInfo_name: "Default name",
         "personalInfo~1_name": "Alice",
         "personalInfo~2_name": "Bob",
       };
-
-      const sharedData: FormValues = { country: "Barbados" };
 
       const repeatableSettings: RepeatableStepSettings = {
         personalInfo: {
           minRepeats: 2,
           maxRepeats: 5,
           orderedStepIds: ["personalInfo~1", "personalInfo~2"],
-          stepData: {
-            personalInfo: { personalInfo_country: "Barbados" },
-            "personalInfo~1": { "personalInfo~1_name": "Alice" },
-            "personalInfo~2": { "personalInfo~2_name": "Bob" },
-          },
-          sharedData,
+          sharedFieldIds: ["country"],
         },
       };
 

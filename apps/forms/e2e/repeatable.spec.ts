@@ -115,6 +115,49 @@ test.describe("Step 5 — first repeat instance (step-5-financial-information~1)
     await expect(addAnotherGroup).toBeVisible();
   });
 
+  test("submits and prints only the answers still visible in each entry", async ({
+    page,
+  }) => {
+    const form = new FormPage(page);
+    const step = "step-5-financial-information";
+    await form.fillStep5Repeat(`${step}~1`, {
+      fundSourceLabel: "Other",
+      addAnotherAnswer: "Yes",
+    });
+    await form.fillText(`${step}~1_fund-source-other`, "Old source");
+    await form.clickRadio(`${step}~1_fund-source`, "Savings");
+    await form.clickContinue();
+    await form.waitForStep(`${step}~2`);
+    await form.fillStep5Repeat(`${step}~2`, { fundSourceLabel: "Other" });
+    await form.fillText(`${step}~2_fund-source-other`, "New source");
+    await form.clickContinue();
+    await form.waitForStep("check-your-answers");
+    await form.clickContinue();
+    await form.waitForStep("declaration");
+
+    const submission = page.waitForRequest(
+      (request) =>
+        request.method() === "POST" && request.url().endsWith("/submissions"),
+    );
+    await form.clickSubmit();
+    const entries = (await submission).postDataJSON().values[step];
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toMatchObject({
+      "has-bank-account": "confirmed",
+      "fund-source": "savings",
+    });
+    expect(entries[0]).not.toHaveProperty("fund-source-other");
+    expect(entries[1]).toMatchObject({
+      "has-bank-account": "confirmed",
+      "fund-source-other": "New source",
+    });
+
+    await form.waitForStep("submission-confirmation");
+    const printed = page.locator(".form-page__printed-answers");
+    await expect(printed).toContainText("New source");
+    await expect(printed).not.toContainText("Old source");
+  });
+
   test("answering 'No' to addAnother advances to check-your-answers", async ({
     page,
   }) => {
