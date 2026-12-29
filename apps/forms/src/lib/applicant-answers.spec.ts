@@ -50,6 +50,29 @@ describe("applicant answers for review and print", () => {
     ]);
   });
 
+  it("keeps the declaration confirmed after review on the printed copy", () => {
+    const sections = answers(
+      [
+        {
+          stepId: "declaration",
+          title: "Declaration",
+          elements: [
+            {
+              fieldId: "confirm",
+              label: "Declaration",
+              htmlType: "checkbox",
+              options: [{ value: "yes", label: "I confirm my answers" }],
+            },
+          ],
+        },
+      ],
+      { declaration_confirm: "yes" },
+    );
+    expect(sections).toMatchObject([
+      { stepId: "declaration", fields: [{ value: "I confirm my answers" }] },
+    ]);
+  });
+
   it("persists only filenames, never the upload keys or URLs", () => {
     const sections = answers(
       [
