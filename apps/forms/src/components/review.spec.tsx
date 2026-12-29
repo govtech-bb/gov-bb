@@ -1530,3 +1530,100 @@ describe("Review — checkbox-accordion (#3064)", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+// A step whose only question hides its label uses the step title as the
+// question, so a row label would repeat it (#4368).
+describe("Review — one-question steps (#4368)", () => {
+  const question = makeField({
+    id: "step-1_source",
+    fieldId: "source",
+    label: "Source",
+    ui: { hideLabel: true },
+  });
+  const followUp = makeField({
+    id: "step-1_details",
+    fieldId: "details",
+    label: "Tell us more",
+    behaviours: [
+      {
+        type: "fieldConditionalOn",
+        targetStepId: "step-1",
+        targetFieldId: "source",
+        operator: "equal",
+        value: "Other",
+      },
+    ],
+  });
+  const renderStep = (
+    fields: ClientFormStep["fields"],
+    values: Record<string, unknown>,
+  ) => {
+    const steps = [
+      makeStep({ stepId: "step-1", title: "How did you hear?", fields }),
+    ];
+    return render(
+      <Review
+        formMeta={{ ...baseFormMeta, steps } as FormMeta}
+        form={makeMockForm(values) as never}
+        visibleSteps={steps}
+      />,
+    );
+  };
+
+  it("shows the answer under the heading, with no row label", async () => {
+    const { container } = renderStep([question], { "step-1_source": "Radio" });
+
+    expect(
+      screen.getByRole("heading", { name: "How did you hear?" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Radio")).toBeInTheDocument();
+    expect(screen.queryByText("Source")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Change How did you hear?" }),
+    ).toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("does not count guidance as a second question", () => {
+    const guidance = makeField({
+      id: "step-1_guidance",
+      fieldId: "guidance",
+      label: "Guidance",
+      htmlType: "content",
+    });
+    renderStep([question, guidance], { "step-1_source": "Radio" });
+
+    expect(screen.getByText("Radio")).toBeInTheDocument();
+    expect(screen.queryByText("Source")).not.toBeInTheDocument();
+  });
+
+  it("says when the question was left blank", () => {
+    renderStep([question], {});
+
+    expect(screen.getByText("No values provided")).toBeInTheDocument();
+  });
+
+  it("keeps the row label when the field shows its label on the page", () => {
+    renderStep([{ ...question, ui: undefined }], { "step-1_source": "Radio" });
+
+    expect(screen.getByText("Source")).toBeInTheDocument();
+  });
+
+  it("drops the row label only while a follow-up question is hidden", () => {
+    renderStep([question, followUp], { "step-1_source": "Radio" });
+
+    expect(screen.queryByText("Source")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["answered", "A friend"],
+    ["left blank", ""],
+  ])("keeps the row labels when a follow-up question is %s", (_, details) => {
+    renderStep([question, followUp], {
+      "step-1_source": "Other",
+      "step-1_details": details,
+    });
+
+    expect(screen.getByText("Source")).toBeInTheDocument();
+  });
+});

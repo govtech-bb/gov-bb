@@ -197,19 +197,26 @@ export default function Review({
           // Visibility is evaluated from current form values (#737).
           // Show-hide toggles are UI controls, not answers — never a row,
           // regardless of toggle state.
-          const rows = getVisibleFields(step, form, formMeta.steps)
+          const questions = getVisibleFields(step, form, formMeta.steps)
             .filter((field) => field.htmlType !== "show-hide")
             // Content elements carry no submission value (non-field static
             // guidance) — never a summary row, regardless of value fallback.
             .filter((field) => field.htmlType !== "content")
             // ui.hidden fields (e.g. geocoded coordinates) carry data but are
             // never shown to the applicant — omit them from the summary.
-            .filter((field) => !field.ui?.hidden)
+            .filter((field) => !field.ui?.hidden);
+          const rows = questions
             .map((field: ClientPrimitive) => ({
               field,
               value: getFieldDisplayValue(field),
             }))
             .filter(({ value }) => value !== null && value !== "");
+
+          // The step title is the question when its only field hides its label.
+          // Counts questions, not rows: a blank second answer drops its row,
+          // but the page still asked two questions.
+          const titleIsQuestion =
+            questions.length === 1 && questions[0].ui?.hideLabel;
 
           // #801: repeat instances beyond the first carry a marker so the
           // heading distinguishes e.g. "… — Dependent 2" from the first
@@ -233,6 +240,8 @@ export default function Review({
               </div>
               {rows.length === 0 ? (
                 <Text>No values provided</Text>
+              ) : titleIsQuestion ? (
+                <Text className="govbb-text-break-word">{rows[0].value}</Text>
               ) : (
                 <SummaryList
                   rows={rows.map(({ field, value }) => ({
