@@ -17,12 +17,14 @@ import { PaymentWebhookService } from "./payment-webhook.service";
 import { PaymentReconciliationService } from "./payment-reconciliation.service";
 import { AbandonedPaymentCleanupService } from "./abandoned-payment-cleanup.service";
 import { FormDefinitionsModule } from "../forms/form-definitions/form-definitions.module";
+import { NotificationsModule } from "@/notifications/notifications.module";
 
 @Module({
   imports: [
     HttpModule,
     TypeOrmModule.forFeature([PaymentEntity, PaymentTransactionEntity]),
     FormDefinitionsModule,
+    NotificationsModule,
   ],
   controllers: [PaymentWebhookController, PaymentReturnController],
   providers: [
