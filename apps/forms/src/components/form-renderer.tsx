@@ -502,6 +502,7 @@ function ActiveStep({
   const errors = useStore(
     form.store,
     (state) => {
+      if (state.isFieldsValid) return {};
       const fieldValidationErrors: FieldValidationErrors = {};
       for (const field of currentStep.fields) {
         const fieldErrors = state.fieldMeta[field.id]?.errors ?? [];
