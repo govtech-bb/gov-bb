@@ -412,7 +412,7 @@ function FormView() {
                 ...prev,
                 isValid: false,
                 errors: messages,
-                errorMap: { ...prev.errorMap, onServer: messages[0] },
+                errorMap: { ...prev?.errorMap, onServer: messages[0] },
               }));
             }
             trackEvent("form-submit-error", {

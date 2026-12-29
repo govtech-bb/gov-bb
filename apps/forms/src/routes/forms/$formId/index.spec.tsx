@@ -1327,6 +1327,11 @@ describe("RouteComponent onSubmit handler", () => {
           isValid: false,
         }),
       );
+      // After a reload at review, the address page may never have mounted.
+      expect(updater(undefined)).toMatchObject({
+        errorMap: { onServer: "Select the parish" },
+        isValid: false,
+      });
     });
 
     it("sends the citizen back to the step holding the error", async () => {
