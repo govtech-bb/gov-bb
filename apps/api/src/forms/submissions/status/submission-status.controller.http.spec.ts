@@ -1,7 +1,9 @@
 import { Test } from "@nestjs/testing";
 import { INestApplication, ServiceUnavailableException } from "@nestjs/common";
 import request from "supertest";
+import { GlobalExceptionFilter } from "@/common/exception.filter";
 import { ResponseInterceptor } from "@/common/response.interceptor";
+import { MetricsService } from "@/telemetry/metrics.service";
 import { SubmissionStatusController } from "./submission-status.controller";
 import { SubmissionStatusService } from "./submission-status.service";
 
@@ -14,15 +16,25 @@ import { SubmissionStatusService } from "./submission-status.service";
 describe("GET /submissions/:reference/status — wire", () => {
   let app: INestApplication;
   const lookup = vi.fn();
+  const errorLines: string[] = [];
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       controllers: [SubmissionStatusController],
-      providers: [{ provide: SubmissionStatusService, useValue: { lookup } }],
+      providers: [
+        { provide: SubmissionStatusService, useValue: { lookup } },
+        MetricsService,
+      ],
     }).compile();
 
     app = module.createNestApplication();
     app.useGlobalInterceptors(new ResponseInterceptor());
+    app.useGlobalFilters(new GlobalExceptionFilter(app.get(MetricsService)));
+    app.useLogger({
+      log: () => {},
+      warn: () => {},
+      error: (line: string) => errorLines.push(line),
+    });
     await app.init();
   });
 
@@ -30,6 +42,7 @@ describe("GET /submissions/:reference/status — wire", () => {
   // teardown, and mockReset() returns the mock itself.
   beforeEach(() => {
     lookup.mockReset();
+    errorLines.length = 0;
   });
 
   afterAll(async () => {
@@ -68,5 +81,40 @@ describe("GET /submissions/:reference/status — wire", () => {
     );
 
     expect(res.status).toBe(503);
+  });
+
+  // Knowing the reference is the access, so it must not reach the logs (#3594).
+  it("logs a failed lookup without its reference", async () => {
+    lookup.mockRejectedValue(
+      new ServiceUnavailableException("Application status is unavailable"),
+    );
+
+    await request(app.getHttpServer()).get(
+      "/submissions/MOH-TRL-2610-47E4AD6/status",
+    );
+
+    expect(errorLines).toEqual([
+      "GET /submissions/:reference/status 503 — Application status is unavailable",
+    ]);
+  });
+
+  // No route matches, and Nest's own message repeats the path.
+  it("logs a near-miss address without its reference", async () => {
+    const res = await request(app.getHttpServer()).get(
+      "/submissions/MOH-TRL-2610-47E4AD6",
+    );
+
+    expect(res.status).toBe(404);
+    expect(errorLines).toEqual([
+      "GET /submissions/:reference 404 — Cannot GET /submissions/:reference",
+    ]);
+  });
+
+  it("still logs any other address in full", async () => {
+    await request(app.getHttpServer()).get("/form-definitions/a-form?draft=1");
+
+    expect(errorLines).toEqual([
+      "GET /form-definitions/a-form?draft=1 404 — Cannot GET /form-definitions/a-form?draft=1",
+    ]);
   });
 });

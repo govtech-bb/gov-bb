@@ -120,3 +120,17 @@ export function redactEmailsIn(text: unknown, replacement?: string): string {
     bounded.replace(EMAIL_IN_TEXT, (m) => replacement ?? redactPii(m)),
   );
 }
+
+// The path segment after `/submissions/` (our status lookup) or `/status/` (the
+// tracker's). Any case, because Express matches paths whatever their case.
+const REFERENCE_IN_URL = /(\/(?:submissions|status)\/+)[^/?#\s]+/gi;
+
+/**
+ * Replaces an application reference in a URL, or in text that quotes one, with
+ * `:reference`. Knowing a reference is all it takes to look an application up,
+ * so it must not reach the logs or traces (#3594). It goes by the address, not
+ * by what a reference looks like, so a mistyped one is hidden too.
+ */
+export function redactReferences(text: string): string {
+  return text.replace(REFERENCE_IN_URL, "$1:reference");
+}

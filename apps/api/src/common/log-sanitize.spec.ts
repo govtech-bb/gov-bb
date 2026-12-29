@@ -1,4 +1,9 @@
-import { redactEmailsIn, redactPii, sanitizeForLog } from "./log-sanitize";
+import {
+  redactEmailsIn,
+  redactPii,
+  redactReferences,
+  sanitizeForLog,
+} from "./log-sanitize";
 
 const ESC = String.fromCharCode(0x1b); // ANSI escape
 const NUL = String.fromCharCode(0); // null byte
@@ -156,5 +161,40 @@ describe("redactEmailsIn (#2971)", () => {
     const cleaned = redactEmailsIn(`a\n${"x".repeat(500)}`);
     expect(cleaned).not.toContain("\n");
     expect(cleaned.length).toBeLessThanOrEqual(201);
+  });
+});
+
+describe("redactReferences (#3594)", () => {
+  it.each([
+    [
+      "/submissions/MOH-TRL-2610-47E4AE6/status",
+      "/submissions/:reference/status",
+    ],
+    // Express matches paths whatever their case, so a lookup typed this way works.
+    [
+      "/Submissions/moh-trl-2610-47e4ae6/Status",
+      "/Submissions/:reference/Status",
+    ],
+    ["/submissions/A%20B%2FC/status?x=1", "/submissions/:reference/status?x=1"],
+    ["/submissions/MOH-TRL-2610-47E4AE6?x=1", "/submissions/:reference?x=1"],
+    [
+      "Cannot GET /submissions/MOH-TRL-2610-47E4AE6",
+      "Cannot GET /submissions/:reference",
+    ],
+    [
+      "https://tracker.example/status/MOH-TRL-2610-47E4AE6",
+      "https://tracker.example/status/:reference",
+    ],
+  ])("replaces the reference in %s", (text, expected) => {
+    expect(redactReferences(text)).toBe(expected);
+  });
+
+  it.each([
+    "/submissions",
+    "/submissions/:reference/status",
+    "/form-definitions/apply-for-hotel-licence?draft=1",
+    "/service_status/audit",
+  ])("leaves %s as it was", (text) => {
+    expect(redactReferences(text)).toBe(text);
   });
 });
