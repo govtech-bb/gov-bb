@@ -35,6 +35,10 @@ and look the real value up in the database when a case genuinely needs it.
 
 - New log sites that include a personal value must wrap it in `redactPii()`.
   Reviewers should treat a raw PII value in a log line as a defect.
+- An application reference counts too: knowing it is all it takes to look the
+  application up. It arrives in URLs, so the exception filter and the trace
+  exporter pass theirs through `redactReferences()` (#3594). Any other code
+  that logs a URL must do the same.
 - Logs retain enough of an email (first char + domain) to aid support without
   exposing the full address; they retain nothing of other PII types.
 - The masking deliberately keeps the email domain visible. This is an accepted,
