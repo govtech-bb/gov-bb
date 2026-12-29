@@ -5,7 +5,7 @@ import type { Mock } from "vitest";
  * Covers:
  * - RouteComponent renders <FormRenderer /> without crashing
  * - RouteComponent calls Route.useLoaderData() to obtain formMeta
- * - RouteComponent calls getVisibleSteps with the form instance
+ * - The renderer gets the evaluated view of the live answers
  * - When getFormData returns saved data, it is merged into useForm defaultValues
  * - restoreRepeatableStepsFromStorage is called when savedFormData is present
  * - restoreRepeatableStepsFromStorage is NOT called when savedFormData is null
@@ -44,17 +44,9 @@ import * as formApiMock from "@forms/form-api";
 import * as sessionStorageMock from "../../../lib/session-storage";
 
 vi.mock("@forms/lib", async () => ({
-  // The real one, so the confirmation's per-answer passages resolve from the
-  // values each test submits (#3948).
-  getVisibleValues: (
-    await vi.importActual<
-      typeof import("../../../lib/form-builder/helpers/behavior-helper")
-    >("../../../lib/form-builder/helpers/behavior-helper")
-  ).getVisibleValues,
-  getVisibleSteps: vi.fn(),
-  // Default: every field is visible, so hiddenFields (the complement) is
-  // empty. Tests that pin the complement derivation override per-call.
-  getVisibleFields: vi.fn((step: { fields: unknown[] }) => step.fields),
+  ...(await vi.importActual<
+    typeof import("../../../lib/form-builder/helpers/behavior-helper")
+  >("../../../lib/form-builder/helpers/behavior-helper")),
   restoreRepeatableStepsFromStorage: vi.fn(),
   contractQueryOptions: vi.fn(() => ({ queryKey: ["contract"] })),
   formMetaQueryOptions: vi.fn(() => ({ queryKey: ["form-meta"] })),
@@ -107,11 +99,7 @@ vi.mock("../../../lib/analytics", () => ({
 
 import { Route } from "./index";
 import { useForm, useStore } from "@tanstack/react-form";
-import {
-  getVisibleSteps,
-  getVisibleFields,
-  restoreRepeatableStepsFromStorage,
-} from "@forms/lib";
+import { restoreRepeatableStepsFromStorage } from "@forms/lib";
 import { FormFetchError, FormValidationError } from "@forms/form-api";
 import {
   getFormData,
@@ -127,8 +115,6 @@ import { LANDING_URL } from "../../../config/landing";
 
 const mockUseForm = useForm as Mock;
 const mockUseStore = useStore as Mock;
-const mockGetVisibleSteps = getVisibleSteps as Mock;
-const mockGetVisibleFields = getVisibleFields as Mock;
 const mockGetFormData = getFormData as Mock;
 const mockGetSubmissionState = getSubmissionState as Mock;
 const mockClearSubmissionState = clearSubmissionState as Mock;
@@ -169,13 +155,6 @@ const mockFormInstance = {
   setFieldMeta: vi.fn(),
 };
 
-const mockVisibleStep = {
-  stepId: "step1",
-  title: "Step 1",
-  fields: [],
-  behaviours: [],
-};
-
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(Route, "useLoaderData").mockReturnValue(mockFormMeta);
@@ -188,7 +167,6 @@ beforeEach(() => {
       return {};
     }
   });
-  mockGetVisibleSteps.mockReturnValue([mockVisibleStep]);
   mockGetFormData.mockReturnValue(null);
   mockGetSubmissionState.mockReturnValue(null);
 });
@@ -209,11 +187,10 @@ describe("RouteComponent", () => {
     expect(spy).toHaveBeenCalled();
   });
 
-  it("calls getVisibleSteps with the form instance", () => {
+  it("passes the original visible step to the renderer for navigation", () => {
     render(<Route.component />);
-    expect(mockGetVisibleSteps).toHaveBeenCalledWith(
-      mockFormMeta.steps,
-      mockFormInstance,
+    expect(mockFormRendererProps.current.view.visibleSteps[0]).toBe(
+      mockFormMeta.steps[0],
     );
   });
 
@@ -326,18 +303,27 @@ describe("RouteComponent", () => {
       stepId: "parent-or-guardian",
       title: "Parent or guardian",
       fields: [],
-      behaviours: [],
+      behaviours: [
+        {
+          type: "stepConditionalOn",
+          targetStepId: "step1",
+          targetFieldId: "dob",
+          transform: "yearsSince",
+          operator: "lt",
+          value: 18,
+        },
+      ],
     };
+    vi.spyOn(Route, "useLoaderData").mockReturnValue({
+      ...mockFormMeta,
+      steps: [...mockFormMeta.steps, parentStep],
+    });
     let dateOfBirth = { day: "", month: "", year: "" };
-    // Stands in for the evaluator: the parent step shows for an applicant
-    // born after 2008.
-    mockGetVisibleSteps.mockImplementation(() =>
-      Number(dateOfBirth.year) > 2008
-        ? [mockVisibleStep, parentStep]
-        : [mockVisibleStep],
+    mockUseStore.mockImplementation((_store, selector) =>
+      selector({ values: { step1_dob: dateOfBirth } }),
     );
     const shownSteps = () =>
-      mockFormRendererProps.current.visibleSteps.map(
+      mockFormRendererProps.current.view.visibleSteps.map(
         (step: { stepId: string }) => step.stepId,
       );
 
@@ -347,8 +333,8 @@ describe("RouteComponent", () => {
     // Filled in as under 18, then corrected to over 18: a step shown by age
     // has to appear and then hide again.
     for (const [year, expected] of [
-      ["2012", ["step1", "parent-or-guardian"]],
-      ["1990", ["step1"]],
+      [String(new Date().getFullYear() - 12), ["step1", "parent-or-guardian"]],
+      [String(new Date().getFullYear() - 30), ["step1"]],
     ] as const) {
       dateOfBirth = { day: "1", month: "6", year };
       rerender(<Route.component />);
@@ -1269,7 +1255,15 @@ describe("RouteComponent onSubmit handler", () => {
     const hiddenStep = {
       stepId: "step2",
       title: "Step 2",
-      behaviours: [],
+      behaviours: [
+        {
+          type: "stepConditionalOn",
+          targetStepId: "step1",
+          targetFieldId: "parish",
+          operator: "equal",
+          value: "other",
+        },
+      ],
       fields: [
         {
           id: "step2_reason",
@@ -1301,7 +1295,6 @@ describe("RouteComponent onSubmit handler", () => {
     }
 
     it("puts the server's message on the field it names", async () => {
-      mockGetVisibleSteps.mockReturnValue([stepWithParish]);
       const onSubmit = renderAndExtractOnSubmit();
       rejectWithFieldErrors({ step1: { parish: ["Select the parish"] } });
 
@@ -1325,7 +1318,6 @@ describe("RouteComponent onSubmit handler", () => {
     });
 
     it("sends the citizen back to the step holding the error", async () => {
-      mockGetVisibleSteps.mockReturnValue([stepWithParish]);
       const onSubmit = renderAndExtractOnSubmit();
       rejectWithFieldErrors({ step1: { parish: ["Select the parish"] } });
 
@@ -1340,7 +1332,6 @@ describe("RouteComponent onSubmit handler", () => {
     });
 
     it("does not commit a failed submission state, so the answers stay editable", async () => {
-      mockGetVisibleSteps.mockReturnValue([stepWithParish]);
       const onSubmit = renderAndExtractOnSubmit();
       rejectWithFieldErrors({ step1: { parish: ["Select the parish"] } });
 
@@ -1359,7 +1350,6 @@ describe("RouteComponent onSubmit handler", () => {
     // Nothing to show a citizen means we must not swallow the failure: fall back
     // to the panel rather than leaving them on a step with no feedback.
     it("falls back to the failure panel when no error maps to a field", async () => {
-      mockGetVisibleSteps.mockReturnValue([stepWithParish]);
       const onSubmit = renderAndExtractOnSubmit();
       rejectWithFieldErrors({ step2: { reason: ["Enter the reason"] } });
 
@@ -1378,7 +1368,6 @@ describe("RouteComponent onSubmit handler", () => {
     });
 
     it("tracks 'server' when no error maps to a visible step (#3835)", async () => {
-      mockGetVisibleSteps.mockReturnValue([stepWithParish]);
       const onSubmit = renderAndExtractOnSubmit();
       rejectWithFieldErrors({ step2: { reason: ["Enter the reason"] } });
 
@@ -1396,7 +1385,6 @@ describe("RouteComponent onSubmit handler", () => {
     // A repeatable step's per-instance bundle maps to nothing, but its step
     // is in the definition: the general failure panel, as before.
     it("keeps the failure panel for a repeatable step's bundle", async () => {
-      mockGetVisibleSteps.mockReturnValue([stepWithParish]);
       const onSubmit = renderAndExtractOnSubmit();
       rejectWithFieldErrors({
         step1: {
@@ -1455,7 +1443,6 @@ describe("RouteComponent onSubmit handler", () => {
       ])(
         "tells the citizen the form changed when the 422 names $names",
         async ({ errors, stepId }) => {
-          mockGetVisibleSteps.mockReturnValue([stepWithParish]);
           const onSubmit = renderAndExtractOnSubmit();
           rejectWithFieldErrors(errors);
 
@@ -1480,7 +1467,6 @@ describe("RouteComponent onSubmit handler", () => {
       // makeFetch throws FormValidationError for any status that carries
       // `meta.errors`. Only a 422 is the API's verdict on the answers.
       it("keeps the failure panel for a status other than 422", async () => {
-        mockGetVisibleSteps.mockReturnValue([stepWithParish]);
         const onSubmit = renderAndExtractOnSubmit();
         (postFormSubmission as Mock).mockRejectedValue(
           new FormValidationError("Invalid input", 400, {
@@ -1503,7 +1489,6 @@ describe("RouteComponent onSubmit handler", () => {
       });
 
       it("keeps the failure panel for a 422 that is not step errors", async () => {
-        mockGetVisibleSteps.mockReturnValue([stepWithParish]);
         const onSubmit = renderAndExtractOnSubmit();
         rejectWithFieldErrors({ message: "Invalid input" });
 
@@ -1522,7 +1507,6 @@ describe("RouteComponent onSubmit handler", () => {
       });
 
       it("tracks form-submit-error with reason 'stale-definition'", async () => {
-        mockGetVisibleSteps.mockReturnValue([stepWithParish]);
         const onSubmit = renderAndExtractOnSubmit();
         rejectWithFieldErrors({
           step1: { "regulations-acknowledged": ["Confirm this"] },
@@ -1549,51 +1533,66 @@ describe("RouteComponent onSubmit handler", () => {
     });
   });
 
-  it("filters hidden and conditionally-hidden fields before submission", async () => {
-    const stepWithHiddenFields = {
-      stepId: "step1",
-      title: "Step 1",
-      behaviours: [],
-      fields: [
-        {
-          id: "step1_f1",
-          fieldId: "f1",
-          stepId: "step1",
-          name: "f1",
-          label: "F1",
-          htmlType: "text",
-          disabled: false,
-          hidden: true,
-          behaviours: [],
-        },
-        {
-          id: "step1_f2",
-          fieldId: "f2",
-          stepId: "step1",
-          name: "f2",
-          label: "F2",
-          htmlType: "text",
-          disabled: false,
-          hidden: false,
-          behaviours: [],
-        },
-        {
-          id: "step1_f3",
-          fieldId: "f3",
-          stepId: "step1",
-          name: "f3",
-          label: "F3",
-          htmlType: "text",
-          disabled: false,
-          hidden: false,
-          behaviours: [],
-        },
-      ],
+  it("uses the submitted answers to exclude hidden fields and whole hidden steps", async () => {
+    const field = (stepId: string, fieldId: string) => ({
+      id: `${stepId}_${fieldId}`,
+      stepId,
+      fieldId,
+      name: fieldId,
+      label: fieldId,
+      htmlType: "text" as const,
+      disabled: false,
+      hidden: false,
+    });
+    const condition = {
+      targetStepId: "work",
+      targetFieldId: "employed",
+      operator: "equal" as const,
+      value: "yes",
     };
-    mockGetVisibleSteps.mockReturnValue([stepWithHiddenFields]);
-    // #737: hiddenFields is the complement of the evaluated visible set. Here
-    // the evaluator says only f3 is visible, so f1 and f2 must be stripped.
-    mockGetVisibleFields.mockReturnValueOnce([stepWithHiddenFields.fields[2]]);
+    const steps = [
+      {
+        stepId: "work",
+        title: "Work",
+        fields: [
+          field("work", "employed"),
+          { ...field("work", "internal"), hidden: true },
+          {
+            ...field("work", "employer"),
+            behaviours: [{ type: "fieldConditionalOn" as const, ...condition }],
+          },
+        ],
+      },
+      {
+        stepId: "jobs",
+        title: "Jobs",
+        behaviours: [
+          { type: "stepConditionalOn" as const, ...condition },
+          { type: "repeatable" as const, min: 1, max: 3 },
+        ],
+        fields: [field("jobs", "role")],
+      },
+    ];
+    vi.spyOn(Route, "useLoaderData").mockReturnValue({
+      ...mockFormMeta,
+      steps,
+      contractSteps: steps,
+      repeatSettings: {
+        jobs: {
+          orderedStepIds: ["jobs"],
+          sharedFieldIds: [],
+          minRepeats: 1,
+          maxRepeats: 3,
+        },
+      },
+    });
+    mockUseStore.mockImplementation((_store, selector) =>
+      selector({ values: { work_employed: "yes" } }),
+    );
+    const real = await vi.importActual<typeof formApiMock>("@forms/form-api");
+    (formatDataForSubmission as Mock).mockImplementationOnce(
+      real.formatDataForSubmission,
+    );
     const onSubmit = renderAndExtractOnSubmit();
     (postFormSubmission as Mock).mockResolvedValue({
       status: "submitted",
@@ -1603,24 +1602,26 @@ describe("RouteComponent onSubmit handler", () => {
         formId: "test-form",
       },
     });
-    await onSubmit({ value: {} });
-    expect(mockGetVisibleFields).toHaveBeenCalledWith(
-      stepWithHiddenFields,
-      mockFormInstance,
-      expect.any(Array),
+    // The last edit has not been rendered. The submission must use the new answer.
+    await act(async () =>
+      onSubmit({
+        value: {
+          work_internal: "hidden",
+          work_employer: "old",
+          work_employed: "no",
+          jobs_role: "old role",
+        },
+      }),
     );
-    // Inspect the actual hiddenFields arg passed to formatDataForSubmission
-    // rather than just confirming the function was called. An inverted
-    // filter (visible fields instead of their complement) would still
-    // trigger the call, so without this the test pins nothing.
-    expect(formatDataForSubmission).toHaveBeenCalledTimes(1);
-    const [, , hiddenFieldsArg] = (formatDataForSubmission as Mock).mock
-      .calls[0];
-    const hiddenIds = (hiddenFieldsArg as Array<{ id: string }>).map(
-      (f) => f.id,
-    );
-    expect(hiddenIds.sort()).toEqual(["step1_f1", "step1_f2"]);
-    expect(hiddenIds).not.toContain("step1_f3");
+    expect((postFormSubmission as Mock).mock.calls[0][1]).toEqual({
+      work: { employed: "no" },
+    });
+    expect(mockFormRendererProps.current.submissionState.sections).toEqual([
+      expect.objectContaining({
+        stepId: "work",
+        fields: [{ fieldId: "employed", label: "employed", value: "no" }],
+      }),
+    ]);
   });
 
   describe("clears persisted state on a successful submission", () => {

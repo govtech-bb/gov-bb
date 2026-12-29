@@ -1,4 +1,3 @@
-import type { MockedFunction } from "vitest";
 import React from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -6,23 +5,15 @@ import { axe } from "jest-axe";
 import FieldRenderer from ".";
 import type { ClientPrimitive } from "@forms/types";
 
-// ---------------------------------------------------------------------------
-// Mock @forms/lib so we can control isFieldVisible's return value
-// ---------------------------------------------------------------------------
+import { evaluateFormView } from "../../lib/form-builder/helpers/behavior-helper";
+
 vi.mock("@forms/lib", () => ({
-  isFieldVisible: vi.fn(),
   // Mirror the real helper: digits only, empty -> undefined, never NaN.
   parseDatePart: (raw: string) => {
     const digits = raw.replace(/\D/g, "");
     return digits === "" ? undefined : Number(digits);
   },
 }));
-
-import { isFieldVisible } from "@forms/lib";
-
-const mockIsFieldVisible = isFieldVisible as MockedFunction<
-  typeof isFieldVisible
->;
 
 // ---------------------------------------------------------------------------
 // Mutable field-api state — reassign mockState between tests
@@ -101,8 +92,6 @@ describe("FieldRenderer", () => {
   beforeEach(() => {
     mockState = { value: undefined, meta: { isValid: true, errors: [] } };
     vi.clearAllMocks();
-    // Default: the field's conditions hold (field is shown)
-    mockIsFieldVisible.mockReturnValue(true);
   });
 
   // -------------------------------------------------------------------------
@@ -1096,23 +1085,27 @@ describe("FieldRenderer", () => {
   // fieldConditionalOn behaviour
   // -------------------------------------------------------------------------
   describe("fieldConditionalOn behaviour", () => {
-    const conditionalBehaviour = { type: "fieldConditionalOn" as any };
-
-    it("returns null when its conditions do not hold", () => {
-      mockIsFieldVisible.mockReturnValue(false);
-      const { container } = renderField(
-        primitive("text", { behaviours: [conditionalBehaviour] }),
-      );
-      expect(container).toBeEmptyDOMElement();
+    const field = primitive("text", {
+      behaviours: [
+        {
+          type: "fieldConditionalOn",
+          targetFieldId: "show",
+          operator: "equal",
+          value: "yes",
+        },
+      ],
     });
-
-    it("renders normally when its conditions hold", () => {
-      mockIsFieldVisible.mockReturnValue(true);
-      const { container } = renderField(
-        primitive("text", { behaviours: [conditionalBehaviour] }),
-      );
-      expect(container.querySelector("input")).toBeTruthy();
-    });
+    const step = { stepId: field.stepId, title: "Details", fields: [field] };
+    it.each(["yes", "no"])(
+      "renders only when the controlling answer matches (%s)",
+      (answer) => {
+        const view = evaluateFormView([step], { "step-1_show": answer });
+        const { container } = renderField(view.displayField(field));
+        expect(container.querySelector("input") !== null).toBe(
+          answer === "yes",
+        );
+      },
+    );
   });
 
   // -------------------------------------------------------------------------

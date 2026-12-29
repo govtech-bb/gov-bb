@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
-import Review from "./review";
+import ReviewPage from "./review";
+import { evaluateFormView } from "@forms/lib";
 import type { ClientFormStep, FormMeta } from "@forms/types";
 
 // Mock TanStack Router — Review calls useNavigate({ from: "/forms/$formId/" })
@@ -44,12 +45,24 @@ function makeStep(
 const baseFormMeta: Pick<FormMeta, "formId"> = { formId: "test-form" };
 
 function makeMockForm(values: Record<string, unknown> = {}) {
-  return {
-    // getVisibleFields evaluates fieldConditionalOn behaviours against the
-    // composite-keyed value map in `state.values` (#737).
-    state: { values },
-    getFieldValue: vi.fn((fieldId: string) => values[fieldId]),
-  };
+  return { values };
+}
+
+function Review({
+  formMeta,
+  form,
+  visibleSteps,
+  ...tokens
+}: {
+  formMeta: FormMeta;
+  form: ReturnType<typeof makeMockForm>;
+  visibleSteps: ClientFormStep[];
+  previewToken?: string;
+  draftToken?: string;
+}) {
+  const view = evaluateFormView(formMeta.steps, form.values);
+  expect(view.visibleSteps).toEqual(visibleSteps);
+  return <ReviewPage formId={formMeta.formId} view={view} {...tokens} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -481,11 +494,7 @@ describe("Review", () => {
         ],
       }),
     ];
-    // A content element carries no submission value in practice, but nothing
-    // about its htmlType prevents a stray value from landing at its field key
-    // (form.getFieldValue is a bare lookup, unrelated to htmlType). Inject one
-    // here so this test actually pins the explicit `htmlType !== "content"`
-    // guard rather than passing by coincidence via the empty-value filter.
+    // Even a stray value at a content element's key must not create a row.
     const form = makeMockForm({
       "step-1.guidance": "SHOULD NOT APPEAR",
       "step-1.passport-number": "AB123456",

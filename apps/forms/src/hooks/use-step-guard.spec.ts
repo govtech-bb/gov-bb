@@ -1,7 +1,6 @@
 import { renderHook, act } from "@testing-library/react";
-import type { AnyFormApi } from "@tanstack/react-form";
 import { useStepGuard } from "./use-step-guard";
-import { getVisibleSteps } from "../lib/form-builder/helpers/behavior-helper";
+import { evaluateFormView } from "../lib/form-builder/helpers/behavior-helper";
 import { stepPassesValidation } from "../lib/form-builder/validation-builder";
 import type { ClientFormStep, ClientPrimitive } from "@forms/types";
 
@@ -521,11 +520,6 @@ describe("issue #2812 scenario — a Change reveals a step via stepConditionalOn
     { stepId: "check-your-answers", title: "Check your answers", fields: [] },
     { stepId: "declaration", title: "Declaration", fields: [] },
   ];
-  const formApiWith = (values: Record<string, unknown>) =>
-    ({
-      state: { values },
-      getFieldValue: (id: string) => values[id],
-    }) as unknown as AnyFormApi;
 
   function changeOwnerAnswerTo(isOwner: "yes" | "no") {
     // First pass answered Yes: owner-details was hidden and never completed.
@@ -536,19 +530,19 @@ describe("issue #2812 scenario — a Change reveals a step via stepConditionalOn
       "property-details",
       "check-your-answers",
     );
-    const formApi = formApiWith({
+    const view = evaluateFormView(allSteps, {
       application_type: "new",
       "property-owner_is-owner": isOwner,
       "property-details_address": "1 Bay Street",
     });
-    const activeSteps = getVisibleSteps(allSteps, formApi);
+    const activeSteps = view.visibleSteps;
     const { result } = renderHook(() =>
       useStepGuard({
         formId: FORM_ID,
         activeSteps,
         currentStepId: "property-owner",
         returnToReview: true,
-        isStepValid: (s) => stepPassesValidation(s, formApi, allSteps),
+        isStepValid: (s) => stepPassesValidation(s, view),
       }),
     );
     mockNavigate.mockClear();
@@ -596,19 +590,18 @@ describe("issue #2812 scenario — a Change reveals a step via stepConditionalOn
       "property-details",
       "check-your-answers",
     );
-    const formApi = formApiWith({
+    const view = evaluateFormView(optionalOnly, {
       application_type: "new",
       "property-owner_is-owner": "no",
       "property-details_address": "1 Bay Street",
     });
-    const activeSteps = getVisibleSteps(optionalOnly, formApi);
     const { result } = renderHook(() =>
       useStepGuard({
         formId: FORM_ID,
-        activeSteps,
+        activeSteps: view.visibleSteps,
         currentStepId: "property-owner",
         returnToReview: true,
-        isStepValid: (s) => stepPassesValidation(s, formApi, optionalOnly),
+        isStepValid: (s) => stepPassesValidation(s, view),
       }),
     );
     mockNavigate.mockClear();

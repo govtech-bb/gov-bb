@@ -20,6 +20,8 @@ import type { Mock } from "vitest";
  */
 
 import type { ReactNode } from "react";
+import type { ClientFormStep, FormRendererProps } from "@forms/types";
+import { evaluateFormView } from "../lib/form-builder/helpers/behavior-helper";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useStore } from "@tanstack/react-form";
@@ -124,13 +126,13 @@ vi.mock("./submission-confirmation", () => ({
 vi.mock("./applicant-name-display", () => ({
   __esModule: true,
   default: (props: {
-    steps: unknown[];
+    view: { steps: unknown[] };
     declarantName?: unknown;
     declarantLabel?: string;
   }) => (
     <div
       data-testid="applicant-name-display"
-      data-steps={props.steps.length}
+      data-steps={props.view.steps.length}
       data-declarant-name={JSON.stringify(props.declarantName)}
       data-declarant-label={props.declarantLabel}
     />
@@ -150,13 +152,9 @@ import {
 } from "../lib/form-builder/validation-builder";
 
 vi.mock("@forms/lib", async () => ({
-  // The real one, so per-answer titles, labels and hints resolve from the
-  // values each test feeds the store.
-  getVisibleValues: (
-    await vi.importActual<
-      typeof import("../lib/form-builder/helpers/behavior-helper")
-    >("../lib/form-builder/helpers/behavior-helper")
-  ).getVisibleValues,
+  ...(await vi.importActual<
+    typeof import("../lib/form-builder/helpers/behavior-helper")
+  >("../lib/form-builder/helpers/behavior-helper")),
   getFullFieldId: (step: string, field: string) => `${step}_${field}`,
   addRepeatableStep: vi.fn(() => []),
   removeRepeatableStep: vi.fn(() => []),
@@ -169,7 +167,21 @@ vi.mock("@forms/lib", async () => ({
   stepPassesValidation: vi.fn(() => true),
 }));
 
-import FormRenderer from "./form-renderer";
+import FormRendererPage from "./form-renderer";
+
+// These fixtures supply the pages the step guard is navigating. A hidden
+// page can still be present in the full definition.
+function FormRenderer({
+  visibleSteps,
+  ...props
+}: Omit<FormRendererProps, "view"> & { visibleSteps: ClientFormStep[] }) {
+  const values = useStore(props.form.store, (state) => state.values);
+  const steps = props.formMeta.steps.length
+    ? props.formMeta.steps
+    : visibleSteps;
+  const view = evaluateFormView(steps, values);
+  return <FormRendererPage {...props} view={view} />;
+}
 
 const mockUseStore = useStore as Mock;
 const mockUseStepGuard = useStepGuard as Mock;
@@ -247,11 +259,13 @@ beforeEach(() => {
     fieldMeta: {},
   };
   mockForm.validateField.mockResolvedValue([]);
-  mockUseStepGuard.mockReturnValue({
+  mockUseStepGuard.mockImplementation(({ activeSteps, currentStepId }) => ({
     navigateToStep: mockNavigateToStep,
     completeAndContinue: mockCompleteAndContinue,
-    currentIndex: 0,
-  });
+    currentIndex: activeSteps.findIndex(
+      (step: ClientFormStep) => step.stepId === currentStepId,
+    ),
+  }));
   mockUseStore.mockImplementation(
     (_store: unknown, selector: (state: any) => any) => {
       if (!selector) return {};
@@ -974,7 +988,7 @@ describe("FormRenderer", () => {
 
   // A repeat-instance field (step~N_*, #432) exists only after "Add another"
   // replaces the step list, and optionalIf is judged against that list (#3999).
-  it("builds each field's validators once, reading the live step list", () => {
+  it("reuses validators with the current answers and newly added entries", () => {
     const { buildFieldValidationProperties } = vi.mocked(formsLibMock);
     const nameField = makePlainField("step-1~1_name", "name", "step-1~1");
     const ageField = makePlainField("step-1~1_age", "age", "step-1~1");
@@ -994,13 +1008,18 @@ describe("FormRenderer", () => {
     const { rerender } = render(renderStep());
     const addedStep = makeStep("step-1~2", []);
     formMeta.steps = [step, addedStep];
+    const values = { "step-1~2_name": "Jo" };
+    mockUseStore.mockImplementation((_store, selector) =>
+      selector({ values, fieldMeta: {} }),
+    );
     rerender(renderStep());
 
     const calls = buildFieldValidationProperties.mock.calls;
     expect(calls.map(([field]) => field)).toEqual([nameField, ageField]);
-    for (const [, getSteps] of calls) {
-      expect(getSteps()).toEqual([step, addedStep]);
-    }
+    const view = calls[0][1](values);
+    expect(calls[1][1](values)).toBe(view);
+    expect(view.visibleSteps).toEqual([step, addedStep]);
+    expect(view.visibleValues["step-1~2"]).toEqual({ name: "Jo" });
 
     // A refetched contract gives a new formMeta, whose rules may differ.
     const refetched = makeMeta({ steps: [step] });
@@ -2413,6 +2432,9 @@ describe("FormRenderer — returning from a Change (#2812)", () => {
     const target = makeStep("s2");
 
     expect(renderAt(true).isStepValid(target)).toBe(false);
-    expect(stepPassesValidation).toHaveBeenCalledWith(target, mockForm, []);
+    expect(stepPassesValidation).toHaveBeenCalledWith(
+      target,
+      expect.objectContaining({ visibleSteps: [makeStep("step-1")] }),
+    );
   });
 });

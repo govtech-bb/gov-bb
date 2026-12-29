@@ -1,42 +1,18 @@
-/**
- * behavior-helper.spec.ts
- *
- * Unit tests for the behavior helper functions.
- *
- * Coverage:
- *  - getVisibleSteps: no behaviours, step visible, step hidden
- *  - getVisibleFields: field conditions, fieldStep fallback, repeat instances
- *  - answers the applicant can't see (#3948)
- */
-
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { resolveConditionalMarkdown } from "@govtech-bb/form-conditions";
-import {
-  getVisibleSteps,
-  getVisibleFields,
-  getVisibleValues,
-} from "./behavior-helper";
+import { evaluateFormView } from "./behavior-helper";
 import type { ClientFormStep, ClientPrimitive } from "@forms/types";
 import type {
   FieldConditionalOnBehaviour,
   FormStep,
   StepConditionalOnBehaviour,
 } from "@govtech-bb/form-types";
-import type { AnyFormApi } from "@tanstack/react-form";
 
-// ---------------------------------------------------------------------------
-// Minimal stubs
-// ---------------------------------------------------------------------------
-
-function makeFormApi(fieldValues: Record<string, unknown> = {}): AnyFormApi {
-  return {
-    // checkConditionalOn now reads the full composite-keyed value map from
-    // `state.values` and builds the shared evaluator's step-scoped tree from it.
-    state: { values: fieldValues },
-    getFieldValue: (fieldId: string) => fieldValues[fieldId],
-  } as unknown as AnyFormApi;
-}
+const visibleFields = (
+  step: ClientFormStep,
+  values: Record<string, unknown> = {},
+) => evaluateFormView([step], values).visibleFields(step);
 
 function makeStep(
   stepId: string,
@@ -50,15 +26,10 @@ function makeStep(
   };
 }
 
-// ---------------------------------------------------------------------------
-// getVisibleSteps
-// ---------------------------------------------------------------------------
-
-describe("getVisibleSteps", () => {
+describe("visible steps", () => {
   it("includes a step that has no behaviours", () => {
     const steps = [makeStep("step1")];
-    const formApi = makeFormApi();
-    const visible = getVisibleSteps(steps, formApi);
+    const visible = evaluateFormView(steps, {}).visibleSteps;
     expect(visible).toHaveLength(1);
     expect(visible[0].stepId).toBe("step1");
   });
@@ -73,9 +44,7 @@ describe("getVisibleSteps", () => {
         },
       ]),
     ];
-    const formApi = makeFormApi();
-    const visible = getVisibleSteps(steps, formApi);
-    expect(visible).toHaveLength(1);
+    expect(evaluateFormView(steps, {}).visibleSteps).toHaveLength(1);
   });
 
   it("shows a step when the stepConditionalOn condition is met", () => {
@@ -87,8 +56,9 @@ describe("getVisibleSteps", () => {
       value: "yes",
     };
     const steps = [makeStep("step1", [stepBehaviour])];
-    const formApi = makeFormApi({ step0_hasVisit: "yes" });
-    const visible = getVisibleSteps(steps, formApi);
+    const visible = evaluateFormView(steps, {
+      step0_hasVisit: "yes",
+    }).visibleSteps;
     expect(visible).toHaveLength(1);
   });
 
@@ -101,9 +71,9 @@ describe("getVisibleSteps", () => {
       value: "yes",
     };
     const steps = [makeStep("step1", [stepBehaviour])];
-    const formApi = makeFormApi({ step0_hasVisit: "no" });
-    const visible = getVisibleSteps(steps, formApi);
-    expect(visible).toHaveLength(0);
+    expect(
+      evaluateFormView(steps, { step0_hasVisit: "no" }).visibleSteps,
+    ).toHaveLength(0);
   });
 
   it("filters correctly across multiple steps", () => {
@@ -119,16 +89,12 @@ describe("getVisibleSteps", () => {
       makeStep("step1", [behaviour]),
       makeStep("step2"),
     ];
-    const formApi = makeFormApi({ step0_hasVisit: "no" });
-    const visible = getVisibleSteps(steps, formApi);
-    // step0 and step2 visible; step1 hidden
+    const visible = evaluateFormView(steps, {
+      step0_hasVisit: "no",
+    }).visibleSteps;
     expect(visible.map((s) => s.stepId)).toEqual(["step0", "step2"]);
   });
 });
-
-// ---------------------------------------------------------------------------
-// getVisibleFields
-// ---------------------------------------------------------------------------
 
 function makeField(
   stepId: string,
@@ -148,7 +114,55 @@ function makeField(
   };
 }
 
-describe("getVisibleFields", () => {
+describe("evaluateFormView", () => {
+  it("uses one snapshot for navigation, wording, visibility and optional rules", () => {
+    const step = makeStep("work");
+    const whenEmployed = {
+      targetFieldId: "employed",
+      operator: "equal" as const,
+      value: "yes",
+    };
+    const employer = makeField("work", "employer", {
+      behaviours: [{ type: "fieldConditionalOn", ...whenEmployed }],
+    });
+    const reason = makeField("work", "reason", {
+      behaviours: [{ type: "optionalIf", ...whenEmployed }],
+      conditionalLabel: [
+        {
+          targetFieldId: "employer",
+          operator: "exists",
+          value: "",
+          label: "Job details",
+        },
+      ],
+    });
+    step.fields = [makeField("work", "employed"), employer, reason];
+    const details = makeStep("details", [
+      { type: "stepConditionalOn", targetStepId: "work", ...whenEmployed },
+    ]);
+    const values = { work_employed: "yes", work_employer: "Example" };
+    const view = evaluateFormView([step, details], values);
+    const changed = evaluateFormView([step, details], {
+      ...values,
+      work_employed: "no",
+    });
+
+    expect(view.visibleSteps[1]).toBe(details);
+    expect(view.visibleFields(step)).toContain(employer);
+    expect(view.isFieldOptional(reason)).toBe(true);
+    expect(view.displayField(reason).label).toBe("Job details");
+    expect(changed.displayField(reason).label).toBe(reason.label);
+    expect(changed.displayField(employer).hidden).toBe(true);
+    expect(employer.hidden).toBe(false);
+    expect(changed.visibleSteps).toEqual([step]);
+    expect(changed.visibleFields(step)).not.toContain(employer);
+    expect(changed.isFieldOptional(reason)).toBe(false);
+    expect(changed.visibleValues.work).not.toHaveProperty("employer");
+    expect(view.visibleValues.work).toHaveProperty("employer", "Example");
+  });
+});
+
+describe("visible fields", () => {
   const conditionalOn = (
     overrides: Partial<FieldConditionalOnBehaviour> = {},
   ): FieldConditionalOnBehaviour => ({
@@ -163,15 +177,14 @@ describe("getVisibleFields", () => {
   it("includes a field with no behaviours", () => {
     const step = makeStep("step1");
     step.fields = [makeField("step1", "name")];
-    const visible = getVisibleFields(step, makeFormApi(), [step]);
+    const visible = visibleFields(step);
     expect(visible.map((f) => f.fieldId)).toEqual(["name"]);
   });
 
   it("excludes a field with hidden: true", () => {
     const step = makeStep("step1");
     step.fields = [makeField("step1", "secret", { hidden: true })];
-    const visible = getVisibleFields(step, makeFormApi(), [step]);
-    expect(visible).toHaveLength(0);
+    expect(visibleFields(step)).toHaveLength(0);
   });
 
   it("includes a conditional field when its 'equal' condition passes", () => {
@@ -180,8 +193,7 @@ describe("getVisibleFields", () => {
       makeField("step1", "hasJob"),
       makeField("step1", "employer", { behaviours: [conditionalOn()] }),
     ];
-    const formApi = makeFormApi({ step1_hasJob: "yes" });
-    const visible = getVisibleFields(step, formApi, [step]);
+    const visible = visibleFields(step, { step1_hasJob: "yes" });
     expect(visible.map((f) => f.fieldId)).toEqual(["hasJob", "employer"]);
   });
 
@@ -191,11 +203,10 @@ describe("getVisibleFields", () => {
       behaviours: [conditionalOn()],
     });
     step.fields = [makeField("step1", "hasJob"), employer];
-    const formApi = makeFormApi({
+    const visible = visibleFields(step, {
       step1_hasJob: "no",
-      step1_employer: "Acme Ltd", // stale answer kept in state (keep-but-hide)
+      step1_employer: "Acme Ltd",
     });
-    const visible = getVisibleFields(step, formApi, [step]);
     expect(visible.map((f) => f.fieldId)).toEqual(["hasJob"]);
   });
 
@@ -206,16 +217,8 @@ describe("getVisibleFields", () => {
         behaviours: [conditionalOn({ targetStepId: undefined })],
       }),
     ];
-    const visibleWhenYes = getVisibleFields(
-      step,
-      makeFormApi({ step1_hasJob: "yes" }),
-      [step],
-    );
-    const visibleWhenNo = getVisibleFields(
-      step,
-      makeFormApi({ step1_hasJob: "no" }),
-      [step],
-    );
+    const visibleWhenYes = visibleFields(step, { step1_hasJob: "yes" });
+    const visibleWhenNo = visibleFields(step, { step1_hasJob: "no" });
     expect(visibleWhenYes).toHaveLength(1);
     expect(visibleWhenNo).toHaveLength(0);
   });
@@ -227,14 +230,8 @@ describe("getVisibleFields", () => {
         behaviours: [conditionalOn({ operator: "notEqual", value: "none" })],
       }),
     ];
-    expect(
-      getVisibleFields(step, makeFormApi({ step1_hasJob: "none" }), [step]),
-    ).toHaveLength(0);
-    expect(
-      getVisibleFields(step, makeFormApi({ step1_hasJob: "part-time" }), [
-        step,
-      ]),
-    ).toHaveLength(1);
+    expect(visibleFields(step, { step1_hasJob: "none" })).toHaveLength(0);
+    expect(visibleFields(step, { step1_hasJob: "part-time" })).toHaveLength(1);
   });
 
   it("evaluates 'in' conditions", () => {
@@ -246,14 +243,8 @@ describe("getVisibleFields", () => {
         ],
       }),
     ];
-    expect(
-      getVisibleFields(step, makeFormApi({ step1_hasJob: "part-time" }), [
-        step,
-      ]),
-    ).toHaveLength(1);
-    expect(
-      getVisibleFields(step, makeFormApi({ step1_hasJob: "retired" }), [step]),
-    ).toHaveLength(0);
+    expect(visibleFields(step, { step1_hasJob: "part-time" })).toHaveLength(1);
+    expect(visibleFields(step, { step1_hasJob: "retired" })).toHaveLength(0);
   });
 
   it("evaluates 'exists' conditions", () => {
@@ -263,10 +254,8 @@ describe("getVisibleFields", () => {
         behaviours: [conditionalOn({ operator: "exists", value: "" })],
       }),
     ];
-    expect(
-      getVisibleFields(step, makeFormApi({ step1_hasJob: "anything" }), [step]),
-    ).toHaveLength(1);
-    expect(getVisibleFields(step, makeFormApi({}), [step])).toHaveLength(0);
+    expect(visibleFields(step, { step1_hasJob: "anything" })).toHaveLength(1);
+    expect(visibleFields(step)).toHaveLength(0);
   });
 
   it("keeps a field visible when its condition passes but the field itself is empty", () => {
@@ -276,8 +265,7 @@ describe("getVisibleFields", () => {
     ];
     // hasJob = yes reveals employer; the user hasn't typed anything yet,
     // and the field is still visible.
-    const formApi = makeFormApi({ step1_hasJob: "yes" });
-    expect(getVisibleFields(step, formApi, [step])).toHaveLength(1);
+    expect(visibleFields(step, { step1_hasJob: "yes" })).toHaveLength(1);
   });
 
   // AND, not OR. This used to return on the first matching condition, which
@@ -295,29 +283,14 @@ describe("getVisibleFields", () => {
         ],
       }),
     ];
-    // Both pass → visible.
     expect(
-      getVisibleFields(
-        step,
-        makeFormApi({ step1_hasJob: "yes", step1_hadJobBefore: "yes" }),
-        [step],
-      ),
+      visibleFields(step, { step1_hasJob: "yes", step1_hadJobBefore: "yes" }),
     ).toHaveLength(1);
-    // Only one passes → hidden (this is the case that flipped).
     expect(
-      getVisibleFields(
-        step,
-        makeFormApi({ step1_hasJob: "no", step1_hadJobBefore: "yes" }),
-        [step],
-      ),
+      visibleFields(step, { step1_hasJob: "no", step1_hadJobBefore: "yes" }),
     ).toHaveLength(0);
-    // Neither passes → hidden.
     expect(
-      getVisibleFields(
-        step,
-        makeFormApi({ step1_hasJob: "no", step1_hadJobBefore: "no" }),
-        [step],
-      ),
+      visibleFields(step, { step1_hasJob: "no", step1_hadJobBefore: "no" }),
     ).toHaveLength(0);
   });
 
@@ -334,8 +307,7 @@ describe("getVisibleFields", () => {
       }),
     ];
     const visibleAt = (days: number) =>
-      getVisibleFields(step, makeFormApi({ step1_days: String(days) }), [step])
-        .length;
+      visibleFields(step, { step1_days: String(days) }).length;
     expect(visibleAt(0)).toBe(1);
     expect(visibleAt(13)).toBe(1);
     expect(visibleAt(14)).toBe(0);
@@ -349,7 +321,7 @@ describe("getVisibleFields", () => {
         behaviours: [{ type: "fieldArray", addAnotherLabel: "Add" } as never],
       }),
     ];
-    expect(getVisibleFields(step, makeFormApi(), [step])).toHaveLength(1);
+    expect(visibleFields(step)).toHaveLength(1);
   });
 
   it("judges a repeat instance on its own answers", () => {
@@ -365,19 +337,20 @@ describe("getVisibleFields", () => {
       ];
       return step;
     };
-    const formApi = makeFormApi({
+    const steps = [instance("step1"), instance("step1~1")];
+    const view = evaluateFormView(steps, {
       step1_hasJob: "yes",
       step1_employer: "Acme Ltd",
       "step1~1_hasJob": "no",
-      "step1~1_employer": "Old answer", // kept in state, now hidden
+      "step1~1_employer": "Old answer",
     });
-    const steps = [instance("step1"), instance("step1~1")];
-    expect(
-      getVisibleFields(steps[0], formApi, steps).map((f) => f.fieldId),
-    ).toEqual(["hasJob", "employer"]);
-    expect(
-      getVisibleFields(steps[1], formApi, steps).map((f) => f.fieldId),
-    ).toEqual(["hasJob"]);
+    expect(view.visibleFields(steps[0]).map((f) => f.fieldId)).toEqual([
+      "hasJob",
+      "employer",
+    ]);
+    expect(view.visibleFields(steps[1]).map((f) => f.fieldId)).toEqual([
+      "hasJob",
+    ]);
   });
 
   it("does NOT match a mixed-case value against a lowercase condition (cross-path agreement with the API)", () => {
@@ -390,9 +363,7 @@ describe("getVisibleFields", () => {
         behaviours: [conditionalOn({ value: "no" })],
       }),
     ];
-    expect(
-      getVisibleFields(step, makeFormApi({ step1_hasJob: "No" }), [step]),
-    ).toHaveLength(0);
+    expect(visibleFields(step, { step1_hasJob: "No" })).toHaveLength(0);
   });
 });
 
@@ -421,7 +392,7 @@ describe("answers on a hidden step or field (#3948)", () => {
     makeStep("c", [showIf("b", "answer", "notEqual", "yes")]),
   ];
   const visibleIds = (values: Record<string, unknown>) =>
-    getVisibleSteps(steps, makeFormApi(values)).map((s) => s.stepId);
+    evaluateFormView(steps, values).visibleSteps.map((s) => s.stepId);
 
   it("judges a condition on a field of a hidden step as if it were empty", () => {
     expect(visibleIds({ a_answer: "no", b_answer: "yes" })).toEqual(["a", "c"]);
@@ -458,20 +429,18 @@ describe("answers on a hidden step or field (#3948)", () => {
       showIf("about", "eligible", "notEqual", "yes"),
     ]);
 
-    const formApi = makeFormApi({
+    const view = evaluateFormView([about, support], {
       "about_age-band": "under-25",
       about_eligible: "yes",
     });
-
-    expect(getVisibleFields(about, formApi, [about, support])).toHaveLength(1);
-    expect(
-      getVisibleSteps([about, support], formApi).map((s) => s.stepId),
-    ).toEqual(["about", "support"]);
+    expect(view.visibleFields(about)).toHaveLength(1);
+    expect(view.visibleSteps).toEqual([about, support]);
   });
 
   it("leaves hidden answers out of the values titles and passages read", () => {
     expect(
-      getVisibleValues(steps, { a_answer: "no", b_answer: "yes" }),
+      evaluateFormView(steps, { a_answer: "no", b_answer: "yes" })
+        .visibleValues,
     ).toEqual({ a: { answer: "no" } });
   });
 
@@ -512,17 +481,14 @@ describe("answers on a hidden step or field (#3948)", () => {
     );
     const nineteenYearsAgo = String(new Date().getFullYear() - 19);
 
-    const visible = getVisibleSteps(
-      byacSteps,
-      makeFormApi({
-        "applicant-details_applicant-dob": {
-          day: "1",
-          month: "1",
-          year: nineteenYearsAgo,
-        },
-        "parent-or-guardian_parent-is-emergency-contact": ["yes"],
-      }),
-    ).map((s) => s.stepId);
+    const visible = evaluateFormView(byacSteps, {
+      "applicant-details_applicant-dob": {
+        day: "1",
+        month: "1",
+        year: nineteenYearsAgo,
+      },
+      "parent-or-guardian_parent-is-emergency-contact": ["yes"],
+    }).visibleSteps.map((s) => s.stepId);
 
     expect(visible).not.toContain("parent-or-guardian");
     expect(visible).toContain("emergency-contact");
@@ -538,10 +504,10 @@ describe("answers on a hidden step or field (#3948)", () => {
       (
         resolveConditionalMarkdown(
           confirmation,
-          getVisibleValues(steps, {
+          evaluateFormView(steps, {
             "event-organiser_is-for-event": isForEvent,
             "event-organiser_is-organiser": "yes",
-          }),
+          }).visibleValues,
         ) ?? ""
       ).includes("we have requested an Environmental Health Officer");
 

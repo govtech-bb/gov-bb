@@ -1,9 +1,7 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { canDropPreviewToken } from "../../../lib/preview-url";
 import {
-  getVisibleSteps,
-  getVisibleFields,
-  getVisibleValues,
+  evaluateFormView,
   restoreRepeatableStepsFromStorage,
   contractQueryOptions,
   formMetaQueryOptions,
@@ -15,13 +13,11 @@ import {
   type FormSearchParams,
 } from "../../../types/form-search-param.type";
 import { useForm, useStore, revalidateLogic } from "@tanstack/react-form";
-import { shallow } from "@tanstack/react-store";
 import type {
   RepeatableStepSettings,
   FormValues,
   FormMeta,
   SubmissionState,
-  FormValuesByStep,
 } from "@forms/types";
 import React from "react";
 import { v4 as uuidv4 } from "uuid";
@@ -355,22 +351,14 @@ function FormView() {
     },
     onSubmit: async ({ value }) => {
       const values = value as FormValues;
-      // Hidden = the complement of the evaluated visible set (#737).
-      // Keyed by stepId, the visible field ids per step — the submission
-      // payload's hidden set is its complement, and the printed confirmation's
-      // answers are built from it below, so the two cannot disagree.
-      const visibleFieldIdsByStep: Record<string, string[]> = {};
-      const hiddenFields = visibleSteps.flatMap((step) => {
-        const visible = getVisibleFields(step, form, formMeta.steps);
-        const visibleFieldIds = new Set(visible.map((field) => field.id));
-        visibleFieldIdsByStep[step.stepId] = visible.map(
-          (field) => field.fieldId,
-        );
-        return step.fields.filter((field) => !visibleFieldIds.has(field.id));
-      });
-      const formattedData: FormValuesByStep = formatDataForSubmission(
+      // Use the answers TanStack actually submits, even if the screen has
+      // not rendered the last edit yet. Keep this view across the request.
+      const submitted = evaluateFormView(formMeta.steps, values);
+      const { hiddenFields, visibleFieldIdsByStep, visibleRepeats } =
+        submitted.submissionFields(repeatableStepSettingsRef.current);
+      const formattedData = formatDataForSubmission(
         values,
-        repeatableStepSettingsRef.current,
+        visibleRepeats,
         hiddenFields,
       );
       // A failed submission: the general failure panel, or with a stale step
@@ -435,7 +423,7 @@ function FormView() {
           }
           const { byFieldId, stepId } = resolveServerFieldErrors(
             error.errors,
-            visibleSteps,
+            submitted.visibleSteps,
           );
           if (stepId) {
             for (const [fieldId, messages] of Object.entries(byFieldId)) {
@@ -485,14 +473,11 @@ function FormView() {
       // have no values to branch on and would fall back to the neutral passage
       // while the applicant's email showed the real one. Persisted with the rest
       // of the outcome, so it survives the reload.
-      const confirmationStep = formMeta.steps.find(
+      const confirmationStep = submitted.steps.find(
         (step) => step.stepId === "submission-confirmation",
       );
       const resolvedMarkdown = confirmationStep
-        ? resolveConditionalMarkdown(
-            confirmationStep,
-            getVisibleValues(formMeta.steps, values as Record<string, unknown>),
-          )
+        ? resolveConditionalMarkdown(confirmationStep, submitted.visibleValues)
         : undefined;
 
       // Same moment, same reason (#2587): build the answers for the printed
@@ -502,7 +487,7 @@ function FormView() {
         formMeta,
         visibleFieldIdsByStep,
         values: formattedData,
-        repeatSettings: repeatableStepSettingsRef.current,
+        repeatSettings: visibleRepeats,
       });
 
       const { subState, event } = resolveSubmissionOutcome(
@@ -544,14 +529,9 @@ function FormView() {
     storeFormData(formMeta.formId, formValues);
   }, [formMeta.formId, formValues]);
 
-  // The steps whose conditions hold for the current answers, re-evaluated on
-  // every change, so any answer a condition reads (a date included, #3917)
-  // can show or hide a step. shallow keeps the same array while the steps
-  // shown are the same ones.
-  const visibleSteps = useStore(
-    form.store,
-    () => getVisibleSteps(formMeta.steps, form),
-    shallow,
+  const view = React.useMemo(
+    () => evaluateFormView(formMeta.steps, formValues),
+    [formMeta.steps, formValues],
   );
 
   return (
@@ -559,7 +539,7 @@ function FormView() {
       form={form}
       formMeta={formMeta}
       stepId={step ?? ""}
-      visibleSteps={visibleSteps}
+      view={view}
       repeatableStepSettingsRef={repeatableStepSettingsRef}
       submissionState={submissionState}
       isDraft={isDraft}

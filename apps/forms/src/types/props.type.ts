@@ -1,4 +1,5 @@
 import type { ContactDetails } from "@govtech-bb/form-types";
+import type { EvaluatedFormView } from "@forms/lib";
 import type { SummarySection } from "@govtech-bb/submission-summary";
 import type { AnyFormApi } from "@tanstack/react-form";
 import type { ClientFormStep, ClientPrimitive } from "./field-mapper.type";
@@ -8,7 +9,7 @@ import type { RepeatableStepSettings } from "./repeatable.type";
 export interface FormRendererProps {
   form: AnyFormApi;
   formMeta: FormMeta;
-  visibleSteps: ClientFormStep[];
+  view: EvaluatedFormView;
   stepId: string;
   repeatableStepSettingsRef: React.MutableRefObject<RepeatableStepSettings>;
   submissionState?: SubmissionState;
