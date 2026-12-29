@@ -1034,7 +1034,7 @@ export class PostgresPages
    * category, but the composite key skips a row whose category is null, so a
    * parent that gains its first category would otherwise leave them behind.
    */
-  private async fileUncategorisedBelow(
+  async fileUncategorisedBelow(
     id: PageId,
     categoryId: string,
   ): Promise<Result<void, ContentStoreUnavailable>> {
