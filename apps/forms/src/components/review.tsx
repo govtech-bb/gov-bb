@@ -4,7 +4,10 @@ import type { ClientPrimitive } from "@forms/types";
 import { getInstanceMarker, type EvaluatedFormView } from "@forms/lib";
 import type { DateValue } from "@govtech-bb/form-types";
 import { Heading, Link, SummaryList, Text } from "@govtech-bb/react";
-import { isCompleteDateValue } from "@govtech-bb/form-validation";
+import {
+  formatDateValue,
+  isCompleteDateValue,
+} from "@govtech-bb/form-validation";
 import { resolveOptionDisplay } from "@govtech-bb/submission-summary";
 import { trackEvent } from "../lib/analytics";
 import { formCategory } from "../lib/form-category";
@@ -114,6 +117,9 @@ export default function Review({
         );
       }
       case "date": {
+        if (field.dateParts && field.dateParts.length < 3) {
+          return formatDateValue(value, field.dateParts);
+        }
         // A cleared optional date keeps its object, with blank parts.
         return isCompleteDateValue(value) ? formatDate(value) : null;
       }

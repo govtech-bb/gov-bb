@@ -10,6 +10,26 @@ pnpm build    # production build
 
 See [`.env.example`](./.env.example) for environment variables.
 
+## Date fields
+
+A date asks for day, month and year by default. To ask for less, set
+`dateParts` in the recipe's field overrides:
+
+```json
+{
+  "ref": "components/generic-date",
+  "overrides": {
+    "fieldId": "start-month",
+    "label": "When did you start?",
+    "dateParts": ["month", "year"],
+    "validations": { "required": { "value": true, "error": "Enter the month and year you started" } }
+  }
+}
+```
+
+This submits `{ "month": "09", "year": "2024" }` and shows **September 2024**.
+Use `["year"]` for a year alone. Keep the full date for exact ages and day counts.
+
 ## Testing
 
 ```bash

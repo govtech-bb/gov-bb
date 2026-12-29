@@ -2,6 +2,7 @@ import type { ServiceContract } from "@govtech-bb/form-types";
 import {
   assembleStepKeyedValues,
   serviceContractSchema,
+  type DateInputParts,
   type StepFieldEntry,
 } from "@govtech-bb/form-types";
 import { getFullFieldId } from "../form-builder/field-mapper";
@@ -324,20 +325,31 @@ export const formatDataForSubmission = (
   values: FormValues,
   repeatableSettings: RepeatableStepSettings,
   hiddenFields: ClientPrimitive[],
+  datePartsById: Record<string, DateInputParts> = {},
 ): FormValuesByStep => {
   // Filter the submission, not the form: hidden answers can become visible again.
   const hiddenIds = new Set(hiddenFields.map((field) => field.id));
   const entries: StepFieldEntry[] = [];
   for (const [id, value] of Object.entries(values)) {
-    if (!hiddenIds.has(id)) entries.push({ ...splitCompositeId(id), value });
+    if (!hiddenIds.has(id))
+      entries.push({
+        ...splitCompositeId(id),
+        value,
+        dateParts: datePartsById[id],
+      });
   }
   const byStep = assembleStepKeyedValues(entries);
 
   for (const [stepId, config] of Object.entries(repeatableSettings)) {
-    const shared: FormValues = {};
+    const shared: Record<string, unknown> = {};
+    const base = byStep[stepId];
     for (const fieldId of config.sharedFieldIds) {
       const id = getFullFieldId(stepId, fieldId);
-      if (!hiddenIds.has(id)) shared[fieldId] = values[id] ?? "";
+      if (hiddenIds.has(id)) continue;
+      if (datePartsById[id]) {
+        if (base && !Array.isArray(base) && fieldId in base)
+          shared[fieldId] = base[fieldId];
+      } else shared[fieldId] = values[id] ?? "";
     }
 
     const instances = [];

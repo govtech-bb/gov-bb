@@ -50,6 +50,17 @@ describe("isDateComplete", () => {
     expect(isDateComplete({ day: "1", month: "1" })).toBe(false);
   });
 
+  it("requires only the configured parts and accepts numeric or string years", () => {
+    expect(isDateComplete({ year: 2024 }, ["year"])).toBe(true);
+    expect(isDateComplete({ year: "2024" }, ["month", "year"])).toBe(false);
+    expect(
+      isDateComplete({ month: "09", year: "2024" }, ["month", "year"]),
+    ).toBe(true);
+    for (const value of [null, "2024", [], { year: NaN }]) {
+      expect(isDateComplete(value, ["year"])).toBe(false);
+    }
+  });
+
   it("treats an empty-string part as missing (#815)", () => {
     expect(isDateComplete({ day: "", month: "1", year: "2024" })).toBe(false);
     expect(isDateComplete({})).toBe(false);

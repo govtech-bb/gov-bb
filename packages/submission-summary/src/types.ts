@@ -1,4 +1,8 @@
-import type { FormStep, Primitive } from "@govtech-bb/form-types";
+import type {
+  DateInputParts,
+  FormStep,
+  Primitive,
+} from "@govtech-bb/form-types";
 
 /** One answered question: the contract's field id, the label the applicant was
  * asked under, and the answer rendered for a human. */
@@ -41,6 +45,7 @@ export interface SubmissionVisibility {
 export type SummaryElement = Pick<Primitive, "fieldId" | "label" | "options"> &
   Partial<Pick<Primitive, "groups" | "ui" | "conditionalLabel">> & {
     htmlType: Primitive["htmlType"];
+    dateParts?: DateInputParts;
   };
 
 export type SummaryStep = Pick<

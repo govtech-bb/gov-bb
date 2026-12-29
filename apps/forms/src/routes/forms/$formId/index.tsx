@@ -354,12 +354,17 @@ function FormView() {
       // Use the answers TanStack actually submits, even if the screen has
       // not rendered the last edit yet. Keep this view across the request.
       const submitted = evaluateFormView(formMeta.steps, values);
-      const { hiddenFields, visibleFieldIdsByStep, visibleRepeats } =
-        submitted.submissionFields(repeatableStepSettingsRef.current);
+      const {
+        hiddenFields,
+        visibleFieldIdsByStep,
+        visibleRepeats,
+        datePartsById,
+      } = submitted.submissionFields(repeatableStepSettingsRef.current);
       const formattedData = formatDataForSubmission(
         values,
         visibleRepeats,
         hiddenFields,
+        datePartsById,
       );
       // A failed submission: the general failure panel, or with a stale step
       // the form-changed panel. Both start from this state.

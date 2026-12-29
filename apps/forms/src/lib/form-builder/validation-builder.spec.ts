@@ -179,6 +179,33 @@ describe("buildFieldValidationProperties", () => {
       validations: { required: { value: true, error: "Required." } },
     });
 
+    it("judges month/year dates the same on screen and on return from Change", () => {
+      const field = makeField("start", "step1", {
+        htmlType: "date",
+        dateParts: ["month", "year"],
+        validations: { required: { value: true } },
+      });
+      const step = { stepId: "step1", title: "Dates", fields: [field] };
+      const { onDynamic } = buildOnOwnStep(field);
+      // A draft made before the recipe stopped asking for a day.
+      const value = { day: "15", month: "09", year: "2024" };
+      expect(
+        onDynamic?.({ value, fieldApi: makeFieldApi({}) }),
+      ).toBeUndefined();
+      expect(
+        stepPassesValidation(
+          step,
+          evaluateFormView([step], { step1_start: value }),
+        ),
+      ).toBe(true);
+      expect(
+        collectStepErrorCodes(
+          [field],
+          evaluateFormView([step], { step1_start: { year: "2024" } }),
+        ),
+      ).toEqual([{ fieldId: "start", codes: ["incomplete_date"] }]);
+    });
+
     it("returns a structured error when date is undefined and field is required", () => {
       const { onDynamic } = buildOnOwnStep(dateField);
       const fieldApi = makeFieldApi();

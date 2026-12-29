@@ -20,7 +20,7 @@ export const parseDate = (v: unknown): Date | null => {
 // Anchoring at UTC midnight — not Barbados midnight — is deliberate: submitted
 // dates are UTC-midnight anchored, so DateTime.startOf("day").toJSDate() (= 04:00
 // UTC) would skew every < / > comparison by 4 hours.
-const today = (): Date => {
+export const today = (): Date => {
   const now = DateTime.now().setZone(DEFAULT_ZONE);
   return new Date(Date.UTC(now.year, now.month - 1, now.day));
 };

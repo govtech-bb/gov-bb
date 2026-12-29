@@ -4,6 +4,7 @@ import type {
   ConditionalLabel,
   ConditionalTitle,
   ContactDetails,
+  DateInputParts,
   DateTimeFormat,
   DeclarantNameSource,
   GeocodeTargets,
@@ -27,6 +28,7 @@ export interface ClientPrimitive {
    * resolve the effective label from live form values via `resolveFieldLabel`. */
   conditionalLabel?: ConditionalLabel[];
   htmlType: HtmlTypes;
+  dateParts?: DateInputParts;
   placeholder?: string;
   hint?: string;
   /** Per-answer hint overrides (#3637); the renderer resolves the effective
