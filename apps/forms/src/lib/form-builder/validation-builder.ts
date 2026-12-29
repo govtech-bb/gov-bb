@@ -192,29 +192,21 @@ export const buildFieldValidationProperties = (
   };
 };
 
+// The applicant can correct the address, not its read-only parish. Choice
+// and configured date fields still check their shape without authored rules.
+const shouldRunFieldRules = (field: ClientPrimitive): boolean =>
+  !field.filledByAddressLookup &&
+  field.htmlType !== "show-hide" &&
+  field.htmlType !== "content" &&
+  Boolean(
+    field.validations || field.dateParts || isChoiceField(field.htmlType),
+  );
+
 const buildRuleValidationProperties = (
   field: ClientPrimitive,
   readView: ReadView,
 ): FieldValidationProperties => {
-  // A parish filled from a located address is read-only: the address field
-  // already refuses an address that is not located, so it has nothing to check.
-  if (field.filledByAddressLookup) {
-    return {
-      onDynamic(_input) {
-        return undefined;
-      },
-    };
-  }
-
-  // The show-hide toggle stores a boolean (open/closed state) and never has its
-  // own validation rules; a content element carries no submission value at
-  // all. Choice and configured date fields must still check their shape even
-  // without an authored validation rule.
-  if (
-    field.htmlType === "show-hide" ||
-    field.htmlType === "content" ||
-    (!field.validations && !field.dateParts && !isChoiceField(field.htmlType))
-  ) {
+  if (!shouldRunFieldRules(field)) {
     return {
       onDynamic(_input) {
         return undefined;
@@ -266,12 +258,7 @@ export const collectStepErrorCodes = (
       out.push({ fieldId: field.fieldId, codes: [blocked] });
       continue;
     }
-    if (field.htmlType === "show-hide" || field.htmlType === "content")
-      continue;
-    const codes =
-      field.validations || field.dateParts || isChoiceField(field.htmlType)
-        ? ruleCodes(field, view)
-        : [];
+    const codes = shouldRunFieldRules(field) ? ruleCodes(field, view) : [];
     // The address gate, judged as on screen: after the field's own rules, and
     // not while a picked place is still being located (#3400).
     if (

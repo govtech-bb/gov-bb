@@ -1229,15 +1229,63 @@ describe("collectStepErrorCodes for an address that writes a routing coordinate"
 });
 
 describe("parish filled by a located address", () => {
-  it("is not validated on its own", () => {
-    const { onDynamic } = buildOnOwnStep(
-      makeField("event-parish", "event", {
-        htmlType: "select",
-        filledByAddressLookup: true,
-        validations: { required: { value: true, error: "Select the parish" } },
-      }),
-    );
-    expect(onDynamic!({ value: "", fieldApi: makeFieldApi() })).toBeUndefined();
+  const address = makeField("address", "event", {
+    htmlType: "address-lookup",
+    geocodeTargets: {
+      coordinatesFieldId: "coordinates",
+      parishFieldId: "parish",
+    },
+  });
+  const parish = makeField("parish", "event", {
+    htmlType: "select",
+    filledByAddressLookup: true,
+    validations: { required: { value: true, error: "Select the parish" } },
+  });
+  const step = { stepId: "event", title: "Event", fields: [address, parish] };
+  const values = {
+    event_address: "Kensington Oval",
+    event_coordinates: "13.104995,-59.622524",
+    event_parish: "",
+  };
+
+  it("allows a blank read-only parish on Continue and return from Change", () => {
+    const view = evaluateFormView([step], values);
+    for (const [field, value] of [
+      [address, values.event_address],
+      [parish, values.event_parish],
+    ] as const) {
+      const { onDynamic } = buildFieldValidationProperties(field, () => view);
+      const fieldApi = makeFieldApi(values, field.id);
+      expect(onDynamic!({ value, fieldApi })).toBeUndefined();
+    }
+    expect(stepPassesValidation(step, view)).toBe(true);
+    expect(collectStepErrorCodes(step.fields, view)).toEqual([]);
+  });
+
+  it.each(["", "invalid"])("blocks only the address for %j", (coordinate) => {
+    const answers = { ...values, event_coordinates: coordinate };
+    const view = evaluateFormView([step], answers);
+    const { onDynamic } = buildFieldValidationProperties(address, () => view);
+    const fieldApi = makeFieldApi(answers, address.id);
+    expect(onDynamic!({ value: answers.event_address, fieldApi })).toEqual([
+      "Choose the address from the list, or find it on the map",
+    ]);
+    expect(stepPassesValidation(step, view)).toBe(false);
+    expect(collectStepErrorCodes(step.fields, view)).toEqual([
+      { fieldId: "address", codes: ["addressNotLocated"] },
+    ]);
+  });
+
+  it("still requires an editable parish", () => {
+    const editable = { ...parish, filledByAddressLookup: false };
+    const { onDynamic } = buildOnOwnStep(editable);
+    expect(onDynamic!({ value: "", fieldApi: makeFieldApi() })).toEqual([
+      "Select the parish",
+    ]);
+    const view = evaluateFormView([], values);
+    expect(collectStepErrorCodes([editable], view)).toEqual([
+      { fieldId: "parish", codes: ["required"] },
+    ]);
   });
 });
 
