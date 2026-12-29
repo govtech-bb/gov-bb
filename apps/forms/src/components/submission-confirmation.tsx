@@ -5,7 +5,7 @@ import {
 } from "@tanstack/react-router";
 import remarkGfm from "remark-gfm";
 import { interpolateConfirmationMarkdown } from "@govtech-bb/form-conditions";
-import { summaryValueToText } from "@govtech-bb/submission-summary";
+import AnswerRows from "./answer-rows";
 import { markdownUrlTransform } from "./markdown-url-transform";
 import { LANDING_URL } from "../config/landing";
 import { isSafePaymentUrl } from "../lib/security/safe-payment-url";
@@ -224,15 +224,8 @@ export default function SubmissionConfirmation({
         </section>
       )}
 
-      {/* The applicant's answers, for the printed copy only (#2587). Built at
-          submit time from the same shared builder the MDA email uses, so the
-          paper copy reads exactly like the email the MDA received — the same
-          question text, the same order, the same dates, and nothing the
-          applicant was never asked. Hidden on screen: the confirmation page
-          itself is a receipt, not a review screen. Rendered last and started
-          on a new printed page (govtech.css), so page 1 is the whole
-          confirmation; the service and submission ID are repeated so the
-          answers still make sense if the pages are separated (#3041). */}
+      {/* Print the reviewed answers on a new page after the confirmation.
+          Repeat the service and reference in case the pages are separated (#3041). */}
       {sections && sections.length > 0 && (
         <div className="form-page__printed-answers hidden print:block">
           <Heading as="h2">Your answers</Heading>
@@ -250,12 +243,7 @@ export default function SubmissionConfirmation({
               className="form-page__printed-answers-section"
             >
               <Heading as="h3">{section.title}</Heading>
-              <SummaryList
-                rows={section.fields.map((field) => ({
-                  key: field.label,
-                  value: summaryValueToText(field.value),
-                }))}
-              />
+              <AnswerRows section={section} />
             </div>
           ))}
         </div>

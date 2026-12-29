@@ -24,8 +24,8 @@ export type {
 } from "./types";
 
 /**
- * Renders a summary value as plain text: the form the MDA email and the
- * printed confirmation both need. Every type but `file` is already a string;
+ * Render a summary value as plain text for the MDA email.
+ * Every type but `file` is already a string;
  * a file arrives as its upload nodes, named here — `name`, falling back to the
  * key's basename. The nodes have already been filtered to those durably
  * uploaded.
@@ -48,9 +48,8 @@ const SKIP_TYPES = new Set<SummaryElement["htmlType"]>([
 ]);
 
 /**
- * Render a submission as ordered, labelled sections: the single source of truth
- * behind the MDA notification email, the mapped case webhook payload and the
- * printed confirmation.
+ * Render a submission as ordered, labelled sections for the MDA notification
+ * email and the mapped case webhook. Review and print use the applicant's view.
  *
  * Ordering, section titles and field labels come from the contract — never from
  * the submitted values — so a question the applicant skipped through a branch
@@ -131,7 +130,7 @@ function buildSection(
     // carry data the CMS payload needs, but printing
     // "Address coordinates: 13.09,-59.57" shows the citizen and the polyclinic
     // a row neither asked for and neither can act on. check-your-answers
-    // already filters them the same way (review.tsx).
+    // already filters them the same way (applicant-answers.ts).
     .filter((el) => !el.ui?.hidden)
     .filter((el) =>
       activeFieldIds === undefined ? true : activeFieldIds.includes(el.fieldId),

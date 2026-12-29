@@ -1,17 +1,11 @@
 import React from "react";
 import { useNavigate } from "@tanstack/react-router";
-import type { ClientPrimitive } from "@forms/types";
-import { getInstanceMarker, type EvaluatedFormView } from "@forms/lib";
-import type { DateValue } from "@govtech-bb/form-types";
-import { Heading, Link, SummaryList, Text } from "@govtech-bb/react";
-import {
-  formatDateValue,
-  isCompleteDateValue,
-} from "@govtech-bb/form-validation";
-import { resolveOptionDisplay } from "@govtech-bb/submission-summary";
+import type { EvaluatedFormView } from "@forms/lib";
+import { Heading, Link } from "@govtech-bb/react";
+import { buildApplicantAnswers } from "../lib/applicant-answers";
+import AnswerRows from "./answer-rows";
 import { trackEvent } from "../lib/analytics";
 import { formCategory } from "../lib/form-category";
-import { formatWrittenDate } from "../lib/written-date";
 
 export default function Review({
   formId,
@@ -25,18 +19,6 @@ export default function Review({
   draftToken?: string;
 }) {
   const navigate = useNavigate({ from: "/forms/$formId/" });
-
-  const excludeStepIds = [
-    "intro",
-    "check-your-answers",
-    "declaration",
-    "submission-confirmation",
-  ];
-
-  // Date parts are stored as digit-strings (#815); coerce to numbers for the
-  // Date constructor so leading zeros ("09") format correctly.
-  const formatDate = ({ day, month, year }: DateValue) =>
-    formatWrittenDate(new Date(Number(year), Number(month) - 1, Number(day)));
 
   // The href a new tab, middle-click or copied link uses. The click handler
   // keeps the whole current search; this has to carry the version tokens
@@ -80,168 +62,27 @@ export default function Review({
       });
     };
 
-  const getUploadedFileName = (fileValue: unknown): string | null => {
-    if (!fileValue || typeof fileValue !== "object") return null;
-
-    if (fileValue instanceof File) {
-      return fileValue.name;
-    }
-
-    const fileName = (fileValue as { name?: unknown }).name;
-
-    return typeof fileName === "string" && fileName.trim().length > 0
-      ? fileName
-      : null;
-  };
-
-  // Normalise a raw scalar to a display string, or null when it is empty.
-  const emptyToNull = (value: unknown): string | null =>
-    value === undefined || value === null || value === ""
-      ? null
-      : String(value);
-
-  // Returns the formatted display value for a field, or null when the field
-  // has no answer. File fields are the deliberate exception — they always
-  // return a string (filenames or "No file selected") so their row always
-  // renders. Callers filter out null/"" rows so blank fields are omitted.
-  const getFieldDisplayValue = (field: ClientPrimitive): string | null => {
-    const value = view.values[field.id];
-
-    switch (field.htmlType) {
-      case "select": {
-        if (!field.options) return emptyToNull(value);
-        return (
-          field.options
-            .find((option) => option.value === value)
-            ?.label.replace("Saint ", "St ") ?? null
-        );
-      }
-      case "date": {
-        if (field.dateParts && field.dateParts.length < 3) {
-          return formatDateValue(value, field.dateParts);
-        }
-        // A cleared optional date keeps its object, with blank parts.
-        return isCompleteDateValue(value) ? formatDate(value) : null;
-      }
-      case "checkbox": {
-        if (!field.options) return emptyToNull(value);
-        const selectedOptions = field.options.filter(
-          (option) =>
-            option.value === value ||
-            (Array.isArray(value) && value.includes(option.value)),
-        );
-        return selectedOptions.length > 0
-          ? selectedOptions.map((option) => option.label).join(", ")
-          : null;
-      }
-      case "checkbox-accordion": {
-        // Options live inside `groups`; share the email's lookup (#3064) so
-        // Check your answers shows the same labels the MDA receives.
-        if (!Array.isArray(value) || value.length === 0) return null;
-        return (resolveOptionDisplay(field, value) as string[]).join(", ");
-      }
-      case "radio": {
-        if (!field.options) return emptyToNull(value);
-        return (
-          field.options.find((option) => option.value === value)?.label ?? null
-        );
-      }
-      case "file": {
-        const fileNames = Array.isArray(value)
-          ? value
-              .map((file) => getUploadedFileName(file))
-              .filter((name): name is string => name !== null) // remove nulls
-          : [];
-
-        if (fileNames.length === 0) {
-          return "No file selected";
-        }
-
-        return fileNames.join(", ");
-      }
-      default:
-        // fieldArray answers are string arrays (#2317): join the non-blank
-        // entries comma-space separated, or return null (row omitted) when
-        // every entry is blank — String(value) would render "Ann,Bee" and
-        // turn an all-blank array into a lone "," row.
-        if (Array.isArray(value)) {
-          const answers = value.filter(
-            (v) => v !== undefined && v !== null && v !== "",
-          );
-          return answers.length > 0 ? answers.map(String).join(", ") : null;
-        }
-        return emptyToNull(value);
-    }
-  };
-
   return (
     <div>
-      {view.visibleSteps
-        .filter((step) => !excludeStepIds.includes(step.stepId))
-        .map((step) => {
-          const stepTitle = view.title(step);
-          // Compute each visible field's display value once, then drop the
-          // rows that have no answer so blank fields are omitted entirely.
-          // Visibility is evaluated from current form values (#737).
-          // Show-hide toggles are UI controls, not answers — never a row,
-          // regardless of toggle state.
-          const questions = view
-            .visibleFields(step)
-            .filter((field) => field.htmlType !== "show-hide")
-            // Content elements carry no submission value (non-field static
-            // guidance) — never a summary row, regardless of value fallback.
-            .filter((field) => field.htmlType !== "content")
-            // ui.hidden fields (e.g. geocoded coordinates) carry data but are
-            // never shown to the applicant — omit them from the summary.
-            .filter((field) => !field.ui?.hidden);
-          const rows = questions
-            .map((field: ClientPrimitive) => ({
-              field,
-              value: getFieldDisplayValue(field),
-            }))
-            .filter(({ value }) => value !== null && value !== "");
-
-          // The step title is the question when its only field hides its label.
-          // Counts questions, not rows: a blank second answer drops its row,
-          // but the page still asked two questions.
-          const titleIsQuestion =
-            questions.length === 1 && questions[0].ui?.hideLabel;
-
-          // #801: repeat instances beyond the first carry a marker so the
-          // heading distinguishes e.g. "… — Dependent 2" from the first
-          // instance. Base steps / first instances return undefined.
-          const marker = getInstanceMarker(step);
-
-          // ponytail: keep the section until SummaryList has an empty-state slot.
-          return (
-            <section key={step.stepId} className="govbb-summary-section">
-              <div className="govbb-summary-section__header">
-                <Heading as="h2" className="govbb-summary-section__title">
-                  {marker ? `${stepTitle} — ${marker.text}` : stepTitle}
-                </Heading>
-                <Link
-                  href={changeHref(step.stepId)}
-                  onClick={handleChangeClick(step.stepId)}
-                >
-                  Change{" "}
-                  <span className="govbb-visually-hidden">{stepTitle}</span>
-                </Link>
-              </div>
-              {rows.length === 0 ? (
-                <Text>No values provided</Text>
-              ) : titleIsQuestion ? (
-                <Text className="govbb-text-break-word">{rows[0].value}</Text>
-              ) : (
-                <SummaryList
-                  rows={rows.map(({ field, value }) => ({
-                    key: view.displayField(field).label,
-                    value,
-                  }))}
-                />
-              )}
-            </section>
-          );
-        })}
+      {buildApplicantAnswers(view)
+        .filter(({ stepId }) => stepId !== "declaration")
+        .map((section) => (
+          <section key={section.stepId} className="govbb-summary-section">
+            <div className="govbb-summary-section__header">
+              <Heading as="h2" className="govbb-summary-section__title">
+                {section.title}
+              </Heading>
+              <Link
+                href={changeHref(section.stepId)}
+                onClick={handleChangeClick(section.stepId)}
+              >
+                Change{" "}
+                <span className="govbb-visually-hidden">{section.title}</span>
+              </Link>
+            </div>
+            <AnswerRows section={section} />
+          </section>
+        ))}
     </div>
   );
 }
