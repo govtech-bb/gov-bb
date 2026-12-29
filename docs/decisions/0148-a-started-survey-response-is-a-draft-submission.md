@@ -41,7 +41,7 @@ once.**
    | Status lookup | A row with no `submitted_at` answers `not_found` |
    | Payments | Find a row by its payment, and a survey has none |
    | Upload clean-up | Looks for upload keys, and a survey has none |
-   | `/submissions` replay | Finds a row by idempotency key, and survey keys start with `survey:` |
+   | `/submissions` replay | Finds a row by idempotency key, and a survey's is `survey:` and a hash, which no application sends |
 
 3. **Started responses are kept.** Most people answer only the first
    question, so these rows are the figure. The 7-day clean-up is for
@@ -60,12 +60,16 @@ once.**
    people use these services on shared devices.
 7. **A retry gets a new token.** Only the hash is stored, so the first token
    can't be sent again. A retry with the same `Idempotency-Key` keeps the
-   stored answer and replaces the token, and the client uses the latest one.
-   Because the key can fetch a working token, it must be a random UUID.
+   stored answer and replaces the token. Two requests can cross, so the
+   token a browser received last may not be the one stored last. If a token is
+   refused with a 404, the client sends the first answer again with the same
+   key and uses the token that returns. Because the key can fetch a working
+   token, it must be a random UUID, and the row keeps only its hash.
 8. **A test answer is stored as `meta.test`**, set by `test: true` or by the
    smoke token. `test: true` needs no proof: it can only take an answer out of
    the counts. It still sends the email, so a check on the live site shows
-   that the email works. The smoke token sends none, as in ADR 0087.
+   that the email works. The smoke token, sent when completing, stops the
+   email, as in ADR 0087.
 9. **The row has a reference code** because the column requires one. It is
    made like any other and never returned.
 
@@ -80,14 +84,15 @@ once.**
 - **A new status, such as `started`:** clearer to read, but it needs a
   migration for a value that means what `draft` already does.
 - **A token worked out from a server secret,** so that a retry returns the
-  same one: a secret to set and rotate in every environment, to save a client
-  from replacing a value.
+  same one: a secret to set and rotate in every environment, to save the
+  client a rare extra request.
 
 ## Consequences
 
 - Anything new that reads `form_submissions` (an export, an admin list) has to
   decide what to do with `draft`. The enum says so where it is defined.
-- Until #4023 ships, a completed test answer is still counted, because the
-  counts don't read `meta.test` yet.
+- Until #4023 ships, the counts don't read `meta.test` or `tool:` IDs. So a
+  completed test answer is still counted, and a completed response about a tool
+  is counted with no service.
 - Reversing this means removing the two routes. The `draft` rows can stay:
-  nothing else reads them.
+  the counts are the only reader that will want them.

@@ -190,15 +190,20 @@ const REST = {
         expect(sendEmail).not.toHaveBeenCalled();
       });
 
-      it("returns only the id and a token, and stores the token nowhere", async () => {
-        const data = await started();
+      it("returns only the id and a token, and stores neither the token nor the key", async () => {
+        const key = randomUUID();
+        const res = await start(
+          { service: FORM, answer: "satisfied" },
+          { key },
+        );
+        const { data } = res.body;
 
         expect(Object.keys(data).sort()).toEqual(["completionToken", "id"]);
         // 32 random bytes.
         expect(Buffer.from(data.completionToken, "base64url")).toHaveLength(32);
-        expect(JSON.stringify(await rows())).not.toContain(
-          data.completionToken,
-        );
+        const stored = JSON.stringify(await rows());
+        expect(stored).not.toContain(data.completionToken);
+        expect(stored).not.toContain(key);
       });
 
       it.each([
@@ -285,6 +290,10 @@ const REST = {
 
         expect(both.map((r) => r.status).sort()).toEqual([200, 201]);
         expect(await rows()).toHaveLength(1);
+        // The browser can't tell which of the two tokens was stored last, so
+        // asking once more has to give one that works.
+        const { id, completionToken } = (await start(body, { key })).body.data;
+        expect((await complete(id, completionToken)).status).toBe(200);
       });
 
       it("is refused once the response is complete", async () => {

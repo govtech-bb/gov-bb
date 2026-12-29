@@ -54,7 +54,9 @@ export class SurveyResponsesController {
     name: "idempotency-key",
     description:
       "A random UUID per answer. A retry with the same key keeps the one " +
-      "response and returns a new token; the earlier token stops working.",
+      "response and returns a new token; the earlier token stops working. If " +
+      "a token is refused with 404, send the first answer again with the same " +
+      "key and use the token that returns.",
     required: true,
   })
   @ApiWrappedResponse({ status: 201, type: StartedSurveyResponseDto })
@@ -87,6 +89,10 @@ export class SurveyResponsesController {
   })
   @ApiOperation({ summary: "Send the rest of the survey's answers, once" })
   @ApiWrappedResponse({ status: 200, type: CompletedSurveyResponseDto })
+  @ApiResponseDoc({
+    status: 400,
+    description: "Malformed answers, or the survey is switched off",
+  })
   @ApiResponseDoc({ status: 404, description: "Unknown ID or wrong token" })
   @ApiResponseDoc({ status: 409, description: "Already complete" })
   @ApiResponseDoc({ status: 422, description: "An answer is missing or wrong" })

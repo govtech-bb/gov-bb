@@ -60,12 +60,13 @@ export class SurveyResponsesService {
     }
     await this.checkFirstAnswer(input.service, input.answer);
 
-    // The key is unique across every submission. Prefixed, so /submissions
-    // can't take a survey row for a repeat of an application.
-    const idempotencyKey = `survey:${input.idempotencyKey}`;
+    // The key is unique across every submission. Prefixed, so an application's
+    // key can't match a survey row by accident. Hashed like the token, because
+    // it can fetch one: nothing in the row is enough to complete it.
+    const idempotencyKey = `survey:${sha256(input.idempotencyKey!)}`;
     const completionToken = randomBytes(32).toString("base64url");
     const meta: SurveyResponseMeta = {
-      completionTokenHash: hashToken(completionToken),
+      completionTokenHash: sha256(completionToken),
       ...(input.isTest && { test: true }),
     };
 
@@ -126,7 +127,7 @@ export class SurveyResponsesService {
       !row ||
       !isValidSecretToken(
         stored?.completionTokenHash ?? "",
-        hashToken(input.completionToken),
+        sha256(input.completionToken),
       )
     ) {
       throw AppError.notFound("Survey response");
@@ -252,10 +253,10 @@ export class SurveyResponsesService {
   }
 }
 
-// A plain hash is enough: the token is 32 random bytes, so there is nothing to
-// guess from it.
-function hashToken(token: string): string {
-  return createHash("sha256").update(token).digest("hex");
+// A plain hash is enough: the key and the token are random, so there is nothing
+// to guess from it.
+function sha256(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
 }
 
 function alreadyComplete(): ConflictException {

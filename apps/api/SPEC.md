@@ -86,7 +86,7 @@ Status lookup semantics:
 | `POST` | `/survey-responses` | Save the satisfaction survey's first answer: `{ service, answer, test? }`, with an `Idempotency-Key` header that must be a UUID. `service` is a form ID, or a tool as `tool:<id>`. Returns `201` with `id` and `completionToken`. Sends no email. |
 | `POST` | `/survey-responses/:id/complete` | Send the rest: `{ completionToken, values }`. Completes the same row, once, and sends the survey's email. `404` for an unknown ID or a wrong token, `409` if already complete, `422` if an answer is missing. |
 
-A started response is an `exit-survey` row with the status `draft` (ADR 0148). The first answer can't be changed afterwards. A retry with the same `Idempotency-Key` answers `200` with the same `id` and a **new** token, and the earlier token stops working. `test: true`, or a valid `X-Smoke-Submission` token, stores `meta.test`; the smoke token also stops the email. `POST /submissions` still takes the whole survey at once.
+A started response is an `exit-survey` row with the status `draft` (ADR 0148). The first answer can't be changed afterwards. A retry with the same `Idempotency-Key` answers `200` with the same `id` and a **new** token, and the earlier token stops working; if a token is refused with `404`, send the first answer again with the same key and use the token that returns. `test: true`, or a valid `X-Smoke-Submission` token, stores `meta.test`; the smoke token, sent on `/complete`, also stops the email. `POST /submissions` still takes the whole survey at once.
 
 ### 2.5 Payments  *(tag: `Payments`)*
 
