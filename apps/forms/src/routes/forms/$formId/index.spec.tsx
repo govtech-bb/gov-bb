@@ -7,8 +7,7 @@ import type { Mock } from "vitest";
  * - RouteComponent calls Route.useLoaderData() to obtain formMeta
  * - The renderer gets the evaluated view of the live answers
  * - When getFormData returns saved data, it is merged into useForm defaultValues
- * - restoreRepeatableStepsFromStorage is called when savedFormData is present
- * - restoreRepeatableStepsFromStorage is NOT called when savedFormData is null
+ * - Restored repeat pages belong to the current application, not the cached form
  * - Visible steps follow the answers, including a date answer (#3917)
  * - Route.loader calls ensureQueryData twice and returns the FormMeta result
  * - Route.validateSearch accepts { step: "..." } and an empty object
@@ -47,7 +46,9 @@ vi.mock("@forms/lib", async () => ({
   ...(await vi.importActual<
     typeof import("../../../lib/form-builder/helpers/behavior-helper")
   >("../../../lib/form-builder/helpers/behavior-helper")),
-  restoreRepeatableStepsFromStorage: vi.fn(),
+  ...(await vi.importActual<
+    typeof import("../../../lib/form-builder/helpers/repeatable-helper")
+  >("../../../lib/form-builder/helpers/repeatable-helper")),
   contractQueryOptions: vi.fn(() => ({ queryKey: ["contract"] })),
   formMetaQueryOptions: vi.fn(() => ({ queryKey: ["form-meta"] })),
 }));
@@ -67,6 +68,7 @@ vi.mock("@forms/components", () => ({
 vi.mock("../../../lib/session-storage", () => ({
   getFormData: vi.fn(() => null),
   storeFormData: vi.fn(),
+  unmarkStepsCompleted: vi.fn(),
   clearFormState: vi.fn(),
   getSubmissionState: vi.fn(() => null),
   storeSubmissionState: vi.fn(),
@@ -99,7 +101,6 @@ vi.mock("../../../lib/analytics", () => ({
 
 import { Route } from "./index";
 import { useForm, useStore } from "@tanstack/react-form";
-import { restoreRepeatableStepsFromStorage } from "@forms/lib";
 import { FormFetchError, FormValidationError } from "@forms/form-api";
 import {
   getFormData,
@@ -119,27 +120,21 @@ const mockGetFormData = getFormData as Mock;
 const mockGetSubmissionState = getSubmissionState as Mock;
 const mockClearSubmissionState = clearSubmissionState as Mock;
 const mockStoreSubmissionState = storeSubmissionState as Mock;
-const mockRestoreRepeatableStepsFromStorage =
-  restoreRepeatableStepsFromStorage as Mock;
 
 const mockFormMeta = {
   formId: "test-form",
   formTitle: "Test Form",
   steps: [{ stepId: "step1", title: "Step 1", fields: [], behaviours: [] }],
-  // The contract's steps before the repeatable split — what the printed
-  // confirmation is built from.
-  contractSteps: [
-    { stepId: "step1", title: "Step 1", fields: [], behaviours: [] },
-  ],
   contactDetails: undefined,
   defaultValues: {},
-  repeatSettings: {},
   idempotencyKey: "key-123",
   version: "1.0.0",
 };
 
 const mockFormInstance = {
   store: {},
+  state: { values: {} },
+  deleteField: vi.fn(),
   Field: ({ children }: any) => (
     <>
       {children({
@@ -194,21 +189,10 @@ describe("RouteComponent", () => {
     );
   });
 
-  it("does NOT call restoreRepeatableStepsFromStorage when savedFormData is null", () => {
-    mockGetFormData.mockReturnValue(null);
-    render(<Route.component />);
-    expect(mockRestoreRepeatableStepsFromStorage).not.toHaveBeenCalled();
-  });
-
-  it("calls restoreRepeatableStepsFromStorage when savedFormData is present", () => {
-    const savedData = { step1_field1: "saved-value" };
-    mockGetFormData.mockReturnValue(savedData);
-    render(<Route.component />);
-    expect(mockRestoreRepeatableStepsFromStorage).toHaveBeenCalledWith(
-      savedData,
-      mockFormMeta,
-      mockFormMeta.repeatSettings,
-    );
+  it("reads saved answers once per application, not once per render", () => {
+    const { rerender } = render(<Route.component />);
+    rerender(<Route.component />);
+    expect(mockGetFormData).toHaveBeenCalledTimes(1);
   });
 
   describe("restoring saved answers", () => {
@@ -264,29 +248,13 @@ describe("RouteComponent", () => {
       expect(mockUseForm.mock.lastCall?.[0].defaultValues).toEqual(savedData);
     });
 
-    it("keeps the answers on the repeats the restore adds back", async () => {
-      // The real setup and restore, which replace formMeta.steps.
-      const real = await vi.importActual<
-        typeof import("../../../lib/form-builder/helpers/repeatable-helper")
-      >("../../../lib/form-builder/helpers/repeatable-helper");
-      const repeatSettings = {};
-      const steps = real.setupRepeatSteps(
-        [
-          {
-            ...step("step1"),
-            behaviours: [{ type: "repeatable", min: 1, max: 5 }],
-          },
-        ] as any,
-        repeatSettings,
-      );
-      vi.spyOn(Route, "useLoaderData").mockReturnValue({
-        ...mockFormMeta,
-        steps,
-        repeatSettings,
-      } as any);
-      mockRestoreRepeatableStepsFromStorage.mockImplementationOnce(
-        real.restoreRepeatableStepsFromStorage,
-      );
+    const repeatable = {
+      ...step("step1"),
+      behaviours: [{ type: "repeatable", min: 1, max: 5 }],
+    };
+    it("restores extra pages without adding them to the cached definition", () => {
+      const definition = { ...mockFormMeta, steps: [repeatable] };
+      vi.spyOn(Route, "useLoaderData").mockReturnValue(definition);
       const savedData = {
         step1_field1: "first",
         "step1~1_field1": "second",
@@ -295,6 +263,51 @@ describe("RouteComponent", () => {
       mockGetFormData.mockReturnValue(savedData);
       render(<Route.component />);
       expect(restoredValues()).toEqual(savedData);
+      expect(mockFormRendererProps.current.view.steps).toHaveLength(3);
+      expect(definition.steps).toHaveLength(1);
+    });
+
+    it("does not override the guard's latest path when the repeat count stays the same", () => {
+      vi.spyOn(Route, "useLoaderData").mockReturnValue({
+        ...mockFormMeta,
+        steps: [repeatable],
+      });
+      render(<Route.component />);
+      const { onRepeatChange } = mockFormRendererProps.current;
+      expect(onRepeatChange("step1", "no")).toBeUndefined();
+    });
+
+    it("forgets removed answers and completions before reusing page IDs", () => {
+      vi.spyOn(Route, "useLoaderData").mockReturnValue({
+        ...mockFormMeta,
+        steps: [repeatable],
+      });
+      mockGetFormData.mockReturnValue({
+        "step1~1_field1": "second",
+        "step1~2_field1": "third",
+      });
+      render(<Route.component />);
+      act(() => {
+        const next = mockFormRendererProps.current.onRepeatChange(
+          "step1",
+          "no",
+        );
+        expect(next).toHaveLength(1);
+      });
+      expect(mockFormInstance.deleteField).toHaveBeenCalledWith(
+        "step1~1_field1",
+      );
+      expect(mockFormInstance.deleteField).toHaveBeenCalledWith(
+        "step1~2_field1",
+      );
+      expect(mockFormInstance.deleteField).not.toHaveBeenCalledWith(
+        "step1_field1",
+      );
+      expect(sessionStorageMock.unmarkStepsCompleted).toHaveBeenCalledWith(
+        "test-form",
+        ["step1~1", "step1~2"],
+      );
+      expect(mockFormRendererProps.current.view.steps).toHaveLength(1);
     });
   });
 
@@ -1284,7 +1297,6 @@ describe("RouteComponent onSubmit handler", () => {
       vi.spyOn(Route, "useLoaderData").mockReturnValue({
         ...mockFormMeta,
         steps: [stepWithParish, hiddenStep],
-        contractSteps: [stepWithParish, hiddenStep],
       });
     });
 
@@ -1576,15 +1588,6 @@ describe("RouteComponent onSubmit handler", () => {
     vi.spyOn(Route, "useLoaderData").mockReturnValue({
       ...mockFormMeta,
       steps,
-      contractSteps: steps,
-      repeatSettings: {
-        jobs: {
-          orderedStepIds: ["jobs"],
-          sharedFieldIds: [],
-          minRepeats: 1,
-          maxRepeats: 3,
-        },
-      },
     });
     mockUseStore.mockImplementation((_store, selector) =>
       selector({ values: { work_employed: "yes" } }),
@@ -1749,7 +1752,6 @@ describe("RouteComponent onSubmit handler", () => {
     vi.spyOn(Route, "useLoaderData").mockReturnValue({
       ...mockFormMeta,
       steps,
-      contractSteps: steps,
     });
     const onSubmit = renderAndExtractOnSubmit();
     (postFormSubmission as Mock).mockResolvedValue({

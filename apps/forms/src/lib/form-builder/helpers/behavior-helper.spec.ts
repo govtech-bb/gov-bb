@@ -325,7 +325,7 @@ describe("visible fields", () => {
   });
 
   it("judges a repeat instance on its own answers", () => {
-    // setupRepeatSteps points an instance's conditions at the instance itself.
+    // buildRepeatPages points an instance's conditions at the instance itself.
     const instance = (stepId: string) => {
       const step = makeStep(stepId, [{ type: "repeatable", min: 1, max: 3 }]);
       step.fields = [

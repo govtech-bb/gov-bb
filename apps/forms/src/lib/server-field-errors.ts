@@ -92,7 +92,7 @@ function isRepeatableStepErrors(value: unknown): boolean {
  * does not show, so the caller tells them that the form changed (#3901).
  *
  * Give all the steps of the definition as the contract has them
- * (`FormMeta.contractSteps`), not only the visible steps: a field that a
+ * (`FormMeta.steps`), not only the visible steps: a field that a
  * condition hides is not a missing field. `_step` holds errors for the step
  * itself, so it is not a field name. A repeatable step's bundle
  * (`{ _step?, instances }`) is not examined, and its step is not looked up:

@@ -3,20 +3,15 @@
 import type {
   ClientServiceContract,
   FormMeta,
-  RepeatableStepSettings,
   ClientFormStep,
 } from "@forms/types";
 import { buildDefaultValues } from "./validation-builder";
-import { setupRepeatSteps } from "./helpers/repeatable-helper";
 import { v4 as uuidv4 } from "uuid";
 
 export const buildForm = (contract: ClientServiceContract): FormMeta => {
   markParishesFilledByAddressLookup(contract.steps);
 
-  // Configure repeatable steps with their minimum and config state
-  const repeatSettings: RepeatableStepSettings = {};
-
-  const steps = setupRepeatSteps(contract.steps, repeatSettings);
+  const steps = [...contract.steps];
 
   // Inject the check-your-answers review step, unless the contract already
   // carries one. The form builder now authors check-your-answers as a
@@ -56,10 +51,7 @@ export const buildForm = (contract: ClientServiceContract): FormMeta => {
     contactDetails: contract.contactDetails,
     closingDateTime: contract.closingDateTime,
     steps,
-    // Before setupRepeatSteps split them — what the printed confirmation reads.
-    contractSteps: contract.steps,
     defaultValues: buildDefaultValues(contract),
-    repeatSettings,
     idempotencyKey,
   };
 };

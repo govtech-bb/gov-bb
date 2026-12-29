@@ -15,14 +15,11 @@ import { shallow } from "@tanstack/react-store";
 import { isDateValidationError } from "@govtech-bb/form-validation";
 import type { Behaviour } from "@govtech-bb/form-types";
 import { useStepGuard } from "../hooks/use-step-guard";
-import { unmarkStepsCompleted } from "../lib/session-storage";
 import Review from "./review";
 import SubmissionConfirmation from "./submission-confirmation";
 import ApplicantNameDisplay from "./applicant-name-display";
 import {
   getFullFieldId,
-  addRepeatableStep,
-  removeRepeatableStep,
   getInstanceMarker,
   evaluateFormView,
   buildFieldValidationProperties,
@@ -216,7 +213,7 @@ export default function FormRenderer({
   formMeta,
   stepId,
   view,
-  repeatableStepSettingsRef,
+  onRepeatChange,
   submissionState,
   isDraft = false,
   previewToken,
@@ -323,7 +320,7 @@ export default function FormRenderer({
       stepIndex={stepIndex}
       hidePrevious={hidePrevious}
       view={view}
-      repeatableStepSettingsRef={repeatableStepSettingsRef}
+      onRepeatChange={onRepeatChange}
       submissionState={submissionState}
       isDraft={isDraft}
       previewToken={previewToken}
@@ -357,7 +354,7 @@ function ActiveStep({
   stepIndex,
   hidePrevious,
   view,
-  repeatableStepSettingsRef,
+  onRepeatChange,
   submissionState,
   isDraft = false,
   previewToken,
@@ -392,9 +389,9 @@ function ActiveStep({
     if (cached?.label === field.label) return cached.validators;
     const validators = buildFieldValidationProperties(field, (values) => {
       const latest = liveView.current;
-      return latest.values === values && latest.steps === formMeta.steps
+      return latest.values === values
         ? latest
-        : evaluateFormView(formMeta.steps, values);
+        : evaluateFormView(latest.steps, values);
     });
     validatorsById.set(field.id, { label: field.label, validators });
     return validators;
@@ -411,8 +408,6 @@ function ActiveStep({
       navigateToStep(prevStep.stepId);
     }
   };
-
-  const repeatableStepSettings = repeatableStepSettingsRef.current;
 
   // The step's form-validation-error event, from Continue and from Submit. It
   // names only the fields that failed validation on screen. A hidden field is
@@ -451,60 +446,11 @@ function ActiveStep({
       return;
     }
 
-    // Handle navigation to repeatable step.
-    const repeatableBehaviour = currentStep.behaviours?.filter(
-      (b) => b.type === "repeatable",
-    )[0];
-    const sharedFieldsBehaviour = currentStep.behaviours?.filter(
-      (b) => b.type === "sharedFields",
-    )[0];
-
-    if (repeatableBehaviour) {
-      const anotherFieldId = getFullFieldId(currentStep.stepId, "addAnother");
-
-      const anotherFieldValue = form.getFieldValue(anotherFieldId);
-      // Per-step completion events (<formId>:form-step-<word>) are not fired for
-      // repeatable add/remove transitions — out of v1 analytics scope. The next
-      // form-step-view still fires.
-      if (anotherFieldValue === "yes") {
-        const updatedSteps = addRepeatableStep({
-          currentStep,
-          repeatableBehaviour,
-          sharedFieldsBehaviour,
-          visibleSteps,
-          formMeta,
-          repeatableStepSettings,
-        });
-        completeAndContinue(currentStep.stepId, updatedSteps);
-        return;
-      } else if (anotherFieldValue === "no") {
-        const updatedSteps = removeRepeatableStep({
-          currentStep,
-          visibleSteps,
-          formMeta,
-          repeatableStepSettings: repeatableStepSettings,
-        });
-
-        // removeRepeatableStep prunes the step list but leaves the removed
-        // instances' values in the form store. storeFormData would re-persist
-        // them and restoreRepeatableStepsFromStorage would resurrect the steps
-        // on refresh — sending the user back to a "step" they declined. Purge
-        // the removed instances' field values so they stay gone. (#432)
-        const remainingStepIds = new Set(updatedSteps.map((s) => s.stepId));
-        const removedStepIds: string[] = [];
-        for (const step of visibleSteps) {
-          if (remainingStepIds.has(step.stepId)) continue;
-          removedStepIds.push(step.stepId);
-          for (const field of step.fields) {
-            form.deleteField(field.id);
-          }
-        }
-        // Their completion goes too: instance ids are reused when the
-        // applicant adds another again, and a stale record would let the
-        // return from a Change skip the new, empty instance (#2812).
-        unmarkStepsCompleted(formMeta.formId, removedStepIds);
-
-        completeAndContinue(currentStep.stepId, updatedSteps);
+    if (currentStep.behaviours?.some((b) => b.type === "repeatable")) {
+      const id = currentStep.stepId;
+      const answer = form.getFieldValue(getFullFieldId(id, "addAnother"));
+      if (answer === "yes" || answer === "no") {
+        completeAndContinue(id, onRepeatChange(id, answer));
         return;
       }
     }
