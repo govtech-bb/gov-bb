@@ -26,10 +26,10 @@ import { envValidationSchema } from "./config/env.validation";
 
 // Throttler buckets are per-process in-memory. When the API runs as multiple
 // Fargate tasks, each task owns its own counters, so the effective per-IP
-// ceiling is N× these limits. Acceptable as defense-in-depth alongside the
-// AWS WAF rate-based rule (see docs/runbooks/aws-security.md). Switch to a
-// shared store (Redis) if/when horizontal scaling makes that under-protection
-// material.
+// ceiling is N× these limits. For most routes this is the only per-IP limit:
+// the AWS WAF's rate-based rules cover a few named paths (SPEC §6.2). Switch to
+// a shared store (Redis) if/when horizontal scaling makes that
+// under-protection material.
 @Module({
   imports: [
     ConfigModule.forRoot({

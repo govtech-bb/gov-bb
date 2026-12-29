@@ -2,6 +2,7 @@ import { Controller, Get, ServiceUnavailableException } from "@nestjs/common";
 import { SkipThrottle } from "@nestjs/throttler";
 import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { DataSource } from "typeorm";
+import { ALL_THROTTLERS } from "./common/throttlers";
 
 // Cap the readiness DB check so a *hung* connection (vs. a refused one) fails
 // fast with 503 instead of hanging until the routing probe's own timeout. Kept
@@ -10,11 +11,13 @@ export const READINESS_TIMEOUT_MS = 2000;
 
 @ApiTags("Health")
 @Controller()
-@SkipThrottle()
 export class AppController {
   constructor(private readonly dataSource: DataSource) {}
 
+  // Only the liveness check skips the throttle. The readiness check runs a
+  // database query, so an unlimited public route could tie up the pool.
   @Get("health")
+  @SkipThrottle(ALL_THROTTLERS)
   @ApiOperation({
     summary: "Liveness check",
     description: "Verifies the API process is running. No dependency checks.",

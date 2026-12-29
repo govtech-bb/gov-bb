@@ -1,6 +1,7 @@
 import {
   ForbiddenException,
   InternalServerErrorException,
+  Logger,
 } from "@nestjs/common";
 import { createHmac } from "node:crypto";
 import { PaymentWebhookController } from "./payment-webhook.controller";
@@ -48,6 +49,22 @@ describe("PaymentWebhookController", () => {
       );
       expect(service.handleEzpayCallback).toHaveBeenCalledWith(body);
       expect(result).toEqual({ acknowledged: true });
+    });
+
+    it("bounds the caller's reference in the log line", async () => {
+      const warn = vi.spyOn(Logger.prototype, "warn").mockReturnValue();
+      const ctl = makeController({ EZPAY_WEBHOOK_VERIFY_SIGNATURE: "false" });
+
+      await ctl.ezpayCallback(
+        { _reference: `a\n${"x".repeat(100_000)}` } as never,
+        undefined,
+        {} as never,
+      );
+
+      const line = String(warn.mock.calls[0][0]);
+      warn.mockRestore();
+      expect(line.length).toBeLessThan(400);
+      expect(line).not.toContain("\n");
     });
 
     it("accepts when neither flag nor secret is set (default behavior)", async () => {
