@@ -678,7 +678,9 @@ jobs:
       # query against the Postgres service to prove the index is used and that
       # node-pg round-trips the parameterised `?|` (#4156). DB-gated, so the unit
       # run above (no DB_HOST) skips it and only this step runs it for real.
-      - name: Run api upload-cleanup integration spec
+      # The status lookup's look-alike matching (#3601) is a SQL expression on a
+      # unique index, so its spec runs here for the same reason.
+      - name: Run api upload-cleanup and status-lookup integration specs
         id: upload-cleanup-itest
         # Skip only when the unit tests never started (install / set-shas failed).
         if: ${{ !cancelled() && steps.test.outcome != 'skipped' }}
@@ -695,12 +697,14 @@ jobs:
           found=0
           jq -e 'index("api") != null' <<<"$affected" > /dev/null || found=$?
           if [ "$found" -eq 1 ]; then
-            echo "api is not affected; skipping the upload-cleanup integration spec."
+            echo "api is not affected; skipping the database integration specs."
             exit 0
           fi
           [ "$found" -eq 0 ] || exit "$found"
           pnpm --filter @govtech-bb/api exec vitest run \
-            src/jobs/upload-cleanup.integration.spec.ts --coverage.enabled=false
+            src/jobs/upload-cleanup.integration.spec.ts \
+            src/forms/submissions/status/submission-status.integration.spec.ts \
+            --coverage.enabled=false
 
       # The form recipes chain (#3216): api v1's spec against a built api_v2
       # that has imported this checkout's recipe files, on the Postgres

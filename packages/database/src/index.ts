@@ -52,6 +52,7 @@ import { CreateWaterAlertsTables1785917644000 } from "./migrations/1785917644000
 import { DeleteByacServiceStatusRow1796142059129 } from "./migrations/1796142059129-DeleteByacServiceStatusRow";
 import { AddUploadKeyGinIndexes1796486400000 } from "./migrations/1796486400000-AddUploadKeyGinIndexes";
 import { DropCatchmentContact1796572800000 } from "./migrations/1796572800000-DropCatchmentContact";
+import { AddCanonicalReferenceIndex1798030471000 } from "./migrations/1798030471000-AddCanonicalReferenceIndex";
 
 export const entities = [
   FormComponentEntity,
@@ -106,6 +107,7 @@ export const migrations = [
   AddCamsDeliveredAtToFormSubmissions1796400240000,
   AddUploadKeyGinIndexes1796486400000,
   DropCatchmentContact1796572800000,
+  AddCanonicalReferenceIndex1798030471000,
 ];
 
 /**
