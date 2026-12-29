@@ -20,6 +20,8 @@
 import {
   storeFormData,
   getFormData,
+  storeRepeatCounts,
+  getRepeatCounts,
   clearFormState,
   getCompletedSteps,
   markStepCompleted,
@@ -100,13 +102,15 @@ describe("storeFormData / getFormData", () => {
 // ---------------------------------------------------------------------------
 
 describe("clearFormState", () => {
-  it("removes both the stored field values and the completed steps", () => {
+  it("removes stored field values, repeat counts and completed steps", () => {
     storeFormData(FORM_ID, { step1_name: "Alice" });
+    storeRepeatCounts(FORM_ID, { training: 2 });
     markStepCompleted(FORM_ID, "step1");
 
     clearFormState(FORM_ID);
 
     expect(getFormData(FORM_ID)).toBeNull();
+    expect(getRepeatCounts(FORM_ID)).toEqual({});
     expect(getCompletedSteps(FORM_ID)).toEqual([]);
   });
 

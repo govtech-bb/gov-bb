@@ -68,6 +68,8 @@ vi.mock("@forms/components", () => ({
 vi.mock("../../../lib/session-storage", () => ({
   getFormData: vi.fn(() => null),
   storeFormData: vi.fn(),
+  getRepeatCounts: vi.fn(() => ({})),
+  storeRepeatCounts: vi.fn(),
   unmarkStepsCompleted: vi.fn(),
   clearFormState: vi.fn(),
   getSubmissionState: vi.fn(() => null),

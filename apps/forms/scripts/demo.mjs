@@ -141,7 +141,7 @@ function launch(res, scenario) {
   res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><title>Opening the demo</title>
     <p>Opening the demo…</p><script>
     for (const id of ["showcase", "showcase-no-reference"]) {
-      for (const prefix of ["formData_", "completedSteps_", "submissionState_", "formStart_"]) sessionStorage.removeItem(prefix + id);
+      for (const prefix of ["formData_", "repeatCounts_", "completedSteps_", "submissionState_", "formStart_"]) sessionStorage.removeItem(prefix + id);
     }
     if (${!reset}) {
       sessionStorage.setItem("formData_${formId}", ${JSON.stringify(JSON.stringify(answers))});
