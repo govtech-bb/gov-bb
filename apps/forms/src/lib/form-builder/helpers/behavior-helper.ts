@@ -30,7 +30,7 @@ const toConditionSteps = (steps: ClientFormStep[]): ConditionStep[] =>
     })),
   }));
 
-/** One condition walk for a snapshot of the live steps and answers (ADR 0141). */
+/** One condition walk for a snapshot of the live steps and answers (ADRs 0067 and 0141). */
 export function evaluateFormView(
   steps: ClientFormStep[],
   values: Record<string, unknown>,
