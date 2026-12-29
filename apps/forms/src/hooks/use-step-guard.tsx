@@ -1,4 +1,5 @@
-import { useEffect, useCallback } from "react";
+import { useEffect, useCallback, useRef } from "react";
+import { shallow } from "@tanstack/react-store";
 import { useNavigate } from "@tanstack/react-router";
 import type { ClientFormStep, UseStepGuardProps } from "@forms/types";
 import {
@@ -125,8 +126,13 @@ export function useStepGuard({
     [formId, activeSteps, returnToReview, isStepValid, navigateToStepId],
   );
 
-  // ─── Guard effect: enforce access rules on every relevant change ─────────
+  // Filtering hidden steps can produce a new array on every keystroke. Only
+  // recheck access when the requested page or the path to it changes.
+  const checkedPath = useRef<string[]>([]);
   useEffect(() => {
+    const path = [formId, currentStepId, ...activeSteps.map((s) => s.stepId)];
+    if (shallow(checkedPath.current, path)) return;
+    checkedPath.current = path;
     if (activeSteps.length === 0) return;
 
     // Terminal step: completed-step records are cleared on a successful

@@ -52,6 +52,23 @@ describe("useStepGuard", () => {
   });
 
   describe("guard effect", () => {
+    it("does not repeat a redirect when an edit leaves the same steps visible", () => {
+      const { rerender } = renderHook(
+        (activeSteps) =>
+          useStepGuard({
+            formId: FORM_ID,
+            activeSteps,
+            currentStepId: "step-3",
+          }),
+        { initialProps: [steps[0], steps[2]] },
+      );
+      rerender([steps[0], steps[2]]);
+      expect(mockNavigate).toHaveBeenCalledTimes(1);
+
+      rerender([steps[1], steps[2]]);
+      expect(mockNavigate).toHaveBeenCalledTimes(2);
+    });
+
     it("navigates when currentStepId is not in activeSteps (rule 2)", () => {
       renderHook(() =>
         useStepGuard({

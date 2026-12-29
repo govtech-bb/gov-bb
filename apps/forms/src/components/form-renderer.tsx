@@ -212,45 +212,36 @@ function buildFieldGroups(fields: ClientPrimitive[]): FieldGroup[] {
  */
 function insetEntriesFromGroups(
   groups: FieldGroup[],
-  resolveValidators: (field: ClientPrimitive) => FieldValidationProperties,
+  fieldProps: (field: ClientPrimitive) => InsetFieldEntry,
 ): InsetFieldEntry[] {
   return groups.flatMap((group) => {
     if (group.type === "option-conditional") {
       return [
         {
-          field: group.field,
-          validationProperties: resolveValidators(group.field),
+          ...fieldProps(group.field),
           insetFieldsByOption: insetFieldsByOptionFromGroups(
             group.conditionalsByOption,
-            resolveValidators,
+            fieldProps,
           ),
         },
       ];
     }
     if (group.type === "show-hide") {
-      return [group.toggle, ...group.controlled].map((field) => ({
-        field,
-        validationProperties: resolveValidators(field),
-      }));
+      return [group.toggle, ...group.controlled].map(fieldProps);
     }
-    return [
-      {
-        field: group.field,
-        validationProperties: resolveValidators(group.field),
-      },
-    ];
+    return [fieldProps(group.field)];
   });
 }
 
 /** The option → inset entries map a host field is rendered with. */
 function insetFieldsByOptionFromGroups(
   conditionalsByOption: Map<string, FieldGroup[]>,
-  resolveValidators: (field: ClientPrimitive) => FieldValidationProperties,
+  fieldProps: (field: ClientPrimitive) => InsetFieldEntry,
 ): Map<string, InsetFieldEntry[]> {
   return new Map(
     [...conditionalsByOption.entries()].map(([optVal, groups]) => [
       optVal,
-      insetEntriesFromGroups(groups, resolveValidators),
+      insetEntriesFromGroups(groups, fieldProps),
     ]),
   );
 }
@@ -410,10 +401,7 @@ function ActiveStep({
   completeAndContinue,
 }: ActiveStepProps) {
   const { visibleSteps } = view;
-  const currentFields = React.useMemo(
-    () => currentStep.fields.map(view.displayField),
-    [currentStep, view],
-  );
+  const currentFields = currentStep.fields;
 
   // #801: distinguish repeat instances beyond the first. undefined for base
   // steps / first instances (renders exactly as before).
@@ -445,6 +433,13 @@ function ActiveStep({
     });
     validatorsById.set(field.id, { label: field.label, validators });
     return validators;
+  };
+
+  // Only visibility and wording depend on answers. Keep the layout tied to
+  // the original fields, including nested reveals, across keystrokes.
+  const fieldProps = (definition: ClientPrimitive) => {
+    const field = view.displayField(definition);
+    return { field, validationProperties: resolveValidators(field) };
   };
 
   const handlePrevious = () => {
@@ -783,8 +778,7 @@ function ActiveStep({
                 <FieldRenderer
                   key={group.toggle.id}
                   form={form}
-                  field={group.toggle}
-                  validationProperties={resolveValidators(group.toggle)}
+                  {...fieldProps(group.toggle)}
                   formId={formMeta.formId}
                   previewToken={previewToken}
                   draftToken={draftToken}
@@ -793,8 +787,7 @@ function ActiveStep({
                     <FieldRenderer
                       key={field.id}
                       form={form}
-                      field={field}
-                      validationProperties={resolveValidators(field)}
+                      {...fieldProps(field)}
                       formId={formMeta.formId}
                       previewToken={previewToken}
                       draftToken={draftToken}
@@ -811,15 +804,14 @@ function ActiveStep({
               // the reveal nests as deep as the conditions do.
               const insetFieldsByOption = insetFieldsByOptionFromGroups(
                 group.conditionalsByOption,
-                resolveValidators,
+                fieldProps,
               );
 
               return (
                 <FieldRenderer
                   key={group.field.id}
                   form={form}
-                  field={group.field}
-                  validationProperties={resolveValidators(group.field)}
+                  {...fieldProps(group.field)}
                   insetFieldsByOption={insetFieldsByOption}
                   formId={formMeta.formId}
                   previewToken={previewToken}
@@ -831,8 +823,7 @@ function ActiveStep({
               <FieldRenderer
                 key={group.field.id}
                 form={form}
-                field={group.field}
-                validationProperties={resolveValidators(group.field)}
+                {...fieldProps(group.field)}
                 formId={formMeta.formId}
                 previewToken={previewToken}
               />
