@@ -1249,42 +1249,36 @@ describe("FieldRenderer", () => {
     });
   });
 
+  function detailsFor(option: string) {
+    return (value: string) =>
+      value === option ? <input aria-label="Details" /> : undefined;
+  }
+
   // -------------------------------------------------------------------------
   // Checkbox with inset fields — the reveal sits directly under the ticked
   // option, the same conditional-reveal pattern radios use.
   // -------------------------------------------------------------------------
-  describe("checkbox with insetFieldsByOption", () => {
+  describe("checkbox with conditional fields", () => {
     const multiOptions = [
       { value: "a", label: "Option A" },
       { value: "b", label: "Option B" },
     ];
 
-    function insetEntriesFor(value: string) {
-      const insetField = primitive("text", {
-        id: "step-1.inset-field",
-        fieldId: "inset-field",
-        name: "inset-field",
-        label: "Inset field label",
-        htmlType: "text",
-      });
-      return new Map([
-        [value, [{ field: insetField, validationProperties: noValidation }]],
-      ]);
-    }
+    const renderInset = detailsFor("a");
 
     it("shows the inset fields under a ticked option", () => {
       mockState = { value: ["a"], meta: { isValid: true, errors: [] } };
 
       const { container } = renderField(
         primitive("checkbox", { options: multiOptions }),
-        { insetFieldsByOption: insetEntriesFor("a") },
+        { renderInset },
       );
 
       const inset = container.querySelector(
         ".govbb-checkbox-item__conditional",
       );
       expect(inset).toBeTruthy();
-      expect(inset?.querySelector("input")).toBeTruthy();
+      expect(inset).toContainElement(screen.getByLabelText("Details"));
       expect(
         screen.getByRole("checkbox", { name: "Option A" }),
       ).toHaveAttribute("aria-controls", inset?.id);
@@ -1303,7 +1297,7 @@ describe("FieldRenderer", () => {
 
       const { container } = renderField(
         primitive("checkbox", { options: multiOptions }),
-        { insetFieldsByOption: insetEntriesFor("a") },
+        { renderInset },
       );
 
       expect(
@@ -1565,126 +1559,58 @@ describe("FieldRenderer", () => {
   // -------------------------------------------------------------------------
   // Radio with inset fields
   // -------------------------------------------------------------------------
-  describe("radio with insetFieldsByOption", () => {
-    it("shows inset fields when the option matching the selection has inset entries", () => {
-      mockState = { value: "yes", meta: { isValid: true, errors: [] } };
+  describe("radio with conditional fields", () => {
+    const options = [
+      { value: "yes", label: "Yes" },
+      { value: "no", label: "No" },
+    ];
+    const renderInset = detailsFor("yes");
 
-      const insetField = primitive("text", {
-        id: "step-1.inset-field",
-        fieldId: "inset-field",
-        name: "inset-field",
-        label: "Inset field label",
-        htmlType: "text",
+    it("shows the matching option's content inside the reveal", () => {
+      mockState.value = "yes";
+      const { container } = renderField(primitive("radio", { options }), {
+        renderInset,
       });
-
-      const insetFieldsByOption = new Map([
-        ["yes", [{ field: insetField, validationProperties: noValidation }]],
-      ]);
-
-      const { container } = renderField(
-        primitive("radio", {
-          options: [
-            { value: "yes", label: "Yes" },
-            { value: "no", label: "No" },
-          ],
-        }),
-        { insetFieldsByOption },
-      );
-
       expect(
         container.querySelector(".govbb-radio-item__conditional"),
-      ).toBeTruthy();
+      ).toContainElement(screen.getByLabelText("Details"));
     });
 
-    it("does not show inset fields when a different option is selected", () => {
-      mockState = { value: "no", meta: { isValid: true, errors: [] } };
-
-      const insetField = primitive("text", {
-        id: "step-1.inset-field",
-        fieldId: "inset-field",
-        name: "inset-field",
-        label: "Inset field label",
-        htmlType: "text",
+    it("omits the reveal for a different option", () => {
+      mockState.value = "no";
+      const { container } = renderField(primitive("radio", { options }), {
+        renderInset,
       });
-
-      const insetFieldsByOption = new Map([
-        ["yes", [{ field: insetField, validationProperties: noValidation }]],
-      ]);
-
-      const { container } = renderField(
-        primitive("radio", {
-          options: [
-            { value: "yes", label: "Yes" },
-            { value: "no", label: "No" },
-          ],
-        }),
-        { insetFieldsByOption },
-      );
-
       expect(
         container.querySelector(".govbb-radio-item__conditional"),
       ).toBeNull();
     });
 
-    it("renders a revealed radio's OWN inset fields nested inside it", () => {
-      mockState = { value: "yes", meta: { isValid: true, errors: [] } };
-
-      const deepField = primitive("text", {
-        id: "step-1.deep-field",
-        fieldId: "deep-field",
-        name: "deep-field",
-        label: "Deep field label",
-      });
+    it("nests a revealed radio's own content inside its reveal", () => {
+      mockState.value = "yes";
       const nestedRadio = primitive("radio", {
         id: "step-1.nested-radio",
         fieldId: "nested-radio",
         name: "nested-radio",
         label: "Nested radio label",
-        options: [
-          { value: "yes", label: "Yes" },
-          { value: "no", label: "No" },
-        ],
+        options,
       });
-
-      const insetFieldsByOption = new Map([
-        [
-          "yes",
-          [
-            {
-              field: nestedRadio,
-              validationProperties: noValidation,
-              insetFieldsByOption: new Map([
-                [
-                  "yes",
-                  [{ field: deepField, validationProperties: noValidation }],
-                ],
-              ]),
-            },
-          ],
-        ],
-      ]);
-
-      const { container } = renderField(
-        primitive("radio", {
-          options: [
-            { value: "yes", label: "Yes" },
-            { value: "no", label: "No" },
-          ],
-        }),
-        { insetFieldsByOption },
-      );
-
-      // The deep field sits inside the NESTED radio's reveal, which itself
-      // sits inside the outer radio's reveal — two levels, not one flat list.
-      const outerReveal = container.querySelector(
-        ".govbb-radio-item__conditional",
-      );
-      expect(outerReveal).toBeTruthy();
-      const innerReveal = outerReveal!.querySelector(
-        ".govbb-radio-item__conditional",
-      );
-      expect(innerReveal).toBeTruthy();
-      expect(innerReveal!.querySelector("#step-1\\.deep-field")).toBeTruthy();
+      const { container } = renderField(primitive("radio", { options }), {
+        renderInset: (value) =>
+          value === "yes" ? (
+            <FieldRenderer
+              form={mockForm}
+              field={nestedRadio}
+              validationProperties={noValidation}
+              renderInset={renderInset}
+            />
+          ) : undefined,
+      });
+      expect(
+        container.querySelector(
+          ".govbb-radio-item__conditional .govbb-radio-item__conditional",
+        ),
+      ).toContainElement(screen.getByLabelText("Details"));
     });
   });
 
@@ -1693,37 +1619,26 @@ describe("FieldRenderer", () => {
   // radio, but the inset renders below the whole control since a <select>
   // has no per-option DOM position.
   // -------------------------------------------------------------------------
-  describe("select with insetFieldsByOption", () => {
+  describe("select with conditional fields", () => {
     const selectOptions = [
       { value: "yes", label: "Yes" },
       { value: "no", label: "No" },
     ];
 
-    function insetEntriesFor(value: string) {
-      const insetField = primitive("text", {
-        id: "step-1.inset-field",
-        fieldId: "inset-field",
-        name: "inset-field",
-        label: "Inset field label",
-        htmlType: "text",
-      });
-      return new Map([
-        [value, [{ field: insetField, validationProperties: noValidation }]],
-      ]);
-    }
+    const renderInset = detailsFor("yes");
 
-    it("shows inset fields when the selected value has inset entries", () => {
+    it("shows the matching option's content below the select", () => {
       mockState = { value: "yes", meta: { isValid: true, errors: [] } };
 
       const { container } = renderField(
         primitive("select", { options: selectOptions }),
-        { insetFieldsByOption: insetEntriesFor("yes") },
+        { renderInset },
       );
 
       const inset = container.querySelector(".govbb-select__conditional");
       expect(inset).toBeTruthy();
       // The inset field itself renders inside the conditional wrapper.
-      expect(inset?.querySelector("input")).toBeTruthy();
+      expect(inset).toContainElement(screen.getByLabelText("Details"));
     });
 
     it("does not show inset fields when a different value is selected", () => {
@@ -1731,7 +1646,7 @@ describe("FieldRenderer", () => {
 
       const { container } = renderField(
         primitive("select", { options: selectOptions }),
-        { insetFieldsByOption: insetEntriesFor("yes") },
+        { renderInset },
       );
 
       expect(container.querySelector(".govbb-select__conditional")).toBeNull();
@@ -1742,7 +1657,7 @@ describe("FieldRenderer", () => {
 
       const { container } = renderField(
         primitive("select", { options: selectOptions }),
-        { insetFieldsByOption: insetEntriesFor("yes") },
+        { renderInset },
       );
 
       expect(container.querySelector(".govbb-select__conditional")).toBeNull();

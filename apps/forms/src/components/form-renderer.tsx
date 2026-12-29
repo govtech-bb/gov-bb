@@ -5,7 +5,6 @@ import type {
   FieldValidationProperties,
   FormRendererProps,
 } from "@forms/types";
-import type { InsetFieldEntry } from "./field-renderer";
 import FieldRenderer from "./field-renderer";
 import React from "react";
 import ReactMarkdown from "react-markdown";
@@ -66,8 +65,8 @@ const EXIT_SURVEY_FIRST_STEP = "difficulty-rating";
 type PlainFieldGroup = { type: "plain"; field: ClientPrimitive };
 type ShowHideFieldGroup = {
   type: "show-hide";
-  toggle: ClientPrimitive;
-  controlled: ClientPrimitive[];
+  field: ClientPrimitive;
+  controlled: PlainFieldGroup[];
 };
 /**
  * A radio, single-value select or checkbox field that has one or more sibling
@@ -132,7 +131,10 @@ function revealedOptionValue(behaviour: Behaviour): string | null {
  * - option-conditional: a radio/select whose options have inset reveal fields.
  * - plain: everything else.
  */
-function buildFieldGroups(fields: ClientPrimitive[]): FieldGroup[] {
+function buildFieldGroups(
+  fields: ClientPrimitive[],
+  insideOption = false,
+): FieldGroup[] {
   const groups: FieldGroup[] = [];
   const controlledIds = new Set<string>();
 
@@ -148,8 +150,14 @@ function buildFieldGroups(fields: ClientPrimitive[]): FieldGroup[] {
             b.targetFieldId === field.fieldId,
         ),
       );
-      controlled.forEach((f) => controlledIds.add(f.id));
-      groups.push({ type: "show-hide", toggle: field, controlled });
+      const children = controlled.map((child): PlainFieldGroup => {
+        controlledIds.add(child.id);
+        return { type: "plain", field: child };
+      });
+      // Only page-level disclosures wrap their fields. Within an option the
+      // toggle and its follow-ups share the option's existing inset.
+      if (insideOption) groups.push({ type: "plain", field }, ...children);
+      else groups.push({ type: "show-hide", field, controlled: children });
     } else if (supportsOptionConditionals(field)) {
       // Collect sibling fields that are revealed by a specific option value
       // on this radio/select/checkbox (see `revealedOptionValue`).
@@ -188,7 +196,7 @@ function buildFieldGroups(fields: ClientPrimitive[]): FieldGroup[] {
           conditionalsByOption: new Map(
             [...conditionalsByOption.entries()].map(([optVal, revealed]) => [
               optVal,
-              buildFieldGroups(revealed),
+              buildFieldGroups(revealed, true),
             ]),
           ),
         });
@@ -201,49 +209,6 @@ function buildFieldGroups(fields: ClientPrimitive[]): FieldGroup[] {
   }
 
   return groups;
-}
-
-/**
- * Flatten grouped reveals into the entries a radio/select/checkbox renders
- * under one option. An option-conditional group keeps its own reveal map, so
- * the nesting carries as deep as the conditions go. A show-hide group inside a
- * reveal keeps its pre-existing flat rendering — its bordered wrapper is a
- * page-level affordance.
- */
-function insetEntriesFromGroups(
-  groups: FieldGroup[],
-  fieldProps: (field: ClientPrimitive) => InsetFieldEntry,
-): InsetFieldEntry[] {
-  return groups.flatMap((group) => {
-    if (group.type === "option-conditional") {
-      return [
-        {
-          ...fieldProps(group.field),
-          insetFieldsByOption: insetFieldsByOptionFromGroups(
-            group.conditionalsByOption,
-            fieldProps,
-          ),
-        },
-      ];
-    }
-    if (group.type === "show-hide") {
-      return [group.toggle, ...group.controlled].map(fieldProps);
-    }
-    return [fieldProps(group.field)];
-  });
-}
-
-/** The option → inset entries map a host field is rendered with. */
-function insetFieldsByOptionFromGroups(
-  conditionalsByOption: Map<string, FieldGroup[]>,
-  fieldProps: (field: ClientPrimitive) => InsetFieldEntry,
-): Map<string, InsetFieldEntry[]> {
-  return new Map(
-    [...conditionalsByOption.entries()].map(([optVal, groups]) => [
-      optVal,
-      insetEntriesFromGroups(groups, fieldProps),
-    ]),
-  );
 }
 
 export default function FormRenderer({
@@ -433,13 +398,6 @@ function ActiveStep({
     });
     validatorsById.set(field.id, { label: field.label, validators });
     return validators;
-  };
-
-  // Only visibility and wording depend on answers. Keep the layout tied to
-  // the original fields, including nested reveals, across keystrokes.
-  const fieldProps = (definition: ClientPrimitive) => {
-    const field = view.displayField(definition);
-    return { field, validationProperties: resolveValidators(field) };
   };
 
   const handlePrevious = () => {
@@ -634,6 +592,29 @@ function ActiveStep({
     [currentFields],
   );
 
+  function renderGroup(group: FieldGroup): React.ReactNode {
+    const field = view.displayField(group.field);
+    const renderInset =
+      group.type === "option-conditional"
+        ? (value: string) =>
+            group.conditionalsByOption.get(value)?.map(renderGroup)
+        : undefined;
+    return (
+      <FieldRenderer
+        key={field.id}
+        form={form}
+        field={field}
+        validationProperties={resolveValidators(field)}
+        renderInset={renderInset}
+        formId={formMeta.formId}
+        previewToken={previewToken}
+        draftToken={draftToken}
+      >
+        {group.type === "show-hide" && group.controlled.map(renderGroup)}
+      </FieldRenderer>
+    );
+  }
+
   const resolvedStepTitle = view.title(currentStep);
 
   // A content-only step carries `markdownContent` and no fields (e.g. an intro
@@ -772,63 +753,7 @@ function ActiveStep({
             />
           )}
 
-          {fieldGroups.map((group) => {
-            if (group.type === "show-hide") {
-              return (
-                <FieldRenderer
-                  key={group.toggle.id}
-                  form={form}
-                  {...fieldProps(group.toggle)}
-                  formId={formMeta.formId}
-                  previewToken={previewToken}
-                  draftToken={draftToken}
-                >
-                  {group.controlled.map((field) => (
-                    <FieldRenderer
-                      key={field.id}
-                      form={form}
-                      {...fieldProps(field)}
-                      formId={formMeta.formId}
-                      previewToken={previewToken}
-                      draftToken={draftToken}
-                    />
-                  ))}
-                </FieldRenderer>
-              );
-            }
-
-            if (group.type === "option-conditional") {
-              // Build a map of option value → inset entries so the
-              // radio/select FieldRenderer can render inset fields per option.
-              // An entry that is itself an option host carries its own map, so
-              // the reveal nests as deep as the conditions do.
-              const insetFieldsByOption = insetFieldsByOptionFromGroups(
-                group.conditionalsByOption,
-                fieldProps,
-              );
-
-              return (
-                <FieldRenderer
-                  key={group.field.id}
-                  form={form}
-                  {...fieldProps(group.field)}
-                  insetFieldsByOption={insetFieldsByOption}
-                  formId={formMeta.formId}
-                  previewToken={previewToken}
-                />
-              );
-            }
-
-            return (
-              <FieldRenderer
-                key={group.field.id}
-                form={form}
-                {...fieldProps(group.field)}
-                formId={formMeta.formId}
-                previewToken={previewToken}
-              />
-            );
-          })}
+          {fieldGroups.map(renderGroup)}
 
           {currentStep.stepId !== "submission-confirmation" && (
             <ButtonGroup>
