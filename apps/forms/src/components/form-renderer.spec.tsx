@@ -53,6 +53,7 @@ vi.mock("./field-renderer", () => ({
     validationProperties?: { onDynamic?: (input: any) => unknown };
     children?: ReactNode;
     formVersion?: string;
+    draftToken?: string;
     renderInset?: (value: string) => ReactNode;
   }) => {
     renderedValidators.set(props.field.id, props.validationProperties ?? {});
@@ -63,6 +64,7 @@ vi.mock("./field-renderer", () => ({
         data-label={props.field.label}
         data-hint={props.field.hint}
         data-form-version={props.formVersion}
+        data-draft={props.draftToken}
       >
         {/* Exercise each branch here. FieldRenderer tests cover selection. */}
         {props.renderInset &&
@@ -964,6 +966,56 @@ describe("FormRenderer", () => {
     );
     const renderers = screen.getAllByTestId("field-renderer");
     expect(renderers).toHaveLength(2);
+  });
+
+  it("passes the draft token to both page-level and option-revealed uploads", () => {
+    const upload = {
+      ...makePlainField("files_main", "main", "files"),
+      htmlType: "file",
+      multiple: false,
+    };
+    const step = makeStep("files", [
+      upload,
+      {
+        ...makePlainField("files_more", "more", "files"),
+        htmlType: "radio",
+        options: [
+          { value: "yes", label: "Yes" },
+          { value: "no", label: "No" },
+        ],
+      },
+      {
+        ...upload,
+        id: "files_extra",
+        fieldId: "extra",
+        behaviours: [
+          {
+            type: "fieldConditionalOn",
+            targetFieldId: "more",
+            operator: "equal",
+            value: "yes",
+          },
+        ],
+      },
+    ]);
+    const { container } = render(
+      <FormRendererPage
+        form={mockForm}
+        formMeta={makeMeta() as FormRendererProps["formMeta"]}
+        stepId="files"
+        view={evaluateFormView([step], { files_more: "yes" })}
+        repeatableStepSettingsRef={mockRepeatableStepSettingsRef}
+        draftToken="draft-1"
+      />,
+    );
+    expect(
+      container.querySelector('[data-field-id="files_main"]'),
+    ).toHaveAttribute("data-draft", "draft-1");
+    expect(
+      screen
+        .getByTestId("files_more-yes")
+        .querySelector('[data-field-id="files_extra"]'),
+    ).toHaveAttribute("data-draft", "draft-1");
   });
 
   // A repeat-instance field (step~N_*, #432) exists only after "Add another"
