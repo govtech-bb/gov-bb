@@ -19,7 +19,7 @@ async function renderBody(
   md: string,
   opts: { formId?: string; forms?: Set<string>; hideStartLink?: boolean } = {},
 ): Promise<string> {
-  const { hast } = await processMarkdown(md)
+  const { hast } = await processMarkdown(md, { html: 'legacy' })
   bakeStartLinkFormId(hast, opts.formId)
   return renderToStaticMarkup(
     <MarkdownBody

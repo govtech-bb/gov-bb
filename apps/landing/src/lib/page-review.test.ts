@@ -134,13 +134,22 @@ describe('compareBodies (#4334)', () => {
   })
 
   it('shows the number a legacy contact holds, so a changed number is seen', async () => {
-    const contact = (number: string) =>
-      `<contacts>\n<contact label="DEM Emergency Line" number="${number}" tel="tel:+1${number.replaceAll('-', '')}" emergency></contact>\n</contacts>`
+    const contact = async (number: string) => {
+      const compiled = await processMarkdown(
+        `<contacts>\n<contact label="DEM Emergency Line" number="${number}" tel="tel:+1${number.replaceAll('-', '')}" emergency></contact>\n</contacts>`,
+        { html: 'legacy' },
+      )
+      return compiled.hast
+    }
     expect(
-      await compare(contact('246-438-7575'), contact('246-438-7576')),
+      compareBodies(
+        await contact('246-438-7575'),
+        await contact('246-438-7576'),
+      ),
     ).toEqual({
       blocks: [
         {
+          index: 0,
           before:
             'DEM Emergency Line 246-438-7575 (tel:+12464387575) (emergency number)',
           after:
@@ -242,8 +251,17 @@ describe('reviewOf (#4334)', () => {
     ])
   })
 
+  it('shows HTML in the live body as text, as the page does (#3609)', async () => {
+    const live = 'Bring <strong>ID</strong>.'
+    const review = await reviewOf(
+      await page(change({ field: 'body_markdown', live, proposed: 'Text.' })),
+      noLiveRead,
+    )
+    expect(review.blocks).toEqual([{ index: 0, before: live, after: 'Text.' }])
+  })
+
   it("doesn't flag a Start link when only its text around it changes", async () => {
-    const body = '<a data-start-link>Start now</a>'
+    const body = ':::action{target="form"}\nStart now\n:::'
     const changed = await page(
       change({
         field: 'body_markdown',

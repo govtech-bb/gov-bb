@@ -69,21 +69,16 @@ export function renderLegacyPagePreview(
   context = pageConversion(definition),
   prefix?: string,
 ): ReactNode {
-  return renderLegacyMarkdownNodes(
-    nodes,
-    (node, key) => {
-      const handler = definition.pageHandlers.find((item) => item.accepts(node));
-      const render = handler?.render;
+  return renderLegacyMarkdownNodes(nodes, (node, key) => {
+    const handler = definition.pageHandlers.find((item) => item.accepts(node));
+    const render = handler?.render;
 
-      if (!render) return undefined;
+    if (!render) return undefined;
 
-      const renderKey =
-        prefix === undefined ? key : node === nodes[0] ? prefix : `${prefix}-${key}`;
+    const renderKey = prefix === undefined ? key : node === nodes[0] ? prefix : `${prefix}-${key}`;
 
-      return () => render(node, context, renderKey);
-    },
-    { html: "legacy" },
-  );
+    return () => render(node, context, renderKey);
+  });
 }
 
 export function phrasing(nodes: MarkdownNode[]): PhrasingContent[] {

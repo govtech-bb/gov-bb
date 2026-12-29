@@ -241,7 +241,11 @@ describe('api_v2 render parity', () => {
         }
         expect(html).not.toBe(staticHtml)
       } else {
-        expect(html).toBe(staticHtml)
+        // Only the static compiler runs rehype-raw, which moves line breaks
+        // from between table rows to just before the table wrapper.
+        expect(html).toBe(
+          staticHtml.replace(/\n{2,}(?=<div[^>]*><table\b)/g, '\n'),
+        )
       }
       for (const field of FIELDS) {
         const differs = known.find((entry) => entry.field === field)

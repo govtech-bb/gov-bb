@@ -4,7 +4,7 @@
 
 ## Local prose template
 
-`src/templates/prose-page.tsx` assembles the public-page layout from `@govtech-bb/react`: official banner, header, breadcrumbs, title, introduction, publication date, notices, feedback and footer. It uses `@govtech-bb/frontend` for styles, fonts and branding. `govbbmarkd` supplies the Markdown renderer, retained legacy blocks and form-link transformations shared with landing.
+`src/templates/prose-page.tsx` assembles the public-page layout from `@govtech-bb/react`: official banner, header, breadcrumbs, title, introduction, publication date, notices, feedback and footer. It uses `@govtech-bb/frontend` for styles, fonts and branding. `govbbmarkd` supplies the Markdown renderer and form-link transformations shared with landing.
 
 Vite builds this as ordinary editor code. There is no landing build dependency, standalone renderer bundle, generated asset directory, runtime module URL or `VITE_SITE_PREVIEW_URL` setting. Branding comes from the design-system package. Authored images retain their URLs; legacy `/images/...` references resolve against the public site.
 
@@ -22,7 +22,7 @@ Save/Publish, conflicts, pending-save snapshots and departure protection remain 
 
 ## Content safety and limitations
 
-`prose-page-content.ts` validates display metadata and rejects executable or embedded HTML before rendering legacy Markdown. The shared compiler validates content URLs. Preview intercepts navigation and submission; local fragment links may only target elements inside the preview.
+As on landing's api_v2 pages, raw HTML shows as text (#3609). `prose-page-content.ts` validates display metadata and still rejects executable or embedded elements in the compiled page. The shared compiler validates content URLs. Preview intercepts navigation and submission; local fragment links may only target elements inside the preview.
 
 Publication dates come from the server snapshot and are absent when unknown. The header links to About Barbados when api_v2's public `GET /categories`, the list landing reads, includes it; until that answer arrives, or when it can't be read, the link is left out. It is the public's view: the editor holds no preview token. A landing still on static markdown (before its cutover, or rolled back) decides from that markdown instead, so the two can differ there. The editor has no live form-availability query, so unknown form destinations remain hidden. Editing shows the original working content. Preview navigation, feedback and application actions do not perform real actions.
 

@@ -196,7 +196,7 @@ Loaders simplify your data fetching logic dramatically. Check out more informati
 
 ## CMS page preview
 
-Editor v2 builds its own prose-page template with `@govtech-bb/react`, `@govtech-bb/frontend` and `govbbmarkd`. Landing serves no renderer bundle to the editor. Both applications use the shared Markdown renderer, including retained legacy blocks and form-link transformations. The older builder preview transport is unchanged. See [the editor preview guide](../editor_v2/docs/SITE-PREVIEW.md).
+Editor v2 builds its own prose-page template with `@govtech-bb/react`, `@govtech-bb/frontend` and `govbbmarkd`. Landing serves no renderer bundle to the editor. Both applications use the shared Markdown renderer and form-link transformations. Editor v2 previews and api_v2 pages show raw HTML as text. The static build and its older form-builder preview still use the legacy HTML sanitiser. See [the editor preview guide](../editor_v2/docs/SITE-PREVIEW.md).
 
 ## Analytics (Umami and journey events)
 

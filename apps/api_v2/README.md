@@ -954,7 +954,7 @@ Staging's deploy runs it once the repository variable `FORM_RECIPES_IMPORT_STAGI
 
 ## Checking for raw HTML in page bodies (#4312)
 
-Landing will escape raw HTML in page bodies (#3609), so the tags would show as text. Before that switch, each environment's database must hold none. This command lists what is left. It only reads: the pages are fixed by re-saving them in the editor (ADR 0129; #4313 has the steps). It is compiled into the image beside `import-estate.js`:
+Landing escapes raw HTML in page bodies (#3609), so the tags show as text. Before that version of landing reaches an environment, its database must hold none. This command lists what is left. It only reads: the pages are fixed by re-saving them in the editor (ADR 0129; #4313 has the steps). It is compiled into the image beside `import-estate.js`:
 
 ```sh
 node dist/src/check-legacy-html.js [--json]
