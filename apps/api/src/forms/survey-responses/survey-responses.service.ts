@@ -16,9 +16,10 @@ import { FormSubmissionRepository } from "../submissions/form-submission.reposit
 import { smokeAllowedProcessors } from "../submissions/processors/webhook-mapping";
 import { generateReferenceCode } from "../submissions/reference-code";
 import { SubmissionPipelineService } from "../submissions/submission-pipeline.service";
-import type {
-  SubmissionCreatedEvent,
-  SubmissionValues,
+import {
+  SURVEY_KEY_PREFIX,
+  type SubmissionCreatedEvent,
+  type SubmissionValues,
 } from "../submissions/submissions.types";
 
 // Where the survey recipe keeps the first answer and what it is about, which is
@@ -62,10 +63,10 @@ export class SurveyResponsesService {
     }
     await this.checkFirstAnswer(input.service, input.answer);
 
-    // The key is unique across every submission. Prefixed, so an application's
-    // key can't match a survey row by accident. Hashed like the token, because
+    // The key is unique across every submission. Prefixed, so /submissions can
+    // refuse it and never return a survey row. Hashed like the token, because
     // it can fetch one: nothing in the row is enough to complete it.
-    const idempotencyKey = `survey:${sha256(input.idempotencyKey!)}`;
+    const idempotencyKey = `${SURVEY_KEY_PREFIX}${sha256(input.idempotencyKey!)}`;
     const completionToken = randomBytes(32).toString("base64url");
     const meta: SurveyResponseMeta = {
       completionTokenHash: sha256(completionToken),

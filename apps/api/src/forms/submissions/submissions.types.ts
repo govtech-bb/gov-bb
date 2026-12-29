@@ -17,6 +17,12 @@ export interface RepeatableStepErrors {
 export type StepErrorBundle = FieldErrorMap | RepeatableStepErrors;
 export type ValidationErrorBundle = Record<string, StepErrorBundle>;
 
+/**
+ * Starts the stored idempotency key of a survey response (ADR 0148).
+ * `/submissions` refuses such a key: a replay returns the whole row.
+ */
+export const SURVEY_KEY_PREFIX = "survey:";
+
 export function isRepeatableStepErrors(
   v: StepErrorBundle,
 ): v is RepeatableStepErrors {

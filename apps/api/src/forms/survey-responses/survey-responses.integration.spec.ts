@@ -231,6 +231,20 @@ const REST = {
         expect(stored).not.toContain(key);
       });
 
+      it("can't be read back through /submissions with its stored key", async () => {
+        await started();
+        const [row] = await rows();
+
+        const res = await request(app.getHttpServer())
+          .post("/submissions")
+          .set("Idempotency-Key", row.idempotencyKey)
+          .send({ formId: "exit-survey", values: {} });
+
+        expect(res.status).toBe(400);
+        expect(res.body).not.toHaveProperty("data");
+        expect(await rows()).toEqual([row]);
+      });
+
       it.each([
         ["an unknown service", { service: "not-a-form" }],
         ["an unknown tool", { service: "tool:not-a-tool" }],

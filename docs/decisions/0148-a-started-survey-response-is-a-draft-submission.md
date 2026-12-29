@@ -41,7 +41,7 @@ once.**
    | Status lookup | A row with no `submitted_at` answers `not_found` |
    | Payments | Find a row by its payment, and a survey has none |
    | Upload clean-up | Looks for upload keys, and a survey has none |
-   | `/submissions` replay | Finds a row by idempotency key, and a survey's is `survey:` and a hash, so it can't match by accident. Someone holding the key could still read that one row back |
+   | `/submissions` replay | Finds a row by idempotency key. A started survey's begins with `survey:`, and `/submissions` refuses those |
 
 3. **Started responses are kept.** Most people answer only the first
    question, so these rows are the figure. The 7-day clean-up is for

@@ -59,7 +59,7 @@ Drafts have a **7-day inactivity TTL**. A daily cron job (`@Cron(EVERY_DAY_AT_MI
 
 Submission semantics:
 
-- **Idempotency.** The `Idempotency-Key` header is mandatory and stored uniquely. A retry with the same key returns the original submission (`200`) or `202` if it is still being processed.
+- **Idempotency.** The `Idempotency-Key` header is mandatory and stored uniquely. A key starting with `survey:` is refused with `400`: those belong to survey responses (ADR 0148). A retry with the same key returns the original submission (`200`) or `202` if it is still being processed.
 - **Optimistic concurrency.** The insert is protected by a `SELECT … FOR UPDATE` transaction so two in-flight retries cannot create duplicate rows.
 - **Validation.** The submission pipeline runs in this order:
   1. **Shape expansion** — `expandSubmission` walks the contract and the payload to produce instance lists for repeatable steps, surfacing shape errors (e.g. instance count > step `max`).
