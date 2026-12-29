@@ -208,6 +208,7 @@ The counters are per-process and in-memory, so with N tasks a client can get up 
 - OpenTelemetry SDK boots in `tracing.ts` (must be imported first in `main.ts`).
 - Filesystem and DNS auto-instrumentations are disabled to reduce noise.
 - A `TracingInterceptor` decorates every request span; the exception filter records errors on the active span.
+- An application reference in a URL is replaced with `:reference` in the exception filter's log line and in every exported span (`RedactingTraceExporter`), because the reference is all it takes to look an application up (#3594). Load balancer and WAF logs are outside the API and still record the path.
 - Metrics flush every 30 s over OTLP HTTP.
 
 ### 6.4 Configuration & env validation
