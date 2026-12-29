@@ -36,6 +36,7 @@ import { sql } from "drizzle-orm";
 import { GRANTABLE_ROLES } from "./modules/permissions";
 import type { CollectionSchema, RecordData } from "./modules/collection";
 import {
+  REVISION_KINDS,
   REVISION_STATUSES,
   VISIBILITIES,
   type Frontmatter,
@@ -475,6 +476,7 @@ export const pageRevisions = pgTable(
     status: text("status", { enum: REVISION_STATUSES })
       .notNull()
       .default("draft"),
+    kind: text("kind", { enum: REVISION_KINDS }).notNull().default("edit"),
     fields: jsonb("fields").$type<PageFields>().notNull(),
     // The live page's version this revision was last saved over.
     liveUpdatedAt: timestamp("live_updated_at", {
@@ -506,11 +508,26 @@ export const pageRevisions = pgTable(
       "page_revisions_status_check",
       sql`${table.status} in ('draft', 'submitted', 'rejected', 'published', 'discarded')`,
     ),
+    check(
+      "page_revisions_kind_check",
+      sql`${table.kind} in ('edit', 'visibility', 'removal')`,
+    ),
     uniqueIndex("page_revisions_open_page_id_key")
       .on(table.pageId)
       .where(sql`status in ('draft', 'submitted')`),
   ],
 );
+
+/**
+ * What the markdown said at the last `import-pages`: every page in it, and
+ * its visibility. The next import compares against this, so it asks an
+ * approver only for what a merged PR changed (#4570). Goes with the import
+ * (#4556).
+ */
+export const markdownPages = pgTable("markdown_pages", {
+  url: text("url").primaryKey(),
+  visibility: pageVisibility("visibility").notNull(),
+});
 
 /**
  * Facts many pages repeat, kept once (#3183). `schema` is the field list a

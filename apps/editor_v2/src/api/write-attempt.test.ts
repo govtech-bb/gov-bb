@@ -563,6 +563,7 @@ test("a submission's answer advances only its submitted baseline", async () => {
   api.submitRevision.mockResolvedValue({
     id: "revision",
     page_id: page.id,
+    kind: "edit",
     fields: { ...fields.value, parent_id: null },
     version: 3,
     status: "submitted",
@@ -591,6 +592,7 @@ test("a submission keeps the review link's token on the page", async () => {
   api.submitRevision.mockResolvedValue({
     id: "revision",
     page_id: page.id,
+    kind: "edit",
     fields: { ...fields.value, parent_id: null },
     version: 3,
     status: "submitted",
@@ -973,6 +975,7 @@ test.each([
 const reviewed: ApiRevision = {
   id: "revision",
   page_id: page.id,
+  kind: "edit",
   version: 7,
   status: "submitted",
   fields: {

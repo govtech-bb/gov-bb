@@ -19,6 +19,7 @@ import {
   type PageId,
 } from "./modules/page";
 import { ok } from "./modules/result";
+import { importPages } from "./page-import";
 import { PageEditing } from "./services/page-editing";
 import {
   categories,
@@ -28,7 +29,7 @@ import {
   searchChunks,
 } from "./schema";
 import { seed } from "./seed";
-import { ESTATE } from "./seed-data";
+import { ESTATE, type SeedPage } from "./seed-data";
 
 import {
   aPage,
@@ -2064,6 +2065,7 @@ describe("the review queue (#3202)", () => {
     expect(listed).toEqual([
       {
         id: expect.any(String),
+        kind: "edit",
         page_id: first.id,
         title: "Severance pay",
         url: first.url,
@@ -2106,5 +2108,189 @@ describe("the review queue (#3202)", () => {
 
   it("needs a status to list", async () => {
     expect((await as(TEST_EDITOR, { url: "/revisions" })).statusCode).toBe(400);
+  });
+});
+
+describe("a request from the deploy import (#4570)", () => {
+  const TAX = "/money/pay-tax";
+  const markdown = (url: string, over: Partial<SeedPage> = {}): SeedPage => ({
+    url,
+    category: "money",
+    parent: null,
+    title: "Pay tax",
+    description: null,
+    visibility: "public",
+    form_id: null,
+    content_slug: "pay-tax",
+    published_at: null,
+    body_markdown: "How to pay.",
+    frontmatter: {},
+    ...over,
+  });
+  const MONEY = {
+    slug: "money",
+    title: "Money",
+    description: null,
+    parent: null,
+    position: 0,
+  };
+  const imported = (...pages: SeedPage[]) =>
+    importPages(db, {
+      dryRun: false,
+      estate: { categories: [MONEY], pages },
+    });
+  const at = async (url: string) =>
+    (await db.select().from(contentPages).where(eq(contentPages.url, url)))[0];
+  /** The page, imported once as `before` and then from a PR that left `after`. */
+  const requested = async (before: SeedPage[], after: SeedPage[]) => {
+    await imported(...before);
+    await imported(...after);
+    return (await at(TAX)) ?? expect.unreachable();
+  };
+  const history = (pageId: string) =>
+    db
+      .select({ action: changeEvents.action, actor: changeEvents.actor })
+      .from(changeEvents)
+      .where(eq(changeEvents.entityId, pageId))
+      .orderBy(changeEvents.versionNo);
+
+  it("hides the page once approved, keeping content updated since", async () => {
+    const page = await requested(
+      [markdown(TAX)],
+      [markdown(TAX, { visibility: "preview" })],
+    );
+    await imported(markdown(TAX, { visibility: "preview", title: "New" }));
+
+    const queue = await as(APPROVER, { url: "/revisions?status=submitted" });
+    expect(queue.json().revisions).toMatchObject([
+      { page_id: page.id, kind: "visibility", title: "New", url: TAX },
+    ]);
+    const view = await as(APPROVER, { url: `/pages/${page.id}/revision` });
+    expect(view.json().changes).toEqual([
+      { field: "visibility", live: "public", proposed: "preview" },
+    ]);
+
+    const response = await review(APPROVER, page.id, "publish");
+    expect(response.statusCode).toBe(200);
+    expect(await at(TAX)).toMatchObject({
+      visibility: "preview",
+      title: "New",
+    });
+    expect((await history(page.id)).slice(-3)).toEqual([
+      { action: "updated", actor: "system" },
+      { action: "approved", actor: APPROVER.id },
+      { action: "unpublished", actor: APPROVER.id },
+    ]);
+  });
+
+  it("deletes the page once its removal is approved", async () => {
+    const page = await requested([markdown(TAX)], []);
+    const response = await review(APPROVER, page.id, "publish");
+    expect(response.statusCode).toBe(204);
+    expect(await at(TAX)).toBeUndefined();
+    expect((await history(page.id)).slice(-2)).toEqual([
+      { action: "approved", actor: APPROVER.id },
+      { action: "deleted", actor: APPROVER.id },
+    ]);
+  });
+
+  it("refuses to remove a page that still has sub-pages, and keeps the request", async () => {
+    const page = await requested(
+      [markdown(TAX), markdown(`${TAX}/start`, { parent: TAX })],
+      [],
+    );
+    const response = await review(APPROVER, page.id, "publish");
+    expect(response.statusCode).toBe(422);
+    expect(response.json().errors).toHaveLength(1);
+    expect(await at(TAX)).toBeDefined();
+    expect((await revisions()).map(({ status }) => status)).toEqual([
+      "submitted",
+      "submitted",
+    ]);
+
+    const start = (await at(`${TAX}/start`)) ?? expect.unreachable();
+    expect((await review(APPROVER, start.id, "publish")).statusCode).toBe(204);
+    expect((await review(APPROVER, page.id, "publish")).statusCode).toBe(204);
+  });
+
+  it("keeps the page when it is rejected, and nobody can submit it again", async () => {
+    const page = await requested([markdown(TAX)], []);
+    expect((await review(TEST_EDITOR, page.id, "publish")).statusCode).toBe(
+      403,
+    );
+    expect((await review(APPROVER, page.id, "reject")).statusCode).toBe(200);
+    expect((await review(TEST_EDITOR, page.id, "submit")).statusCode).toBe(404);
+    expect(await at(TAX)).toBeDefined();
+
+    const opened = await as(TEST_EDITOR, { url: `/pages/${page.id}` });
+    expect(opened.json().pending_revision).toBeNull();
+    const saved = await save(
+      TEST_EDITOR,
+      { ...opened.json() },
+      { url: TAX, title: "Edited after the rejection" },
+    );
+    expect(saved.statusCode).toBe(200);
+    expect((await revisions()).map(({ kind }) => kind)).toEqual([
+      "removal",
+      "edit",
+    ]);
+  });
+
+  it("refuses an edit to a public page while it waits, rather than replace it", async () => {
+    const page = await requested([markdown(TAX)], []);
+    const opened = (await as(TEST_EDITOR, { url: `/pages/${page.id}` })).json();
+    expect(opened.pending_revision).toBeNull();
+    const response = await save(TEST_EDITOR, opened, {
+      url: TAX,
+      title: "Edited",
+    });
+    expect(response.statusCode).toBe(422);
+    expect(response.json().errors[0].message).toContain("remove this page");
+    expect(await revisions()).toMatchObject([
+      { kind: "removal", status: "submitted" },
+    ]);
+  });
+
+  it("is closed when an approver sets the visibility in the editor first", async () => {
+    const page = await requested(
+      [markdown(TAX)],
+      [markdown(TAX, { visibility: "preview" })],
+    );
+    const version = (await currentVersion(page.id))!;
+    const hidden = await save(
+      TEST_EMPLOYEE,
+      { id: page.id, version, category_id: page.categoryId },
+      { url: TAX, visibility: "draft" },
+    );
+    expect(hidden.statusCode).toBe(200);
+    expect(await revisions()).toMatchObject([
+      { kind: "visibility", status: "discarded" },
+    ]);
+  });
+
+  it("can't make public what the approver wrote", async () => {
+    const page = await requested(
+      [markdown(TAX, { visibility: "preview" })],
+      [markdown(TAX)],
+    );
+    const opened = (
+      await as(TEST_EMPLOYEE, { url: `/pages/${page.id}` })
+    ).json();
+    const edit = await save(TEST_EMPLOYEE, opened, {
+      url: TAX,
+      visibility: "preview",
+      title: "Mine",
+    });
+    expect(edit.statusCode).toBe(200);
+
+    expect((await review(TEST_EMPLOYEE, page.id, "publish")).statusCode).toBe(
+      403,
+    );
+    expect((await at(TAX))!.visibility).toBe("preview");
+    expect((await review(APPROVER, page.id, "publish")).statusCode).toBe(200);
+    expect(await at(TAX)).toMatchObject({
+      visibility: "public",
+      title: "Mine",
+    });
   });
 });

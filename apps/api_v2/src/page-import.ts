@@ -8,12 +8,25 @@
  * even one an editor changed, and the page's pending change goes with it.
  * Two things are left alone and reported: the visibility of a page already
  * here, because the estate's import applied `service_status` to it (ADR
- * 0110), and what only this database has. Nothing is deleted.
+ * 0110), and what only this database has. Where a merged PR changed a
+ * page's visibility or removed the page since the last import, that is
+ * submitted for an approver to decide (#4570). Nothing is deleted.
  */
 
 import { isDeepStrictEqual } from "node:util";
-import { and, eq, inArray, sql, TransactionRollbackError } from "drizzle-orm";
-import { PostgresPages, writeSearchChunks } from "./adapters/postgres-pages";
+import {
+  and,
+  eq,
+  inArray,
+  ne,
+  sql,
+  TransactionRollbackError,
+} from "drizzle-orm";
+import {
+  PostgresPages,
+  toDocument,
+  writeSearchChunks,
+} from "./adapters/postgres-pages";
 import { CONTENT_LOCK_KEY } from "./adapters/postgres-transaction";
 import {
   byString,
@@ -23,13 +36,22 @@ import {
 } from "./content-copy";
 import type { Database } from "./db";
 import {
+  fieldsOf,
   OPEN_REVISION_STATUSES,
   type PageId,
   type Visibility,
 } from "./modules/page";
 import { chunkMarkdown } from "./modules/search-text";
-import { categories, contentPages, pageRevisions } from "./schema";
+import {
+  categories,
+  contentPages,
+  markdownPages,
+  pageRevisions,
+} from "./schema";
 import { ESTATE, ESTATE_SOURCE, type SeedEstate } from "./seed-data";
+
+/** The user every change no employee made is recorded against. */
+const SYSTEM = "system";
 
 /** What an import wrote, or would have written on a dry run. */
 export type PageImportReport = {
@@ -45,12 +67,16 @@ export type PageImportReport = {
    * an edit that was replaced, or a page they deleted or moved away.
    */
   edited_here: string[];
-  /** The updated pages whose draft, submitted or rejected change was removed. */
+  /** Pages whose draft, submitted or rejected change was removed, by an update or a request. */
   pending_changes_removed: string[];
   /** Pages whose visibility here is not the markdown's. */
   visibility_kept: { url: string; here: Visibility; markdown: Visibility }[];
   /** What the markdown does not have: made here, or since moved or removed. */
   only_here: { pages: string[]; categories: string[] };
+  /** Page urls whose visibility change or removal now waits for an approver. */
+  submitted_for_review: { visibility: string[]; removals: string[] };
+  /** Pages whose earlier request was withdrawn: the markdown changed again. */
+  requests_withdrawn: string[];
 };
 
 /** In one transaction, so a failure leaves the database as it was. */
@@ -67,6 +93,8 @@ export async function importPages(
     pending_changes_removed: [],
     visibility_kept: [],
     only_here: { pages: [], categories: [] },
+    submitted_for_review: { visibility: [], removals: [] },
+    requests_withdrawn: [],
   };
   try {
     await db.transaction(async (tx) => {
@@ -76,6 +104,7 @@ export async function importPages(
       );
       await importCategories(tx, estate, report);
       await importEstatePages(tx, estate, report);
+      await requestReviews(tx, estate, report);
       if (dryRun) tx.rollback();
     });
   } catch (error) {
@@ -228,24 +257,114 @@ async function importEstatePages(
     }
     // A change made over the old text must not be published over the new. A
     // rejected one goes too: the editor shows it again without the draft.
-    const removed = await tx
-      .delete(pageRevisions)
-      .where(
-        and(
-          eq(pageRevisions.pageId, id),
-          inArray(pageRevisions.status, [
-            ...OPEN_REVISION_STATUSES,
-            "rejected",
-          ]),
-        ),
-      )
-      .returning({ id: pageRevisions.id });
-    if (removed.length > 0) report.pending_changes_removed.push(page.url);
+    await removePendingEdits(tx, id, page.url, report);
     if (lastChangedByPerson.has(page.url)) report.edited_here.push(page.url);
     report.pages.updated.push(page.url);
   }
   const wanted = new Set<string>(estate.pages.map((p) => p.url));
   report.only_here.pages = [...stored.keys()].filter((url) => !wanted.has(url));
+}
+
+/** Takes away a page's draft, submitted or rejected edit, not an import's request. */
+async function removePendingEdits(
+  tx: Database,
+  id: PageId,
+  url: string,
+  report: PageImportReport,
+): Promise<void> {
+  const removed = await tx
+    .delete(pageRevisions)
+    .where(
+      and(
+        eq(pageRevisions.pageId, id),
+        eq(pageRevisions.kind, "edit"),
+        inArray(pageRevisions.status, [...OPEN_REVISION_STATUSES, "rejected"]),
+      ),
+    )
+    .returning({ id: pageRevisions.id });
+  if (removed.length > 0) report.pending_changes_removed.push(url);
+}
+
+/**
+ * Submits what an approver decides: a page's visibility, or its removal,
+ * where the markdown changed it since the last import. That is compared with
+ * what the last import recorded, so a difference older than the first one is
+ * left alone, a page made here is never asked to go, and a request someone
+ * rejected is not made again. A request the markdown no longer asks for is
+ * withdrawn.
+ */
+async function requestReviews(
+  tx: Database,
+  estate: SeedEstate,
+  report: PageImportReport,
+): Promise<void> {
+  const before = new Map(
+    (await tx.select().from(markdownPages)).map((p) => [p.url, p.visibility]),
+  );
+  const now = new Map(estate.pages.map((p) => [p.url, p.visibility]));
+  const requests = new Map(
+    (
+      await tx
+        .select()
+        .from(pageRevisions)
+        .where(
+          and(
+            ne(pageRevisions.kind, "edit"),
+            inArray(pageRevisions.status, OPEN_REVISION_STATUSES),
+          ),
+        )
+    ).map((request) => [request.pageId, request]),
+  );
+  const pages = new PostgresPages(tx);
+  const mark = async (id: string, status: "submitted" | "discarded") => {
+    const marked = await pages.markRevision(id, {
+      status,
+      by: SYSTEM,
+      at: new Date(),
+    });
+    if (!marked.ok) throw marked.error;
+  };
+
+  const stored = await tx.select().from(contentPages).orderBy(contentPages.url);
+  for (const row of stored) {
+    const { url } = row;
+    const visibility = now.get(url);
+    const kind = visibility === undefined ? "removal" : "visibility";
+    const request = requests.get(row.id);
+    const asked =
+      request?.kind === kind &&
+      (kind === "removal" || request.fields.visibility === visibility);
+    // What the markdown says differs from the page here, and it changed.
+    const differs = visibility !== row.visibility;
+    const changed = before.has(url) && before.get(url) !== visibility;
+
+    if (request && !(asked && differs)) {
+      await mark(request.id, "discarded");
+      report.requests_withdrawn.push(url);
+    }
+    if (!differs || !changed || asked) continue;
+    await removePendingEdits(tx, row.id, url, report);
+    const live = toDocument(row);
+    const written = await pages.writeRevision(row.id, {
+      kind,
+      fields: { ...fieldsOf(live), visibility: visibility ?? live.visibility },
+      liveUpdatedAt: row.updatedAt,
+      updatedAt: new Date(),
+      createdBy: SYSTEM,
+      contributors: [SYSTEM],
+    });
+    if (!written.ok) throw written.error;
+    await mark(written.value.id, "submitted");
+    report.submitted_for_review[
+      kind === "removal" ? "removals" : "visibility"
+    ].push(url);
+  }
+
+  await tx.delete(markdownPages);
+  if (now.size > 0)
+    await tx
+      .insert(markdownPages)
+      .values([...now].map(([url, visibility]) => ({ url, visibility })));
 }
 
 /**

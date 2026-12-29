@@ -50,6 +50,7 @@ const LEGACY_MIGRATIONS = [
 const UNAUDITED = new Set([
   "change_event_counters",
   "change_events",
+  "markdown_pages",
   "schema_migrations",
   "search_chunks",
   "user_roles",
@@ -142,6 +143,7 @@ describe("migrate", () => {
       "content_pages",
       "data_collections",
       "forms",
+      "markdown_pages",
       "page_redirects",
       "page_revisions",
       "schema_migrations",

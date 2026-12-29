@@ -140,6 +140,15 @@ export const REVISION_STATUSES = [
 /** The statuses of a page's one open revision. */
 export const OPEN_REVISION_STATUSES = ["draft", "submitted"] as const;
 
+/**
+ * What a revision asks for. An `edit` is a change someone made to a public
+ * page. `visibility` and `removal` are requests from `import-pages`, for a
+ * page a merged PR hid, showed or took out of the markdown (ADR 0129,
+ * #4570). A request can wait on a page of any visibility, and approving one
+ * changes nothing else about the page.
+ */
+export const REVISION_KINDS = ["edit", "visibility", "removal"] as const;
+
 /** Parses where a pending revision stands. */
 export const RevisionStatus = z.enum(REVISION_STATUSES);
 
@@ -151,6 +160,13 @@ export const PendingRevision = z.object({
   id: z.guid(),
   page_id: PageId,
   status: RevisionStatus,
+  kind: z
+    .enum(REVISION_KINDS)
+    .describe(
+      "What it asks for: an `edit` to a public page, or a request from the " +
+        "deploy import to change only the page's `visibility`, or for its " +
+        "`removal`: publishing that deletes the page.",
+    ),
   fields: PageFields.describe("The page as the change would make it."),
   live_updated_at: z.iso
     .datetime()
@@ -238,6 +254,7 @@ export type RevisionView = z.infer<typeof RevisionView>;
 export const ReviewQueueEntry = z.object({
   id: z.guid(),
   page_id: PageId,
+  kind: PendingRevision.shape.kind,
   title: z.string().describe("The page's title as the change would make it."),
   url: z.string().describe("The page's url as the change would make it."),
   submitted_by: z.string().describe("The user id of whoever submitted it."),
@@ -408,7 +425,8 @@ export function revisionOf(
 /**
  * What the editor works on: the live page, or its current revision laid over
  * it. A published revision is the live page, and a discarded one is gone, so
- * neither is laid over.
+ * neither is laid over. Nor is an import's request: it is not an edit to
+ * carry on with.
  */
 export function workingCopy(
   live: PageDocument,
@@ -416,6 +434,7 @@ export function workingCopy(
 ): Omit<EditorPage, "last_edited_by" | "version"> {
   if (
     revision === null ||
+    revision.kind !== "edit" ||
     revision.status === "published" ||
     revision.status === "discarded"
   )
@@ -442,6 +461,21 @@ export function fieldsOf(page: PageDocument): PageFields {
     body_markdown: page.body_markdown,
     frontmatter: page.frontmatter,
   };
+}
+
+/**
+ * The page as publishing the revision would make it. An import's request
+ * changes at most the visibility, of the page as it stands now: its content
+ * may have been updated since the request was made.
+ */
+export function proposedFields(
+  live: PageDocument,
+  { kind, fields }: Pick<PendingRevision, "kind" | "fields">,
+): PageFields {
+  if (kind === "edit") return fields;
+  return kind === "visibility"
+    ? { ...fieldsOf(live), visibility: fields.visibility }
+    : fieldsOf(live);
 }
 
 /** The fields a revision changes against the live page, in field order. */
