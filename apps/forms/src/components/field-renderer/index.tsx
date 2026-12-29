@@ -6,7 +6,6 @@ import type {
   UploadedFile,
 } from "@forms/types";
 import FileUpload from "../file-upload";
-import type { InsetFieldEntry } from "./render-context";
 import { buildFieldRenderContext } from "./render-context";
 import { renderDateField } from "./date-field";
 import { renderTextField } from "./text-field";
@@ -20,13 +19,11 @@ import { AddressLookupField } from "./address-lookup-field";
 import { OpeningHoursField } from "./opening-hours-field";
 import { renderContentElement } from "./content-field";
 
-export type { InsetFieldEntry };
-
 export default function FieldRenderer({
   form,
   field,
   validationProperties,
-  insetFieldsByOption,
+  renderInset,
   formId,
   previewToken,
   draftToken,
@@ -39,8 +36,8 @@ export default function FieldRenderer({
   form: any;
   field: ClientPrimitive;
   validationProperties: FieldValidationProperties;
-  /** Option-value → inset fields that reveal when that option is selected. */
-  insetFieldsByOption?: Map<string, InsetFieldEntry[]>;
+  /** Render nested fields only for the selected option. */
+  renderInset?: (value: string) => ReactNode;
   /** Form ID, forwarded to FileUpload for analytics + presigned uploads. */
   formId?: string;
   /** `?preview=` token, forwarded to FileUpload so non-public published file
@@ -69,10 +66,7 @@ export default function FieldRenderer({
           form,
           f,
           fieldArray,
-          insetFieldsByOption,
-          formId,
-          previewToken,
-          draftToken,
+          renderInset,
         });
 
         // A `ui.hidden` field carries a value (e.g. geocoded coordinates set by
