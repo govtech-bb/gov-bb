@@ -48,12 +48,25 @@ export function getFormData(formId: string) {
   return data ? JSON.parse(data) : null;
 }
 
-// Clear a form's persisted progress (field values + completed steps).
+export function storeRepeatCounts(
+  formId: string,
+  counts: Record<string, number>,
+) {
+  sessionStorage.setItem(`repeatCounts_${formId}`, JSON.stringify(counts));
+}
+
+export function getRepeatCounts(formId: string): Record<string, number> {
+  const counts = sessionStorage.getItem(`repeatCounts_${formId}`);
+  return counts ? JSON.parse(counts) : {};
+}
+
+// Clear a form's persisted progress (field values, repeat counts and completed steps).
 // Note: this deliberately does NOT touch the persisted submissionState — it is
 // called on submit success, and the committed outcome must survive so a refresh
 // on the confirmation step can still render it. See clearSubmissionState.
 export function clearFormState(formId: string) {
   sessionStorage.removeItem(`formData_${formId}`);
+  sessionStorage.removeItem(`repeatCounts_${formId}`);
   sessionStorage.removeItem(`completedSteps_${formId}`);
 }
 

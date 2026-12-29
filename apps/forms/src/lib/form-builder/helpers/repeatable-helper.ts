@@ -45,10 +45,11 @@ function entryId(base: string, index: number, shared: boolean) {
   return suffix === 0 ? base : getRepeatStepId(base, suffix);
 }
 
-/** Restore only consecutive entries from the existing step~N_field draft keys. */
+/** Restore consecutive entries, including drafts saved before counts were stored. */
 export function restoreRepeatCounts(
   definitions: ClientFormStep[],
   values: Record<string, unknown>,
+  openedCounts: Record<string, number> = {},
 ): Record<string, number> {
   const saved = new Set(
     Object.keys(values).map((id) => splitCompositeId(id).stepId),
@@ -62,6 +63,9 @@ export function restoreRepeatCounts(
     let count = min;
     while (count < max && saved.has(entryId(step.stepId, count, shared)))
       count++;
+    // Only the last page opened by Continue can still have no draft keys.
+    // A saved Yes alone may just be an edit to an already completed entry.
+    if (count < max && openedCounts[step.stepId] === count + 1) count++;
     counts[step.stepId] = count;
   }
   return counts;
