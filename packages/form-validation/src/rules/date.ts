@@ -53,12 +53,15 @@ export const futureOrTodayRunner: RuleRunner = (value, config) => {
   return d >= today() ? null : msg;
 };
 
-function resolveDateRef(
+/** Only an absent reference skips a comparison; an invalid literal must fail. */
+export function resolveDateRef(
   config: Parameters<RuleRunner>[1],
   allValues: Parameters<RuleRunner>[2],
+  stepValues?: Record<string, unknown>,
 ): unknown {
-  const resolved = resolveReference(config, allValues);
-  return resolved === MISSING ? config.value : resolved;
+  return config.referenceFieldId === undefined
+    ? config.value
+    : resolveReference(config, allValues, stepValues);
 }
 
 // Add `months` calendar months to a UTC date, clamping the day to the target
@@ -88,69 +91,33 @@ const parseRef = (
     : ref;
 };
 
-export const afterRunner: RuleRunner = (value, config, allValues) => {
-  const target = resolveDateRef(config, allValues);
-  if (
-    resolveReference(config, allValues) === MISSING &&
-    config.referenceFieldId !== undefined
-  )
-    return null;
-  const msg =
-    config.error ??
-    `Date must be after ${config.referenceFieldId ?? config.value}`;
-  const d = parseDate(value);
-  const ref = parseRef(target, config);
-  if (!d || !ref) return msg;
-  return d > ref ? null : msg;
-};
+function dateComparisonRunner(
+  relation: string,
+  matches: (date: Date, ref: Date) => boolean,
+): RuleRunner {
+  return (value, config, allValues) => {
+    const target = resolveDateRef(config, allValues);
+    if (target === MISSING) return null;
+    const date = parseDate(value);
+    const ref = parseRef(target, config);
+    if (date && ref && matches(date, ref)) return null;
+    return (
+      config.error ??
+      `Date must be ${relation} ${config.referenceFieldId ?? config.value}`
+    );
+  };
+}
 
-export const beforeRunner: RuleRunner = (value, config, allValues) => {
-  if (
-    resolveReference(config, allValues) === MISSING &&
-    config.referenceFieldId !== undefined
-  )
-    return null;
-  const target = resolveDateRef(config, allValues);
-  const msg =
-    config.error ??
-    `Date must be before ${config.referenceFieldId ?? config.value}`;
-  const d = parseDate(value);
-  const ref = parseRef(target, config);
-  if (!d || !ref) return msg;
-  return d < ref ? null : msg;
-};
-
-export const onOrAfterRunner: RuleRunner = (value, config, allValues) => {
-  if (
-    resolveReference(config, allValues) === MISSING &&
-    config.referenceFieldId !== undefined
-  )
-    return null;
-  const target = resolveDateRef(config, allValues);
-  const msg =
-    config.error ??
-    `Date must be on or after ${config.referenceFieldId ?? config.value}`;
-  const d = parseDate(value);
-  const ref = parseRef(target, config);
-  if (!d || !ref) return msg;
-  return d >= ref ? null : msg;
-};
-
-export const onOrBeforeRunner: RuleRunner = (value, config, allValues) => {
-  if (
-    resolveReference(config, allValues) === MISSING &&
-    config.referenceFieldId !== undefined
-  )
-    return null;
-  const target = resolveDateRef(config, allValues);
-  const msg =
-    config.error ??
-    `Date must be on or before ${config.referenceFieldId ?? config.value}`;
-  const d = parseDate(value);
-  const ref = parseRef(target, config);
-  if (!d || !ref) return msg;
-  return d <= ref ? null : msg;
-};
+export const afterRunner = dateComparisonRunner("after", (d, ref) => d > ref);
+export const beforeRunner = dateComparisonRunner("before", (d, ref) => d < ref);
+export const onOrAfterRunner = dateComparisonRunner(
+  "on or after",
+  (d, ref) => d >= ref,
+);
+export const onOrBeforeRunner = dateComparisonRunner(
+  "on or before",
+  (d, ref) => d <= ref,
+);
 
 // Extract a 4-digit year from either a date value (date fields) or a bare year
 // (number fields store a plain number or numeric string). Returns null when the
