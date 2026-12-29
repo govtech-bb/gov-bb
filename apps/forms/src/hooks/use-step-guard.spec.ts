@@ -330,6 +330,45 @@ describe("useStepGuard", () => {
       expect(lastSearch()).toEqual(expect.objectContaining({ step: "step-3" }));
     });
 
+    it("checks the latest answers when an edit makes a later field required during Continue", () => {
+      markComplete(FORM_ID, "step-1", "step-2", "step-3");
+      const { result, rerender } = renderHook(
+        (needsDetails: boolean) =>
+          useStepGuard({
+            formId: FORM_ID,
+            activeSteps: formSteps,
+            currentStepId: "step-1",
+            returnToReview: true,
+            isStepValid: (s) => s.stepId !== "step-2" || !needsDetails,
+          }),
+        { initialProps: false },
+      );
+
+      // Continue holds this callback while it awaits field validation.
+      const finishContinue = result.current.completeAndContinue;
+      rerender(true);
+      act(() => finishContinue("step-1"));
+      expect(lastSearch()).toMatchObject({ step: "step-2" });
+    });
+
+    it("stops at a step revealed while Continue was waiting for validation", () => {
+      markComplete(FORM_ID, "step-1", "step-3");
+      const { result, rerender } = renderHook(
+        (activeSteps) =>
+          useStepGuard({
+            formId: FORM_ID,
+            activeSteps,
+            currentStepId: "step-1",
+            returnToReview: true,
+          }),
+        { initialProps: formSteps.filter((s) => s.stepId !== "step-2") },
+      );
+      const finishContinue = result.current.completeAndContinue;
+      rerender(formSteps);
+      act(() => finishContinue("step-1"));
+      expect(lastSearch()).toMatchObject({ step: "step-2" });
+    });
+
     it("judges the stepsOverride list (repeatable add another)", () => {
       markComplete(FORM_ID, "step-1", "step-2", "step-3", "check-your-answers");
       const result = renderReturning();
