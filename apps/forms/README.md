@@ -30,6 +30,12 @@ A date asks for day, month and year by default. To ask for less, set
 This submits `{ "month": "09", "year": "2024" }` and shows **September 2024**.
 Use `["year"]` for a year alone. Keep the full date for exact ages and day counts.
 
+Date comparisons use only the parts both answers share. For example, a full date
+must be in October 2024 or later to be `after` September 2024. If the reference
+has only a year, `offsetMonths` counts whole years: 6 months leaves 2024
+unchanged, and 12 months moves it to 2025. Ask for at least a month and year
+on the reference field if the rule needs a six-month limit.
+
 ## Testing
 
 ```bash

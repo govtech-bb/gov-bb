@@ -498,6 +498,31 @@ describe("validateDateField", () => {
       );
     });
 
+    it.each([
+      {
+        start: { month: "09", year: "2024" },
+        boundary: "September 2024",
+        later: { day: "01", month: "10", year: "2024" },
+      },
+      {
+        start: { year: "2024" },
+        boundary: "2024",
+        later: { day: "01", month: "01", year: "2025" },
+      },
+    ])(
+      "compares a full date with $boundary at the shared precision",
+      ({ start, boundary, later }) => {
+        const field = makeField({ after: { referenceFieldId: "start" } });
+        const same = { day: "30", month: "09", year: "2024" };
+        expect(validateDateField(field, same, {}, { start })).toEqual({
+          message: `Date of birth must be after ${boundary}`,
+          parts: ["day", "month", "year"],
+          code: "after",
+        });
+        expect(validateDateField(field, later, {}, { start })).toBeNull();
+      },
+    );
+
     it("uses the shared precision of a month and a year-only reference", () => {
       const field = {
         ...month,
@@ -531,6 +556,25 @@ describe("validateDateField", () => {
       ).toBe("End must be the same as or before March 2025");
     });
 
+    it("counts only whole years of an offset when the reference has no month", () => {
+      const check = (offsetMonths: number) =>
+        validateDateField(
+          {
+            ...month,
+            validations: {
+              onOrBefore: { referenceFieldId: "since", offsetMonths },
+            },
+          },
+          { month: "03", year: "2025" },
+          {},
+          { since: { year: "2024" } },
+        );
+      expect(check(6)?.message).toBe(
+        "Start date must be the same as or before 2024",
+      );
+      expect(check(12)).toBeNull();
+    });
+
     it("honours configured year bounds without asking for a day", () => {
       const field = {
         ...month,
@@ -552,6 +596,12 @@ describe("validateDateField", () => {
       expect(validateDateField(field, "9000-01-01", {})?.message).toBe(
         "Date of birth must be in the past",
       );
+    });
+
+    it("compares an ISO date with a month without inventing a day", () => {
+      const field = makeField({ onOrBefore: { referenceFieldId: "end" } });
+      const step = { end: { month: "09", year: "2024" } };
+      expect(validateDateField(field, "2024-09-30", {}, step)).toBeNull();
     });
 
     it("rejects an unparseable string as not a real date", () => {

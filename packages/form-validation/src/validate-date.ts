@@ -290,7 +290,7 @@ export function validateDateField(
 }
 
 // Shift the boundary once, so the comparison and its message agree.
-function periodTarget(target: unknown, offsetMonths = 0): DateValueInput {
+function datePeriod(target: unknown, offsetMonths = 0): DateValueInput {
   const date = target instanceof Date ? target : parseDate(target);
   const source = date
     ? { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 }
@@ -350,30 +350,38 @@ function runConfiguredRules(
     const runner = RULE_REGISTRY[type];
     if (!runner || !config) continue;
 
+    const comparison = isComparisonDateRule(type);
+    const target =
+      comparison && config.referenceFieldId !== undefined
+        ? resolveReference(config, allValues, stepValues)
+        : config.value;
+    if (target === MISSING) continue;
+
+    const shorterReference =
+      comparison && isPartsObject(target) && !("day" in target);
     if (
-      parts.length < 3 &&
-      isDateComplete(value, parts) &&
-      (isSimpleDateRule(type) || isComparisonDateRule(type))
+      (comparison || isSimpleDateRule(type)) &&
+      (parts.length < 3 || shorterReference)
     ) {
-      const target = isSimpleDateRule(type)
-        ? today()
-        : config.referenceFieldId
-          ? resolveReference(config, allValues, stepValues)
-          : config.value;
-      if (target === MISSING) continue;
-      const reference = periodTarget(target, config.offsetMonths);
-      if (periodMatches(type, value, reference)) continue;
-      const message = isSimpleDateRule(type)
-        ? SIMPLE_RULE_MESSAGES[type](
-            label,
-            parts.includes("month") ? "this month" : "this year",
-          )
-        : COMPARISON_RULE_MESSAGES[type](
+      const reference = datePeriod(
+        comparison ? target : today(),
+        config.offsetMonths,
+      );
+      const period = isDateComplete(value, parts) ? value : datePeriod(value);
+      if (periodMatches(type, period, reference)) continue;
+      const byMonth =
+        period.month !== undefined && reference.month !== undefined;
+      const message = comparison
+        ? COMPARISON_RULE_MESSAGES[type](
             label,
             formatDateValue(
               reference,
-              reference.month === undefined ? ["year"] : parts,
+              byMonth ? ["month", "year"] : ["year"],
             ) || "the other date",
+          )
+        : SIMPLE_RULE_MESSAGES[type](
+            label,
+            byMonth ? "this month" : "this year",
           );
       return { message: config.error ?? message, parts, code: type };
     }
@@ -383,13 +391,7 @@ function runConfiguredRules(
         ? config
         : {
             ...config,
-            error: defaultRuleMessage(
-              type,
-              label,
-              config,
-              allValues,
-              stepValues,
-            ),
+            error: defaultRuleMessage(type, label, target),
           };
 
     const input =
@@ -410,18 +412,10 @@ function runConfiguredRules(
 function defaultRuleMessage(
   type: ValidationType,
   label: string,
-  config: ValidationConfig,
-  allValues: SubmissionValues,
-  stepValues: Record<string, unknown>,
+  target: unknown,
 ): string | undefined {
   if (isSimpleDateRule(type)) return SIMPLE_RULE_MESSAGES[type](label);
   if (!isComparisonDateRule(type)) return undefined;
-
-  const target =
-    config.referenceFieldId !== undefined
-      ? resolveReference(config, allValues, stepValues)
-      : config.value;
-  if (target === MISSING) return undefined; // rule will be skipped anyway
 
   const targetDate = parseDate(target);
   return COMPARISON_RULE_MESSAGES[type](

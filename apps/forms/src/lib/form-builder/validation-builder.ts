@@ -14,12 +14,7 @@ import {
   validateField,
   validateFieldEntries,
 } from "@govtech-bb/form-validation";
-import {
-  pickDateParts,
-  type DateValueInput,
-  type FieldValue,
-  type Primitive,
-} from "@govtech-bb/form-types";
+import type { FieldValue, Primitive } from "@govtech-bb/form-types";
 
 export const buildDefaultValues = (
   contract: ClientServiceContract,
@@ -83,14 +78,7 @@ const emptyForType = (htmlType: string): unknown =>
 // "empty" values to the shared empty shape.
 const adaptCurrentValue = (field: ClientPrimitive, value: unknown): unknown => {
   // Change and analytics need to distinguish incomplete dates from blanks.
-  if (field.htmlType === "date") {
-    return field.dateParts &&
-      value &&
-      typeof value === "object" &&
-      !Array.isArray(value)
-      ? pickDateParts(value as DateValueInput, field.dateParts)
-      : value;
-  }
+  if (field.htmlType === "date") return value;
   if (valueIsEmpty(value as FieldValue)) return emptyForType(field.htmlType);
   return value;
 };
@@ -99,8 +87,8 @@ const adaptCurrentValue = (field: ClientPrimitive, value: unknown): unknown => {
 // original answers and must not see this field's type-specific empty value.
 const validationInput = (field: ClientPrimitive, view: EvaluatedFormView) => {
   const primitive = clientPrimitiveToPrimitive(field);
-  const value = adaptCurrentValue(field, view.values[field.id]);
   const answers = view.answersByStep[field.stepId];
+  const value = adaptCurrentValue(field, answers?.[field.fieldId]);
   const stepValues =
     answers && answers[field.fieldId] === value
       ? answers
