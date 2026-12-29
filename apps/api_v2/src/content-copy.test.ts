@@ -345,6 +345,11 @@ describe("what the source once had", () => {
     const snapshot = await exportContent(source, {
       name: "prod",
       leaveOut: "drafts",
+      seed: {
+        pages: new Set(ESTATE.pages.map(({ url }) => url)),
+        records: new Set([`${record!.collection_key}/${record!.record_key}`]),
+        collections: new Set(),
+      },
     });
 
     expect(snapshot.gone).toContain(goneKey("page", "/money/pay-tax/start"));
@@ -354,6 +359,46 @@ describe("what the source once had", () => {
     );
     expect(snapshot.gone).not.toContain(goneKey("page", "/money/pay-tax"));
     expect(JSON.stringify(snapshot)).not.toContain("/money/unannounced");
+  });
+});
+
+describe("what the source once had, and no more than a target can ask about", () => {
+  it("names only what this build's seed holds, so nothing written in the source's editor is named", async () => {
+    const source = await database(ESTATE);
+    await source.execute(
+      sql`delete from content_pages where url = '/money/pay-tax/start'`,
+    );
+    const records = await rows<{ collection_key: string; record_key: string }>(
+      source,
+      sql`select collection_key, record_key from collection_records order by 1, 2 limit 2`,
+    );
+    await source.execute(
+      sql`delete from collection_records where (collection_key, record_key) in ((${records[0]!.collection_key}, ${records[0]!.record_key}), (${records[1]!.collection_key}, ${records[1]!.record_key}))`,
+    );
+    const [inSeed, editorMade] = records.map(
+      (record) => `${record.collection_key}/${record.record_key}`,
+    );
+
+    // The seed has the start page and the first record. The held-back
+    // page and the second record stand for ones an editor made.
+    const snapshot = await exportContent(source, {
+      name: "prod",
+      leaveOut: "drafts",
+      seed: {
+        pages: new Set(["/money/pay-tax/start", "/money/pay-tax"]),
+        records: new Set([inSeed!]),
+        collections: new Set(),
+      },
+    });
+
+    expect(snapshot.gone).toEqual(
+      [
+        goneKey("page", "/money/pay-tax/start"),
+        goneKey("record", inSeed!),
+      ].sort(),
+    );
+    expect(snapshot.gone).not.toContain(goneKey("page", "/money/unannounced"));
+    expect(snapshot.gone).not.toContain(goneKey("record", editorMade!));
   });
 });
 
@@ -396,7 +441,7 @@ describe("content that arrived with the code", () => {
 
     const report = await applyContent(
       target,
-      await exportContent(source, { name: "prod" }),
+      await exportContent(source, { name: "prod", seed: SEED }),
       { dryRun: false, seed: SEED },
     );
 

@@ -143,11 +143,14 @@ jobs:
       # /health proves the route the ALB checks is live (#3128): the target
       # group checks /v2/health (#3745), and API_URL carries the /v2.
       # /categories proves the database answers and categories read.
-      # /pages proves a seeded public page resolves with its content, since
-      # landing reads every page from it (#3146). Sandbox content is edited,
-      # not reseeded, so that page must stay public there: unpublishing,
-      # moving or deleting it fails this step on every deploy.
+      # /pages proves a public page resolves with its content, since landing
+      # reads every page from it (#3146). Sandbox content is a copy of prod's
+      # (ADR 0147), so no one page is sure to stay public: a prod editor can
+      # move or unpublish any of them, and the next copy brings that here.
+      # The page is taken from /catalog, which lists what is visible now. A
+      # tool's page has no body, so the first of a few that has one is used.
       - name: Smoke test
+        id: smoke
         run: |
           for path in /health /docs/openapi.json /categories; do
             status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$API_URL$path")
@@ -158,18 +161,26 @@ jobs:
             fi
           done
 
-          page_path="/pages?url=/family-birth-relationships/register-a-birth"
           page_json="$RUNNER_TEMP/page.json"
-          status=$(curl -s -o "$page_json" -w '%{http_code}' --max-time 15 "$API_URL$page_path")
-          echo "$page_path -> $status"
-          if [ "$status" != "200" ]; then
-            echo "::error::$API_URL$page_path returned $status"
+          page_url=""
+          while read -r url; do
+            page_path="/pages?url=$url"
+            status=$(curl -s -o "$page_json" -w '%{http_code}' --max-time 15 "$API_URL$page_path")
+            echo "$page_path -> $status"
+            if [ "$status" != "200" ]; then
+              echo "::error::$API_URL$page_path returned $status"
+              exit 1
+            fi
+            if jq -e '(.frontmatter.title | type == "string" and length > 0) and (.body_markdown | type == "string" and length > 0)' "$page_json" > /dev/null; then
+              page_url="$url"
+              break
+            fi
+          done < <(curl -s --max-time 15 "$API_URL/catalog" | jq -r '.pages[:5][].url')
+          if [ -z "$page_url" ]; then
+            echo "::error::None of the first pages $API_URL/catalog lists has a frontmatter.title and body_markdown"
             exit 1
           fi
-          if ! jq -e '(.frontmatter.title | type == "string" and length > 0) and (.body_markdown | type == "string" and length > 0)' "$page_json" > /dev/null; then
-            echo "::error::$API_URL$page_path has no frontmatter.title or body_markdown"
-            exit 1
-          fi
+          echo "page_url=$page_url" >> "$GITHUB_OUTPUT"
 
       # :latest only once the rollout is verified and the smoke checks pass,
       # so it always names an image that is serving and healthy. The content
@@ -183,8 +194,8 @@ jobs:
 
       # GET /pages p50 and p95 after each deploy (#3150): landing asks for
       # every page here, so a slow query or an N+1 shows up as landing latency.
-      # 100 sequential reads of the page the smoke test pins (so the same "must
-      # stay public on sandbox" rule covers it), each a fresh connection, so
+      # 100 sequential reads of the page the smoke test picked from /catalog
+      # (so it is public on sandbox now), each a fresh connection, so
       # the time includes TLS. Fails only above a generous ceiling: from a client
       # 90 ms away in Oct 2026, p50 was ~285 ms and p95 300-400 ms, nearly all
       # of it network (the server answers in under 10 ms). 100 requests sit
@@ -192,7 +203,7 @@ jobs:
       # 429 fails the step rather than skewing the sample.
       - name: GET /pages latency (p50, p95)
         env:
-          PAGE_URL: /family-birth-relationships/register-a-birth
+          PAGE_URL: ${{ steps.smoke.outputs.page_url }}
           SAMPLES: "100"
           CEILING_MS: "500"
         run: |
