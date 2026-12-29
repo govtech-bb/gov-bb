@@ -138,7 +138,7 @@ export function snapshotHash(snapshot: ContentSnapshot): string {
 }
 
 /** Parents before their children, then by `tiebreak`. */
-function parentsFirst<T>(
+export function parentsFirst<T>(
   items: readonly T[],
   key: (item: T) => string,
   parent: (item: T) => string | null,
@@ -164,14 +164,14 @@ function parentsFirst<T>(
   return ordered;
 }
 
-const byString =
+export const byString =
   <T>(key: (item: T) => string) =>
   (a: T, b: T) =>
     key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0;
 
 type Stored<T> = T & { id: string };
 
-async function readCategories(
+export async function readCategories(
   db: Database,
 ): Promise<Stored<SnapshotCategory>[]> {
   const rows = await db.select().from(categories);
@@ -193,7 +193,7 @@ async function readCategories(
   );
 }
 
-async function readPages(db: Database): Promise<Stored<SnapshotPage>[]> {
+export async function readPages(db: Database): Promise<Stored<SnapshotPage>[]> {
   const rows = await db.select().from(contentPages);
   const urls = new Map<string, string>(rows.map((row) => [row.id, row.url]));
   const slugs = new Map(

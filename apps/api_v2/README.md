@@ -772,6 +772,23 @@ gh variable delete CONTENT_FREEZE            # off
 
 The "Generated Files Up To Date" job (#3136) stays on: it also regenerates a v1 file (`services-index.generated.ts`) and writes only generated files, so the freeze check never trips on it, and with the markdown frozen its `estate.json` regen is a no-op. From then on `estate.json` no longer tracks the prod database; it is read only by local `SEED` and fresh imports. After the prod import, content changes go through the editor only.
 
+## Writing merged markdown to sandbox and staging (until prod's cutover)
+
+Sandbox and staging serve pages from their databases while the team still publishes content as markdown PRs. `import-pages` writes the build's `estate.json` over the pages stored there, so a merged change can reach them (ADR 0129, #4554). It goes once prod's content is in api_v2 (#4556).
+
+```sh
+node dist/src/import-pages.js [--dry-run]
+```
+
+- **The markdown wins.** A page or category that differs is replaced, even one an editor changed, and the page's draft, submitted or rejected change is removed. `edited_here` and `pending_changes_removed` name those pages.
+- **A page already there keeps its visibility.** The estate import applied `service_status` to it, so a page can be `preview` in the markdown and public in the database. `visibility_kept` lists each difference; change one in editor_v2.
+- **Nothing is deleted.** `only_here` lists what the markdown does not have, such as the old address of a page a PR moved. Remove it in editor_v2.
+- **Collection records, redirects and form recipes are not touched.** A new public page does remove a redirect at its own address, which would hide it.
+
+It runs in one transaction, records history as `system`, and prints one JSON line. A second run writes nothing. It refuses where `CONTENT_COPIED_FROM` is not set, which is how prod is kept out, and on a database that is behind the build's migrations.
+
+Locally, set `CONTENT_COPIED_FROM=prod` and run `pnpm import-pages --dry-run`. No `--` separator.
+
 ## Copying prod's content down (proposed, ADR 0147)
 
 Real content is written in prod. Staging and sandbox hold a copy of prod's
