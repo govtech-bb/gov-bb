@@ -9,6 +9,7 @@ export {
   textPrimitiveSchema,
   textAreaPrimitiveSchema,
   datePrimitiveSchema,
+  DATE_PARTS,
   numberPrimitiveSchema,
   timePrimitiveSchema,
   telPrimitiveSchema,
@@ -38,6 +39,8 @@ export type {
   TextPrimitive,
   TextAreaPrimitive,
   DatePrimitive,
+  DateInputParts,
+  DatePart,
   NumberPrimitive,
   TimePrimitive,
   TelPrimitive,
@@ -123,6 +126,7 @@ export {
 export {
   assembleStepKeyedValues,
   isSubmittableValue,
+  pickDateParts,
 } from "./reshape-submission";
 export type { StepFieldEntry } from "./reshape-submission";
 

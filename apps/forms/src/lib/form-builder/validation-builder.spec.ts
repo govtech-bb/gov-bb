@@ -179,6 +179,85 @@ describe("buildFieldValidationProperties", () => {
       validations: { required: { value: true, error: "Required." } },
     });
 
+    it("judges month/year dates the same on screen and on return from Change", () => {
+      const field = makeField("start", "step1", {
+        htmlType: "date",
+        dateParts: ["month", "year"],
+        validations: { required: { value: true } },
+      });
+      const step = { stepId: "step1", title: "Dates", fields: [field] };
+      const { onDynamic } = buildOnOwnStep(field);
+      // A draft made before the recipe stopped asking for a day.
+      const value = { day: "15", month: "09", year: "2024" };
+      expect(
+        onDynamic?.({ value, fieldApi: makeFieldApi({}) }),
+      ).toBeUndefined();
+      expect(
+        stepPassesValidation(
+          step,
+          evaluateFormView([step], { step1_start: value }),
+        ),
+      ).toBe(true);
+      expect(
+        collectStepErrorCodes(
+          [field],
+          evaluateFormView([step], { step1_start: { year: "2024" } }),
+        ),
+      ).toEqual([{ fieldId: "start", codes: ["incomplete_date"] }]);
+    });
+
+    it.each(["step1", "step2"])(
+      "ignores the old draft month on step1 when validating the end date on %s",
+      (stepId) => {
+        const since = makeField("since", "step1", {
+          htmlType: "date",
+          dateParts: ["year"],
+        });
+        const end = makeField("end", stepId, {
+          htmlType: "date",
+          label: "End date",
+          dateParts: ["month", "year"],
+          validations: {
+            after: {
+              referenceFieldId: "since",
+              targetStepId: stepId === "step1" ? undefined : "step1",
+            },
+          },
+        });
+        const step = {
+          stepId,
+          title: "Dates",
+          fields: stepId === "step1" ? [since, end] : [end],
+        };
+        const steps =
+          stepId === "step1"
+            ? [step]
+            : [{ stepId: "step1", title: "Start", fields: [since] }, step];
+        const { onDynamic } = buildFieldValidationProperties(end, (values) =>
+          evaluateFormView(steps, values),
+        );
+        const value = { month: "10", year: "2024" };
+        const values = {
+          step1_since: { day: "15", month: "09", year: "2024" },
+          [end.id]: value,
+        };
+        const fieldApi = makeFieldApi(values, end.id);
+        expect(onDynamic!({ value, fieldApi })).toEqual([
+          {
+            message: "End date must be after 2024",
+            parts: ["month", "year"],
+            code: "after",
+          },
+        ]);
+        expect(
+          stepPassesValidation(step, evaluateFormView(steps, values)),
+        ).toBe(false);
+        expect(
+          onDynamic!({ value: { month: "01", year: "2025" }, fieldApi }),
+        ).toBeUndefined();
+      },
+    );
+
     it("returns a structured error when date is undefined and field is required", () => {
       const { onDynamic } = buildOnOwnStep(dateField);
       const fieldApi = makeFieldApi();

@@ -45,8 +45,6 @@ export function validateFieldEntries(
   // A choice field's answer must be one of its options, whatever rules the
   // recipe sets, so this is checked even with no validations block (#3666).
   const invalidOption = invalidOptionEntry(field, value);
-  if (!validations) return invalidOption ? [invalidOption] : [];
-
   // Date fields follow the GOV.UK date input error guidance: a single
   // highest-priority message (missing/incomplete > impossible > other rules).
   if (htmlType === "date") {
@@ -56,6 +54,8 @@ export function validateFieldEntries(
       { code: dateError.code ?? "invalid_date", message: dateError.message },
     ];
   }
+
+  if (!validations) return invalidOption ? [invalidOption] : [];
 
   const entries: FieldErrorEntry[] = [];
   const requiredConfig = validations["required"];

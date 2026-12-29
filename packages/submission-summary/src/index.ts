@@ -1,7 +1,4 @@
-import {
-  isCompleteDateValue,
-  formatDateValue,
-} from "@govtech-bb/form-validation";
+import { formatDateValue } from "@govtech-bb/form-validation";
 import type { SubmissionValues } from "@govtech-bb/form-types";
 import {
   resolveFieldLabel,
@@ -199,11 +196,10 @@ function formatValue(field: SummaryElement, raw: unknown): unknown {
     }
 
     case "date": {
-      if (isCompleteDateValue(raw)) return formatDateValue(raw);
-      // Legacy submissions stored ISO strings — pass them through. Any
-      // other shape (partial/malformed object) would stringify to
-      // "[object Object]", so omit the row instead.
-      return typeof raw === "string" ? raw : "";
+      // Legacy submissions stored ISO strings rather than date parts.
+      return typeof raw === "string"
+        ? raw
+        : formatDateValue(raw, field.dateParts);
     }
 
     default:

@@ -10,6 +10,7 @@ import {
   resolveStepTitle,
   type ConditionStep,
 } from "@govtech-bb/form-conditions";
+import { pickDateParts, type DateInputParts } from "@govtech-bb/form-types";
 import { buildStepScopedValues } from "./value-tree";
 
 // The browser has already expanded repeats into separate pages (`step~N`).
@@ -36,6 +37,19 @@ export function evaluateFormView(
   values: Record<string, unknown>,
 ) {
   const answersByStep = buildStepScopedValues(values);
+  // Old drafts may contain finer date parts. References must see the same
+  // parts as the submission, without changing the original answers.
+  for (const { stepId, fields } of steps) {
+    const answers = answersByStep[stepId];
+    if (!answers) continue;
+    for (const { fieldId, dateParts } of fields) {
+      if (!dateParts) continue;
+      const value = answers[fieldId];
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        answers[fieldId] = pickDateParts(value, dateParts);
+      }
+    }
+  }
   const {
     hiddenStepIds,
     activeFieldsByInstance,
@@ -59,6 +73,7 @@ export function evaluateFormView(
     // A hidden repeat must not contribute even an empty entry.
     submissionFields(repeats: RepeatableStepSettings) {
       const hiddenFields: ClientPrimitive[] = [];
+      const datePartsById: Record<string, DateInputParts> = {};
       const visibleFieldIdsByStep: Record<string, string[]> = {};
       const visibleRepeats: RepeatableStepSettings = {};
       for (const step of steps) {
@@ -70,9 +85,15 @@ export function evaluateFormView(
         }
         for (const field of step.fields) {
           if (!active?.has(field.fieldId)) hiddenFields.push(field);
+          else if (field.dateParts) datePartsById[field.id] = field.dateParts;
         }
       }
-      return { hiddenFields, visibleFieldIdsByStep, visibleRepeats };
+      return {
+        hiddenFields,
+        visibleFieldIdsByStep,
+        visibleRepeats,
+        datePartsById,
+      };
     },
     // optionalIf is judged at the field's turn, not against the final visible values.
     isFieldOptional: (field: ClientPrimitive) =>

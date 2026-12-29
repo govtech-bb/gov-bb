@@ -39,6 +39,7 @@ const clientPrimitiveToPrimitive = (field: ClientPrimitive): Primitive => {
     label: field.label,
     htmlType: field.htmlType,
     validations: field.validations,
+    ...(field.dateParts && { dateParts: field.dateParts }),
     ...(field.options && { options: field.options }),
     // An accordion's options sit in its groups: without them every answer
     // would be refused as off the list (#3666).
@@ -61,8 +62,8 @@ const stripRequired = (primitive: Primitive): Primitive => {
 // considers the current value empty (via `valueIsEmpty`), substitute the empty
 // shape the shared `validateField` recognises so its required-first /
 // empty-skip orchestration fires on exactly the values the local path treated
-// as empty (e.g. a boolean-`false` checkbox, an incomplete date, a blank
-// number). Keep this aligned with `EMPTY_BY_TYPE` in
+// as empty (e.g. a boolean-`false` checkbox or a blank number).
+// Keep this aligned with `EMPTY_BY_TYPE` in
 // `packages/form-validation/src/validate-field.ts`.
 const SHARED_EMPTY_BY_TYPE: Record<string, unknown> = {
   number: undefined,
@@ -76,6 +77,8 @@ const emptyForType = (htmlType: string): unknown =>
 // Adapt the live current-field value for the shared validator: collapse
 // "empty" values to the shared empty shape.
 const adaptCurrentValue = (field: ClientPrimitive, value: unknown): unknown => {
+  // Change and analytics need to distinguish incomplete dates from blanks.
+  if (field.htmlType === "date") return value;
   if (valueIsEmpty(value as FieldValue)) return emptyForType(field.htmlType);
   return value;
 };
@@ -84,8 +87,8 @@ const adaptCurrentValue = (field: ClientPrimitive, value: unknown): unknown => {
 // original answers and must not see this field's type-specific empty value.
 const validationInput = (field: ClientPrimitive, view: EvaluatedFormView) => {
   const primitive = clientPrimitiveToPrimitive(field);
-  const value = adaptCurrentValue(field, view.values[field.id]);
   const answers = view.answersByStep[field.stepId];
+  const value = adaptCurrentValue(field, answers?.[field.fieldId]);
   const stepValues =
     answers && answers[field.fieldId] === value
       ? answers
@@ -205,13 +208,12 @@ const buildRuleValidationProperties = (
 
   // The show-hide toggle stores a boolean (open/closed state) and never has its
   // own validation rules; a content element carries no submission value at
-  // all; fields without validations have nothing to check, except a choice
-  // field, whose answer must still be one of its options (#3666). Either way,
-  // return a pass-through handler so the pipeline ignores them.
+  // all. Choice and configured date fields must still check their shape even
+  // without an authored validation rule.
   if (
     field.htmlType === "show-hide" ||
     field.htmlType === "content" ||
-    (!field.validations && !isChoiceField(field.htmlType))
+    (!field.validations && !field.dateParts && !isChoiceField(field.htmlType))
   ) {
     return {
       onDynamic(_input) {
@@ -229,10 +231,9 @@ const buildRuleValidationProperties = (
       );
       const input = validationInput(field, view);
       if (field.htmlType === "date") {
-        // Keep the raw, possibly incomplete parts for date-specific errors.
         const dateError = validateDateField(
           input.primitive,
-          value,
+          input.value,
           input.allValues,
           input.stepValues,
         );
@@ -268,7 +269,7 @@ export const collectStepErrorCodes = (
     if (field.htmlType === "show-hide" || field.htmlType === "content")
       continue;
     const codes =
-      field.validations || isChoiceField(field.htmlType)
+      field.validations || field.dateParts || isChoiceField(field.htmlType)
         ? ruleCodes(field, view)
         : [];
     // The address gate, judged as on screen: after the field's own rules, and

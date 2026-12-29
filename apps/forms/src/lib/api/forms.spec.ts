@@ -1145,6 +1145,31 @@ describe("formatDataForSubmission", () => {
   });
 
   describe("shared answers", () => {
+    it("sends only the requested date parts for shared and repeated fields", () => {
+      const settings = {
+        jobs: {
+          minRepeats: 1,
+          maxRepeats: 2,
+          orderedStepIds: ["jobs~1"],
+          sharedFieldIds: ["year"],
+        },
+      };
+      const result = formatDataForSubmission(
+        {
+          jobs_year: { day: "15", month: "11", year: "2020" },
+          "jobs~1_start": { month: "09", year: "2024" },
+        },
+        settings,
+        [],
+        { jobs_year: ["year"], "jobs~1_start": ["month", "year"] },
+      );
+      expect(result).toEqual({
+        jobs: [
+          { year: { year: "2020" }, start: { month: "09", year: "2024" } },
+        ],
+      });
+    });
+
     it("includes only the declared shared fields in each entry", () => {
       const values: FormValues = {
         personalInfo_country: "Barbados",

@@ -1,24 +1,25 @@
-import type {
-  DateValue,
-  Primitive,
-  SubmissionValues,
-  ValidationConfig,
-  ValidationType,
+import {
+  DATE_PARTS,
+  isDateComplete,
+  type DatePart,
+  type DateValue,
+  type DateValueInput,
+  type Primitive,
+  type SubmissionValues,
+  type ValidationConfig,
+  type ValidationType,
 } from "@govtech-bb/form-types";
 import { RULE_REGISTRY } from "./rules";
 import { runRule } from "./rules/run-rule";
-import { parseDate } from "./rules/date";
+import { parseDate, today } from "./rules/date";
 import { resolveReference, MISSING } from "./rules/resolve-reference";
 
-/** Date input parts, in display order. */
-export const DATE_PARTS = ["day", "month", "year"] as const;
-export type DatePart = (typeof DATE_PARTS)[number];
+export { DATE_PARTS, type DatePart };
 
 /**
  * A date-field validation failure following the GOV.UK date input error
  * guidance: a single highest-priority message plus the parts of the date
- * input to highlight. `parts` containing all three parts means "highlight
- * the date input as a whole".
+ * input to highlight. Whole-field errors name only the parts shown.
  */
 export interface DateValidationError {
   readonly message: string;
@@ -49,21 +50,27 @@ export const isDateValidationError = (e: unknown): e is DateValidationError => {
  * the number→string parts migration (#815 / ADR 0076) — a part counts as
  * present when it is a finite number or a non-empty string.
  */
-export const isCompleteDateValue = (value: unknown): value is DateValue => {
-  if (typeof value !== "object" || value === null) return false;
-  const { day, month, year } = value as Record<string, unknown>;
-  const isFilled = (p: unknown): boolean =>
-    typeof p === "number"
-      ? Number.isFinite(p)
-      : typeof p === "string" && p !== "";
-  return isFilled(day) && isFilled(month) && isFilled(year);
-};
+export const isCompleteDateValue = (value: unknown): value is DateValue =>
+  isDateComplete(value);
 
-/** Formats a date value for display, e.g. "1 September 2017". */
-export const formatDateValue = ({ day, month, year }: DateValue): string =>
-  formatForMessage(
-    new Date(Date.UTC(Number(year), Number(month) - 1, Number(day))),
-  );
+/** Format only the parts requested by the recipe, never a missing day or month. */
+export function formatDateValue(
+  value: unknown,
+  parts: readonly DatePart[] = DATE_PARTS,
+): string {
+  if (!isDateComplete(value, parts)) return "";
+  if (parts.length === 1) return String(value.year);
+  const year = Number(value.year);
+  const month = Number(value.month) - 1;
+  if (parts.length === 2) {
+    return new Date(Date.UTC(year, month)).toLocaleDateString("en-GB", {
+      timeZone: "UTC",
+      month: "long",
+      year: "numeric",
+    });
+  }
+  return formatForMessage(new Date(Date.UTC(year, month, Number(value.day))));
+}
 
 const formatForMessage = (d: Date): string =>
   d.toLocaleDateString("en-GB", {
@@ -93,11 +100,14 @@ const SIMPLE_DATE_RULES = [
 ] as const satisfies readonly ValidationType[];
 type SimpleDateRule = (typeof SIMPLE_DATE_RULES)[number];
 
-const SIMPLE_RULE_MESSAGES: Record<SimpleDateRule, (l: string) => string> = {
+const SIMPLE_RULE_MESSAGES: Record<
+  SimpleDateRule,
+  (l: string, now?: string) => string
+> = {
   past: (l) => `${l} must be in the past`,
-  pastOrToday: (l) => `${l} must be today or in the past`,
+  pastOrToday: (l, now = "today") => `${l} must be ${now} or in the past`,
   future: (l) => `${l} must be in the future`,
-  futureOrToday: (l) => `${l} must be today or in the future`,
+  futureOrToday: (l, now = "today") => `${l} must be ${now} or in the future`,
 };
 
 // Date rules that compare against another date (a literal threshold or a
@@ -132,15 +142,10 @@ const isPartsObject = (
 ): v is { day?: unknown; month?: unknown; year?: unknown } =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-// Parts arrive as either numbers or the digit-strings the date input stores —
-// tolerant during the number→string migration (#815 / ADR 0076). Parse to a
-// number for the range arithmetic below; empty/absent/non-numeric → undefined
-// so the incompleteness checks still fire.
+// Accept legacy numeric parts and the digit strings the input stores (ADR 0076).
 const asPart = (v: unknown): number | undefined => {
   if (typeof v === "number") return Number.isFinite(v) ? v : undefined;
-  if (typeof v !== "string" || v === "") return undefined;
-  const n = Number(v);
-  return Number.isNaN(n) ? undefined : n;
+  return typeof v === "string" && /^\d+$/.test(v) ? Number(v) : undefined;
 };
 
 const joinParts = (parts: readonly DatePart[]): string => parts.join(" and ");
@@ -170,16 +175,18 @@ export function validateDateField(
   stepValues: Record<string, unknown> = {},
 ): DateValidationError | null {
   const { validations, label } = field;
-  if (!validations) return null;
+  const configured = field.htmlType === "date" ? field.dateParts : undefined;
+  if (!validations && !configured) return null;
+  const parts: readonly DatePart[] = configured ?? DATE_PARTS;
 
-  const requiredConfig = validations["required"];
+  const requiredConfig = validations?.required;
   const isRequired =
     requiredConfig !== undefined &&
     (requiredConfig.value === undefined || requiredConfig.value !== false);
 
   const requiredError = (): DateValidationError => ({
     message: requiredConfig?.error ?? `Enter ${asPhrase(label)}`,
-    parts: DATE_PARTS,
+    parts,
     code: "required",
   });
 
@@ -191,24 +198,32 @@ export function validateDateField(
   // Legacy string/ISO values (stored submissions) carry no per-part
   // information — skip the incompleteness checks and parse directly.
   if (!isPartsObject(value)) {
-    if (parseDate(value) === null) {
+    if (parts.length !== 3 || parseDate(value) === null) {
       return {
         message: `${label} must be a real date`,
-        parts: DATE_PARTS,
+        parts,
         code: "invalid_date",
       };
     }
-    return runConfiguredRules(field, value, allValues, stepValues);
+    return runConfiguredRules(field, value, allValues, stepValues, parts);
   }
 
-  const day = asPart(value.day);
-  const month = asPart(value.month);
-  const year = asPart(value.year);
+  if (
+    parts.length < 3 &&
+    Object.keys(value).some((key) => !parts.includes(key as DatePart))
+  ) {
+    return {
+      message: `${label} must include only ${joinParts(parts)}`,
+      parts,
+      code: "invalid_date",
+    };
+  }
 
-  if (day === undefined || month === undefined || year === undefined) {
-    const entered = { day, month, year };
-    const missing = DATE_PARTS.filter((p) => entered[p] === undefined);
-    if (missing.length === 3) {
+  const missing = parts.filter(
+    (part) => value[part] == null || value[part] === "",
+  );
+  if (missing.length) {
+    if (missing.length === parts.length) {
       return isRequired ? requiredError() : null;
     }
     return {
@@ -221,7 +236,8 @@ export function validateDateField(
   // The year box must hold exactly four digits. Tested on the raw part rather
   // than the parsed number so "0090" counts as four numbers (it is implausible,
   // not incomplete — the bound below catches it) and "12345" does not.
-  if (!/^\d{4}$/.test(String(value.year))) {
+  const year = asPart(value.year);
+  if (year === undefined || !/^\d{4}$/.test(String(value.year))) {
     return {
       message: "Year must include 4 numbers",
       parts: ["year"],
@@ -243,27 +259,77 @@ export function validateDateField(
   }
 
   const badParts: DatePart[] = [];
-  if (!Number.isInteger(month) || month < 1 || month > 12) {
+  const month = asPart(value.month);
+  if (
+    parts.includes("month") &&
+    (month === undefined || !Number.isInteger(month) || month < 1 || month > 12)
+  ) {
     badParts.push("month");
   }
-  // Days in the entered month (or the most permissive bound when the month
-  // itself is impossible, so a plausible day isn't flagged alongside it).
-  const maxDay =
-    badParts.length > 0 ? 31 : new Date(Date.UTC(year, month, 0)).getUTCDate();
-  if (!Number.isInteger(day) || day < 1 || day > maxDay) {
-    badParts.push("day");
+  if (parts.includes("day")) {
+    const day = asPart(value.day);
+    // An impossible month should not also flag a plausible day.
+    const maxDay =
+      badParts.length || month === undefined
+        ? 31
+        : new Date(Date.UTC(year, month, 0)).getUTCDate();
+    if (day === undefined || !Number.isInteger(day) || day < 1 || day > maxDay)
+      badParts.push("day");
   }
   if (badParts.length > 0) {
     return {
       message: `${label} must be a real date`,
       // Whole input when more than one part is wrong (per the guidance).
-      parts: badParts.length > 1 ? DATE_PARTS : badParts,
+      parts: badParts.length > 1 ? parts : badParts,
       code: "invalid_date",
     };
   }
 
   // ── Priority 3: everything else (configured rules) ─────────────────────
-  return runConfiguredRules(field, value, allValues, stepValues);
+  return runConfiguredRules(field, value, allValues, stepValues, parts);
+}
+
+// Shift the boundary once, so the comparison and its message agree.
+function datePeriod(target: unknown, offsetMonths = 0): DateValueInput {
+  const date = target instanceof Date ? target : parseDate(target);
+  const source = date
+    ? { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 }
+    : target;
+  if (!isDateComplete(source, ["year"])) return {};
+  const year = Number(source.year);
+  if (source.month === undefined)
+    return { year: year + Math.trunc(offsetMonths / 12) };
+  const shifted = new Date(
+    Date.UTC(year, Number(source.month) - 1 + offsetMonths),
+  );
+  return { year: shifted.getUTCFullYear(), month: shifted.getUTCMonth() + 1 };
+}
+
+// A month and a year-only answer can only be compared by year.
+function periodMatches(
+  type: SimpleDateRule | ComparisonDateRule,
+  value: DateValueInput,
+  target: DateValueInput,
+): boolean {
+  const years = Number(value.year) - Number(target.year);
+  const delta =
+    years === 0 && value.month !== undefined && target.month !== undefined
+      ? Number(value.month) - Number(target.month)
+      : years;
+  switch (type) {
+    case "past":
+    case "before":
+      return delta < 0;
+    case "pastOrToday":
+    case "onOrBefore":
+      return delta <= 0;
+    case "future":
+    case "after":
+      return delta > 0;
+    case "futureOrToday":
+    case "onOrAfter":
+      return delta >= 0;
+  }
 }
 
 function runConfiguredRules(
@@ -271,6 +337,7 @@ function runConfiguredRules(
   value: unknown,
   allValues: SubmissionValues,
   stepValues: Record<string, unknown>,
+  parts: readonly DatePart[],
 ): DateValidationError | null {
   const { validations, label } = field;
   if (!validations) return null;
@@ -283,22 +350,58 @@ function runConfiguredRules(
     const runner = RULE_REGISTRY[type];
     if (!runner || !config) continue;
 
+    const comparison = isComparisonDateRule(type);
+    const target =
+      comparison && config.referenceFieldId !== undefined
+        ? resolveReference(config, allValues, stepValues)
+        : config.value;
+    if (target === MISSING) continue;
+
+    const shorterReference =
+      comparison && isPartsObject(target) && !("day" in target);
+    if (
+      (comparison || isSimpleDateRule(type)) &&
+      (parts.length < 3 || shorterReference)
+    ) {
+      const reference = datePeriod(
+        comparison ? target : today(),
+        config.offsetMonths,
+      );
+      const period = isDateComplete(value, parts) ? value : datePeriod(value);
+      if (periodMatches(type, period, reference)) continue;
+      const byMonth =
+        period.month !== undefined && reference.month !== undefined;
+      const message = comparison
+        ? COMPARISON_RULE_MESSAGES[type](
+            label,
+            formatDateValue(
+              reference,
+              byMonth ? ["month", "year"] : ["year"],
+            ) || "the other date",
+          )
+        : SIMPLE_RULE_MESSAGES[type](
+            label,
+            byMonth ? "this month" : "this year",
+          );
+      return { message: config.error ?? message, parts, code: type };
+    }
+
     const patched =
       config.error !== undefined
         ? config
         : {
             ...config,
-            error: defaultRuleMessage(
-              type,
-              label,
-              config,
-              allValues,
-              stepValues,
-            ),
+            error: defaultRuleMessage(type, label, target),
           };
 
-    const msg = runRule(runner, value, patched, allValues, stepValues);
-    if (msg !== null) return { message: msg, parts: DATE_PARTS, code: type };
+    const input =
+      parts.length < 3 &&
+      (type === "minYear" || type === "maxYear") &&
+      isPartsObject(value)
+        ? value.year
+        : value;
+    const msg = runRule(runner, input, patched, allValues, stepValues);
+    if (msg !== null) return { message: msg, parts, code: type };
   }
 
   return null;
@@ -309,18 +412,10 @@ function runConfiguredRules(
 function defaultRuleMessage(
   type: ValidationType,
   label: string,
-  config: ValidationConfig,
-  allValues: SubmissionValues,
-  stepValues: Record<string, unknown>,
+  target: unknown,
 ): string | undefined {
   if (isSimpleDateRule(type)) return SIMPLE_RULE_MESSAGES[type](label);
   if (!isComparisonDateRule(type)) return undefined;
-
-  const target =
-    config.referenceFieldId !== undefined
-      ? resolveReference(config, allValues, stepValues)
-      : config.value;
-  if (target === MISSING) return undefined; // rule will be skipped anyway
 
   const targetDate = parseDate(target);
   return COMPARISON_RULE_MESSAGES[type](
