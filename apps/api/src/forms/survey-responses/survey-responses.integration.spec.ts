@@ -297,6 +297,45 @@ const REST = {
       });
     });
 
+    describe("a reference code that is already taken", () => {
+      afterEach(() =>
+        db.query(`DROP FUNCTION IF EXISTS "take_reference" CASCADE`),
+      );
+
+      // Each breaks a different unique index.
+      it.each([
+        ["the same code", `NEW."reference_code"`],
+        // A code always has a 0 or a 1: its month does.
+        ["a look-alike", `translate(NEW."reference_code", '01', 'OI')`],
+      ])("is replaced with a new one, for %s", async (_, takenCode) => {
+        // Another row takes the first code tried, just before ours is saved.
+        await db.query(`
+          CREATE FUNCTION "take_reference"() RETURNS trigger AS $$
+          DECLARE other "form_submissions" := NEW;
+          BEGIN
+            IF NOT EXISTS (SELECT FROM "form_submissions") THEN
+              other."id" := gen_random_uuid();
+              other."idempotency_key" := 'another-submission';
+              other."reference_code" := ${takenCode};
+              INSERT INTO "form_submissions" VALUES (other.*);
+            END IF;
+            RETURN NEW;
+          END $$ LANGUAGE plpgsql;
+          CREATE TRIGGER "take_reference" BEFORE INSERT ON "form_submissions"
+            FOR EACH ROW WHEN (pg_trigger_depth() = 0)
+            EXECUTE FUNCTION "take_reference"();
+        `);
+
+        const { id } = await started();
+
+        const saved = await rows();
+        expect(saved).toHaveLength(2);
+        expect(
+          saved.find((row) => row.idempotencyKey !== "another-submission"),
+        ).toMatchObject({ id, status: "draft" });
+      });
+    });
+
     describe("a retried first answer", () => {
       it("keeps one response and gives a token that works", async () => {
         const key = randomUUID();
@@ -480,6 +519,86 @@ const REST = {
 
         expect((await complete(id, completionToken)).status).toBe(400);
         expect((await rows())[0].status).toBe("draft");
+      });
+    });
+
+    describe("the business log", () => {
+      let written: string[];
+      const logged = (event: string) =>
+        written.filter((line) => line.includes(`"${event}"`));
+
+      beforeEach(() => {
+        written = [];
+        const write = vi
+          .spyOn(process.stdout, "write")
+          .mockImplementation((line) => {
+            written.push(String(line));
+            return true;
+          });
+        return () => write.mockRestore();
+      });
+
+      it("counts each response once when started and once when completed", async () => {
+        const key = randomUUID();
+        const body = { service: FORM, answer: "very-dissatisfied" };
+        const first = await start(body, { key });
+        const retry = await start(body, { key });
+        const { id, completionToken } = retry.body.data;
+        const comment = "The page was too long";
+        const rest = {
+          ...REST,
+          "areas-for-improvement": { "areas-for-improvement": comment },
+        };
+
+        const all = await Promise.all(
+          Array.from({ length: 4 }, () => complete(id, completionToken, rest)),
+        );
+
+        expect(all.map((r) => r.status).sort()).toEqual([200, 409, 409, 409]);
+        const lines = [
+          ...logged("survey_response_started"),
+          ...logged("submission_accepted"),
+        ];
+        expect(lines.map((line) => JSON.parse(line))).toEqual([
+          expect.objectContaining({
+            event: "survey_response_started",
+            form_id: "exit-survey",
+            submission_id: id,
+            test: false,
+          }),
+          expect.objectContaining({
+            event: "submission_accepted",
+            form_id: "exit-survey",
+            submission_id: id,
+            smoke: false,
+            test: false,
+          }),
+        ]);
+        const [row] = await rows();
+        for (const secret of [
+          body.answer,
+          comment,
+          key,
+          first.body.data.completionToken,
+          completionToken,
+          row.referenceCode,
+        ]) {
+          expect(lines.join()).not.toContain(secret);
+        }
+      });
+
+      it("says when a response is a test", async () => {
+        const { id, completionToken } = await started({ test: true });
+        await complete(id, completionToken);
+
+        const lines = [
+          ...logged("survey_response_started"),
+          ...logged("submission_accepted"),
+        ];
+        expect(lines.map((line) => JSON.parse(line).test)).toEqual([
+          true,
+          true,
+        ]);
       });
     });
 

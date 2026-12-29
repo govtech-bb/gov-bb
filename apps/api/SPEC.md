@@ -84,7 +84,7 @@ Status lookup semantics:
 | Method | Path | Description |
 |---|---|---|
 | `POST` | `/survey-responses` | Save the satisfaction survey's first answer: `{ service, answer, test? }`, with an `Idempotency-Key` header that must be a random (v4) UUID. `service` is a form ID, or a tool as `tool:<id>`. Returns `201` with `id` and `completionToken`. Sends no email. `404` while the survey is switched off. |
-| `POST` | `/survey-responses/:id/complete` | Send the rest: `{ completionToken, values }`. Completes the same row, once, and sends the survey's email. `404` for an unknown ID or a wrong token, `409` if already complete (so a retry after a lost reply can take it as sent), `422` if an answer is missing. |
+| `POST` | `/survey-responses/:id/complete` | Send the rest: `{ completionToken, values }`. Completes the same row, once, and sends the survey's email. `400` if the answers are malformed or the survey is switched off, `404` for an unknown ID or a wrong token, `409` if already complete (so a retry after a lost reply can take it as sent), `422` if an answer is missing. |
 
 A started response is an `exit-survey` row with the status `draft` (ADR 0148). The first answer can't be changed afterwards. A retry with the same `Idempotency-Key` answers `200` with the same `id` and a **new** token, and the earlier token stops working; if `/complete` refuses a token with `404`, send the first answer again with the same key and use the token that returns. `test: true`, or a valid `X-Smoke-Submission` token, stores `meta.test`; the smoke token, sent on `/complete`, also stops the email. `POST /submissions` still takes the whole survey at once.
 
