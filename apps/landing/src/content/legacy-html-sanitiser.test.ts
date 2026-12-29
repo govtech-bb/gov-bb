@@ -6,10 +6,8 @@ import { compileUnsanitizedLegacyMarkdown } from '@govtech-bb/govbbmarkd/testing
 import { processMarkdown } from '../utils/markdown/processor'
 
 /**
- * Legacy HTML is sanitised (#4296). Every page landing renders must compile to
- * the same tree with and without the sanitiser, so a schema that is too tight
- * fails here, not on a live page. It lives in landing because landing renders
- * both sources and is affected by a change to either, or to govbbmarkd.
+ * The static build still sanitises legacy HTML (#4296). Compare both corpora
+ * under that policy. api-v2-render-parity.test.tsx checks the escaped API path.
  *
  * Source positions are left out: the sanitiser drops the incomplete ones
  * rehype-raw leaves on text after a `<br>`, and nothing renders them.
@@ -42,7 +40,7 @@ describe.each([
   })
 
   it.each(pages)('$page', async ({ body }) => {
-    const { hast } = await processMarkdown(body)
+    const { hast } = await processMarkdown(body, { html: 'legacy' })
     expect(withoutPositions(hast)).toEqual(
       withoutPositions(
         compileUnsanitizedLegacyMarkdown(body, { frontmatter: false }),

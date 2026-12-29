@@ -103,11 +103,13 @@ function PreviewStartPage() {
       return
     }
     let cancelled = false
-    void processMarkdown(state.body).then(({ hast: tree }) => {
-      if (cancelled) return
-      bakeStartLinkFormId(tree, state.frontmatter.form_id)
-      setHast(tree)
-    })
+    void processMarkdown(state.body, { html: 'legacy' }).then(
+      ({ hast: tree }) => {
+        if (cancelled) return
+        bakeStartLinkFormId(tree, state.frontmatter.form_id)
+        setHast(tree)
+      },
+    )
     return () => {
       cancelled = true
     }

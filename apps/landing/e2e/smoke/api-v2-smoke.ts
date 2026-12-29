@@ -320,16 +320,11 @@ interface StartLink {
 }
 
 /**
- * The Start links landing renders from a body, whether written as
- * `:::action{target="form" …}` or as an `<a data-start-link …>` marker:
- * compiled as landing compiles it (utils/markdown/processor.ts), so comments
- * and code are skipped. A body that doesn't compile has none.
+ * The Start links landing renders from an api_v2 body. Raw HTML markers
+ * are text, not links. A body that doesn't compile has none.
  */
 export function startLinks(markdown: string): StartLink[] {
-  const result = compileContentMarkdown(markdown, {
-    html: 'legacy',
-    frontmatter: false,
-  })
+  const result = compileContentMarkdown(markdown, { frontmatter: false })
   if (!result.ok) return []
   const links: StartLink[] = []
   const visit = (node: ElementContent) => {
