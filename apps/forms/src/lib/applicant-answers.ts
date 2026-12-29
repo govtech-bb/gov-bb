@@ -80,14 +80,14 @@ export function buildApplicantAnswers(
         ),
     )
     .map((step) => {
-      const questions = view
-        .visibleFields(step)
-        .filter(
-          (field) =>
-            field.htmlType !== "show-hide" &&
-            field.htmlType !== "content" &&
-            !field.ui?.hidden,
-        );
+      const questions = view.visibleFields(step).filter(
+        (field) =>
+          field.htmlType !== "show-hide" &&
+          field.htmlType !== "content" &&
+          // Only controls navigation and is never submitted (#2983).
+          field.fieldId !== "addAnother" &&
+          !field.ui?.hidden,
+      );
       const fields = questions
         .map((field) => ({
           fieldId: field.fieldId,
