@@ -3,6 +3,7 @@ import { isUUID } from "class-validator";
 import { DataSource, Repository } from "typeorm";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { PaymentRepository } from "./payment.repository";
+import { SlackNotifierService } from "@/notifications/slack-notifier.service";
 import { EzpayClient } from "../forms/submissions/processors/payment/ezpay/ezpay.client";
 import { DepartmentKeyResolver } from "../forms/submissions/processors/payment/ezpay/department-keys";
 import {
@@ -63,6 +64,7 @@ export class PaymentWebhookService {
     private readonly dataSource: DataSource,
     private readonly events: EventEmitter2,
     private readonly formDefs: FormDefinitionsService,
+    private readonly slack: SlackNotifierService,
   ) {}
 
   /**
@@ -133,31 +135,62 @@ export class PaymentWebhookService {
       apiKey,
     );
 
-    await this.upsertTransaction(payment.id, verified);
+    // Webhook and browser return can both pass isSettled before either writes.
+    // Serialize on the payment, since a new transaction has no row to lock yet.
+    const { current, outcome, duplicate } = await this.dataSource.transaction(
+      async (manager) => {
+        const payments = manager.getRepository(PaymentEntity);
+        const current = await payments.findOneOrFail({
+          where: { id: payment.id },
+          lock: { mode: "pessimistic_write" },
+        });
+        const outcome = this.applyStatus(current, verified);
+        const duplicate = await this.upsertTransaction(
+          manager.getRepository(PaymentTransactionEntity),
+          current,
+          verified,
+          outcome,
+        );
+        if (outcome !== "pending") await payments.save(current);
+        return { current, outcome, duplicate };
+      },
+    );
 
-    if (verified.status !== "Success") {
-      if (verified.status === "Failed") {
-        payment.status = PaymentStatus.FAILED;
-        await this.paymentRepo.save(payment);
-        return { payment, outcome: "failed" };
-      }
-      return { payment, outcome: "pending" };
+    if (duplicate) await this.alertDuplicateCharge(current.id);
+    if (outcome === "success") await this.fireDownstream(current, verified);
+    return { payment: current, outcome };
+  }
+
+  private async alertDuplicateCharge(paymentId: string): Promise<void> {
+    const message = `Duplicate EZ Pay charge for payment ${paymentId}`;
+    this.logger.warn(message);
+    try {
+      await this.slack.notify(message);
+    } catch {
+      this.logger.warn(`Slack alert failed for payment ${paymentId}`);
     }
+  }
+
+  private applyStatus(
+    payment: PaymentEntity,
+    verified: VerifyPaymentResult,
+  ): PaymentConfirmationOutcome {
+    if (verified.status === "Failed") {
+      payment.status = PaymentStatus.FAILED;
+      return "failed";
+    }
+    if (verified.status !== "Success") return "pending";
 
     if (!this.amountsMatch(verified.amount, payment.expectedAmount)) {
       this.logger.error(
         `Amount mismatch on payment ${payment.id}: expected=${payment.expectedAmount} got=${verified.amount}`,
       );
       payment.status = PaymentStatus.MISMATCHED;
-      await this.paymentRepo.save(payment);
-      return { payment, outcome: "failed" };
+      return "failed";
     }
 
     payment.status = PaymentStatus.SUCCESS;
-    await this.paymentRepo.save(payment);
-
-    await this.fireDownstream(payment, verified);
-    return { payment, outcome: "success" };
+    return "success";
   }
 
   /**
@@ -200,10 +233,14 @@ export class PaymentWebhookService {
     return Math.abs(verifiedAmount - Number(expectedAmount)) < 0.005;
   }
 
+  /** Returns true only for a newly confirmed additional charge. */
   private async upsertTransaction(
-    paymentId: string,
+    repo: Repository<PaymentTransactionEntity>,
+    payment: PaymentEntity,
     v: VerifyPaymentResult,
-  ): Promise<void> {
+    outcome: PaymentConfirmationOutcome,
+  ): Promise<boolean> {
+    const paymentId = payment.id;
     // No transaction number means EzPay has no transaction linked to this
     // reference yet — typically a still-unpaid payment surfaced by the
     // reconciliation cron, which replays every PENDING payment by reference.
@@ -217,13 +254,25 @@ export class PaymentWebhookService {
       this.logger.debug(
         `[payment] No transaction number on verified result for payment ${paymentId} (status=${v.status ?? "unknown"}) — skipping transaction upsert`,
       );
-      return;
+      return false;
     }
-    const repo: Repository<PaymentTransactionEntity> =
-      this.dataSource.getRepository(PaymentTransactionEntity);
     const existing = await repo.findOne({
       where: { transactionNumber: v.transactionNumber },
     });
+    // A late Initiated response must not make a recorded success look new again.
+    const recorded = existing?.status === PaymentTransactionStatus.SUCCESS;
+    if (recorded && outcome === "pending") return false;
+
+    // Check before saving: the current number is either absent or not yet a
+    // success. EzPay also reports Success for mismatches, so match the amount.
+    const duplicate =
+      outcome === "success" &&
+      !recorded &&
+      (await repo.existsBy({
+        paymentId,
+        status: PaymentTransactionStatus.SUCCESS,
+        amount: payment.expectedAmount,
+      }));
     const fields = {
       paymentId,
       transactionNumber: v.transactionNumber,
@@ -239,6 +288,7 @@ export class PaymentWebhookService {
     } else {
       await repo.save(repo.create(fields));
     }
+    return duplicate;
   }
 
   private mapTxStatus(
