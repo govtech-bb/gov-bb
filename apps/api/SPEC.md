@@ -119,7 +119,7 @@ The largest module. Houses:
 - **EzPay client** — wraps `ezpay_receivecart`, `check_api`, and `transactions_api` endpoints. Per-department API keys are resolved via `DepartmentKeyResolver` (parsed from the `EZPAY_DEPARTMENT_API_KEYS` JSON env var).
 - **Webhook service** — verifies the EzPay status, reconciles the amount, writes a `payment_transactions` row, and on success transitions the linked submission from `pending_payment` to `submitted` (in a `FOR UPDATE` transaction) and re-emits `submission.created` to dispatch non-gating processors.
 - **Reconciliation service** — every 5 minutes pulls the last 24 h of EzPay transactions, finds any local payments whose status hasn't converged, and replays them through the webhook handler. Guarded by a Postgres advisory lock so multiple API tasks don't double-process.
-- **Abandoned-payment cleanup** — daily cron that marks `pending`/`initiated` payments older than 72 h as `cancelled`.
+- **Abandoned-payment cleanup** — daily cron (Postgres advisory lock, like reconciliation) that marks `pending`/`initiated` payments older than 72 h as `cancelled` and emits `payment.lapsed`, so the citizen is emailed that their application was not submitted (#3776).
 
 ### 3.6 Expressions Module
 - Thin wrapper around `@govtech-bb/expressions` (JSON Logic + Luxon).

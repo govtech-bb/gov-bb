@@ -6,6 +6,8 @@ import { FormDefinitionsService } from "../forms/form-definitions/form-definitio
 import { FormSubmissionRepository } from "../forms/submissions/form-submission.repository";
 import { NotificationLogRepository } from "../forms/submissions/notification-log.repository";
 import { readPath } from "../forms/submissions/processors/webhook-mapping";
+import { resolveLandingUrl } from "@govtech-bb/form-conditions";
+import { sanitizeForLog } from "@/common/log-sanitize";
 import { NotificationOutcome } from "@/database/entities/notification-log.entity";
 import { EmailTemplateService } from "./email-template.service";
 import { SesMailer } from "./ses-mailer";
@@ -65,7 +67,7 @@ export class PaymentLapsedListener {
       });
       if (!submission) {
         this.logger.warn(
-          `[payment-lapsed] Submission ${event.submissionId} not found — email not sent`,
+          `[payment-lapsed] Submission ${sanitizeForLog(event.submissionId)} not found — email not sent`,
         );
         return;
       }
@@ -75,6 +77,10 @@ export class PaymentLapsedListener {
       // published contract regardless of the form's current visibility.
       const contract = await this.formDefs.findByFormId({
         formId: event.formId,
+        // Without this the contract comes back with `processors` stripped, so
+        // `paymentEmailPath` is always undefined and every lapse records
+        // no_recipient — the email would never send.
+        includeProcessors: true,
         bypassVisibility: true,
       });
       const formTitle = contract.title;
@@ -94,7 +100,7 @@ export class PaymentLapsedListener {
           {},
         );
         this.logger.warn(
-          `[payment-lapsed] No recipient resolved for submission ${event.submissionId} — email not sent`,
+          `[payment-lapsed] No recipient resolved for submission ${sanitizeForLog(event.submissionId)} — email not sent`,
         );
         return;
       }
@@ -102,15 +108,18 @@ export class PaymentLapsedListener {
       const html = this.templateService.render(PAYMENT_LAPSED_TEMPLATE, {
         formTitle,
         referenceCode,
-        // Public landing origin so "start a new application" is an absolute link
-        // (the same key email-body.builder uses for citizen-facing links).
-        landingUrl: this.config.get<string>("app.landingUrl"),
+        // Public landing origin so "start a new application" is an absolute
+        // link, normalised and degrading to the prod origin when unset (shared
+        // with recipe {landingUrl} resolution) so the link is never missing.
+        landingUrl: resolveLandingUrl(
+          this.config.get<string>("app.landingUrl"),
+        ),
         coatOfArmsUrl: this.mailer.coatOfArmsUrl,
         year: String(new Date().getFullYear()),
       });
       if (html === null) {
         this.logger.warn(
-          `[payment-lapsed] Template render returned null for submission ${event.submissionId} — email not sent`,
+          `[payment-lapsed] Template render returned null for submission ${sanitizeForLog(event.submissionId)} — email not sent`,
         );
         return;
       }
@@ -143,12 +152,12 @@ export class PaymentLapsedListener {
       );
 
       this.logger.log(
-        `[payment-lapsed] Sent for submission ${event.submissionId}`,
+        `[payment-lapsed] Sent for submission ${sanitizeForLog(event.submissionId)}`,
       );
     } catch (err) {
       // Best-effort: never let a failed notice disrupt the cleanup cron.
       this.logger.error(
-        `[payment-lapsed] Failed to send for submission ${event.submissionId}`,
+        `[payment-lapsed] Failed to send for submission ${sanitizeForLog(event.submissionId)}`,
         err,
       );
     }

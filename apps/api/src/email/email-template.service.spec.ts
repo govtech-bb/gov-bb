@@ -195,6 +195,22 @@ describe("EmailTemplateService", () => {
       expect(html).toContain("Pay now");
     });
 
+    it("renders payment-lapsed with the reference and the start-again link", () => {
+      const html = service.render("payment-lapsed", {
+        formTitle: "Birth Certificate",
+        referenceCode: "BC-20260617-000001",
+        landingUrl: "https://alpha.gov.bb",
+        year: "2026",
+      });
+
+      expect(html).not.toBeNull();
+      expect(html).toContain("Birth Certificate");
+      expect(html).toContain("BC-20260617-000001");
+      // The start-again CTA links to the landing origin.
+      expect(html).toContain("https://alpha.gov.bb");
+      expect(html).toContain("Start a new");
+    });
+
     it("returns null and does not throw when template rendering fails", () => {
       const badService = new EmailTemplateService();
       (badService as any).templates.set("submission-confirmation", () => {

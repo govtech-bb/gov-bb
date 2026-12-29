@@ -11,8 +11,20 @@ describe("AbandonedPaymentCleanupService.runOnce", () => {
   let service: AbandonedPaymentCleanupService;
   let module: TestingModule;
   const paymentsRepo = { find: vi.fn(), save: vi.fn() };
+  // Advisory-lock QueryRunner: acquires the lock by default.
+  const runnerQuery = vi.fn(async (sql: string) =>
+    sql.includes("pg_try_advisory_lock")
+      ? [{ pg_try_advisory_lock: true }]
+      : [],
+  );
+  const queryRunner = {
+    connect: vi.fn(),
+    query: runnerQuery,
+    release: vi.fn(),
+  };
   const dataSource = {
     getRepository: vi.fn().mockReturnValue(paymentsRepo),
+    createQueryRunner: vi.fn().mockReturnValue(queryRunner),
   } as unknown as DataSource;
   const events = { emit: vi.fn() };
 
@@ -40,6 +52,18 @@ describe("AbandonedPaymentCleanupService.runOnce", () => {
     expect(result.cancelled).toBe(0);
     expect(paymentsRepo.save).not.toHaveBeenCalled();
     // Nothing cancelled → no lapse emails (#3776).
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it("skips the scan when another task holds the advisory lock (#3776 sent once)", async () => {
+    runnerQuery.mockResolvedValueOnce([{ pg_try_advisory_lock: false }]);
+
+    const result = await service.runOnce({ ttlHours: 72 });
+
+    expect(result.skipped).toBe(true);
+    expect(result.cancelled).toBe(0);
+    // Lock not held → don't scan, don't cancel, don't email.
+    expect(paymentsRepo.find).not.toHaveBeenCalled();
     expect(events.emit).not.toHaveBeenCalled();
   });
 

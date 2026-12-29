@@ -2,8 +2,30 @@ import { describe, it, expect } from "vitest";
 import {
   ALL_POLYCLINIC_CONTACTS_MARKDOWN,
   interpolateConfirmationMarkdown,
+  LANDING_URL_FALLBACK,
   resolveConditionalMarkdown,
+  resolveLandingUrl,
 } from "./confirmation-markdown";
+
+describe("resolveLandingUrl", () => {
+  it("returns a configured origin unchanged", () => {
+    expect(resolveLandingUrl("https://landing.sandbox.alpha.gov.bb")).toBe(
+      "https://landing.sandbox.alpha.gov.bb",
+    );
+  });
+
+  it("strips trailing slashes so {landingUrl}/path doesn't double up", () => {
+    expect(resolveLandingUrl("https://staging.alpha.gov.bb//")).toBe(
+      "https://staging.alpha.gov.bb",
+    );
+  });
+
+  it("falls back to the prod origin when unset or blank", () => {
+    expect(resolveLandingUrl(undefined)).toBe(LANDING_URL_FALLBACK);
+    expect(resolveLandingUrl(null)).toBe(LANDING_URL_FALLBACK);
+    expect(resolveLandingUrl("")).toBe(LANDING_URL_FALLBACK);
+  });
+});
 
 describe("interpolateConfirmationMarkdown", () => {
   it("substitutes a resolved token value", () => {

@@ -19,12 +19,19 @@ function makeFormDefs(
   customerEmailPath: string | undefined = "personal.email",
 ): Mocked<FormDefinitionsService> {
   return {
-    findByFormId: vi.fn().mockResolvedValue({
-      title,
-      processors: customerEmailPath
-        ? [{ type: "payment", config: { customerEmailPath } }]
-        : [],
-    } as unknown as ServiceContract),
+    // Mirror the real service: `processors` come back only when the caller
+    // passes `includeProcessors: true` (otherwise they're stripped). This makes
+    // the "sends the email" tests fail if the listener drops that flag — the bug
+    // that previously recorded every lapse as no_recipient.
+    findByFormId: vi.fn().mockImplementation(({ includeProcessors } = {}) =>
+      Promise.resolve({
+        title,
+        processors:
+          includeProcessors && customerEmailPath
+            ? [{ type: "payment", config: { customerEmailPath } }]
+            : [],
+      } as unknown as ServiceContract),
+    ),
   } as unknown as Mocked<FormDefinitionsService>;
 }
 
@@ -117,6 +124,21 @@ describe("PaymentLapsedListener", () => {
         html: "<h1>Not submitted</h1>",
         tags: [{ Name: "submissionId", Value: "sub-1" }],
       }),
+    );
+  });
+
+  it("falls back to the prod landing origin for the start-again link when the landing URL is unset", async () => {
+    const templateSvc = makeTemplateService();
+    const listener = makeListener({
+      templateSvc,
+      config: makeConfig(undefined),
+    });
+
+    await listener.handlePaymentLapsed(EVENT);
+
+    expect(templateSvc.render).toHaveBeenCalledWith(
+      "payment-lapsed",
+      expect.objectContaining({ landingUrl: "https://alpha.gov.bb" }),
     );
   });
 
