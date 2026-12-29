@@ -158,6 +158,53 @@ test.describe("Step 5 — first repeat instance (step-5-financial-information~1)
     await expect(printed).not.toContainText("Old source");
   });
 
+  test("reloading after Change keeps the edited shared answer and drops removed entries", async ({
+    page,
+  }) => {
+    const form = new FormPage(page);
+    const step = "step-5-financial-information";
+    await form.fillStep5Repeat(`${step}~1`, { addAnotherAnswer: "Yes" });
+    await form.clickContinue();
+    await form.waitForStep(`${step}~2`);
+    await form.fillStep5Repeat(`${step}~2`, { fundSourceLabel: "Gift" });
+    await form.clickContinue();
+    await form.waitForStep("check-your-answers");
+    await page.reload();
+
+    await page.locator(`a[href*="step=${step}&"]`).click();
+    await form.fillStep5Source({ hasBankAccount: false });
+    await form.clickContinue();
+    await form.waitForStep("check-your-answers");
+    await page
+      .locator("section", { hasText: "Employment Income" })
+      .getByRole("link", { name: /Change/ })
+      .click();
+    const reason = "I have not opened an account yet";
+    await form.fillTextarea(`${step}~1_no-account-reason`, reason);
+    await form.clickRadio(`${step}~1_addAnother`, "No");
+    await form.clickContinue();
+    await form.waitForStep("check-your-answers");
+    await page.reload();
+    await form.clickContinue();
+    await form.waitForStep("declaration");
+
+    const submission = page.waitForRequest(
+      (request) =>
+        request.method() === "POST" && request.url().endsWith("/submissions"),
+    );
+    await form.clickSubmit();
+    const { values } = (await submission).postDataJSON();
+    expect(values[step]).toEqual([
+      {
+        "has-bank-account": "",
+        "no-account-reason": reason,
+        "initial-deposit": "500",
+        "fund-source": "employment",
+      },
+    ]);
+    expect(values).not.toHaveProperty(`${step}~2`);
+  });
+
   test("answering 'No' to addAnother advances to check-your-answers", async ({
     page,
   }) => {
