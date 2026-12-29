@@ -138,8 +138,6 @@ vi.mock("@forms/lib", async () => ({
     typeof import("../lib/form-builder/helpers/behavior-helper")
   >("../lib/form-builder/helpers/behavior-helper")),
   getFullFieldId: (step: string, field: string) => `${step}_${field}`,
-  addRepeatableStep: vi.fn(() => []),
-  removeRepeatableStep: vi.fn(() => []),
   getInstanceMarker: vi.fn(() => undefined),
   buildFieldValidationProperties: vi.fn(() => ({
     onDynamic: vi.fn(),
@@ -156,13 +154,21 @@ import FormRendererPage from "./form-renderer";
 function FormRenderer({
   visibleSteps,
   ...props
-}: Omit<FormRendererProps, "view"> & { visibleSteps: ClientFormStep[] }) {
+}: Omit<FormRendererProps, "view" | "onRepeatChange"> & {
+  visibleSteps: ClientFormStep[];
+}) {
   const values = useStore(props.form.store, (state) => state.values);
   const steps = props.formMeta.steps.length
     ? props.formMeta.steps
     : visibleSteps;
   const view = evaluateFormView(steps, values);
-  return <FormRendererPage {...props} view={view} />;
+  return (
+    <FormRendererPage
+      {...props}
+      view={view}
+      onRepeatChange={mockOnRepeatChange}
+    />
+  );
 }
 
 const mockUseStore = useStore as Mock;
@@ -178,7 +184,6 @@ function makeMeta(overrides: Record<string, unknown> = {}) {
     steps: [],
     contactDetails: undefined,
     defaultValues: {},
-    repeatSettings: {},
     ...overrides,
   };
 }
@@ -213,10 +218,9 @@ const mockForm = {
   getFieldValue: vi.fn(),
   validateField: vi.fn().mockResolvedValue([]),
   handleSubmit: vi.fn(),
-  deleteField: vi.fn(),
 };
 
-const mockRepeatableStepSettingsRef = { current: {} };
+const mockOnRepeatChange = vi.fn<FormRendererProps["onRepeatChange"]>(() => []);
 
 const mockSubmissionState = {
   hasPayment: false,
@@ -268,7 +272,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="step-1"
         visibleSteps={[]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -283,7 +286,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta({ formTitle: "My Form" }) as any}
         stepId="step-1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -298,7 +300,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="step-1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -318,7 +319,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="about-this-camp"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -363,7 +363,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="birth-details"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -401,7 +400,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="birth-details"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -425,7 +423,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="step-1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -448,7 +445,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="step-2"
         visibleSteps={[step1, step2]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -465,7 +461,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="step-1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -482,7 +477,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="declaration"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -505,7 +499,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="check-your-answers"
         visibleSteps={[cya, confirmation]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -523,7 +516,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="submission-confirmation"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -546,7 +538,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="submission-confirmation"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -573,7 +564,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="submission-confirmation"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -595,7 +585,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="submission-confirmation"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={
           {
             ...mockSubmissionState,
@@ -623,7 +612,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="check-your-answers"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -637,7 +625,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="check-your-answers"
         visibleSteps={[makeStep("check-your-answers")]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
         previewToken="prev-1"
         draftToken="draft-1"
@@ -656,7 +643,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="declaration"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -683,7 +669,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta({ steps: [guardianStep, step] }) as any}
         stepId="declaration"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -704,7 +689,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="submission-confirmation"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -719,7 +703,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="submission-confirmation"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={undefined}
       />,
     );
@@ -737,7 +720,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="submission-confirmation"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -775,7 +757,6 @@ describe("FormRenderer", () => {
         formMeta: makeMeta() as any,
         stepId: "property",
         visibleSteps: [step],
-        repeatableStepSettingsRef: mockRepeatableStepSettingsRef as any,
         submissionState: mockSubmissionState as any,
       };
       const view = render(<FormRenderer {...props} />);
@@ -921,7 +902,6 @@ describe("FormRenderer", () => {
           formMeta={makeMeta({ steps: [...steps, propertyStep] }) as any}
           stepId="property"
           visibleSteps={[propertyStep]}
-          repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
           submissionState={mockSubmissionState as any}
         />,
       );
@@ -960,7 +940,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="step-1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -1004,7 +983,7 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as FormRendererProps["formMeta"]}
         stepId="files"
         view={evaluateFormView([step], { files_more: "yes" })}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef}
+        onRepeatChange={mockOnRepeatChange}
         draftToken="draft-1"
       />,
     );
@@ -1032,7 +1011,6 @@ describe("FormRenderer", () => {
         formMeta={formMeta as any}
         stepId="step-1~1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />
     );
@@ -1061,7 +1039,6 @@ describe("FormRenderer", () => {
         formMeta={refetched as any}
         stepId="step-1~1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -1103,7 +1080,6 @@ describe("FormRenderer", () => {
       formMeta: makeMeta() as any,
       stepId: "property",
       visibleSteps: [step],
-      repeatableStepSettingsRef: mockRepeatableStepSettingsRef as any,
       submissionState: mockSubmissionState as any,
     };
     const errorFor = () =>
@@ -1157,7 +1133,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="step1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -1211,7 +1186,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as FormRendererProps["formMeta"]}
         stepId="step1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef}
       />,
     );
     const inset = screen.getByTestId("step1_choice-yes");
@@ -1286,7 +1260,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="step1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -1339,7 +1312,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="step1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -1400,7 +1372,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="step1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -1450,7 +1421,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="step1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -1501,7 +1471,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="step1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -1530,7 +1499,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="step-2"
         visibleSteps={[step1, step2]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -1549,7 +1517,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="step-1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -1577,7 +1544,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="declaration"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -1598,7 +1564,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="declaration"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -1623,7 +1588,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="declaration"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -1653,7 +1617,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="check-your-answers"
         visibleSteps={[cya, confirmation]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -1731,7 +1694,6 @@ describe("FormRenderer", () => {
           formMeta={makeMeta() as any}
           stepId="event-details"
           visibleSteps={[makeStep("event-details", [eventName, numPatrons])]}
-          repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
           submissionState={mockSubmissionState as any}
         />,
       );
@@ -1790,7 +1752,6 @@ describe("FormRenderer", () => {
                 overtime,
               ]),
             ]}
-            repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
             submissionState={mockSubmissionState as any}
           />,
         );
@@ -2024,7 +1985,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="step-1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -2032,116 +1992,39 @@ describe("FormRenderer", () => {
     expect(mockCompleteAndContinue).not.toHaveBeenCalled();
   });
 
-  it("clicking Continue on a repeatable step with addAnother=yes calls addRepeatableStep", async () => {
-    const user = userEvent.setup();
-    const { addRepeatableStep } = vi.mocked(formsLibMock);
-    (addRepeatableStep as Mock).mockReturnValue([]);
-    const repeatableBehaviour = { type: "repeatable", min: 1, max: 3 };
-    const step = makeStep("step-1", [], [repeatableBehaviour]);
-    mockForm.validateField.mockResolvedValue([]);
-    mockForm.getFieldValue.mockReturnValue("yes");
-    render(
-      <FormRenderer
-        form={mockForm}
-        formMeta={makeMeta() as any}
-        stepId="step-1"
-        visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
-        submissionState={mockSubmissionState as any}
-      />,
-    );
-    await user.click(screen.getByRole("button", { name: /continue/i }));
-    expect(addRepeatableStep).toHaveBeenCalled();
-    expect(mockCompleteAndContinue).toHaveBeenCalledWith("step-1", []);
-  });
+  it.each(["yes", "no"] as const)(
+    "Continue forwards addAnother=%s and navigates with the returned steps",
+    async (answer) => {
+      const user = userEvent.setup();
+      const behaviours = [{ type: "repeatable", min: 1, max: 3 }];
+      const step = makeStep("step-1", [], behaviours);
+      const instance = makeStep("step-1~1", [], behaviours);
+      const visibleSteps = answer === "yes" ? [step] : [step, instance];
+      const updatedSteps = answer === "yes" ? [step, instance] : [step];
+      mockForm.getFieldValue.mockReturnValue(answer);
+      mockOnRepeatChange.mockReturnValue(updatedSteps);
 
-  it("clicking Continue on a repeatable step with addAnother=no calls removeRepeatableStep", async () => {
-    const user = userEvent.setup();
-    const { removeRepeatableStep } = vi.mocked(formsLibMock);
-    (removeRepeatableStep as Mock).mockReturnValue([]);
-    const repeatableBehaviour = { type: "repeatable", min: 1, max: 3 };
-    const step = makeStep("step-1", [], [repeatableBehaviour]);
-    mockForm.validateField.mockResolvedValue([]);
-    mockForm.getFieldValue.mockReturnValue("no");
-    render(
-      <FormRenderer
-        form={mockForm}
-        formMeta={makeMeta() as any}
-        stepId="step-1"
-        visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
-        submissionState={mockSubmissionState as any}
-      />,
-    );
-    await user.click(screen.getByRole("button", { name: /continue/i }));
-    expect(removeRepeatableStep).toHaveBeenCalled();
-    expect(mockCompleteAndContinue).toHaveBeenCalledWith("step-1", []);
-  });
+      render(
+        <FormRenderer
+          form={mockForm}
+          formMeta={makeMeta() as any}
+          stepId={step.stepId}
+          visibleSteps={visibleSteps}
+          submissionState={mockSubmissionState as any}
+        />,
+      );
+      await user.click(screen.getByRole("button", { name: /continue/i }));
 
-  it("purges removed instances' field values from the form store on 'No' (#432)", async () => {
-    const user = userEvent.setup();
-    const { removeRepeatableStep } = vi.mocked(formsLibMock);
-    const repeatableBehaviour = { type: "repeatable", min: 1, max: 3 };
-    const baseStep = makeStep("step-1", [], [repeatableBehaviour]);
-    const removedField = makePlainField("step-1~1_name", "name", "step-1~1");
-    const removedStep = makeStep(
-      "step-1~1",
-      [removedField],
-      [repeatableBehaviour],
-    );
-    // removeRepeatableStep prunes ~1, returning only the surviving base step.
-    (removeRepeatableStep as Mock).mockReturnValue([baseStep]);
-    mockForm.validateField.mockResolvedValue([]);
-    mockForm.getFieldValue.mockReturnValue("no");
-
-    render(
-      <FormRenderer
-        form={mockForm}
-        formMeta={makeMeta() as any}
-        stepId="step-1"
-        visibleSteps={[baseStep, removedStep]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
-        submissionState={mockSubmissionState as any}
-      />,
-    );
-    await user.click(screen.getByRole("button", { name: /continue/i }));
-
-    // The declined instance's field is deleted so it is not re-persisted and
-    // resurrected on refresh.
-    expect(mockForm.deleteField).toHaveBeenCalledWith("step-1~1_name");
-  });
-
-  it("forgets removed instances' completion on 'No', so a re-added one is not treated as done (#2812)", async () => {
-    // Instance ids are reused by count: a later "Yes" re-creates step-1~1.
-    // A stale completion record would let a return-from-Change skip it.
-    const user = userEvent.setup();
-    const { removeRepeatableStep } = vi.mocked(formsLibMock);
-    const repeatableBehaviour = { type: "repeatable", min: 1, max: 3 };
-    const baseStep = makeStep("step-1", [], [repeatableBehaviour]);
-    const removedStep = makeStep("step-1~1", [], [repeatableBehaviour]);
-    (removeRepeatableStep as Mock).mockReturnValue([baseStep]);
-    mockForm.getFieldValue.mockReturnValue("no");
-    sessionStorage.setItem(
-      "completedSteps_test-form",
-      JSON.stringify(["step-1", "step-1~1"]),
-    );
-
-    render(
-      <FormRenderer
-        form={mockForm}
-        formMeta={makeMeta() as any}
-        stepId="step-1"
-        visibleSteps={[baseStep, removedStep]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
-        submissionState={mockSubmissionState as any}
-      />,
-    );
-    await user.click(screen.getByRole("button", { name: /continue/i }));
-
-    expect(
-      JSON.parse(sessionStorage.getItem("completedSteps_test-form") ?? "[]"),
-    ).toEqual(["step-1"]);
-  });
+      expect(mockOnRepeatChange).toHaveBeenCalledExactlyOnceWith(
+        step.stepId,
+        answer,
+      );
+      expect(mockCompleteAndContinue).toHaveBeenCalledExactlyOnceWith(
+        step.stepId,
+        updatedSteps,
+      );
+    },
+  );
 
   it("renders step description when present", () => {
     const step = { ...makeStep("step-1"), description: "Fill in your details" };
@@ -2151,7 +2034,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="step-1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -2169,7 +2051,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="step-1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -2195,7 +2076,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="step-1~1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -2214,7 +2094,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="step-1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
         isDraft
       />,
@@ -2234,7 +2113,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="step-1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -2249,7 +2127,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="declaration"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
         isDraft
       />,
@@ -2267,7 +2144,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="declaration"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -2285,7 +2161,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="submission-confirmation"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
         isDraft
       />,
@@ -2311,7 +2186,6 @@ describe("FormRenderer", () => {
         formMeta={makeMeta() as any}
         stepId="step-1~1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -2360,7 +2234,6 @@ describe("FormRenderer — conditional confirmation markdown (#2068)", () => {
         formMeta={makeMeta({ steps: [step] }) as any}
         stepId="submission-confirmation"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={submissionState as any}
       />,
     );
@@ -2404,7 +2277,6 @@ describe("form-step-view funnel emission (#2682)", () => {
           makeStep("operating-restaurant"),
           makeStep("applicant-details"),
         ]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -2437,7 +2309,6 @@ describe("form-step-view funnel emission (#2682)", () => {
         }
         stepId="food-safety"
         visibleSteps={[makeStep("documents"), makeStep("food-safety")]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
       />,
     );
@@ -2462,7 +2333,6 @@ describe("FormRenderer — returning from a Change (#2812)", () => {
         formMeta={makeMeta() as any}
         stepId="step-1"
         visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         returnToReview={returnToReview}
       />,
     );

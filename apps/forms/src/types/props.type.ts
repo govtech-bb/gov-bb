@@ -4,14 +4,16 @@ import type { SummarySection } from "@govtech-bb/submission-summary";
 import type { AnyFormApi } from "@tanstack/react-form";
 import type { ClientFormStep, ClientPrimitive } from "./field-mapper.type";
 import type { FormMeta } from "./renderer.type";
-import type { RepeatableStepSettings } from "./repeatable.type";
 
 export interface FormRendererProps {
   form: AnyFormApi;
   formMeta: FormMeta;
   view: EvaluatedFormView;
   stepId: string;
-  repeatableStepSettingsRef: React.MutableRefObject<RepeatableStepSettings>;
+  onRepeatChange: (
+    stepId: string,
+    answer: "yes" | "no",
+  ) => ClientFormStep[] | undefined;
   submissionState?: SubmissionState;
   /**
    * `?draft=` mode (#1682): viewing the in-progress DB scratch draft. Submission

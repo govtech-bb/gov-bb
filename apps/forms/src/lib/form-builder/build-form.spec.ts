@@ -9,7 +9,7 @@
  *  - check-your-answers is inserted before declaration step when present
  *  - check-your-answers is inserted before submission-confirmation when no declaration
  *  - idempotencyKey is the mocked uuid value
- *  - repeatSettings is populated for repeatable steps
+ *  - Repeatable definitions stay whole until a form is opened
  */
 
 vi.mock("uuid", () => ({ v4: () => "test-uuid-123" }));
@@ -212,51 +212,8 @@ describe("buildForm", () => {
     });
   });
 
-  // ---------------------------------------------------------------------------
-  // repeatSettings
-  // ---------------------------------------------------------------------------
-
-  describe("repeatSettings", () => {
-    it("is populated for steps with a repeatable behaviour", () => {
-      const repeatBehaviour: RepeatableBehaviour = {
-        type: "repeatable",
-        min: 1,
-        max: 3,
-      };
-      const contract = makeContract({
-        steps: [
-          makeStep(
-            "personalInfo",
-            [makeField("name", "personalInfo")],
-            [repeatBehaviour],
-          ),
-          makeStep("submission-confirmation", []),
-        ],
-      });
-
-      const result = buildForm(contract);
-
-      expect(result.repeatSettings["personalInfo"]).toBeDefined();
-      expect(result.repeatSettings["personalInfo"].minRepeats).toBe(1);
-      expect(result.repeatSettings["personalInfo"].maxRepeats).toBe(3);
-    });
-
-    it("is an empty object when no steps are repeatable", () => {
-      const result = buildForm(makeContract());
-      expect(result.repeatSettings).toEqual({});
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // contractSteps
-  // ---------------------------------------------------------------------------
-
-  describe("contractSteps", () => {
-    // The printed confirmation renders from these, so they have to survive the
-    // repeatable split intact: a sharedFields step leaves `steps` holding a
-    // shared-only page plus a per-instance clone, and building the paper copy
-    // from either alone loses half the applicant's answers (#2587).
-    it("keeps a sharedFields step whole, while steps is split", () => {
+  describe("repeatable definitions", () => {
+    it("keeps shared fields and entry fields together in the cached definition", () => {
       const contract = makeContract({
         steps: [
           makeStep(
@@ -276,16 +233,16 @@ describe("buildForm", () => {
 
       const result = buildForm(contract);
 
-      expect(
-        result.contractSteps
-          .find((s) => s.stepId === "child-details")
-          ?.fields.map((f) => f.fieldId),
-      ).toEqual(["child-name", "child-school"]);
-      expect(
-        result.steps
-          .find((s) => s.stepId === "child-details")
-          ?.fields.map((f) => f.fieldId),
-      ).toEqual(["child-school"]);
+      expect(result.steps[0].fields.map((f) => f.fieldId)).toEqual([
+        "child-name",
+        "child-school",
+      ]);
+      expect(result.steps.map((s) => s.stepId)).toEqual([
+        "child-details",
+        "check-your-answers",
+        "submission-confirmation",
+      ]);
+      expect(contract.steps).toHaveLength(2);
     });
   });
 

@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type {
-  ClientFormStep,
-  FormMeta,
-  RepeatableStepSettings,
-} from "@forms/types";
+import type { ClientFormStep, RepeatableStepSettings } from "@forms/types";
 
 import { buildPrintedAnswers } from "./printed-answers";
 
@@ -36,7 +32,7 @@ const steps = [
 describe("buildPrintedAnswers", () => {
   it("renders the answers the same way the MDA email does", () => {
     const sections = buildPrintedAnswers({
-      formMeta: { contractSteps: steps } as FormMeta,
+      steps,
       visibleFieldIdsByStep: {
         "about-you": ["first-name", "dob"],
         "your-work": ["where"],
@@ -76,7 +72,7 @@ describe("buildPrintedAnswers", () => {
 
   it("leaves out a question the branch never showed the applicant", () => {
     const sections = buildPrintedAnswers({
-      formMeta: { contractSteps: steps } as FormMeta,
+      steps,
       visibleFieldIdsByStep: {
         "about-you": ["first-name"],
         "your-work": ["where"],
@@ -96,7 +92,7 @@ describe("buildPrintedAnswers", () => {
 
   it("leaves out a step the applicant skipped entirely", () => {
     const sections = buildPrintedAnswers({
-      formMeta: { contractSteps: steps } as FormMeta,
+      steps,
       visibleFieldIdsByStep: { "about-you": ["first-name"] },
       values: { "about-you": { "first-name": "Addie" } },
       repeatSettings: {},
@@ -117,7 +113,7 @@ describe("buildPrintedAnswers — file answers", () => {
 
   it("names an uploaded file rather than keeping its storage key", () => {
     const sections = buildPrintedAnswers({
-      formMeta: { contractSteps: documentSteps } as FormMeta,
+      steps: documentSteps,
       visibleFieldIdsByStep: { documents: ["id-scan"] },
       values: {
         documents: {
@@ -180,7 +176,7 @@ const repeatableVisibleFieldIds = {
   "child-details~2": ["child-first-name", "child-dob"],
 };
 
-// `orderedStepIds` mirrors what `setupRepeatSteps` records: the base step is
+// `orderedStepIds` mirrors what `buildRepeatPages` returns: the base step is
 // the shared-values page (not an instance), so instance 1 is `~1`.
 const repeatableRepeatSettings: RepeatableStepSettings = {
   "child-details": {
@@ -194,7 +190,7 @@ const repeatableRepeatSettings: RepeatableStepSettings = {
 describe("buildPrintedAnswers — repeatable steps", () => {
   it("prints each instance's own answers, not only the shared ones", () => {
     const sections = buildPrintedAnswers({
-      formMeta: { contractSteps: repeatableSteps } as FormMeta,
+      steps: repeatableSteps,
       visibleFieldIdsByStep: repeatableVisibleFieldIds,
       values: repeatableValues,
       repeatSettings: repeatableRepeatSettings,
@@ -219,7 +215,7 @@ describe("buildPrintedAnswers — repeatable steps", () => {
 
   it("keeps a question hidden in every instance off the printed copy", () => {
     const sections = buildPrintedAnswers({
-      formMeta: { contractSteps: repeatableSteps } as FormMeta,
+      steps: repeatableSteps,
       visibleFieldIdsByStep: {
         ...repeatableVisibleFieldIds,
         "child-details~1": ["child-first-name"],
@@ -232,14 +228,9 @@ describe("buildPrintedAnswers — repeatable steps", () => {
     expect(sections[0].fields.map((f) => f.fieldId)).not.toContain("child-dob");
   });
 
-  // The values object still carries every instance's date of birth — only the
-  // per-instance VISIBLE set differs. Without pruning each instance to its own
-  // visible ids first, the union `foldRepeatInstances` builds from every
-  // instance (instance 1 showed `child-dob`) would let it print for instance 2
-  // as well, even though instance 2's own branch hid it.
   it("keeps a question hidden on one instance off THAT instance's printed answers, even though another instance showed it", () => {
     const sections = buildPrintedAnswers({
-      formMeta: { contractSteps: repeatableSteps } as FormMeta,
+      steps: repeatableSteps,
       visibleFieldIdsByStep: {
         ...repeatableVisibleFieldIds,
         "child-details~2": ["child-first-name"], // instance 2 hid child-dob
@@ -290,7 +281,7 @@ const ordinaryRepeatSettings: RepeatableStepSettings = {
 describe("buildPrintedAnswers — ordinary (non-shared) repeatable steps", () => {
   it("keeps a question hidden on one instance off that instance's printed answers", () => {
     const sections = buildPrintedAnswers({
-      formMeta: { contractSteps: ordinaryRepeatableSteps } as FormMeta,
+      steps: ordinaryRepeatableSteps,
       visibleFieldIdsByStep: {
         kids: ["has-allergy", "allergy"],
         "kids~1": ["has-allergy"],

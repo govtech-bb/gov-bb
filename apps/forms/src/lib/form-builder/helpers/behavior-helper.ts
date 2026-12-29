@@ -64,7 +64,6 @@ export function evaluateFormView(
     values,
     answersByStep,
     visibleValues,
-    // Navigation needs the original step objects to insert and remove repeats.
     visibleSteps: hiddenStepIds.size
       ? steps.filter((step) => !hiddenStepIds.has(step.stepId))
       : steps,

@@ -13,15 +13,13 @@ import {
   getFullFieldId,
   stepFieldIdConcactenator,
   mapContractToLocale,
-  setupRepeatSteps,
+  buildRepeatPages,
+  restoreRepeatCounts,
+  nextRepeatCount,
   generateRepeatableAddAnotherField,
-  generateRepeatStepFields,
   repeatStepConcactenator,
   getRepeatStepId,
   getRepeatStepCount,
-  removeRepeatableStep,
-  addRepeatableStep,
-  restoreRepeatableStepsFromStorage,
   evaluateFormView,
   contractQueryOptions,
   formMetaQueryOptions,
@@ -33,14 +31,12 @@ describe("lib/form-builder barrel (index.ts)", () => {
     expect(typeof buildForm).toBe("function");
     expect(typeof getFullFieldId).toBe("function");
     expect(typeof mapContractToLocale).toBe("function");
-    expect(typeof setupRepeatSteps).toBe("function");
+    expect(typeof buildRepeatPages).toBe("function");
+    expect(typeof restoreRepeatCounts).toBe("function");
+    expect(typeof nextRepeatCount).toBe("function");
     expect(typeof generateRepeatableAddAnotherField).toBe("function");
-    expect(typeof generateRepeatStepFields).toBe("function");
     expect(typeof getRepeatStepId).toBe("function");
     expect(typeof getRepeatStepCount).toBe("function");
-    expect(typeof removeRepeatableStep).toBe("function");
-    expect(typeof addRepeatableStep).toBe("function");
-    expect(typeof restoreRepeatableStepsFromStorage).toBe("function");
     expect(typeof evaluateFormView).toBe("function");
     expect(typeof contractQueryOptions).toBe("function");
     expect(typeof formMetaQueryOptions).toBe("function");

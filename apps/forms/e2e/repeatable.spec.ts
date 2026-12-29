@@ -115,6 +115,65 @@ test.describe("Step 5 — first repeat instance (step-5-financial-information~1)
     await expect(addAnotherGroup).toBeVisible();
   });
 
+  test("Previous then Yes reuses the second entry with its answers intact", async ({
+    page,
+  }) => {
+    const form = new FormPage(page);
+    const first = "step-5-financial-information~1";
+    const second = "step-5-financial-information~2";
+    await form.fillStep5Repeat(first, { addAnotherAnswer: "Yes" });
+    await form.clickContinue();
+    await form.waitForStep(second);
+    await form.fillStep5Repeat(second, { bankName: "Second Bank" });
+    await form.clickPrevious();
+    await form.waitForStep(first);
+    await form.clickRadio(`${first}_addAnother`, "Yes");
+    await form.clickContinue();
+    await form.waitForStep(second);
+    await expect(page.locator(`input[id="${second}_bank-name"]`)).toHaveValue(
+      "Second Bank",
+    );
+    await form.clickContinue();
+    await form.waitForStep("check-your-answers");
+    // Review has one Change link for the shared step and two for the entries.
+    await expect(
+      page.locator('section a[href*="step=step-5-financial-information"]'),
+    ).toHaveCount(3);
+  });
+
+  test("changing No to Yes from review opens a fresh entry after removal", async ({
+    page,
+  }) => {
+    const form = new FormPage(page);
+    const first = "step-5-financial-information~1";
+    const second = "step-5-financial-information~2";
+    await form.fillStep5Repeat(first, { addAnotherAnswer: "Yes" });
+    await form.clickContinue();
+    await form.waitForStep(second);
+    await form.fillStep5Repeat(second, { bankName: "Removed Bank" });
+    await form.clickContinue();
+    await form.waitForStep("check-your-answers");
+    await page.reload();
+
+    const changeFirst = page
+      .locator("section", { hasText: "Repeat Bank" })
+      .getByRole("link", { name: /Change/ });
+    await changeFirst.click();
+    await form.waitForStep(first);
+    await form.clickRadio(`${first}_addAnother`, "No");
+    await form.clickContinue();
+    await form.waitForStep("check-your-answers");
+    await expect(changeFirst).toBeVisible();
+    await expect(page.getByText("Removed Bank")).toHaveCount(0);
+
+    await changeFirst.click();
+    await form.waitForStep(first);
+    await form.clickRadio(`${first}_addAnother`, "Yes");
+    await form.clickContinue();
+    await form.waitForStep(second);
+    await expect(page.locator(`input[id="${second}_bank-name"]`)).toBeEmpty();
+  });
+
   test("submits and prints only the answers still visible in each entry", async ({
     page,
   }) => {
