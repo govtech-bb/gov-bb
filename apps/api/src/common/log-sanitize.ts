@@ -125,6 +125,10 @@ export function redactEmailsIn(text: unknown, replacement?: string): string {
 // tracker's). Any case, because Express matches paths whatever their case.
 const REFERENCE_IN_URL = /(\/(?:submissions|status)\/+)[^/?#\s]+/gi;
 
+// Express's message for a path parameter with a stray `%`. It quotes the value
+// without saying which route it came from, so it is hidden for every route.
+const UNDECODABLE_PARAM = /(Failed to decode param ').*'/g;
+
 /**
  * Replaces an application reference in a URL, or in text that quotes one, with
  * `:reference`. Knowing a reference is all it takes to look an application up,
@@ -132,5 +136,7 @@ const REFERENCE_IN_URL = /(\/(?:submissions|status)\/+)[^/?#\s]+/gi;
  * by what a reference looks like, so a mistyped one is hidden too.
  */
 export function redactReferences(text: string): string {
-  return text.replace(REFERENCE_IN_URL, "$1:reference");
+  return text
+    .replace(REFERENCE_IN_URL, "$1:reference")
+    .replace(UNDECODABLE_PARAM, "$1:reference'");
 }

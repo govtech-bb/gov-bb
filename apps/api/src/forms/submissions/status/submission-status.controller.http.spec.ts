@@ -110,6 +110,18 @@ describe("GET /submissions/:reference/status — wire", () => {
     ]);
   });
 
+  // Express quotes a parameter it can't decode in its own message.
+  it("logs a reference with a stray % without the reference", async () => {
+    const res = await request(app.getHttpServer()).get(
+      "/submissions/MOH-TRL-2610-47E4AD6%/status",
+    );
+
+    expect(res.status).toBe(400);
+    expect(errorLines).toEqual([
+      "GET /submissions/:reference/status 400 — Failed to decode param ':reference'",
+    ]);
+  });
+
   it("still logs any other address in full", async () => {
     await request(app.getHttpServer()).get("/form-definitions/a-form?draft=1");
 
