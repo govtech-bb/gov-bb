@@ -197,14 +197,6 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
     visibility: "preview",
   },
   {
-    slug: "apply-national-science-camp-2026",
-    title: "Apply for National Summer Camp Science Programme 2026",
-    category: "education",
-    formId:
-      "apply-for-national-summer-camp-programme-tropical-trails-and-tales-science-camp-2026",
-    visibility: "public",
-  },
-  {
     slug: "apply-to-be-a-project-protege-mentor",
     title: "Apply to be a Project Protégé mentor",
     category: "work-employment",

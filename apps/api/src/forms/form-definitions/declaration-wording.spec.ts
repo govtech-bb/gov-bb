@@ -34,9 +34,6 @@ const EXEMPT: Record<string, string> = {
  */
 const ACKNOWLEDGEMENTS: Record<string, string[]> = {
   "apply-for-food-business-licence": ["authority-confirmed"],
-  "apply-for-national-summer-camp-programme": ["parent-guardian-confirmed"],
-  "apply-for-national-summer-camp-programme-tropical-trails-and-tales-science-camp-2026":
-    ["parent-guardian-confirmed"],
   "apply-for-temporary-restaurant-permit": [
     "regulations-acknowledged",
     "overtime-costs-acknowledged",
@@ -47,13 +44,11 @@ const ACKNOWLEDGEMENTS: Record<string, string[]> = {
     "guardian-confirmed",
     "parent-confirmed",
   ],
-  "national-summer-camp-2025-registration": ["camp-rules-agreed"],
   "request-a-presidential-visit-for-a-centenarian": ["request-terms-confirmed"],
   "request-an-environmental-health-officer": [
     "regulations-acknowledged",
     "overtime-costs-acknowledged",
   ],
-  "youth-leadership-workshop-registration-2026": ["responses-use-consent"],
 };
 
 /** Forms with no declaration step at all, each with its reason. */
@@ -93,7 +88,7 @@ const fieldsOf = (step: Step) =>
 
 describe("standard declaration wording (#2957)", () => {
   it("finds declarations to check", () => {
-    expect(declarationSteps.length).toBeGreaterThan(70);
+    expect(declarationSteps.length).toBeGreaterThan(65);
   });
 
   it.each(Object.keys({ ...EXEMPT, ...NO_DECLARATION }))(
