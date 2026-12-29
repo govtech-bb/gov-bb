@@ -202,6 +202,9 @@ export default function Review({
             // Content elements carry no submission value (non-field static
             // guidance) — never a summary row, regardless of value fallback.
             .filter((field) => field.htmlType !== "content")
+            // The "add another" question on a repeatable step only controls
+            // navigation and is never submitted — not an answer to check.
+            .filter((field) => field.fieldId !== "addAnother")
             // ui.hidden fields (e.g. geocoded coordinates) carry data but are
             // never shown to the applicant — omit them from the summary.
             .filter((field) => !field.ui?.hidden)
