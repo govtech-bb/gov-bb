@@ -192,15 +192,34 @@ export class PaymentReminderListener {
           tags: [{ Name: SUBMISSION_ID_TAG, Value: event.submissionId }],
         });
       } catch (err) {
+        // Log the SES cause FIRST, so it survives even if markSendFailed below
+        // also throws and would otherwise replace it in the outer catch.
+        this.logger.error(
+          `[payment-reminder] Send failed for submission ${sanitizeForLog(event.submissionId)}`,
+          err,
+        );
         // Flip the reserved row to FAILED so the next scan retries it.
         await this.notificationLog.markSendFailed(
           rowId,
           err instanceof Error ? err.message : String(err),
         );
-        throw err;
+        return;
       }
 
-      await this.notificationLog.setProviderMessageId(rowId, messageId ?? null);
+      // The email has gone out. Attaching the SES id is best-effort: a failure
+      // here must NOT read as "failed to send" (it didn't) nor flip the row to
+      // FAILED (that would wrongly re-send on the next scan).
+      try {
+        await this.notificationLog.setProviderMessageId(
+          rowId,
+          messageId ?? null,
+        );
+      } catch (err) {
+        this.logger.warn(
+          `[payment-reminder] Sent for submission ${sanitizeForLog(event.submissionId)} but could not attach the SES message id`,
+          err,
+        );
+      }
 
       this.logger.log(
         `[payment-reminder] Sent for submission ${sanitizeForLog(event.submissionId)}`,

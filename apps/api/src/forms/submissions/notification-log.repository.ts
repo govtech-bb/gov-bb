@@ -105,7 +105,10 @@ export class NotificationLogRepository extends BaseRepository<NotificationLogEnt
    * scan idempotent — e.g. the payment reminder (#3776) scans still-unpaid
    * payments hourly, and this stops a second reminder going out once one has
    * been recorded. Paired with `reserveSend` (which writes the row before the
-   * send), the reminder is sent at most once even if a later write is lost.
+   * send), a lost later write can't cause repeats. One exception: if SES accepts
+   * the email but the call still errors (e.g. a timeout), the row is marked
+   * FAILED and the next scan sends again — so an uncertain send may be retried
+   * rather than sent exactly once.
    */
   async hasSentOfKind(
     submissionId: string,

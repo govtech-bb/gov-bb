@@ -152,3 +152,77 @@ describe("NotificationLogRepository.hasSentOfKind", () => {
     );
   });
 });
+
+describe("NotificationLogRepository reserve-then-send helpers", () => {
+  it("reserveSend inserts the row before the send and returns its id", async () => {
+    const repo = makeRepo();
+    const insert = vi
+      .fn()
+      .mockResolvedValue({ identifiers: [{ id: "row-1" }] });
+    (repo as any).insert = insert;
+
+    const id = await repo.reserveSend({
+      submissionId: "sub-1",
+      formId: "passport-renewal",
+      referenceCode: "PPT-1",
+      recipientKind: "payment-reminder",
+      recipient: "jane@example.com",
+      outcome: NotificationOutcome.SENT,
+    });
+
+    expect(id).toBe("row-1");
+    expect(insert).toHaveBeenCalledWith({
+      submissionId: "sub-1",
+      formId: "passport-renewal",
+      referenceCode: "PPT-1",
+      recipientKind: "payment-reminder",
+      recipient: "jane@example.com",
+      outcome: NotificationOutcome.SENT,
+      error: null,
+      providerMessageId: null,
+    });
+  });
+
+  it("reserveSend throws when the insert fails, so the caller skips the send", async () => {
+    // Unlike record(), reserveSend must NOT swallow: a lost row would let the
+    // hourly scan re-send forever (#3776). The throw is what lets the caller bail.
+    const repo = makeRepo();
+    (repo as any).insert = vi.fn().mockRejectedValue(new Error("db down"));
+
+    await expect(
+      repo.reserveSend({
+        submissionId: "sub-1",
+        formId: "passport-renewal",
+        recipientKind: "payment-reminder",
+        outcome: NotificationOutcome.SENT,
+      }),
+    ).rejects.toThrow("db down");
+  });
+
+  it("setProviderMessageId attaches the SES id to the reserved row", async () => {
+    const repo = makeRepo();
+    const update = vi.fn().mockResolvedValue({ affected: 1 });
+    (repo as any).update = update;
+
+    await repo.setProviderMessageId("row-1", "ses-123");
+
+    expect(update).toHaveBeenCalledWith("row-1", {
+      providerMessageId: "ses-123",
+    });
+  });
+
+  it("markSendFailed flips the row to FAILED (not SENT) so the next scan retries", async () => {
+    // If this wrote SENT, hasSentOfKind would treat the failed send as done and
+    // the reminder would never retry — yet every other test would still pass.
+    const repo = makeRepo();
+    const update = vi.fn().mockResolvedValue({ affected: 1 });
+    (repo as any).update = update;
+
+    await repo.markSendFailed("row-1", "SES timeout");
+
+    expect(update).toHaveBeenCalledWith("row-1", {
+      outcome: NotificationOutcome.FAILED,
+      error: "SES timeout",
+    });
+  });
+});
