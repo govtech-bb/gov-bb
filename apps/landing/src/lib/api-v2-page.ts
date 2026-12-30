@@ -340,10 +340,7 @@ async function readRedirect(
     : { kind: 'miss', reason: 'no_target' }
 }
 
-/**
- * Map an api_v2 page onto landing's `ContentPage`, compiling the markdown the
- * same way the build does.
- */
+/** Map an api_v2 page onto landing's `ContentPage`. Authored HTML stays text. */
 export async function fromApiV2(body: PageResponse): Promise<ApiV2Page> {
   const url = body.url.replace(/^\/+/, '')
   const segments = url.split('/')

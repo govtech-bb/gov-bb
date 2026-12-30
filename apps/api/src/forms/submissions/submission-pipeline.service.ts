@@ -1,5 +1,8 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { evaluateFormConditions } from "@govtech-bb/form-conditions";
+import {
+  evaluateFormConditions,
+  type ConditionResult,
+} from "@govtech-bb/form-conditions";
 import { validate as validateFields } from "@govtech-bb/form-validation";
 import type {
   ServiceContract,
@@ -50,11 +53,16 @@ function relaxRequired(primitive: Primitive): Primitive {
 //
 // A step whose visibility rests on an answer the payload leaves out is skipped
 // too: the API cannot tell whether the applicant was shown it, and not every
-// client sends every answer it showed.
+// client sends every answer it showed. Unless that answer is hidden (on a hidden
+// step, or a hidden field) and every answer that hid it is known: answered, or
+// itself judged empty the same way. Then the walk has judged it empty from what
+// was sent, so the API knows the step was shown (#4001). A target hidden only
+// because something further back is missing was judged against nothing, and is
+// still skipped.
 function withOmittedSteps(
   contract: ServiceContract,
   instances: StepInstance[],
-  hiddenStepIds: Set<string>,
+  cond: ConditionResult,
   values: SubmissionValues,
 ): StepInstance[] {
   const submittedStepIds = new Set(instances.map((i) => i.stepId));
@@ -67,16 +75,54 @@ function withOmittedSteps(
       (stepValues as Record<string, unknown>)[fieldId] !== undefined
     );
   };
+  const stepsById = new Map(contract.steps.map((step) => [step.stepId, step]));
+  // Steps run in order and conditions read earlier steps, but a recipe that
+  // breaks that must not loop: an answer still being judged counts as unknown.
+  const judging = new Set<string>();
+  const isKnown = (stepId: string, fieldId: string): boolean => {
+    if (isAnswered(stepId, fieldId)) return true;
+    const key = `${stepId}/${fieldId}`;
+    if (judging.has(key)) return false;
+    judging.add(key);
+    try {
+      return isJudgedEmpty(stepId, fieldId);
+    } finally {
+      judging.delete(key);
+    }
+  };
+  const isJudgedEmpty = (stepId: string, fieldId: string): boolean => {
+    const step = stepsById.get(stepId);
+    if (!step) return false;
+    if (cond.hiddenStepIds.has(stepId)) {
+      return (step.behaviours ?? []).every(
+        (b) =>
+          b.type !== "stepConditionalOn" ||
+          isKnown(b.targetStepId, b.targetFieldId),
+      );
+    }
+    if (cond.hiddenFieldsByInstance.get(stepId)?.[0]?.has(fieldId) !== true)
+      return false;
+    const field = step.elements.find((e) => e.fieldId === fieldId);
+    if (!field) return false;
+    return (
+      field.isHidden === true ||
+      (field.behaviours ?? []).every(
+        (b) =>
+          b.type !== "fieldConditionalOn" ||
+          isKnown(b.targetStepId ?? stepId, b.targetFieldId),
+      )
+    );
+  };
   const omitted = contract.steps
     .filter(
       (step) =>
         !submittedStepIds.has(step.stepId) &&
-        !hiddenStepIds.has(step.stepId) &&
+        !cond.hiddenStepIds.has(step.stepId) &&
         !step.behaviours?.some(
           (b) =>
             b.type === "repeatable" ||
             (b.type === "stepConditionalOn" &&
-              !isAnswered(b.targetStepId, b.targetFieldId)),
+              !isKnown(b.targetStepId, b.targetFieldId)),
         ),
     )
     .map((step) => ({
@@ -126,7 +172,7 @@ export class SubmissionPipelineService {
     const instancesToValidate = withOmittedSteps(
       contract,
       expanded.instances,
-      cond.hiddenStepIds,
+      cond,
       dto.values,
     );
 

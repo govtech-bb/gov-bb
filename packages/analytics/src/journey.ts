@@ -12,8 +12,9 @@
 //
 // Every event carries a journey_id that lasts for one browser tab (see
 // getJourneyId), so landing's Start click, the form and the EzPay round trip
-// can be joined. It goes to /journey, and to POST /submissions as the
-// X-Journey-Id header (#3507), never to Umami.
+// can be joined. The exit survey is left out of that join: it uses an ID of its
+// own (see ownJourneyId). The ID goes to /journey, and to POST /submissions as
+// the X-Journey-Id header (#3507), never to Umami.
 
 export type JourneyApp = "landing" | "forms" | "chat";
 export type JourneyProps = Record<string, string | number | boolean>;
@@ -55,16 +56,23 @@ let config: {
   url: string;
   app: JourneyApp;
   pageLoadId: string;
+  ownJourneyId: boolean;
   // Sent once, on this page load's first page view, then cleared.
   referrer?: string;
 } | null = null;
 let queue: QueuedEvent[] = [];
 let timer: ReturnType<typeof setTimeout> | null = null;
 
-/** Turn journey events on for this page. A missing or empty url leaves them off. */
+/**
+ * Turn journey events on for this page. A missing or empty url leaves them off.
+ * `ownJourneyId` is for a page whose answers must not be joinable to the rest
+ * of the tab (the exit survey, #4460): this page load's page_load_id is its
+ * journey ID, and the tab's stored one is neither read nor written.
+ */
 export function configureJourney(options: {
   url: string | undefined;
   app: JourneyApp;
+  ownJourneyId?: boolean;
 }): void {
   if (typeof window === "undefined") return;
   const url = options.url?.trim();
@@ -74,6 +82,7 @@ export function configureJourney(options: {
     url,
     app: options.app,
     pageLoadId: crypto.randomUUID(),
+    ownJourneyId: options.ownJourneyId ?? false,
     // Only where this tab's journey starts: later page loads in the tab (forms
     // after landing's Start link, the EzPay return, a reload) would report our
     // own sites or EzPay.
@@ -111,7 +120,7 @@ export function sendJourney(
     path: window.location.pathname.slice(0, MAX_PATH),
     ...(referrer && { referrer }),
     page_load_id: config.pageLoadId,
-    journey_id: tabJourneyId(config.pageLoadId),
+    journey_id: currentJourneyId(config),
     client_ts: new Date().toISOString(),
   });
   if (queue.length >= MAX_EVENTS_PER_REQUEST) flushJourney();
@@ -123,11 +132,19 @@ export function sendJourney(
  * across page loads in one tab (EzPay returns to the same tab) and is gone when
  * the tab closes. Nothing goes in a cookie or localStorage. A new tab starts a
  * new ID; a duplicated tab keeps it, because the browser copies sessionStorage.
- * If storage is blocked, this page load's page_load_id instead. Undefined while
- * journey events are off, so nothing is stored then.
+ * If storage is blocked, or the page has its own ID (ownJourneyId), this page
+ * load's page_load_id instead. Undefined while journey events are off, so
+ * nothing is stored then.
  */
 export function getJourneyId(): string | undefined {
-  return config ? tabJourneyId(config.pageLoadId) : undefined;
+  return config ? currentJourneyId(config) : undefined;
+}
+
+function currentJourneyId(from: {
+  pageLoadId: string;
+  ownJourneyId: boolean;
+}): string {
+  return from.ownJourneyId ? from.pageLoadId : tabJourneyId(from.pageLoadId);
 }
 
 function tabJourneyId(pageLoadId: string): string {
@@ -209,7 +226,7 @@ export function adoptJourneyId(): void {
   if (jid === null) return;
   // The link wins over an ID this tab already had on forms: that keeps the
   // landing Start click joined to the form, which is what jid is for.
-  if (config && UUID.test(jid)) {
+  if (config && !config.ownJourneyId && UUID.test(jid)) {
     try {
       sessionStorage.setItem(JOURNEY_ID_KEY, jid.toLowerCase());
     } catch {

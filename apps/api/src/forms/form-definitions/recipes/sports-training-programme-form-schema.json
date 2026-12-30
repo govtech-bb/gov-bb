@@ -649,6 +649,7 @@
           "ref": "components/telephone",
           "overrides": {
             "fieldId": "emergency-telephone",
+            "hint": "Make sure this number can receive phone calls. For example, 421-1234 for a Barbados number or +1 876 210 1234 for a number outside Barbados.",
             "validations": {
               "required": {
                 "error": "Telephone number is required",
@@ -702,5 +703,5 @@
     }
   ],
   "createdAt": "2026-05-07T00:00:00Z",
-  "updatedAt": "2026-10-21T16:52:59.000Z"
+  "updatedAt": "2026-12-23T09:18:14.000Z"
 }

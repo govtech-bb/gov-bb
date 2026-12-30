@@ -20,7 +20,7 @@ export const EmergencyContactDetails: Block = {
     FirstName,
     LastName,
     HomeTelephone,
-    Telephone,
+    { ...Telephone, hint: "Make sure this number can receive phone calls." },
     EmailAddress,
     Address,
     Country,

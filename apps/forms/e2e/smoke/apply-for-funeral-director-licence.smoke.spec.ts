@@ -118,7 +118,6 @@ import {
   submitAndConfirm,
   tickCheckbox,
   uploadOne,
-  mockGeocoder,
 } from "../helpers/smoke";
 import { TEST_PNG } from "../helpers/test-data";
 
@@ -436,7 +435,7 @@ async function confirmAndSubmit(page: Page): Promise<void> {
 
   await submitAndConfirm(page, {
     heading: "Application submitted",
-    referenceLabel: "Submission ID",
+    referenceLabel: "Reference number",
   });
 
   // The resolved {polyclinic} name varies by catchment, so assert the stable
@@ -444,8 +443,6 @@ async function confirmAndSubmit(page: Page): Promise<void> {
   // header note.
   await expect(page.getByText(/Environmental Health/).first()).toBeVisible();
 }
-
-test.beforeEach(({ page }) => mockGeocoder(page));
 
 test.describe("Funeral Directors Licence Application — Live Smoke", () => {
   test("submits a renewal, working at an establishment and somewhere else", async ({

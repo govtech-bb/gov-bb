@@ -3477,6 +3477,15 @@
                         "discarded"
                       ]
                     },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "edit",
+                        "visibility",
+                        "removal"
+                      ],
+                      "description": "What it asks for: an `edit` to a public page, or a request from the deploy import to change only the page's `visibility`, or for its `removal`: publishing that deletes the page."
+                    },
                     "fields": {
                       "type": "object",
                       "properties": {
@@ -3664,6 +3673,7 @@
                     "id",
                     "page_id",
                     "status",
+                    "kind",
                     "fields",
                     "live_updated_at",
                     "created_by",
@@ -3867,6 +3877,15 @@
                             "format": "uuid",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                           },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "edit",
+                              "visibility",
+                              "removal"
+                            ],
+                            "description": "What it asks for: an `edit` to a public page, or a request from the deploy import to change only the page's `visibility`, or for its `removal`: publishing that deletes the page."
+                          },
                           "title": {
                             "type": "string",
                             "description": "The page's title as the change would make it."
@@ -3899,6 +3918,7 @@
                         "required": [
                           "id",
                           "page_id",
+                          "kind",
                           "title",
                           "url",
                           "submitted_by",
@@ -9668,6 +9688,11 @@
                       "type": "string",
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "contentCopiedFrom": {
+                      "nullable": true,
+                      "description": "The environment this one's content is copied from, such as `prod`, or null where content is written. When set, the next copy replaces whatever is saved here, and the editor says so.",
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -9676,7 +9701,8 @@
                     "name",
                     "roles",
                     "permissions",
-                    "tourCompletedAt"
+                    "tourCompletedAt",
+                    "contentCopiedFrom"
                   ],
                   "additionalProperties": false
                 }
@@ -10693,6 +10719,15 @@
                         "discarded"
                       ]
                     },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "edit",
+                        "visibility",
+                        "removal"
+                      ],
+                      "description": "What it asks for: an `edit` to a public page, or a request from the deploy import to change only the page's `visibility`, or for its `removal`: publishing that deletes the page."
+                    },
                     "fields": {
                       "type": "object",
                       "properties": {
@@ -10880,6 +10915,7 @@
                     "id",
                     "page_id",
                     "status",
+                    "kind",
                     "fields",
                     "live_updated_at",
                     "created_by",
@@ -11170,6 +11206,15 @@
                         "discarded"
                       ]
                     },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "edit",
+                        "visibility",
+                        "removal"
+                      ],
+                      "description": "What it asks for: an `edit` to a public page, or a request from the deploy import to change only the page's `visibility`, or for its `removal`: publishing that deletes the page."
+                    },
                     "fields": {
                       "type": "object",
                       "properties": {
@@ -11357,6 +11402,7 @@
                     "id",
                     "page_id",
                     "status",
+                    "kind",
                     "fields",
                     "live_updated_at",
                     "created_by",
@@ -11573,7 +11619,7 @@
         "tags": [
           "pages"
         ],
-        "description": "Needs the approver role, and the approver must not have changed or submitted the revision (403 otherwise). Writes the revision to the live page as a save would, re-indexes it and records the approver in `change_events`, all in one transaction. A revision that has gone stale while it waited (its parent or category gone, or its url taken) is refused with a 422 naming the field, and nothing changes. The page `expected_version` is required. 404 when nothing is waiting for review; 409 `not_submitted` for a draft, or `version_conflict` when the page is no longer the version reviewed. Returns the page as it now stands.",
+        "description": "Needs the approver role, and the approver must not have changed or submitted the revision (403 otherwise). Writes the revision to the live page as a save would, re-indexes it and records the approver in `change_events`, all in one transaction. A revision that has gone stale while it waited (its parent or category gone, or its url taken) is refused with a 422 naming the field, and nothing changes. The page `expected_version` is required. 404 when nothing is waiting for review; 409 `not_submitted` for a draft, or `version_conflict` when the page is no longer the version reviewed. Returns the page as it now stands. A `removal` deletes the page and returns 204, or is refused with a 422 while the page has sub-pages. A `visibility` request changes only that, and one that makes the page public is refused (403) to an approver who changed its content since it was last public.",
         "requestBody": {
           "required": true,
           "content": {
@@ -11795,6 +11841,9 @@
                 }
               }
             }
+          },
+          "204": {
+            "description": "Default Response"
           },
           "400": {
             "description": "Default Response",

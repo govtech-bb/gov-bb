@@ -95,7 +95,6 @@ import {
   selectRadio,
   submitAndConfirm,
   uploadOne,
-  mockGeocoder,
 } from "../helpers/smoke";
 import { TEST_PNG } from "../helpers/test-data";
 
@@ -374,7 +373,7 @@ async function confirmAndSubmit(page: Page): Promise<void> {
 
   await submitAndConfirm(page, {
     heading: "Application submitted",
-    referenceLabel: "Submission ID",
+    referenceLabel: "Reference number",
   });
 
   // The confirmation markdown DOES open with the {polyclinic} token, so the
@@ -386,8 +385,6 @@ async function confirmAndSubmit(page: Page): Promise<void> {
   await expect(page.getByText(/Environmental Health/).first()).toBeVisible();
   await expect(page.getByText("your local polyclinic")).toHaveCount(0);
 }
-
-test.beforeEach(({ page }) => mockGeocoder(page));
 
 test.describe("Register Hair & Beauty Business — Live Smoke", () => {
   test("submits a new licence for a building premises", async ({ page }) => {

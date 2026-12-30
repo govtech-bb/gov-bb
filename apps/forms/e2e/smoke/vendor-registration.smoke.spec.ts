@@ -164,7 +164,7 @@ test.describe("Smart Stream Vendor Registration — Live Smoke", () => {
     // ─── Submit + Submission Confirmation ────────────────────────────────────
     await submitAndConfirm(page, {
       heading: "Application Submitted",
-      referenceLabel: "Submission ID",
+      referenceLabel: "Reference number",
     });
   });
 });

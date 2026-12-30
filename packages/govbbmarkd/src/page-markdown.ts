@@ -121,7 +121,8 @@ export type PageMarkdownErrorCode =
   | "invalid-content"
   | "unsafe-url"
   | "missing-fence"
-  | "invalid-nesting";
+  | "invalid-nesting"
+  | "raw-html";
 
 /** An expected content failure; source locations are one-based and contain no source values. */
 export class PageMarkdownError extends Error {
@@ -583,6 +584,8 @@ export function parsePageComponent(node: Directives): PageComponentResult {
 /** Disable frontmatter for bodies whose metadata is stored separately; full documents accept it by default. */
 export interface MarkdownParseOptions {
   readonly frontmatter?: boolean;
+  /** Report each piece of raw HTML as an error, as writes do; omitted, HTML is kept. */
+  readonly rawHtml?: "error";
 }
 
 /** Parses source without discarding legacy HTML; errors retain locations for source-only editing. */
@@ -598,6 +601,14 @@ export function parseContentMarkdown(
   ).parse(source);
   const errors: PageMarkdownError[] = [];
   const visit = (node: Root | RootContent, ancestors: readonly string[]) => {
+    if (node.type === "html" && options.rawHtml === "error")
+      errors.push(
+        new PageMarkdownError(
+          "raw-html",
+          "Markdown can't contain HTML. Use a block instead.",
+          node,
+        ),
+      );
     if ("children" in node) {
       const parents =
         node.type !== "root" && isPageDirective(node)

@@ -287,6 +287,11 @@ erDiagram
     timestamptz(3) updated_at
     bool under_maintenance
   }
+  markdown_pages {
+    text url PK
+    uuid page_id
+    page_visibility visibility
+  }
   page_redirects {
     uuid id PK
     varchar(512) source_url UK
@@ -307,6 +312,7 @@ erDiagram
     text comment "nullable"
     timestamptz(3) created_at
     timestamptz(3) updated_at
+    text kind
   }
   search_chunks {
     uuid id PK
@@ -630,7 +636,7 @@ Before every run, confirm in the Amplify Console that the environment's feature_
 
 Sandbox re-imports while no editor has written there (#3234). Staging (#3229) and prod (#3230) import after `v2-rewrite` merges into `main` (#3131), inside the #3164 cutover windows. Every run imports the snapshot on the deploying branch at the deployed commit.
 
-No workflow runs step 5's check on a schedule. `check-estate-drift.yml` ran it against sandbox until sandbox's cutover (#3311), then against staging until #3227 deleted it after staging's cutover, because from then on the database is the source of truth.
+No workflow runs step 5's check on a schedule. `check-estate-drift.yml` ran it against sandbox until sandbox's cutover (#3311), then against staging until #3227 deleted it after staging's cutover, because from then on the database no longer followed the snapshot.
 
 The variables each environment needs, and where each value comes from, are listed in [docs/v2-environment-variables.md](../../docs/v2-environment-variables.md). Check them before a cutover.
 
@@ -713,7 +719,7 @@ If any holds, stop, record it on the import issue, and fix forward.
 
 When the snapshot changes after an environment's import, the database falls behind it, and `import-estate` can't help without deleting editors' work. `sync-estate` (#3711) brings the database up to the snapshot through the editor API, so each change is recorded against you and goes through review. If no editor has written to the database (see "A database that already has content"), a forced re-import is simpler.
 
-Use it only before the environment's cutover: #3311 for sandbox, #3227 for staging. After cutover, the database is the source of truth and any difference is editors' work, so run the check only (ADR 0129).
+Use it only before the environment's cutover: #3311 for sandbox, #3227 for staging. After cutover, never run it: run the check only (ADR 0129). In prod, the database is then the source of truth and any difference is editors' work. In sandbox and staging, the markdown stays the source of truth for pages and categories until prod's cutover, and `import-pages` (#4554) writes it on deploy once that environment's repository variable is on (#4555). Until the variable is on, make each merged change again in that environment's editor_v2.
 
 What it does:
 
@@ -771,6 +777,105 @@ gh variable delete CONTENT_FREEZE            # off
 ```
 
 The "Generated Files Up To Date" job (#3136) stays on: it also regenerates a v1 file (`services-index.generated.ts`) and writes only generated files, so the freeze check never trips on it, and with the markdown frozen its `estate.json` regen is a no-op. From then on `estate.json` no longer tracks the prod database; it is read only by local `SEED` and fresh imports. After the prod import, content changes go through the editor only.
+
+## Writing merged markdown to sandbox and staging (until prod's cutover)
+
+Sandbox and staging serve pages from their databases while the team still publishes content as markdown PRs. `import-pages` writes the build's `estate.json` over the pages stored there, so a merged change can reach them (ADR 0129, #4554). It goes once prod's content is in api_v2 (#4556).
+
+```sh
+node dist/src/import-pages.js [--dry-run]
+```
+
+- **The markdown wins.** A page or category that differs is replaced, even one an editor changed, and the page's draft, submitted or rejected change is removed. `pending_changes_removed` names the pages that lost one. `edited_here` names each page it wrote where a person made the last change: an edit it replaced, or a page it created again because they had deleted or moved it. After a move, the page at the new address stays too, so remove one of them. A page is named once: the next import sees its own write, not the edit.
+- **A page already there keeps its visibility.** The estate import applied `service_status` to it, so a page can be `preview` in the markdown and public in the database. `visibility_kept` lists each difference. One older than the first import is only listed: change it in editor_v2.
+- **Nothing is deleted.** `only_here` lists what the markdown does not have. A page that was already missing from the markdown at the first import, one made here, and a category are only listed: remove one in editor_v2.
+- **A merged visibility change or removal waits for an approver** (#4570). `markdown_pages` keeps what the markdown said at the last import, and the page it was written to. Where a PR has since changed a page's visibility, or removed or moved the page, the import submits a `page_revisions` row of kind `visibility` or `removal`, by `system`, and `submitted_for_review` names the page. It shows in the review queue; no review email is sent. Approving a `visibility` request changes only that, on the page as it then stands. Approving a `removal` deletes the page, and is refused while it has sub-pages. A rejected request is not made again until the markdown changes again, and one the markdown no longer makes is withdrawn (`requests_withdrawn`). A page that a PR brings back is asked about again if its visibility differs. A page made in the editor at the address of one that was deleted is never asked to go. A request replaces an open edit to the page. Until it is decided, a public page can't take a new edit (422), but an approver can still change its visibility or delete it directly.
+- **Collection records, redirects and form recipes are not touched.** It does remove a redirect at the address of a public page it creates or moves out from under a hidden one, because the redirect would hide that page.
+
+It runs in one transaction, records history as `system`, and prints one JSON line. A second run writes nothing. It refuses where `CONTENT_COPIED_FROM` is not set, which is how prod is kept out, and on a database that is behind the build's migrations.
+
+Locally, set `CONTENT_COPIED_FROM=prod` and run `pnpm import-pages --dry-run`. No `--` separator.
+
+## Copying prod's content down (proposed, ADR 0147)
+
+Real content is written in prod. Staging and sandbox hold a copy of prod's
+content, and each copy replaces what was saved there. Two commands do it,
+both compiled into the image and run inside the live container, as the
+estate import is.
+
+**What travels:** categories, live pages, redirects and collection records,
+and the definition of a collection the target does not have. **What never
+does:** people, sessions, roles, the history, pending revisions, form recipes
+and the field list of a collection the target already has.
+
+**What a copy leaves alone:** a page or record that is in this build's seed
+data and that prod has never had. It arrived with code prod does not run
+yet, such as a new tool's page, and the report lists it under
+`kept_ahead_of_source`. Anything prod once had and no longer shows is still
+removed.
+
+1. **In prod, export.** It only reads.
+
+   ```sh
+   node dist/src/export-content.js --name prod --out /tmp/prod-content.json
+   ```
+
+   Add `--no-drafts` to leave out draft pages, which is what the deployed
+   task does, or `--public-only` to leave out every page the public cannot
+   already read. The summary line names the snapshot by a hash of its content.
+
+2. **In staging or sandbox, check, then copy.**
+
+   ```sh
+   node dist/src/import-content.js --from /tmp/prod-content.json --dry-run
+   node dist/src/import-content.js --from /tmp/prod-content.json
+   ```
+
+   `--from` also takes an https address or `s3://<bucket>/<key>`, and
+   `--out` takes `s3://<bucket>/<key>` too (and is required in production,
+   where stdout is the task's log). `?versionId=<id>` on a bucket address
+   reads an earlier snapshot, which is how a copy is undone. `--expect
+   <hash>` makes the copy refuse unless the snapshot is the one a dry run
+   reported on. The one JSON line it prints is the
+   record of the run: how many categories, pages, redirects and records it
+   created, updated, deleted and left alone, how many pending revisions it
+   removed (drafts, submitted and rejected changes), any collection it
+   removed because the snapshot lacks it and this build's seed does not
+   define it, and anything it skipped. `--expect` checks the snapshot, not
+   this database: what is saved here after a dry run is replaced all the
+   same. If a record does not fit the target's
+   collection fields, the copy is still applied and that record is left as
+   it was, but the command exits 2 so the run raises an alarm. The same
+   goes for a collection whose definition this environment will not accept.
+   A copy that would delete more than a tenth of the pages here refuses
+   unless it is given `--allow-deletes`; a dry run says when that applies. A second run of the same snapshot
+   changes nothing.
+
+`CONTENT_COPIED_FROM=prod` marks an environment as a copy. Staging and
+sandbox set it; **prod never does**. Without it `import-content` refuses, so
+a copy cannot land on prod by mistake, and with it `export-content` refuses.
+It is a guard against mistakes, not against someone who can start tasks in
+prod with their own settings or reach its database. The
+editor shows a notice on every screen where it is set.
+
+Deployed, neither command is typed by hand. Each environment has a task
+that runs it (alpha-infra `modules/api-v2-content-copy`): prod's export
+writes `s3://gov-bb-api-v2-content-snapshots-prod/snapshots/latest.json`, a
+bucket in prod that staging's and sandbox's import tasks may only read. The
+import is started from the **Copy content down** workflow
+(`.github/workflows/copy-content-down.yml`), a dry run unless "apply" is
+ticked, or by a schedule that is off until the team has watched a few runs.
+The runbook is alpha-infra `docs/runbooks/api-v2-content-copy.md`.
+
+Neither command migrates, and both refuse a database that is behind their
+build: the API migrates its own database when it starts. They read only the
+database settings and `CONTENT_COPIED_FROM` (`parseCopyConfig`), so a copy
+task holds the database secret and no other. The import gives each statement
+a minute and the whole run nine, because it holds the content tables
+against writes until it commits.
+
+Locally, `pnpm --filter @govtech-bb/api-v2 export-content` and
+`import-content` run the same commands against the database in `.env`.
 
 ## Importing collections into an existing estate (#3783)
 
@@ -873,7 +978,7 @@ Staging's deploy runs it once the repository variable `FORM_RECIPES_IMPORT_STAGI
 
 ## Checking for raw HTML in page bodies (#4312)
 
-Landing will escape raw HTML in page bodies (#3609), so the tags would show as text. Before that switch, each environment's database must hold none. This command lists what is left. It only reads: the pages are fixed by re-saving them in the editor (ADR 0129; #4313 has the steps). It is compiled into the image beside `import-estate.js`:
+Landing escapes raw HTML in page bodies (#3609), so the tags show as text. Before that version of landing reaches an environment, its database must hold none. This command lists what is left. It only reads: the pages are fixed by re-saving them in the editor (ADR 0129; #4313 has the steps). It is compiled into the image beside `import-estate.js`:
 
 ```sh
 node dist/src/check-legacy-html.js [--json]
@@ -889,7 +994,7 @@ Locally, from this directory, run `pnpm check-legacy-html`; it reads `.env` like
 
 To run it in an environment, open a shell in the running task as in "Importing collections", "Running it in an environment", steps 1 and 2, then run `node dist/src/check-legacy-html.js`. Paste its output on the environment's re-save issue.
 
-To clear a page it lists, make a real edit to its body in the editor, then save. A save with no body edit keeps the page's original source, HTML included (editor_v2 keeps the source when the body is unchanged, `apps/editor_v2/src/pages/converters.ts`), and so does editing only the page's details. Adding a character and deleting it again counts as no change. Change the text, or edit the Markdown source directly. Then run the check again to confirm the page has cleared.
+To clear a page it lists, make a real edit to its body in the editor, then save. On a public or preview page, api_v2 refuses (422) any save while the body still holds HTML (#4297), including a save that changes only the page's details or hides it to preview. On a draft, a save with no body edit keeps the page's original source, HTML included (editor_v2 keeps the source when the body is unchanged, `apps/editor_v2/src/pages/converters.ts`). Adding a character and deleting it again counts as no change. Change the text, or edit the Markdown source directly, so the saved body holds no HTML. Then run the check again to confirm the page has cleared.
 
 It does not read page history. Restoring a version from before the re-save (ADR 0135) can bring HTML back after a clean run; #4297 closes that gap by refusing HTML on writes.
 

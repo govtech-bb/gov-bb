@@ -82,11 +82,12 @@ export async function listLegacyHtml(db: Database): Promise<LegacyHtmlScan> {
             select distinct on (r.page_id) p.url, p.visibility::text, r.status,
               r.id::text, coalesce(r.fields->>'body_markdown', '')
             from page_revisions r join content_pages p on p.id = r.page_id
-            where r.status in ${OPEN_REVISION_STATUSES}
+            -- An import's request (#4570) publishes no body.
+            where r.kind = 'edit' and (r.status in ${OPEN_REVISION_STATUSES}
               or (r.status = 'rejected'
                 and r.live_updated_at = p.updated_at
                 and not exists (select 1 from page_revisions newer
-                  where newer.page_id = p.id and newer.created_at > r.created_at))
+                  where newer.page_id = p.id and newer.created_at > r.created_at)))
             order by r.page_id, r.status = 'rejected', r.decided_at desc
           ) as offered
           order by url, source`)

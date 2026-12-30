@@ -561,13 +561,18 @@ export const SCHEMAS = {
       "The page `expected_version` is required. 404 when nothing is " +
       "waiting for review; 409 `not_submitted` for a draft, or `version_conflict` " +
       "when the page is no longer the version reviewed. " +
-      "Returns the page as it now stands.",
+      "Returns the page as it now stands. A `removal` deletes the page and " +
+      "returns 204, or is refused with a 422 while the page has sub-pages. A " +
+      "`visibility` request changes only that, and one that makes the page " +
+      "public is refused (403) to an approver who changed its content since " +
+      "it was last public.",
     tags: ["pages"],
     params: idParams,
     body: VersionCommandBody,
     security: editorSecurity,
     response: {
       200: EditorPage,
+      204: z.undefined(),
       400: error,
       404: error,
       409: z.union([conflict, revisionState]),
@@ -948,6 +953,15 @@ export const SCHEMAS = {
             "When the employee finished the editor's guided tour, or null " +
               "when they haven't, so the editor starts it on their first " +
               "visit. `POST /editor/me/tour` sets it.",
+          ),
+        contentCopiedFrom: z
+          .string()
+          .nullable()
+          .describe(
+            "The environment this one's content is copied from, such as " +
+              "`prod`, or null where content is written. When set, the " +
+              "next copy replaces whatever is saved here, and the editor " +
+              "says so.",
           ),
       }),
       500: error,

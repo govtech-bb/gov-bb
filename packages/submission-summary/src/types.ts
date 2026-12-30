@@ -1,4 +1,8 @@
-import type { FormStep, Primitive } from "@govtech-bb/form-types";
+import type {
+  DateInputParts,
+  FormStep,
+  Primitive,
+} from "@govtech-bb/form-types";
 
 /** One answered question: the contract's field id, the label the applicant was
  * asked under, and the answer rendered for a human. */
@@ -7,8 +11,8 @@ export interface SummaryField {
   label: string;
   /** Formatted for display for every field type EXCEPT `file`, which stays the
    * raw array of upload nodes so each surface can render them its own way —
-   * the email and the printed page name them (see `summaryValueToText`), the
-   * CMS merges signed URLs and shows thumbnails. */
+   * the email names them (see `summaryValueToText`), the CMS merges signed
+   * URLs and shows thumbnails. */
   value: unknown;
 }
 
@@ -41,6 +45,7 @@ export interface SubmissionVisibility {
 export type SummaryElement = Pick<Primitive, "fieldId" | "label" | "options"> &
   Partial<Pick<Primitive, "groups" | "ui" | "conditionalLabel">> & {
     htmlType: Primitive["htmlType"];
+    dateParts?: DateInputParts;
   };
 
 export type SummaryStep = Pick<
@@ -50,10 +55,7 @@ export type SummaryStep = Pick<
   elements: SummaryElement[];
 };
 
-/** The part of a service contract this builder reads. Declared structurally so
- * both the API's full `ServiceContract` and the trimmed contract the forms
- * client holds satisfy it — the client's step keeps its fields under
- * `elements` for this call. */
+/** The part of a service contract the submission builder reads. */
 export interface SummaryContract {
   steps: SummaryStep[];
 }

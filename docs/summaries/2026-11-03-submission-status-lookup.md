@@ -91,7 +91,10 @@ the AWS SDK clients, so nothing new is downloaded.
 
 ## Open questions
 
-- The reference is in the URL, so it reaches more than our own log line,
+- **Answered in #3594:** the path is redacted in both places below, and the
+  chat's contract stays as it is.
+
+  The reference is in the URL, so it reaches more than our own log line,
   which never includes it:
   - `GlobalExceptionFilter` logs the full URL of every error response, so a
     503 or 429 on this endpoint logs the reference.

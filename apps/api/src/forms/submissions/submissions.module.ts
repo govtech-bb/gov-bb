@@ -96,6 +96,11 @@ import { TrackerLookupClient } from "./status/tracker-lookup.client";
     SesEventConsumerService,
     SubmissionProcessorListener,
   ],
-  exports: [SubmissionsService],
+  exports: [
+    SubmissionsService,
+    // For the survey routes (forms/survey-responses).
+    FormSubmissionRepository,
+    SubmissionPipelineService,
+  ],
 })
 export class SubmissionsModule {}

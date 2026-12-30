@@ -429,7 +429,7 @@ try {
     JSON.stringify(trail?.itemListElement.map((item) => item.name)),
   )
 
-  const legacy = await get('/youth-and-community')
+  const legacy = await get('/about-barbados')
   check(
     'a static category api_v2 does not list is a 404',
     legacy.status === 404,
@@ -449,7 +449,7 @@ try {
     home.status === 200 &&
       home.html.includes('show the service categories right now') &&
       !home.html.includes('href="/check-parent"') &&
-      !home.html.includes('href="/youth-and-community"'),
+      !home.html.includes('href="/about-barbados"'),
     String(home.status),
   )
   const app = await get('/health-and-emergency-services/water-outages')
@@ -479,7 +479,7 @@ try {
         '/health-and-emergency-services/find-an-open-pharmacy/find</loc>',
       ) &&
       !sitemap.html.includes('/check-parent</loc>') &&
-      !sitemap.html.includes('/youth-and-community</loc>'),
+      !sitemap.html.includes('/about-barbados</loc>'),
     String(sitemap.status),
   )
 
@@ -503,7 +503,7 @@ try {
   )
   for (const path of [
     '/check-parent',
-    '/youth-and-community',
+    '/about-barbados',
     '/not-a-real-category',
   ]) {
     const failed = await get(path)

@@ -1,15 +1,11 @@
 import type { AnyFieldApi } from "@tanstack/react-form";
 import type { ReactNode } from "react";
 import type {
-  ClientFormStep,
   ClientPrimitive,
   FieldValidationProperties,
   UploadedFile,
 } from "@forms/types";
-import { isFieldVisible } from "@forms/lib";
-import type { FieldArrayBehaviour } from "@govtech-bb/form-types";
 import FileUpload from "../file-upload";
-import type { InsetFieldEntry } from "./render-context";
 import { buildFieldRenderContext } from "./render-context";
 import { renderDateField } from "./date-field";
 import { renderTextField } from "./text-field";
@@ -23,14 +19,11 @@ import { AddressLookupField } from "./address-lookup-field";
 import { OpeningHoursField } from "./opening-hours-field";
 import { renderContentElement } from "./content-field";
 
-export type { InsetFieldEntry };
-
 export default function FieldRenderer({
   form,
   field,
-  steps,
   validationProperties,
-  insetFieldsByOption,
+  renderInset,
   formId,
   previewToken,
   draftToken,
@@ -42,12 +35,9 @@ export default function FieldRenderer({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   form: any;
   field: ClientPrimitive;
-  /** Every step of the form: whether this field shows can rest on answers
-   *  anywhere before it. */
-  steps: ClientFormStep[];
   validationProperties: FieldValidationProperties;
-  /** Option-value → inset fields that reveal when that option is selected. */
-  insetFieldsByOption?: Map<string, InsetFieldEntry[]>;
+  /** Render nested fields only for the selected option. */
+  renderInset?: (value: string) => ReactNode;
   /** Form ID, forwarded to FileUpload for analytics + presigned uploads. */
   formId?: string;
   /** `?preview=` token, forwarded to FileUpload so non-public published file
@@ -61,29 +51,9 @@ export default function FieldRenderer({
 }) {
   if (field.hidden) return null;
 
-  let fieldArray: FieldArrayBehaviour;
+  const fieldArray = field.behaviours?.find((b) => b.type === "fieldArray");
 
-  const fieldConditionalOns = field.behaviours?.filter(
-    (b) => b.type === "fieldConditionalOn",
-  );
-
-  const fieldArrays = field.behaviours?.filter((b) => b.type === "fieldArray");
-  if (fieldArrays && fieldArrays.length >= 1) {
-    fieldArray = fieldArrays[0];
-  }
-
-  if (
-    fieldConditionalOns &&
-    fieldConditionalOns.length > 0 &&
-    !isFieldVisible(field, form, steps)
-  ) {
-    return null;
-  }
-
-  // Content elements carry no value — render outside the form-field wrapper so
-  // they never enter form state, validation, or the submission. They still
-  // respect fieldConditionalOn: the visibility check above already returned
-  // null when the condition is unmet.
+  // Content elements carry no value — render outside the form-field wrapper.
   if (field.htmlType === "content") {
     return renderContentElement(field);
   }
@@ -96,11 +66,7 @@ export default function FieldRenderer({
           form,
           f,
           fieldArray,
-          insetFieldsByOption,
-          steps,
-          formId,
-          previewToken,
-          draftToken,
+          renderInset,
         });
 
         // A `ui.hidden` field carries a value (e.g. geocoded coordinates set by

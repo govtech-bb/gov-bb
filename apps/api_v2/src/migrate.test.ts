@@ -6,7 +6,12 @@ import type { Pool } from "pg";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { Database } from "./db";
-import { migrate, MIGRATIONS_FOLDER, readJournal } from "./migrate";
+import {
+  migrate,
+  MIGRATIONS_FOLDER,
+  pendingMigrations,
+  readJournal,
+} from "./migrate";
 import * as schema from "./schema";
 import { seed } from "./seed";
 import { withDefaults } from "./modules/page";
@@ -56,6 +61,7 @@ const LEGACY_MIGRATIONS = [
 const UNAUDITED = new Set([
   "change_event_counters",
   "change_events",
+  "markdown_pages",
   "schema_migrations",
   "search_chunks",
   "user_roles",
@@ -148,6 +154,7 @@ describe("migrate", () => {
       "content_pages",
       "data_collections",
       "forms",
+      "markdown_pages",
       "page_redirects",
       "page_revisions",
       "schema_migrations",
@@ -184,6 +191,22 @@ describe("migrate", () => {
     const again = await migrate(pool);
 
     expect(again).toEqual([]);
+    await close();
+  });
+
+  it("names what a database is behind by, without applying it", async () => {
+    const { db, pool, exec, close } = await freshDb();
+    expect(await pendingMigrations(pool)).toEqual(ALL);
+    expect(await tableNames(db)).toEqual([]);
+
+    await migrate(pool);
+    expect(await pendingMigrations(pool)).toEqual([]);
+
+    // A database one release behind: its ledger lacks the newest migration.
+    await exec(
+      "delete from drizzle.__drizzle_migrations where created_at = (select max(created_at) from drizzle.__drizzle_migrations)",
+    );
+    expect(await pendingMigrations(pool)).toEqual(ALL.slice(-1));
     await close();
   });
 
@@ -603,7 +626,7 @@ describe("migrate", () => {
              order by p.url, r.status`)
         ).rows;
       const migration = readFileSync(
-        join(MIGRATIONS_FOLDER, "0012_bank_holidays_site_page.sql"),
+        join(MIGRATIONS_FOLDER, "0013_bank_holidays_site_page.sql"),
         "utf8",
       );
 
@@ -701,7 +724,7 @@ describe("migrate", () => {
 
         await pool.query(
           readFileSync(
-            join(MIGRATIONS_FOLDER, "0012_bank_holidays_site_page.sql"),
+            join(MIGRATIONS_FOLDER, "0013_bank_holidays_site_page.sql"),
             "utf8",
           ),
         );
@@ -778,7 +801,7 @@ describe("migrate", () => {
 
       await pool.query(
         readFileSync(
-          join(MIGRATIONS_FOLDER, "0012_bank_holidays_site_page.sql"),
+          join(MIGRATIONS_FOLDER, "0013_bank_holidays_site_page.sql"),
           "utf8",
         ),
       );
@@ -861,7 +884,7 @@ describe("migrate", () => {
 
         await pool.query(
           readFileSync(
-            join(MIGRATIONS_FOLDER, "0012_bank_holidays_site_page.sql"),
+            join(MIGRATIONS_FOLDER, "0013_bank_holidays_site_page.sql"),
             "utf8",
           ),
         );
@@ -950,7 +973,7 @@ describe("migrate", () => {
 
       await pool.query(
         readFileSync(
-          join(MIGRATIONS_FOLDER, "0012_bank_holidays_site_page.sql"),
+          join(MIGRATIONS_FOLDER, "0013_bank_holidays_site_page.sql"),
           "utf8",
         ),
       );
@@ -968,10 +991,10 @@ describe("migrate", () => {
   });
 
   // The API serves editors while a new instance migrates, so an edit can
-  // commit while 0012 waits for it. The edit's transaction stays open here
+  // commit while 0013 waits for it. The edit's transaction stays open here
   // until the migration is blocked on it.
   it.each(["published category", "saved draft"] as const)(
-    "sees a %s that commits while 0012 waits to move the bank holiday calendar (#4010)",
+    "sees a %s that commits while 0013 waits to move the bank holiday calendar (#4010)",
     async (edit) => {
       const { db, pool, close } = await freshDb();
       try {
@@ -1022,7 +1045,7 @@ describe("migrate", () => {
 
           migrated = pool.query(
             readFileSync(
-              join(MIGRATIONS_FOLDER, "0012_bank_holidays_site_page.sql"),
+              join(MIGRATIONS_FOLDER, "0013_bank_holidays_site_page.sql"),
               "utf8",
             ),
           );
@@ -1093,7 +1116,7 @@ describe("migrate", () => {
 
       await pool.query(
         readFileSync(
-          join(MIGRATIONS_FOLDER, "0012_bank_holidays_site_page.sql"),
+          join(MIGRATIONS_FOLDER, "0013_bank_holidays_site_page.sql"),
           "utf8",
         ),
       );

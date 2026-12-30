@@ -1,18 +1,16 @@
-import { AppController } from "./app.controller";
 import { FormDefinitionsController } from "./forms/form-definitions/form-definitions.controller";
 import { FormDraftsController } from "./forms/form-drafts/form-drafts.controller";
 import { SubmissionsController } from "./forms/submissions/submissions.controller";
-import { PaymentWebhookController } from "./payments/payment-webhook.controller";
 import { FilesController } from "./files/files.controller";
-import { JourneyController } from "./journey/journey.controller";
 import { SubmissionStatusController } from "./forms/submissions/status/submission-status.controller";
 import { THROTTLERS } from "./common/throttlers";
 
 // Pins the per-route throttler policy in place. If someone removes a
-// decorator, this catches it before the change ships.
+// decorator, this catches it before the change ships. The routes that skip the
+// throttle are checked over HTTP in skip-throttle.http.spec.ts.
 //
 // @nestjs/throttler stores per-bucket metadata under keys like
-// "THROTTLER:SKIPdefault" or "THROTTLER:LIMITshort" (constant + bucket name).
+// "THROTTLER:TTLmedium" or "THROTTLER:LIMITshort" (constant + bucket name).
 // We check key prefixes rather than guard behaviour because the metadata
 // IS the contract — the guard reads it at request time.
 
@@ -20,9 +18,6 @@ const hasMetadataWithPrefix = (target: object, prefix: string): boolean =>
   (Reflect.getMetadataKeys(target) as unknown[]).some(
     (k) => typeof k === "string" && k.startsWith(prefix),
   );
-
-const hasSkipMetadata = (target: object): boolean =>
-  hasMetadataWithPrefix(target, "THROTTLER:SKIP");
 
 const hasThrottleMetadata = (target: object): boolean =>
   hasMetadataWithPrefix(target, "THROTTLER:LIMIT") ||
@@ -50,34 +45,6 @@ const throttleLimitFor = (
 const GLOBAL_SHORT_LIMIT = THROTTLERS.find((t) => t.name === "short")!.limit;
 
 describe("throttler configuration", () => {
-  it("AppController (/health) skips throttling", () => {
-    expect(hasSkipMetadata(AppController)).toBe(true);
-  });
-
-  it("PaymentWebhookController skips throttling (signature-verified)", () => {
-    expect(hasSkipMetadata(PaymentWebhookController)).toBe(true);
-  });
-
-  // #3022: skipped while the API did not set `trust proxy`, when the guard
-  // keyed on the load balancer and a limit here was shared by every citizen.
-  // A bare @SkipThrottle() writes only "THROTTLER:SKIPdefault"; the guard
-  // checks "THROTTLER:SKIP<name>" for each registered bucket, so every bucket
-  // must be named or the route is still throttled.
-  it.each(["short", "medium", "long"])(
-    "JourneyController.record skips the registered '%s' bucket",
-    (bucket) => {
-      expect(
-        Reflect.getMetadata(
-          `THROTTLER:SKIP${bucket}`,
-          JourneyController.prototype.record,
-        ),
-      ).toBe(true);
-      expect(hasThrottleMetadata(JourneyController.prototype.record)).toBe(
-        false,
-      );
-    },
-  );
-
   // #3623: the chat's limit is decided per request (a valid caller token or
   // not), so each registered bucket carries a resolver, never "default".
   it.each(THROTTLERS.map((t) => t.name))(

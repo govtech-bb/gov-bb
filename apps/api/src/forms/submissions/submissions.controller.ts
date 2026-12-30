@@ -6,6 +6,8 @@ import { z } from "zod";
 import { SubmissionsService } from "./submissions.service";
 import { CreateSubmissionDto } from "./dto";
 import { CreateSubmissionDocs } from "./submissions.docs";
+import { SURVEY_KEY_PREFIX } from "./submissions.types";
+import { AppError } from "@/common/errors";
 import { ApiResponse } from "@/common/response";
 import { isValidSecretToken } from "@/common/secret-token";
 import type { ApiResponseShape } from "@/common/response";
@@ -49,6 +51,10 @@ export class SubmissionsController {
     @Body(SubmissionPayloadSizePipe) body: CreateSubmissionDto,
     @Headers("x-journey-id") journeyIdHeader?: string,
   ): Promise<ApiResponseShape<FormSubmissionEntity>> {
+    if (idempotencyKey?.startsWith(SURVEY_KEY_PREFIX)) {
+      throw AppError.badRequest("Idempotency-Key header is not valid");
+    }
+
     // Drop every processor for a smoke-originated submission — but only when
     // the header carries the configured SMOKE_SUBMISSION_TOKEN. Fail-closed:
     // when the secret is unset (every ordinary environment / public caller),

@@ -119,18 +119,8 @@ const muted: PageHandler = {
     if (children.every((child) => child.type === "break" || isHtmlBreak(child)))
       return [{ type: "paragraph", children: [] }];
 
-    // A quotation holds only paragraphs, headings, lists and quotations, so muted text in one keeps its HTML
-    if ($findMatchingParent(node, $isQuoteNode))
-      return [
-        {
-          type: "paragraph",
-          children: [
-            { type: "html", value: node.isCaption() ? "<muted caption>" : "<muted>" },
-            ...children,
-            { type: "html", value: "</muted>" },
-          ],
-        },
-      ];
+    // A quotation's own lines hold no blocks, so muted text there is saved as plain text: the grey is lost, the text kept
+    if ($isQuoteNode(node.getParent())) return [{ type: "paragraph", children }];
 
     return [
       {

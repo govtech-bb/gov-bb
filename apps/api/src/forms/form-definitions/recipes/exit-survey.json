@@ -1,7 +1,7 @@
 {
   "steps": [
     {
-      "title": "Overall, how easy or difficult was it to use this service?",
+      "title": "Overall, how satisfied were you with this service?",
       "stepId": "difficulty-rating",
       "elements": [
         {
@@ -21,33 +21,33 @@
         {
           "ref": "components/generic-radio",
           "overrides": {
-            "label": "How easy or difficult was it to use this service?",
-            "fieldId": "difficulty-rating",
+            "label": "Overall, how satisfied were you with this service?",
+            "fieldId": "satisfaction-rating",
             "options": [
               {
-                "label": "Very Easy",
-                "value": "very-easy"
+                "label": "Very satisfied",
+                "value": "very-satisfied"
               },
               {
-                "label": "Easy",
-                "value": "easy"
+                "label": "Satisfied",
+                "value": "satisfied"
               },
               {
-                "label": "Neither easy nor difficult",
+                "label": "Neither satisfied nor dissatisfied",
                 "value": "neither"
               },
               {
-                "label": "Difficult",
-                "value": "difficult"
+                "label": "Dissatisfied",
+                "value": "dissatisfied"
               },
               {
-                "label": "Very Difficult",
-                "value": "very-difficult"
+                "label": "Very dissatisfied",
+                "value": "very-dissatisfied"
               }
             ],
             "validations": {
               "required": {
-                "error": "Select a difficulty rating",
+                "error": "Select how satisfied you were with this service",
                 "value": true
               }
             }
@@ -56,39 +56,68 @@
       ]
     },
     {
-      "title": "How clear were the instructions and information in this service?",
-      "stepId": "clarity-rating",
+      "title": "Were you able to do what you needed to?",
+      "stepId": "able-to-complete",
       "elements": [
         {
           "ref": "components/generic-radio",
           "overrides": {
-            "label": "How clear were the instructions and information in this service?",
-            "fieldId": "clarity-rating",
+            "label": "Were you able to do what you needed to?",
+            "fieldId": "able-to-complete",
             "options": [
               {
-                "label": "Very Clear",
-                "value": "very-clear"
+                "label": "Yes",
+                "value": "yes"
               },
               {
-                "label": "Clear",
-                "value": "clear"
+                "label": "Partly",
+                "value": "partly"
               },
               {
-                "label": "Neither clear nor unclear",
-                "value": "neither"
-              },
-              {
-                "label": "Unclear",
-                "value": "unclear"
-              },
-              {
-                "label": "Very Unclear",
-                "value": "very-unclear"
+                "label": "No",
+                "value": "no"
               }
             ],
             "validations": {
               "required": {
-                "error": "Select a clarity rating",
+                "error": "Select whether you were able to do what you needed to",
+                "value": true
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "Without this online service, how would you have done this?",
+      "stepId": "alternative-channel",
+      "elements": [
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "label": "Without this online service, how would you have done this?",
+            "fieldId": "alternative-channel",
+            "options": [
+              {
+                "label": "Gone to a government office",
+                "value": "government-office"
+              },
+              {
+                "label": "Phoned",
+                "value": "phone"
+              },
+              {
+                "label": "Posted or dropped off a paper form",
+                "value": "paper-form"
+              },
+              {
+                "label": "Wouldn't have done it",
+                "value": "would-not-have"
+              }
+            ],
+            "validations": {
+              "required": {
+                "error": "Select how you would have done this without the online service",
                 "value": true
               }
             }
@@ -162,8 +191,7 @@
             "fieldId": "areas-for-improvement",
             "validations": {
               "required": {
-                "error": "Areas for improvement is required",
-                "value": true
+                "value": false
               },
               "minLength": {
                 "error": "Please provide at least 10 characters",
@@ -187,7 +215,7 @@
   "title": "Help us improve this service",
   "formId": "exit-survey",
   "createdAt": "2026-05-07T00:00:00Z",
-  "updatedAt": "2026-12-16T17:31:14.000Z",
+  "updatedAt": "2026-12-22T07:50:11.000Z",
   "processors": [
     {
       "type": "email",
@@ -197,5 +225,5 @@
       }
     }
   ],
-  "description": "Your feedback helps us improve this service. This will take about 30 seconds and includes 4 short questions."
+  "description": "Your feedback helps us improve this service. This will take about 30 seconds and includes 5 short questions."
 }

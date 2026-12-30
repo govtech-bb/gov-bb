@@ -112,6 +112,7 @@ describe("Mission6Service.surveyCounts (satisfaction, 6.6 and 6.8)", () => {
   const resp = (o: Record<string, unknown>) => ({
     month: "2026-11",
     service: "form-a",
+    satisfaction: null,
     ease: "very-easy",
     clarity: "clear",
     technicalProblem: "no",
@@ -120,6 +121,7 @@ describe("Mission6Service.surveyCounts (satisfaction, 6.6 and 6.8)", () => {
   const row = (o: Record<string, unknown>) => ({
     month: "2026-11",
     service: "form-a",
+    satisfaction: null,
     ease: "very-easy",
     clarity: "clear",
     technicalProblem: "no",
@@ -149,6 +151,31 @@ describe("Mission6Service.surveyCounts (satisfaction, 6.6 and 6.8)", () => {
     });
   });
 
+  it("counts each satisfaction answer apart, and answers from before the question as null", async () => {
+    const asked = { ease: null, clarity: null };
+    query.mockResolvedValueOnce([
+      resp({ ...asked, satisfaction: "very-satisfied" }),
+      resp({ ...asked, satisfaction: "dissatisfied" }),
+      resp({ ...asked, satisfaction: "very-satisfied" }),
+      resp({}),
+    ]);
+    const r = await service().surveyCounts("exit-survey", ours);
+    expect(r.rows).toEqual([
+      row({ ...asked, satisfaction: "dissatisfied" }),
+      row({ ...asked, satisfaction: "very-satisfied", responses: 2 }),
+      row({}),
+    ]);
+  });
+
+  // CI has no database for the smoke spec, and a wrong path would only read as
+  // "no answer", so check where the query looks.
+  it("reads satisfaction where the survey stores it (#4459)", async () => {
+    await service().surveyCounts("exit-survey", ours);
+    expect(query.mock.calls[0][0]).toMatch(
+      /#>>\s*'\{difficulty-rating,satisfaction-rating\}'\s+as\s+satisfaction/,
+    );
+  });
+
   it("reads no identity answers: the survey asks for none", async () => {
     await service().surveyCounts("exit-survey", ours);
     expect(query.mock.calls[0][0]).not.toMatch(/identity|email|name/i);
@@ -157,6 +184,7 @@ describe("Mission6Service.surveyCounts (satisfaction, 6.6 and 6.8)", () => {
   it("passes on only our own forms and known answers, never anything a citizen put in the link", async () => {
     query.mockResolvedValueOnce([
       resp({
+        satisfaction: "Very satisfied",
         ease: "VERY EASY",
         clarity: "<script>",
         technicalProblem: "maybe",

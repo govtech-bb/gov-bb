@@ -70,6 +70,7 @@ const signedIn = (permissions: Me["permissions"]) =>
       roles: ["reader"],
       permissions,
       tourCompletedAt: null,
+      contentCopiedFrom: null,
     });
   });
 
@@ -249,6 +250,7 @@ test("while the permissions load, nobody is told the control is only for approve
         roles: ["approver"],
         permissions: ["content:read", "forms:maintain"],
         tourCompletedAt: null,
+        contentCopiedFrom: null,
       });
     }),
     form(false),
@@ -410,6 +412,7 @@ const formChange = (
 ): ApiRevision => ({
   id: "revision-1",
   page_id: PAGE_ID,
+  kind: "edit",
   version: 2,
   status,
   comment: null,

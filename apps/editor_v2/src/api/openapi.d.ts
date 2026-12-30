@@ -1823,6 +1823,11 @@ export interface paths {
                             page_id: string;
                             /** @enum {string} */
                             status: "draft" | "submitted" | "rejected" | "published" | "discarded";
+                            /**
+                             * @description What it asks for: an `edit` to a public page, or a request from the deploy import to change only the page's `visibility`, or for its `removal`: publishing that deletes the page.
+                             * @enum {string}
+                             */
+                            kind: "edit" | "visibility" | "removal";
                             /** @description The page as the change would make it. */
                             fields: {
                                 /** @description The site's routing key. */
@@ -2016,6 +2021,11 @@ export interface paths {
                                 id: string;
                                 /** Format: uuid */
                                 page_id: string;
+                                /**
+                                 * @description What it asks for: an `edit` to a public page, or a request from the deploy import to change only the page's `visibility`, or for its `removal`: publishing that deletes the page.
+                                 * @enum {string}
+                                 */
+                                kind: "edit" | "visibility" | "removal";
                                 /** @description The page's title as the change would make it. */
                                 title: string;
                                 /** @description The page's url as the change would make it. */
@@ -5224,6 +5234,8 @@ export interface paths {
                              * @description When the employee finished the editor's guided tour, or null when they haven't, so the editor starts it on their first visit. `POST /editor/me/tour` sets it.
                              */
                             tourCompletedAt: string | null;
+                            /** @description The environment this one's content is copied from, such as `prod`, or null where content is written. When set, the next copy replaces whatever is saved here, and the editor says so. */
+                            contentCopiedFrom: string | null;
                         };
                     };
                 };
@@ -5846,6 +5858,11 @@ export interface paths {
                             page_id: string;
                             /** @enum {string} */
                             status: "draft" | "submitted" | "rejected" | "published" | "discarded";
+                            /**
+                             * @description What it asks for: an `edit` to a public page, or a request from the deploy import to change only the page's `visibility`, or for its `removal`: publishing that deletes the page.
+                             * @enum {string}
+                             */
+                            kind: "edit" | "visibility" | "removal";
                             /** @description The page as the change would make it. */
                             fields: {
                                 /** @description The site's routing key. */
@@ -6068,6 +6085,11 @@ export interface paths {
                             page_id: string;
                             /** @enum {string} */
                             status: "draft" | "submitted" | "rejected" | "published" | "discarded";
+                            /**
+                             * @description What it asks for: an `edit` to a public page, or a request from the deploy import to change only the page's `visibility`, or for its `removal`: publishing that deletes the page.
+                             * @enum {string}
+                             */
+                            kind: "edit" | "visibility" | "removal";
                             /** @description The page as the change would make it. */
                             fields: {
                                 /** @description The site's routing key. */
@@ -6256,7 +6278,7 @@ export interface paths {
         put?: never;
         /**
          * Approve a submitted revision and publish it
-         * @description Needs the approver role, and the approver must not have changed or submitted the revision (403 otherwise). Writes the revision to the live page as a save would, re-indexes it and records the approver in `change_events`, all in one transaction. A revision that has gone stale while it waited (its parent or category gone, or its url taken) is refused with a 422 naming the field, and nothing changes. The page `expected_version` is required. 404 when nothing is waiting for review; 409 `not_submitted` for a draft, or `version_conflict` when the page is no longer the version reviewed. Returns the page as it now stands.
+         * @description Needs the approver role, and the approver must not have changed or submitted the revision (403 otherwise). Writes the revision to the live page as a save would, re-indexes it and records the approver in `change_events`, all in one transaction. A revision that has gone stale while it waited (its parent or category gone, or its url taken) is refused with a 422 naming the field, and nothing changes. The page `expected_version` is required. 404 when nothing is waiting for review; 409 `not_submitted` for a draft, or `version_conflict` when the page is no longer the version reviewed. Returns the page as it now stands. A `removal` deletes the page and returns 204, or is refused with a 422 while the page has sub-pages. A `visibility` request changes only that, and one that makes the page public is refused (403) to an approver who changed its content since it was last public.
          */
         post: {
             parameters: {
@@ -6339,6 +6361,13 @@ export interface paths {
                             } | null;
                         };
                     };
+                };
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
                 /** @description Default Response */
                 400: {

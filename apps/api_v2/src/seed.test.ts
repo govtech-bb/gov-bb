@@ -222,7 +222,7 @@ describe("seed", () => {
     });
     onTestFinished(() => app.close());
     const url =
-      "/pages?url=%2Fyouth-and-community%2Farts-culture%2Fcommunity-canvas";
+      "/pages?url=%2Fabout-barbados%2Fnational-symbols%2Fcoat-of-arms";
 
     expect((await app.inject({ url })).statusCode).toBe(404);
     const response = await app.inject({
@@ -232,8 +232,8 @@ describe("seed", () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
-      category: "youth-and-community",
-      subcategory: "arts-culture",
+      category: "about-barbados",
+      subcategory: "national-symbols",
     });
 
     // A preview page keeps its frontmatter date, so it shows the static
@@ -274,11 +274,16 @@ describe("seed", () => {
           where p.url in (
             '/health-and-emergency-services/prescription-colours',
             '/business-trade/sell-goods-services-beach-park/start',
-            '/youth-and-community/arts-culture/community-canvas'
+            '/about-barbados/national-symbols/coat-of-arms'
           )
           order by p.url`,
     );
     expect(rows).toEqual([
+      {
+        url: "/about-barbados/national-symbols/coat-of-arms",
+        parent: null,
+        category: "national-symbols",
+      },
       {
         url: "/business-trade/sell-goods-services-beach-park/start",
         parent: "/business-trade/sell-goods-services-beach-park",
@@ -289,20 +294,15 @@ describe("seed", () => {
         parent: "/health-and-emergency-services/find-an-open-pharmacy",
         category: "health-and-emergency-services",
       },
-      {
-        url: "/youth-and-community/arts-culture/community-canvas",
-        parent: null,
-        category: "arts-culture",
-      },
     ]);
 
     const subcategory = await db.execute<{ parent: string; position: number }>(
       sql`select parent.slug as parent, c.position from categories c
           join categories parent on parent.id = c.parent_id
-          where c.slug = 'arts-culture'`,
+          where c.slug = 'national-symbols'`,
     );
     expect(subcategory.rows).toEqual([
-      { parent: "youth-and-community", position: 3 },
+      { parent: "about-barbados", position: 1 },
     ]);
 
     const topLevel = await db.execute<{ slug: string }>(

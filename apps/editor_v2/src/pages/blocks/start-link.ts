@@ -1,10 +1,5 @@
 import { actionLabel } from "@govtech-bb/govbbmarkd";
-import {
-  parseLegacyPageStartLink,
-  serializeLegacyPageStartLink,
-} from "@govtech-bb/govbbmarkd/legacy";
-import { $isQuoteNode } from "@lexical/rich-text";
-import type { LexicalNode } from "lexical";
+import { parseLegacyPageStartLink } from "@govtech-bb/govbbmarkd/legacy";
 import { phrasing, UnsupportedPageContent } from "../markdown";
 import { safePageUrl } from "../modules/text";
 import { decorateButton } from "./actions";
@@ -24,11 +19,11 @@ declare module "./node" {
 }
 
 /**
- * An existing `<a data-start-link>` marker, kept as it was written: retained only for existing serialized editor states
- * and HTML markers. New Start buttons are actions taking readers to the linked form (see ./actions). A marker with an
- * `href` opens and saves as `:::action{target="form" href="…"}`, and one without saves as `:::action{target="form"}`, as a
- * new Start button is (#4134), unless it can't be one: as a quotation's own line, which holds only inline content, or
- * without a valid label. An empty `href` stays a marker too.
+ * An existing `<a data-start-link>` marker, retained only for existing serialized editor states and HTML markers. New
+ * Start buttons are actions taking readers to the linked form (see ./actions). A marker with an `href` opens as
+ * `:::action{target="form" href="…"}`, and one without saves as `:::action{target="form"}` (#4134). One that can't be
+ * an action, with an empty `href` or no valid label, or as a quotation's own line (see ../modules/text), opens the page
+ * in source editing.
  */
 export const startLink = defineBlock({
   key: "page-start-link",
@@ -36,13 +31,7 @@ export const startLink = defineBlock({
   markdown: [
     {
       accepts: (node) => !!parseLegacyPageStartLink(node),
-      // A Start button read from a quoted marker is written back as one (see ./index.ts: this comes before actions)
-      owns: (node) =>
-        node instanceof PageComponentNode &&
-        (node.getKind() === "start" ||
-          (node.getKind() === "action" &&
-            node.getAttributes().target === "form" &&
-            $isQuoted(node))),
+      owns: (node) => node instanceof PageComponentNode && node.getKind() === "start",
       $import(node, context) {
         const start = parseLegacyPageStartLink(node);
 
@@ -51,14 +40,13 @@ export const startLink = defineBlock({
         if (start.href !== undefined && !safePageUrl(start.href))
           throw new UnsupportedPageContent(node, "This link destination needs source editing");
 
-        // A marker with an address and a label is the action form's Start button to that address. One with an empty
-        // address or no label can't be written as an action, so it stays a marker until it is corrected.
-        const action = !!start.href && actionLabel(start.label);
+        if (start.href === "" || !actionLabel(start.label))
+          throw new UnsupportedPageContent(node, "This Start button needs source editing");
 
         return [
           new PageComponentNode(
-            action ? "action" : "start",
-            start.href === undefined ? {} : { ...(action && { target: "form" }), href: start.href },
+            start.href === undefined ? "start" : "action",
+            start.href === undefined ? {} : { target: "form", href: start.href },
           ).append(...start.label.flatMap((child) => context.$import(child))),
         ];
       },
@@ -67,23 +55,15 @@ export const startLink = defineBlock({
         const label = phrasing(node.getChildren().flatMap((child) => context.$export(child)));
         const { href } = node.getAttributes();
 
-        if (href !== "" && !$isQuoted(node) && actionLabel(label))
-          return [
-            {
-              type: "containerDirective",
-              name: "action",
-              attributes: { target: "form", ...(href && { href }) },
-              children: [{ type: "paragraph", children: label }],
-            },
-          ];
-
-        return [{ type: "html", value: serializeLegacyPageStartLink(label, href) }];
+        return [
+          {
+            type: "containerDirective",
+            name: "action",
+            attributes: { target: "form", ...(href && { href }) },
+            children: [{ type: "paragraph", children: label }],
+          },
+        ];
       },
     },
   ],
 });
-
-// Only a quotation's own lines are inline: a list or an action group in one holds blocks, so its buttons stay actions
-function $isQuoted(node: LexicalNode) {
-  return $isQuoteNode(node.getParent());
-}

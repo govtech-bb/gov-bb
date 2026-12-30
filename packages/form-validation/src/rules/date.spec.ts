@@ -221,17 +221,25 @@ describe("afterRunner", () => {
     ).toBeNull();
   });
 
-  it("uses referenced field scoped to targetStepId", () => {
+  it("reads the referenced field once from the target step", () => {
+    let reads = 0;
+    const answers = {
+      "step-1": {
+        get startDate() {
+          reads++;
+          return "2020-01-01";
+        },
+      },
+      "step-2": { startDate: "2099-01-01" },
+    };
     expect(
       afterRunner(
         "2020-06-01",
         cfg(undefined, undefined, "startDate", "step-1"),
-        {
-          "step-1": { startDate: "2020-01-01" },
-          "step-2": { startDate: "2099-01-01" },
-        },
+        answers,
       ),
     ).toBeNull();
+    expect(reads).toBe(1);
   });
 
   it("skips when reference field is missing", () => {

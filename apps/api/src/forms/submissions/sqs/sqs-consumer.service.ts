@@ -236,14 +236,12 @@ export class SqsConsumerService
     }
 
     // --- 3. Execute ---
+    // The delete is deliberately OUTSIDE this try: a DeleteMessage failure after
+    // a successful process is a queue-ack problem, not a delivery failure.
+    // Wrapping them together misreported an accepted send as a delivery failure
+    // and advised a DLQ redrive — i.e. resend an accepted email (#4429).
     try {
       await processor.process(this.toEvent(payload));
-
-      // Success — remove from queue.
-      await this.deleteMessage(queueUrl, message.ReceiptHandle!);
-      this.logger.log(
-        `Completed processor="${processorType}" index=${processorIndex} submissionId="${submissionId}"`,
-      );
     } catch (err) {
       // A NonRetryableError is a permanent config error: retrying it
       // would only churn into the DLQ. Surface it loudly, then delete the
@@ -280,6 +278,43 @@ export class SqsConsumerService
       if (receiveCount >= this.config.maxReceiveCount) {
         await this.alertTerminalFailure(payload, receiveCount, "delivery", err);
       }
+      return;
+    }
+
+    // Processing succeeded — acknowledge by deleting the message. A failure here
+    // means the dispatch already happened but the queue ack didn't. That is NOT a
+    // delivery failure, so never alert "delivery failed / redrive the DLQ" (#4429)
+    // — log it as a queue-ack failure. The consequence depends on the attempt:
+    // below maxReceiveCount SQS redelivers the un-deleted message and the
+    // processor reruns; ON the terminal attempt the un-deleted message instead
+    // dead-letters even though it was already processed — so redriving it reruns
+    // an already-completed dispatch. Per-entry idempotency normally covers every
+    // processor (#4479): email skips an entry it already sent (#4433);
+    // spreadsheet skips a row whose `${submissionId}:${index}` token is already
+    // in the export file; opencrvs and webhook re-POST but carry a per-entry
+    // X-Idempotency-Key the receiver can dedup on (the CaMS hand-off relies on
+    // this — see webhook.processor.ts). So a rerun or redrive is normally
+    // harmless, but can still DUPLICATE in three cases: email, if the SENT row
+    // was never recorded (see record() in notification-log.repository.ts);
+    // spreadsheet, under a per-task local export dir where a cross-task
+    // redelivery can't see the prior token (see spreadsheet.processor.ts); and
+    // opencrvs/webhook, if the receiver ignores the key.
+    try {
+      await this.deleteMessage(queueUrl, message.ReceiptHandle!);
+      this.logger.log(
+        `Completed processor="${processorType}" index=${processorIndex} submissionId="${submissionId}"`,
+      );
+    } catch (deleteErr) {
+      const outcome =
+        receiveCount >= this.config.maxReceiveCount
+          ? "it will now dead-letter although it was already processed — no redrive is needed. A redrive is normally deduped per entry (#4479), but can still duplicate if the email's SENT row was not recorded, the spreadsheet file is not visible to the task, or the receiver ignores X-Idempotency-Key"
+          : "SQS will redeliver it and the processor will rerun";
+      this.logger.error(
+        `Processor="${processorType}" succeeded but DeleteMessage failed for ` +
+          `submissionId="${submissionId}" index=${processorIndex} — queue ` +
+          `acknowledgement failure (not a delivery failure); ${outcome}`,
+        deleteErr,
+      );
     }
   }
 

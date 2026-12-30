@@ -51,6 +51,11 @@ export type NotificationsConfig =
 export interface AppConfig {
   readonly port: number;
   readonly seed: boolean;
+  /**
+   * The environment this database's content is copied from, e.g. `prod`.
+   * Unset where content is written (prod): nothing may be copied over it.
+   */
+  readonly contentCopiedFrom?: string;
   /** The site's preview token; without it, every preview read is refused. */
   readonly previewSecret?: Redacted<string>;
   /** Landing's token; without it, landing is rate-limited like any client. */
@@ -121,19 +126,34 @@ const baseUrl = z
     const url = new URL(value);
     return { origin: url.origin, basePath: url.pathname.replace(/\/$/, "") };
   });
+/**
+ * What `export-content` and `import-content` need, and nothing else: the
+ * database, and whether this environment's content is a copy. Shared with
+ * the API's own settings below so the two cannot drift.
+ */
+const copyFields = {
+  NODE_ENV: z.string().optional(),
+  // Set only where content is a copy; `import-content` refuses without it.
+  CONTENT_COPIED_FROM: z
+    .string()
+    .regex(/^[a-z][a-z0-9-]{0,30}$/)
+    .optional(),
+  DB_HOST: z.string().default("localhost"),
+  DB_PORT: z.coerce.number().int().min(1).max(65535).default(5432),
+  DB_USERNAME: z.string().default("postgres"),
+  DB_PASSWORD: z.string().default("postgres"),
+  DB_NAME: z.string().default("gov_bb_v2"),
+  DB_SSL_CA: z.string().optional(),
+};
+const copyEnvironment = z.object(copyFields);
+
 // Every variable here is listed in docs/v2-environment-variables.md; update it in the same PR.
 const environment = z
   .object({
-    NODE_ENV: z.string().optional(),
     PORT: z.coerce.number().int().min(0).max(65535).default(3020),
     // Opt-in: re-seeding on every boot would bring back pages editors deleted.
     SEED: z.stringbool().default(false),
-    DB_HOST: z.string().default("localhost"),
-    DB_PORT: z.coerce.number().int().min(1).max(65535).default(5432),
-    DB_USERNAME: z.string().default("postgres"),
-    DB_PASSWORD: z.string().default("postgres"),
-    DB_NAME: z.string().default("gov_bb_v2"),
-    DB_SSL_CA: z.string().optional(),
+    ...copyFields,
     BETTER_AUTH_URL: baseUrl,
     EDITOR_ORIGIN: origin,
     BETTER_AUTH_SECRET: z.string().min(32),
@@ -269,6 +289,49 @@ const environment = z
     { when: (payload) => payload.issues.length === 0 },
   );
 
+function databaseConfig(env: z.infer<typeof copyEnvironment>): DatabaseConfig {
+  return {
+    host: env.DB_HOST,
+    port: env.DB_PORT,
+    user: env.DB_USERNAME,
+    password: new Redacted(env.DB_PASSWORD),
+    database: env.DB_NAME,
+    production: env.NODE_ENV === "production",
+    ...(env.DB_SSL_CA ? { ca: env.DB_SSL_CA } : {}),
+  };
+}
+
+/** The settings a content copy runs with (ADR 0147). */
+export interface CopyConfig {
+  readonly database: DatabaseConfig;
+  /** The environment this one's content is copied from; unset where it is written. */
+  readonly contentCopiedFrom?: string;
+}
+
+/**
+ * Settings for `export-content` and `import-content`. Deliberately not
+ * `parseConfig`: a copy task is then given the database's secret and no
+ * other, where the API's settings would demand its sign-in secrets too.
+ */
+export function parseCopyConfig(
+  input: Readonly<Record<string, string | undefined>>,
+): Result<CopyConfig, ConfigurationError> {
+  const parsed = copyEnvironment.safeParse(input);
+  if (!parsed.success)
+    return err(
+      new ConfigurationError([
+        ...new Set(parsed.error.issues.map((issue) => String(issue.path[0]))),
+      ]),
+    );
+  const env = parsed.data;
+  return ok({
+    database: databaseConfig(env),
+    ...(env.CONTENT_COPIED_FROM
+      ? { contentCopiedFrom: env.CONTENT_COPIED_FROM }
+      : {}),
+  });
+}
+
 /** Parse the root's environment once and retain only typed, redacted settings. */
 export function parseConfig(
   input: Readonly<Record<string, string | undefined>>,
@@ -288,6 +351,9 @@ export function parseConfig(
   return ok({
     port: env.PORT,
     seed: env.SEED,
+    ...(env.CONTENT_COPIED_FROM
+      ? { contentCopiedFrom: env.CONTENT_COPIED_FROM }
+      : {}),
     ...(env.PREVIEW_SECRET
       ? { previewSecret: new Redacted(env.PREVIEW_SECRET) }
       : {}),
@@ -297,15 +363,7 @@ export function parseConfig(
     ...(env.FORM_RECIPES_SECRET
       ? { formRecipesSecret: new Redacted(env.FORM_RECIPES_SECRET) }
       : {}),
-    database: {
-      host: env.DB_HOST,
-      port: env.DB_PORT,
-      user: env.DB_USERNAME,
-      password: new Redacted(env.DB_PASSWORD),
-      database: env.DB_NAME,
-      production: env.NODE_ENV === "production",
-      ...(env.DB_SSL_CA ? { ca: env.DB_SSL_CA } : {}),
-    },
+    database: databaseConfig(env),
     auth: {
       apiOrigin: env.BETTER_AUTH_URL.origin,
       apiBasePath: env.BETTER_AUTH_URL.basePath,

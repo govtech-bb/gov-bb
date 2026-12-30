@@ -8,6 +8,10 @@
  * smoke would submit a real application into whichever environment the link
  * named.
  *
+ * It also checks that `openSmokeForm` mocks the geocoder on both ways in
+ * (#2572): a smoke that lost the mock would still pass against the live
+ * provider, so only a test here notices.
+ *
  * Routes registered in a test take precedence over the api-mock fixture's.
  */
 import type { Page } from "@playwright/test";
@@ -140,5 +144,65 @@ test.describe("smoke landing hop", () => {
       if (before === undefined) delete process.env.SMOKE_LANDING_URL;
       else process.env.SMOKE_LANDING_URL = before;
     }
+  });
+});
+
+/**
+ * Abort every `/geocode` request the smoke mock doesn't answer. Registered
+ * before `openSmokeForm`, so the mock it installs takes precedence; without
+ * the mock the lookups below fail here instead of reaching a provider.
+ */
+async function blockGeocoder(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.pathname.includes("/geocode"),
+    (route) => route.abort(),
+  );
+}
+
+/** The three provider-backed endpoints answer from the smoke mock. */
+async function expectGeocoderMocked(page: Page): Promise<void> {
+  const answers = await page.evaluate(async () => {
+    const get = async (path: string) => {
+      const res = await fetch(path);
+      return { status: res.status, body: await res.json() };
+    };
+    return {
+      lookup: await get("/geocode?q=gun%20hill"),
+      reverse: await get("/geocode/reverse?lat=13.139&lon=-59.556"),
+      place: await get("/geocode/place/any-id"),
+    };
+  });
+  expect(answers.lookup.body[0]?.parish).toBe("st-george");
+  expect(answers.reverse.body.parish).toBe("st-george");
+  expect(answers.place.status).toBe(404);
+}
+
+test.describe("smoke geocoder mock (#2572)", () => {
+  test("openSmokeForm mocks the geocoder when it opens the form directly", async ({
+    page,
+  }) => {
+    await blockGeocoder(page);
+
+    await openSmokeForm(page, "master");
+
+    await expectGeocoderMocked(page);
+  });
+
+  test("openSmokeForm mocks the geocoder when it enters through landing", async ({
+    page,
+    baseURL,
+  }) => {
+    await blockGeocoder(page);
+    await serveStartPage(page, `${new URL(baseURL!).origin}/forms/master`);
+    const before = process.env.SMOKE_LANDING_URL;
+    process.env.SMOKE_LANDING_URL = LANDING;
+    try {
+      await openSmokeForm(page, "master", { landingStartPath: START_PATH });
+    } finally {
+      if (before === undefined) delete process.env.SMOKE_LANDING_URL;
+      else process.env.SMOKE_LANDING_URL = before;
+    }
+
+    await expectGeocoderMocked(page);
   });
 });

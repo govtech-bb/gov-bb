@@ -19,7 +19,6 @@ export class TracingInterceptor implements NestInterceptor {
       span.setAttributes({
         "http.method": req.method,
         "http.route": req.route?.path ?? req.path,
-        "http.url": req.url,
       });
     }
 
