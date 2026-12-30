@@ -1501,6 +1501,66 @@ test.each([
   },
 );
 
+test.each([
+  {
+    live: "draft",
+    proposed: "public",
+    approve: "Approve and publish",
+    asks: "Citizens will see it at /money/severance-pay straight away if every page above it is public.",
+    says: "Citizens can see it on the live page if every page above it is public.",
+  },
+  {
+    live: "public",
+    proposed: "preview",
+    approve: "Approve and hide page",
+    asks: "Citizens won't see it at /money/severance-pay, even if every page above it is public.",
+    says: "Citizens can't see it on the site.",
+  },
+] as const)(
+  "approving a $live sub-page becoming $proposed doesn't promise a change that a hidden page above it prevents",
+  async ({ live, proposed, approve, asks, says }) => {
+    const parent_id = "66666666-6666-4666-8666-666666666666";
+    const request = visibilityRequest(live, proposed);
+
+    const { server } = await render("review", undefined, undefined, undefined, {
+      ...request,
+      fields: { ...request.fields, parent_id },
+    });
+
+    await shown();
+    server.answer(() => {
+      server.replace(null);
+
+      return Response.json({ ...publishedPage, visibility: proposed, parent_id });
+    });
+
+    await press(approve);
+    await until(() => expect(dialog()?.textContent).toContain(asks));
+    await until(() =>
+      expect([...dialog()!.querySelectorAll("button")].at(-1)!.disabled).toBe(false),
+    );
+    await confirmDecision();
+
+    await until(() => expect(text()).toContain(says));
+  },
+);
+
+test("hiding a page doesn't wait for its links to be checked", async () => {
+  await render(
+    "review",
+    undefined,
+    "[Apply](/money/apply)",
+    () => new Promise<Response>(() => {}),
+    visibilityRequest("public", "preview"),
+  );
+  await shown();
+  await press("Approve and hide page");
+  await until(() => expect(dialog()).not.toBeNull());
+
+  expect(dialog()?.textContent).not.toContain("Checking its links");
+  expect([...dialog()!.querySelectorAll("button")].at(-1)!.disabled).toBe(false);
+});
+
 test("hiding a page whose answer was lost, with the page still public, says we don't know if it was hidden", async () => {
   const { server, router } = await render(
     "review",

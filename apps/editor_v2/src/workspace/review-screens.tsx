@@ -238,25 +238,37 @@ function effectOf({ kind, fields, changes }: ApiRevision): Effect {
   return change?.live === "public" ? "hide" : "keep-hidden";
 }
 
-/** How the screen words each approval: its button, its dialog, what it says once done, and why it failed. */
+/**
+ * How the screen words each approval: its button, its dialog, what it says once done, and why it failed.
+ * `nested` when the page is under another: it is as hidden as any page above it, which this screen doesn't read,
+ * so those words don't promise a change in what citizens see.
+ */
 const APPROVAL = {
   publish: {
     button: "Approve and publish",
     title: "Publish this change?",
-    asks: (url: string) => `Citizens will see it at ${url} straight away.`,
+    asks: (url: string, nested: boolean) =>
+      `Citizens will see it at ${url} straight away${nested ? " if every page above it is public" : ""}.`,
     pending: "Publishing…",
     toast: "Change published",
-    toastDescription: "Citizens now see it on the live page.",
+    toastDescription: (nested: boolean) =>
+      nested
+        ? "Citizens can see it on the live page if every page above it is public."
+        : "Citizens now see it on the live page.",
     done: "the change was published",
     action: "publish this change",
   },
   hide: {
     button: "Approve and hide page",
     title: "Hide this page?",
-    asks: (url: string) => `Citizens will no longer see it at ${url}. This happens straight away.`,
+    asks: (url: string, nested: boolean) =>
+      nested
+        ? `Citizens won't see it at ${url}, even if every page above it is public. This applies straight away.`
+        : `Citizens will no longer see it at ${url}. This happens straight away.`,
     pending: "Hiding page…",
     toast: "Page hidden",
-    toastDescription: "Citizens no longer see it on the site.",
+    toastDescription: (nested: boolean) =>
+      nested ? "Citizens can't see it on the site." : "Citizens no longer see it on the site.",
     done: "the page was hidden",
     action: "hide this page",
   },
@@ -266,8 +278,9 @@ const APPROVAL = {
     asks: (url: string) =>
       `Citizens can't see the page at ${url} now, and approving this doesn't change that.`,
     pending: "Approving…",
-    toast: "Change approved",
-    toastDescription: "Citizens still can't see the page.",
+    // Not "approved": after a lost answer, someone else may have made the same change
+    toast: "Visibility updated",
+    toastDescription: () => "Citizens still can't see the page.",
     done: "the change was approved",
     action: "approve this change",
   },
@@ -278,11 +291,13 @@ const APPROVAL = {
       `${page} is deleted and, if it is public, removed from the site straight away.`,
     pending: "Deleting page…",
     toast: "Page deleted",
-    toastDescription: undefined,
+    toastDescription: () => undefined,
     done: "the page was deleted",
     action: "delete this page",
   },
 } as const;
+
+const isNested = ({ fields }: ApiRevision) => fields.parent_id !== null;
 
 /** Why a decision was refused, and whether the change must be read again before deciding. */
 type Refusal = { message: string; reload: boolean };
@@ -317,7 +332,7 @@ function refusal(
 
   switch (outcome.kind) {
     case "forbidden":
-      return { message: outcome.message ?? `You can't ${decision} this change.`, reload: true };
+      return { message: outcome.message ?? `You can't ${action}.`, reload: true };
     case "conflict":
       return {
         message:
@@ -336,7 +351,7 @@ function refusal(
         message:
           outcome.errors
             .map((item) => `${pageFieldLabel(item.field)}: ${item.message}`)
-            .join(" ") || "This change can't be published as it stands.",
+            .join(" ") || `You can't ${action} as it stands.`,
         reload: false,
       };
     case "refused":
@@ -410,7 +425,9 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
     if (result.kind === "landed") {
       if (decision === "publish") {
         const approved = APPROVAL[effect ?? "publish"];
-        toast(approved.toast, { description: approved.toastDescription });
+        toast(approved.toast, {
+          description: approved.toastDescription(!!deciding && isNested(deciding.snapshot)),
+        });
       } else if (kind === "edit")
         toast("Change rejected", { description: "The editor sees your comment with the change." });
       else toast("Request rejected", { description: "The page stays as it is." });
@@ -728,7 +745,7 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
         title={approval.title}
         description={
           <>
-            {approval.asks(removal ? pageName : change.fields.url)}
+            {approval.asks(removal ? pageName : change.fields.url, isNested(change))}
             {effect === "publish" && linkCheck?.status === "checking" && " Checking its links…"}
             {effect === "publish" &&
               linkCheck?.status === "done" &&
