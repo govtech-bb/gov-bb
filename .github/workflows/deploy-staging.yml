@@ -109,6 +109,7 @@ jobs:
     permissions:
       contents: read
       actions: read # list this workflow's past runs to find the affected base
+      id-token: write # read the running api_v2 image from ECS
     outputs:
       api: ${{ steps.affected.outputs.api }}
       forms: ${{ steps.affected.outputs.forms }}
@@ -173,8 +174,17 @@ jobs:
           echo "NX_BASE=$BASE" >> "$GITHUB_ENV"
           echo "Affected window: $BASE..$GITHUB_SHA ($(git rev-list --count "${BASE}..${GITHUB_SHA}") commits)"
 
+      # To read which api_v2 image is running (.github/scripts/api-v2-needs-deploy.sh).
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@254c19bd240aabef8777f48595e9d2d7b972184b # v6.2.1
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN_STAGING }}
+          aws-region: ${{ env.AWS_REGION }}
+
       - name: Compute affected deploy targets
         id: affected
+        env:
+          ECS_SERVICE: api-v2-staging
         run: |
           AFFECTED=$(pnpm exec nx show projects \
             --affected --base="$NX_BASE" --head="$NX_HEAD" --type app --json)
@@ -190,8 +200,11 @@ jobs:
           # api_v2 also deploys when this workflow changes, as the Amplify
           # apps do through amplify-config below. That is how its first staging
           # deploy happens: until then the ECR repo is empty and the service
-          # sits at desired_count 0.
-          if [ "$(has api_v2)" = true ] || git diff --name-only "$NX_BASE" "$NX_HEAD" \
+          # sits at desired_count 0. And when the image it is running differs
+          # from this commit: a red run can leave its image serving, and a
+          # revert of it shows no change since the last green run.
+          API_V2_NEEDS_DEPLOY=$(bash .github/scripts/api-v2-needs-deploy.sh)
+          if [ "$(has api_v2)" = true ] || [ "$API_V2_NEEDS_DEPLOY" = true ] || git diff --name-only "$NX_BASE" "$NX_HEAD" \
               | grep -qx '.github/workflows/deploy-staging.yml'; then
             echo "api-v2=true" >> "$GITHUB_OUTPUT"
           else

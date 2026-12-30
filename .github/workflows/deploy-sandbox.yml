@@ -98,6 +98,7 @@ jobs:
     permissions:
       contents: read
       actions: read # list this workflow's past runs to find the affected base
+      id-token: write # read the running api_v2 image from ECS
     outputs:
       api: ${{ steps.affected.outputs.api }}
       fb-api: ${{ steps.affected.outputs.fb-api }}
@@ -165,8 +166,17 @@ jobs:
           echo "NX_BASE=$BASE" >> "$GITHUB_ENV"
           echo "Affected window: $BASE..$GITHUB_SHA ($(git rev-list --count "${BASE}..${GITHUB_SHA}") commits)"
 
+      # To read which api_v2 image is running (.github/scripts/api-v2-needs-deploy.sh).
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@254c19bd240aabef8777f48595e9d2d7b972184b # v6.2.1
+        with:
+          role-to-assume: arn:aws:iam::672203047922:role/api-v2-github-actions-sandbox
+          aws-region: ${{ env.AWS_REGION }}
+
       - name: Compute affected deploy targets
         id: affected
+        env:
+          ECS_SERVICE: api-v2-sandbox
         run: |
           AFFECTED=$(pnpm exec nx show projects \
             --affected --base="$NX_BASE" --head="$NX_HEAD" --type app --json)
@@ -180,7 +190,15 @@ jobs:
           echo "fb-app=$(has form-builder-app)" >> "$GITHUB_OUTPUT"
           echo "ff-app=$(has feature-flagging-app)" >> "$GITHUB_OUTPUT"
           echo "analytics=$(has analytics-app)" >> "$GITHUB_OUTPUT"
-          echo "api-v2=$(has api_v2)" >> "$GITHUB_OUTPUT"
+          # Also deploy api_v2 when the image it is running differs from this
+          # commit: a red run can leave its image serving, and a revert of it
+          # shows no change since the last green run.
+          API_V2_NEEDS_DEPLOY=$(bash .github/scripts/api-v2-needs-deploy.sh)
+          if [ "$(has api_v2)" = true ] || [ "$API_V2_NEEDS_DEPLOY" = true ]; then
+            echo "api-v2=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "api-v2=false" >> "$GITHUB_OUTPUT"
+          fi
           echo "editor-v2=$(has editor_v2)" >> "$GITHUB_OUTPUT"
 
           # Migrations: precise path-grep (from PR #216) on the unified base. The
