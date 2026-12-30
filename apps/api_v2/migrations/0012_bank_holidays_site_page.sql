@@ -10,6 +10,9 @@
 -- current one only while its `live_updated_at` matches. So a revision that
 -- was current before this keeps up with the page, and an approver can still
 -- reject or publish it, as before the move.
+-- A sub-page is always in its parent's category, so the calendar's sub-pages
+-- leave it too, and their revisions keep up in the same way. A revision that
+-- moves its page out of the calendar keeps the category it says.
 -- It changes nothing unless it moves the page, which it does only while the
 -- page is still under Work and employment. So it runs again as a no-op,
 -- keeps a category an editor has chosen since, live or pending, and leaves a
@@ -20,12 +23,16 @@
 -- edit it waited for and sees it.
 SELECT pg_advisory_xact_lock(hashtext('content_pages.parent_id'));
 --> statement-breakpoint
-WITH "before" AS (
-  SELECT "page"."id", "page"."category_id", "page"."updated_at"
+WITH RECURSIVE "before" AS (
+  SELECT "page"."id", "page"."parent_id", "page"."category_id", "page"."updated_at"
   FROM "content_pages" AS "page"
   JOIN "categories" AS "category" ON "category"."id" = "page"."category_id"
   WHERE "page"."url" = '/bank-holiday-calendar'
     AND "category"."slug" = 'work-employment'
+  UNION ALL
+  SELECT "child"."id", "child"."parent_id", "child"."category_id", "child"."updated_at"
+  FROM "content_pages" AS "child"
+  JOIN "before" ON "before"."id" = "child"."parent_id"
 ), "moved" AS (
   UPDATE "content_pages" AS "page"
   SET "category_id" = NULL
@@ -36,6 +43,10 @@ WITH "before" AS (
 UPDATE "page_revisions" AS "revision"
 SET "fields" = CASE
       WHEN "revision"."fields" ->> 'category_id' = "before"."category_id"::text
+        AND (
+          "revision"."fields" ->> 'parent_id' IS NOT DISTINCT FROM "before"."parent_id"::text
+          OR "revision"."fields" ->> 'parent_id' IN (SELECT "id"::text FROM "before")
+        )
         THEN jsonb_set("revision"."fields", '{category_id}', 'null')
       ELSE "revision"."fields"
     END,
