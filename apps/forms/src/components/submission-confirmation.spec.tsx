@@ -1,8 +1,14 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 import { axe } from "jest-axe";
 import SubmissionConfirmation from "./submission-confirmation";
-import type { SubmissionState } from "@forms/types";
+import { evaluateFormView } from "@forms/lib";
+import type {
+  ClientFormStep,
+  ClientPrimitive,
+  SubmissionState,
+} from "@forms/types";
 import { LANDING_URL } from "../config/landing";
+import { buildApplicantAnswers } from "../lib/applicant-answers";
 
 const baseState: SubmissionState = {
   hasPayment: false,
@@ -187,6 +193,121 @@ describe("SubmissionConfirmation — printed answers (#2587)", () => {
       container.querySelector(".form-page__printed-answers"),
     ).not.toBeInTheDocument();
   });
+});
+
+// The printed copy must match Check your answers in the same edge cases (#4583).
+describe("SubmissionConfirmation — printed one-question steps keep their row label (#4583)", () => {
+  const field = (
+    overrides: Partial<ClientPrimitive> &
+      Pick<ClientPrimitive, "id" | "fieldId">,
+  ): ClientPrimitive => ({
+    stepId: "step-1",
+    name: overrides.fieldId,
+    label: "Full name",
+    htmlType: "text",
+    disabled: false,
+    hidden: false,
+    behaviours: [],
+    ui: { hideLabel: true },
+    ...overrides,
+  });
+  const fullName = field({ id: "step-1_name", fieldId: "name" });
+  const nameStep = (
+    overrides: Partial<ClientFormStep> = {},
+  ): ClientFormStep => ({
+    stepId: "step-1",
+    title: "",
+    fields: [fullName],
+    ...overrides,
+  });
+  const documentsStep: ClientFormStep = {
+    stepId: "step-1",
+    title: "Documents",
+    fields: [
+      field({
+        id: "step-1_proof",
+        fieldId: "proof",
+        label: "Proof of address",
+        htmlType: "file",
+      }),
+    ],
+  };
+  const renderPrinted = (
+    steps: ClientFormStep[],
+    values: Record<string, unknown>,
+  ) =>
+    render(
+      <SubmissionConfirmation
+        serviceTitle="Passport"
+        stepTitle="Submitted"
+        submissionState={{
+          ...baseState,
+          sections: buildApplicantAnswers(evaluateFormView(steps, values)),
+        }}
+      />,
+    );
+
+  it.each([
+    ["the step title is empty", [nameStep()], { "step-1_name": "Alex" }],
+    [
+      "the step title is only spaces",
+      [nameStep({ title: "   " })],
+      { "step-1_name": "Alex" },
+    ],
+    [
+      "an earlier answer switches on an empty conditional title",
+      [
+        {
+          stepId: "who",
+          title: "Who is it for?",
+          fields: [
+            field({
+              id: "who_for-self",
+              fieldId: "for-self",
+              stepId: "who",
+              label: "For yourself?",
+              ui: undefined,
+            }),
+          ],
+        },
+        nameStep({
+          title: "Your name",
+          conditionalTitle: [
+            {
+              targetStepId: "who",
+              targetFieldId: "for-self",
+              operator: "equal",
+              value: "yes",
+              title: "",
+            },
+          ],
+        }),
+      ],
+      { "who_for-self": "yes", "step-1_name": "Alex" },
+    ],
+  ])("keeps the question label when %s", (_, steps, values) => {
+    renderPrinted(steps, values);
+
+    expect(screen.getByText("Full name")).toBeInTheDocument();
+    expect(screen.getByText("Alex")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["no file was uploaded", {}, "No file selected"],
+    [
+      "a file was uploaded",
+      { "step-1_proof": [{ name: "bill.pdf" }] },
+      "bill.pdf",
+    ],
+  ])(
+    "keeps a file upload's label when %s",
+    (_, values: Record<string, unknown>, answer) => {
+      renderPrinted([documentsStep], values);
+
+      expect(screen.getByText("Proof of address")).toBeInTheDocument();
+      expect(screen.getByText(answer)).toBeInTheDocument();
+    },
+  );
 });
 
 describe("SubmissionConfirmation", () => {

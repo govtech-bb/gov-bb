@@ -1699,3 +1699,96 @@ describe("Review — one-question steps (#4368)", () => {
     expect(screen.getByText("Source")).toBeInTheDocument();
   });
 });
+
+// The step title can only stand in for the question when there is a title to
+// show, and file uploads always show their label on the page (#4583).
+describe("Review — one-question steps that keep their row label (#4583)", () => {
+  const fullName = makeField({
+    id: "step-1_name",
+    fieldId: "name",
+    label: "Full name",
+    ui: { hideLabel: true },
+  });
+  const proofOfAddress = makeField({
+    id: "step-1_proof",
+    fieldId: "proof",
+    label: "Proof of address",
+    htmlType: "file",
+    ui: { hideLabel: true },
+  });
+  const forSelf = makeField({
+    id: "who_for-self",
+    fieldId: "for-self",
+    stepId: "who",
+    label: "Are you applying for yourself?",
+  });
+  const nameStep = (overrides: Partial<ClientFormStep> = {}) =>
+    makeStep({ stepId: "step-1", title: "", fields: [fullName], ...overrides });
+  const documentsStep = makeStep({
+    stepId: "step-1",
+    title: "Documents",
+    fields: [proofOfAddress],
+  });
+
+  it.each([
+    ["the step title is empty", [nameStep()], { "step-1_name": "Alex" }],
+    [
+      "the step title is only spaces",
+      [nameStep({ title: "   " })],
+      { "step-1_name": "Alex" },
+    ],
+    [
+      "an earlier answer switches on an empty conditional title",
+      [
+        makeStep({ stepId: "who", title: "Who is it for?", fields: [forSelf] }),
+        nameStep({
+          title: "Your name",
+          conditionalTitle: [
+            {
+              targetStepId: "who",
+              targetFieldId: "for-self",
+              operator: "equal",
+              value: "yes",
+              title: "",
+            },
+          ],
+        }),
+      ],
+      { "who_for-self": "yes", "step-1_name": "Alex" },
+    ],
+  ])("keeps the question label when %s", (_, steps, values) => {
+    render(
+      <Review
+        formMeta={{ ...baseFormMeta, steps } as FormMeta}
+        form={makeMockForm(values) as never}
+        visibleSteps={steps}
+      />,
+    );
+
+    expect(screen.getByText("Full name")).toBeInTheDocument();
+    expect(screen.getByText("Alex")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["no file was uploaded", {}, "No file selected"],
+    [
+      "a file was uploaded",
+      { "step-1_proof": [{ name: "bill.pdf" }] },
+      "bill.pdf",
+    ],
+  ])(
+    "keeps a file upload's label when %s",
+    (_, values: Record<string, unknown>, answer) => {
+      render(
+        <Review
+          formMeta={{ ...baseFormMeta, steps: [documentsStep] } as FormMeta}
+          form={makeMockForm(values) as never}
+          visibleSteps={[documentsStep]}
+        />,
+      );
+
+      expect(screen.getByText("Proof of address")).toBeInTheDocument();
+      expect(screen.getByText(answer)).toBeInTheDocument();
+    },
+  );
+});
