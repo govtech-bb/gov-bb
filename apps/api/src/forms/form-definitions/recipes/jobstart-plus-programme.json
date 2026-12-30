@@ -537,7 +537,46 @@
                 "error": "Telephone number is required",
                 "value": true
               }
+            },
+            "hint": "Make sure this number can receive phone calls. For example, 421-1234 for a Barbados number or +1 876 210 1234 for a number outside Barbados."
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "contact-telephone-can-call",
+            "label": "Can we call this number?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No, WhatsApp only",
+                "value": "whatsapp-only"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": false
+              }
             }
+          }
+        },
+        {
+          "ref": "components/content",
+          "overrides": {
+            "fieldId": "contact-telephone-can-call-notice",
+            "variant": "text",
+            "content": "If you have another number that can receive phone calls, enter that number instead and choose \"Yes\". If not, you can continue with this number.",
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "contact-telephone-can-call",
+                "operator": "equal",
+                "value": "whatsapp-only"
+              }
+            ]
           }
         }
       ],
@@ -1425,5 +1464,5 @@
     }
   ],
   "createdAt": "2026-06-09T17:09:06.077Z",
-  "updatedAt": "2026-12-23T15:06:33.000Z"
+  "updatedAt": "2026-12-30T07:27:56.291Z"
 }

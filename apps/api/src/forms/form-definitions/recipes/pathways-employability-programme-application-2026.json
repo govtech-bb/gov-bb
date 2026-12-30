@@ -575,6 +575,44 @@
           }
         },
         {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "applicant-telephone-can-call",
+            "label": "Can we call this number?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No, WhatsApp only",
+                "value": "whatsapp-only"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": false
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/content",
+          "overrides": {
+            "fieldId": "applicant-telephone-can-call-notice",
+            "variant": "text",
+            "content": "If you have another number that can receive phone calls, enter that number instead and choose \"Yes\". If not, you can continue with this number.",
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "applicant-telephone-can-call",
+                "operator": "equal",
+                "value": "whatsapp-only"
+              }
+            ]
+          }
+        },
+        {
           "ref": "components/telephone",
           "overrides": {
             "fieldId": "applicant-other-telephone",
@@ -1480,7 +1518,7 @@
   "title": "Apply for the Pathways Employability Programme",
   "formId": "pathways-employability-programme-application-2026",
   "createdAt": "2026-01-01T00:00:00Z",
-  "updatedAt": "2026-12-23T15:06:08.000Z",
+  "updatedAt": "2026-12-30T07:27:56.291Z",
   "processors": [
     {
       "type": "email",
