@@ -66,6 +66,10 @@ export class PaymentRepository {
    * Not bounded by age: the citizen has paid, so the submission is owed however
    * long the fault lasted, and each one leaves this set once finished. After a
    * second charge, the first is the one that paid.
+   *
+   * We are not told about a refund made at EzPay, so whoever refunds a payment
+   * whose submission is still waiting must also set it to REFUNDED, or this
+   * finds it and the submission goes to the department as paid.
    */
   async findPaidAwaitingSubmission(): Promise<PaidAwaitingSubmission[]> {
     const { entities, raw } = await this.repo
