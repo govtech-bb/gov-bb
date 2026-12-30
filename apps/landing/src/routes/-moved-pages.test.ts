@@ -16,7 +16,7 @@ vi.mock('../lib/api-v2-page', async (importOriginal) => ({
   ...v2Mocks,
 }))
 vi.mock('../lib/available-forms', () => ({
-  getAvailableForms: async () => [],
+  getAvailableForms: async () => ['licence-form'],
   getMaintenanceForms: async () => [],
   getClosedForms: async () => [],
 }))
@@ -27,12 +27,17 @@ const LATER = '/travel-id-citizenship/apply-for-conductor-licence'
 
 const redirectTo = (to: string) => ({ kind: 'redirect', to })
 const missing = (reason: string) => ({ kind: 'miss', reason })
-const served = (path: string) => ({
+const served = (path: string, form_id?: string) => ({
   kind: 'page',
   page: {
     slug: 'apply-for-conductor-licence',
     url: path.slice(1),
-    frontmatter: { title: 'Licence', categories: [], visibility: 'public' },
+    frontmatter: {
+      title: 'Licence',
+      categories: [],
+      visibility: 'public',
+      form_id,
+    },
     body: '',
     hast: { type: 'root', children: [] },
     hideStartLinks: false,
@@ -87,12 +92,7 @@ describe('the old address of a moved page, in api_v2 mode (#4010)', () => {
   it('goes to the new address when api_v2 serves the page there', async () => {
     apiV2({ [NEW]: served(NEW) })
     expect(await visit(OLD)).toEqual([OLD, NEW, '200'])
-    expect(await visit(`${OLD}/start`)).toEqual([
-      `${OLD}/start`,
-      `${NEW}/start`,
-      NEW,
-      '200',
-    ])
+    expect(await visit(`${OLD}/start`)).toEqual([`${OLD}/start`, NEW, '200'])
   })
 
   // An editor moved it back, then withdrew it: api_v2 keeps its redirect.
@@ -101,22 +101,78 @@ describe('the old address of a moved page, in api_v2 mode (#4010)', () => {
     expect(await visit(OLD)).toEqual([OLD, '404'])
     expect(await visit(NEW)).toEqual([NEW, OLD, '404'])
     expect(await visit(`${OLD}/start`)).toEqual([`${OLD}/start`, '404'])
+    expect(await visit(`${NEW}/start`)).toEqual([`${NEW}/start`, '404'])
+  })
+
+  // An editor moved only the step back, then deleted it.
+  it('goes to the page when api_v2 sends only the new step back to the old one', async () => {
+    apiV2({ [NEW]: served(NEW), [`${NEW}/start`]: redirectTo(`${OLD}/start`) })
+    expect(await visit(`${OLD}/start`)).toEqual([`${OLD}/start`, NEW, '200'])
     expect(await visit(`${NEW}/start`)).toEqual([
       `${NEW}/start`,
       `${OLD}/start`,
-      '404',
+      NEW,
+      '200',
     ])
+  })
+
+  it('goes to the step of a page with a form, only when api_v2 serves the step', async () => {
+    const page = served(NEW, 'licence-form')
+    const step = served(`${NEW}/start`, 'licence-form')
+    apiV2({ [NEW]: page, [`${NEW}/start`]: step })
+    expect(await visit(`${OLD}/start`)).toEqual([
+      `${OLD}/start`,
+      `${NEW}/start`,
+      '200',
+    ])
+
+    apiV2({ [NEW]: page })
+    expect(await visit(`${OLD}/start`)).toEqual([`${OLD}/start`, '404'])
+
+    apiV2({ [NEW]: page, [`${NEW}/start`]: redirectTo(`${OLD}/start`) })
+    expect(await visit(`${OLD}/start`)).toEqual([`${OLD}/start`, '404'])
+
+    apiV2({
+      [NEW]: page,
+      [`${NEW}/start`]: redirectTo(`${LATER}/start`),
+      [`${LATER}/start`]: step,
+    })
+    expect(await visit(`${OLD}/start`)).toEqual([
+      `${OLD}/start`,
+      `${LATER}/start`,
+      '200',
+    ])
+  })
+
+  it('goes to a step with no form, such as a calculator, but not to one a retired form left', async () => {
+    apiV2({ [NEW]: served(NEW), [`${NEW}/start`]: served(`${NEW}/start`) })
+    expect(await visit(`${OLD}/start`)).toEqual([
+      `${OLD}/start`,
+      `${NEW}/start`,
+      '200',
+    ])
+
+    apiV2({
+      [NEW]: served(NEW),
+      [`${NEW}/start`]: served(`${NEW}/start`, 'retired-form'),
+    })
+    expect(await visit(`${OLD}/start`)).toEqual([`${OLD}/start`, NEW, '200'])
+  })
+
+  // The same, after an editor has moved the page, so api_v2 has the rule.
+  it('goes to the page when api_v2 has moved the page one way and its step the other', async () => {
+    apiV2({
+      [OLD]: redirectTo(NEW),
+      [NEW]: served(NEW),
+      [`${NEW}/start`]: redirectTo(`${OLD}/start`),
+    })
+    expect(await visit(`${OLD}/start`)).toEqual([`${OLD}/start`, NEW, '200'])
   })
 
   it('serves the page an editor moved back to it', async () => {
     apiV2({ [NEW]: redirectTo(OLD), [OLD]: served(OLD) })
     expect(await visit(NEW)).toEqual([NEW, OLD, '200'])
-    expect(await visit(`${NEW}/start`)).toEqual([
-      `${NEW}/start`,
-      `${OLD}/start`,
-      OLD,
-      '200',
-    ])
+    expect(await visit(`${NEW}/start`)).toEqual([`${NEW}/start`, OLD, '200'])
   })
 
   it('is a 404, with no redirect, when api_v2 does not serve the new address', async () => {
@@ -128,12 +184,7 @@ describe('the old address of a moved page, in api_v2 mode (#4010)', () => {
   it("follows an editor's later move, only to a page api_v2 serves", async () => {
     apiV2({ [NEW]: redirectTo(LATER), [LATER]: served(LATER) })
     expect(await visit(OLD)).toEqual([OLD, LATER, '200'])
-    expect(await visit(`${OLD}/start`)).toEqual([
-      `${OLD}/start`,
-      `${LATER}/start`,
-      LATER,
-      '200',
-    ])
+    expect(await visit(`${OLD}/start`)).toEqual([`${OLD}/start`, LATER, '200'])
 
     apiV2({ [NEW]: redirectTo(LATER) })
     expect(await visit(OLD)).toEqual([OLD, '404'])

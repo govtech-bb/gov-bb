@@ -91,29 +91,37 @@ async function pageDescription(
 
 /**
  * Where to send a moved page's old address (#4010) when api_v2 is the source:
- * only to a page api_v2 serves this viewer, following a later move an editor
- * published. So a page that was withdrawn, or moved back to the old address,
- * is a 404 there, not a redirect to nothing or a loop. A `/start` step goes
- * by its page. `movedTo` is the static answer, which stands when api_v2 was
- * not asked or `rejected` the address, as for any page.
+ * only to an address api_v2 serves this viewer, following a later move an
+ * editor published. So a page or step that was withdrawn, or moved back to
+ * the old address, is never the target, and no redirect can loop. An old
+ * `/start` step with no step to go to goes to its page, if that has no form.
+ * `movedTo` stands as it is when api_v2 was not asked or `rejected` the
+ * address, as for any page.
  */
 async function servedMove(movedTo: string): Promise<string | undefined> {
-  const step = movedTo.endsWith('/start') ? '/start' : ''
   const ask = async (path: string) => {
     const answer = await getApiV2Page({ data: path })
     if (answer.kind === 'miss') throwIfApiV2Failed(answer.reason, path)
-    return answer
+    return { path, answer }
   }
-  let path = `/${movedTo.slice(0, movedTo.length - step.length)}`
-  let answer = await ask(path)
-  if (answer.kind === 'redirect') {
-    path = answer.to
-    answer = await ask(path)
+  const follow = async (path: string) => {
+    const first = await ask(path)
+    return first.answer.kind === 'redirect' ? ask(first.answer.to) : first
   }
-  const served =
-    answer.kind === 'page' ||
-    (answer.kind === 'miss' && answer.reason !== 'not_found')
-  return served ? `${path}${step}` : undefined
+  const isStep = movedTo.endsWith('/start')
+  const { path, answer } = await follow(movedTo.replace(/\/start$/, ''))
+  if (answer.kind === 'miss' && answer.reason !== 'not_found') return movedTo
+  if (answer.kind !== 'page') return undefined
+  if (!isStep) return path
+  const pageForm = answer.page.frontmatter.form_id
+  const step = await follow(`${path}/start`)
+  // A step left behind by a retired form 404s, so it is not a target.
+  if (
+    step.answer.kind === 'page' &&
+    (pageForm || !step.answer.page.frontmatter.form_id)
+  )
+    return step.path
+  return pageForm ? undefined : path
 }
 
 /** A `<meta name="description">`, or none for an empty description. */
@@ -428,13 +436,13 @@ export const Route = createFileRoute('/$')({
         throwIfApiV2Failed(v2Parent.reason, `/${pagePath}`)
       let target: string | undefined
       if (v2Parent.kind === 'redirect') {
-        // A page api_v2 has moved: try its step at the new address, which
-        // comes back here if that step is gone too. A page moved to the
-        // homepage, or to an address with a query or fragment, has no step
-        // to try there (`//start` would name another site), so it goes to
-        // that address.
+        // A page api_v2 has moved: its step at the new address, or the page
+        // if it has no step or form. A page moved to the homepage, or to an address
+        // with a query or fragment, has no step to try there (`//start` would
+        // name another site), so it goes to that address.
         const to = v2Parent.to
-        target = to !== '/' && !/[?#]/.test(to) ? `${to}/start` : to
+        target =
+          to !== '/' && !/[?#]/.test(to) ? await servedMove(`${to}/start`) : to
       } else {
         // As for any page: api_v2 first, which has already checked
         // visibility, then the registry.
@@ -472,7 +480,7 @@ export const Route = createFileRoute('/$')({
     const movedTo = resolveMovedPageRedirect(splat, level, overlay)
     const moveTarget =
       movedTo && import.meta.env.VITE_API_V2_URL
-        ? await servedMove(movedTo)
+        ? await servedMove(`/${movedTo}`)
         : movedTo && `/${movedTo}`
     if (moveTarget) {
       throw redirect({
