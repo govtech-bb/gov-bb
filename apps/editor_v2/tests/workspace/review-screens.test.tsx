@@ -31,6 +31,7 @@ const VERSION = "2026-10-28T12:00:00.000Z";
 const entry: ReviewQueueEntry = {
   id: "55555555-5555-4555-8555-555555555555",
   page_id: PAGE,
+  kind: "edit",
   title: "Severance pay",
   url: "/money/severance-pay",
   submitted_by: "editor-1",
@@ -43,6 +44,7 @@ const revision: ApiRevision = {
   version: 1,
   id: entry.id,
   page_id: PAGE,
+  kind: "edit",
   status: "submitted",
   fields: {
     url: entry.url,
