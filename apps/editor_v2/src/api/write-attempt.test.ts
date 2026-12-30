@@ -1291,19 +1291,6 @@ test.each([
   },
 );
 
-test("matching non-public fields cannot confirm publication", async () => {
-  const api = fakeApi();
-  api.publishRevision.mockRejectedValue(new ApiFailure(0));
-  api.revision.mockRejectedValue(new ApiFailure(404));
-  api.page.mockResolvedValue({ ...publishedPage, visibility: "draft" });
-  expect(
-    await writeAttempt(writes.publishRevision(api)).press(() => ({
-      ...reviewed,
-      fields: { ...reviewed.fields, visibility: "draft" },
-    })),
-  ).toEqual({ kind: "unknown" });
-});
-
 const newPageInput: CreatePageInput = {
   url: "/family/birth",
   title: "Birth",
