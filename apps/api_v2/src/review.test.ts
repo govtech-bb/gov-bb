@@ -2236,6 +2236,25 @@ describe("a request from the deploy import (#4570)", () => {
     ]);
   });
 
+  it("can be rejected after an import updates the page's content", async () => {
+    const hidden = markdown(TAX, { visibility: "preview" });
+    const page = await requested([markdown(TAX)], [hidden]);
+    await imported({ ...hidden, title: "New" });
+
+    const response = await review(APPROVER, page.id, "reject");
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      status: "rejected",
+      comment: "Check the fees.",
+      fields: { title: "New", visibility: "preview" },
+      version: await currentVersion(page.id),
+    });
+    expect(await at(TAX)).toMatchObject({ visibility: "public", title: "New" });
+    expect(await revisions()).toMatchObject([
+      { kind: "visibility", status: "rejected" },
+    ]);
+  });
+
   it("refuses an edit to a public page while it waits, rather than replace it", async () => {
     const page = await requested([markdown(TAX)], []);
     const opened = (await as(TEST_EDITOR, { url: `/pages/${page.id}` })).json();

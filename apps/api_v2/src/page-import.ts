@@ -289,9 +289,11 @@ async function removePendingEdits(
  * Submits what an approver decides: a page's visibility, or its removal,
  * where the markdown changed it since the last import. That is compared with
  * what the last import recorded, so a difference older than the first one is
- * left alone, a page made here is never asked to go, and a request someone
- * rejected is not made again. A request the markdown no longer asks for is
- * withdrawn.
+ * left alone, and a request someone rejected is not made again. A page that
+ * was not in the last import but is in this one has come back, or is new to
+ * the markdown, so its visibility counts as changed. Only the page the last
+ * import wrote is asked to go, not one since made here at its address. A
+ * request the markdown no longer asks for is withdrawn.
  */
 async function requestReviews(
   tx: Database,
@@ -299,8 +301,9 @@ async function requestReviews(
   report: PageImportReport,
 ): Promise<void> {
   const before = new Map(
-    (await tx.select().from(markdownPages)).map((p) => [p.url, p.visibility]),
+    (await tx.select().from(markdownPages)).map((p) => [p.url, p]),
   );
+  const firstImport = before.size === 0;
   const now = new Map(estate.pages.map((p) => [p.url, p.visibility]));
   const requests = new Map(
     (
@@ -331,12 +334,19 @@ async function requestReviews(
     const visibility = now.get(url);
     const kind = visibility === undefined ? "removal" : "visibility";
     const request = requests.get(row.id);
+    // A removal is asked of the address it was made for, wherever the page is now.
     const asked =
       request?.kind === kind &&
-      (kind === "removal" || request.fields.visibility === visibility);
+      (kind === "removal"
+        ? !now.has(request.fields.url)
+        : request.fields.visibility === visibility);
     // What the markdown says differs from the page here, and it changed.
     const differs = visibility !== row.visibility;
-    const changed = before.has(url) && before.get(url) !== visibility;
+    const last = before.get(url);
+    const changed =
+      kind === "removal"
+        ? last?.pageId === row.id
+        : !firstImport && last?.visibility !== visibility;
 
     if (request && !(asked && differs)) {
       await mark(request.id, "discarded");
@@ -361,10 +371,11 @@ async function requestReviews(
   }
 
   await tx.delete(markdownPages);
-  if (now.size > 0)
-    await tx
-      .insert(markdownPages)
-      .values([...now].map(([url, visibility]) => ({ url, visibility })));
+  const written = stored.flatMap(({ id, url }) => {
+    const visibility = now.get(url);
+    return visibility === undefined ? [] : [{ url, pageId: id, visibility }];
+  });
+  if (written.length > 0) await tx.insert(markdownPages).values(written);
 }
 
 /**

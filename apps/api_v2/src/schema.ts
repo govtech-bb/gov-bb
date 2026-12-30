@@ -462,7 +462,8 @@ export const waitingRoles = pgTable(
 );
 
 /**
- * A change to a public page waiting for an approver; the live row is
+ * A change to a public page, or an import's request about a page of any
+ * visibility (`REVISION_KINDS`), waiting for an approver; the live row is
  * unchanged until it is published. A page has at most one open revision, a
  * draft or a submitted one; rejected and published revisions are kept.
  */
@@ -519,13 +520,15 @@ export const pageRevisions = pgTable(
 );
 
 /**
- * What the markdown said at the last `import-pages`: every page in it, and
- * its visibility. The next import compares against this, so it asks an
+ * What the markdown said at the last `import-pages`: every page in it, the
+ * row it was written to, and its visibility. The next import compares against this, so it asks an
  * approver only for what a merged PR changed (#4570). Goes with the import
  * (#4556).
  */
 export const markdownPages = pgTable("markdown_pages", {
   url: text("url").primaryKey(),
+  // Not a foreign key: it must still tell a deleted page from one made since.
+  pageId: uuid("page_id").$type<PageId>().notNull(),
   visibility: pageVisibility("visibility").notNull(),
 });
 

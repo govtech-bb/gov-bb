@@ -298,7 +298,7 @@ export class PageEditing {
    * only its visibility: every other field it sends is ignored and the live
    * content stays, so no unreviewed content reaches the page that way, to be
    * made public again without review. It closes the page's open revision,
-   * keeping #3198's rule that only a public page has one: a draft is
+   * keeping #3198's rule that only a public page has an open edit: a draft is
    * dropped, and one waiting for review is marked `discarded`, which the
    * page's history records (#3203). A rejected revision is retired by the
    * live page moving on.
@@ -650,7 +650,7 @@ export class PageEditing {
           ),
           comment,
         });
-        return marked.ok ? savedRevision(records, id) : marked;
+        return marked.ok ? savedRevision(records, id, marked.value) : marked;
       },
     );
     // Nobody to tell of an import's request.
@@ -1042,13 +1042,23 @@ async function savedPage(
   return ok(editorPageOf(snapshot.value));
 }
 
+/**
+ * The revision as the editor now shows it, or `decided`: a snapshot leaves
+ * out a rejection made over older live content, as an import's request is
+ * once a later import updates the page.
+ */
 async function savedRevision(
   records: PageRecords,
   id: PageId,
+  decided?: PendingRevision,
 ): Promise<Result<RevisionView, ContentStoreUnavailable>> {
   const snapshot = await records.editorSnapshot(id);
   if (!snapshot.ok) return snapshot;
-  const revision = snapshot.value && revisionViewOf(snapshot.value);
+  const revision =
+    snapshot.value &&
+    revisionViewOf(
+      decided ? { ...snapshot.value, revision: decided } : snapshot.value,
+    );
   if (!revision)
     throw new Error("Saved revision missing inside its write transaction");
   return ok(revision);

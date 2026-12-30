@@ -1013,6 +1013,12 @@
           "primaryKey": true,
           "notNull": true
         },
+        "page_id": {
+          "name": "page_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
         "visibility": {
           "name": "visibility",
           "type": "page_visibility",
