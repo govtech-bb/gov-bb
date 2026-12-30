@@ -91,7 +91,7 @@ describe("OpencrvsProcessor", () => {
       expect(headers["X-Idempotency-Key"]).toBe("sub-002:0");
     });
 
-    it("re-POSTs with the same X-Idempotency-Key on an SQS redelivery, so the receiver dedups (#4479)", async () => {
+    it("re-POSTs with the same stable X-Idempotency-Key on an SQS redelivery, so the receiver can dedup it (#4479)", async () => {
       // At-least-once delivery can rerun the same (submissionId, index). opencrvs
       // has no local skip: it re-POSTs, but the key is stable, so the receiver
       // deduplicates the second POST rather than creating a duplicate record.

@@ -288,14 +288,17 @@ export class SqsConsumerService
     // below maxReceiveCount SQS redelivers the un-deleted message and the
     // processor reruns; ON the terminal attempt the un-deleted message instead
     // dead-letters even though it was already processed — so redriving it reruns
-    // an already-completed dispatch. Per-entry idempotency now covers every
+    // an already-completed dispatch. Per-entry idempotency normally covers every
     // processor (#4479): email skips an entry it already sent (#4433);
     // spreadsheet skips a row whose `${submissionId}:${index}` token is already
     // in the export file; opencrvs and webhook re-POST but carry a per-entry
-    // X-Idempotency-Key the receiver dedups on (#182, #3714). So a rerun or
-    // redrive does not duplicate — the one exception is a spreadsheet dispatch
-    // under per-task local export dirs, where a cross-task redelivery can't see
-    // the prior token (see spreadsheet.processor.ts).
+    // X-Idempotency-Key the receiver can dedup on (the CaMS hand-off relies on
+    // this — see webhook.processor.ts). So a rerun or redrive is normally
+    // harmless, but can still DUPLICATE in three cases: email, if the SENT row
+    // was never recorded (see record() in notification-log.repository.ts);
+    // spreadsheet, under a per-task local export dir where a cross-task
+    // redelivery can't see the prior token (see spreadsheet.processor.ts); and
+    // opencrvs/webhook, if the receiver ignores the key.
     try {
       await this.deleteMessage(queueUrl, message.ReceiptHandle!);
       this.logger.log(
@@ -304,7 +307,7 @@ export class SqsConsumerService
     } catch (deleteErr) {
       const outcome =
         receiveCount >= this.config.maxReceiveCount
-          ? "it will now dead-letter although it was already processed — a redrive is deduped per entry (#4479); only a spreadsheet dispatch under per-task export dirs may duplicate a row"
+          ? "it will now dead-letter although it was already processed — no redrive is needed. A redrive is normally deduped per entry (#4479), but can still duplicate if the email's SENT row was not recorded, the spreadsheet file is not visible to the task, or the receiver ignores X-Idempotency-Key"
           : "SQS will redeliver it and the processor will rerun";
       this.logger.error(
         `Processor="${processorType}" succeeded but DeleteMessage failed for ` +
