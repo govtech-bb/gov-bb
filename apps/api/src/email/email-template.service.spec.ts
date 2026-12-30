@@ -211,6 +211,29 @@ describe("EmailTemplateService", () => {
       expect(html).toContain("Start a new");
     });
 
+    it("renders payment-reminder with the amount, reference and pay link", () => {
+      const html = service.render("payment-reminder", {
+        formTitle: "Birth Certificate",
+        referenceCode: "BC-20260617-000001",
+        amountDue: "$5.00",
+        description: "Birth Certificate - 1 copy",
+        paymentUrl: "https://ezpay.example/pay?token=abc",
+        landingUrl: "https://alpha.gov.bb",
+        year: "2026",
+      });
+
+      expect(html).not.toBeNull();
+      expect(html).toContain("Birth Certificate");
+      expect(html).toContain("$5.00");
+      expect(html).toContain("BC-20260617-000001");
+      // Assert the button's href specifically — not just any occurrence of the
+      // URL (it also appears as copy-paste text). A misspelt {{paymentUrl}} in
+      // the button would otherwise still pass and ship a dead "Pay now" button.
+      // (Stops at "token" because Handlebars escapes the "=" to &#x3D;.)
+      expect(html).toContain("href='https://ezpay.example/pay?token");
+      expect(html).toContain("Pay now");
+    });
+
     it("returns null and does not throw when template rendering fails", () => {
       const badService = new EmailTemplateService();
       (badService as any).templates.set("submission-confirmation", () => {
