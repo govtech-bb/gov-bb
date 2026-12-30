@@ -1,9 +1,10 @@
 import type { Mock } from "vitest";
-import { DataSource, EntityManager } from "typeorm";
+import { DataSource, EntityManager, In } from "typeorm";
 import { NotificationLogRepository } from "./notification-log.repository";
 import {
   NotificationLogEntity,
   NotificationDeliveryStatus,
+  NotificationOutcome,
 } from "@/database/entities/notification-log.entity";
 
 function makeRepo(): NotificationLogRepository {
@@ -111,5 +112,117 @@ describe("NotificationLogRepository.findRecent", () => {
     expect(find).toHaveBeenLastCalledWith(
       expect.objectContaining({ take: 10, skip: 1_000_000 }),
     );
+  });
+});
+
+describe("NotificationLogRepository.hasSentOfKind", () => {
+  function withCount(n: number) {
+    const repo = makeRepo();
+    const count = vi.fn().mockResolvedValue(n);
+    (repo as any).count = count;
+    return { repo, count };
+  }
+
+  it("filters on submission, kind, and only the SENT/DEFAULTED outcomes", async () => {
+    // If the recipientKind filter were dropped, the first pay-link email (kind
+    // `payment`) would count as a reminder; if FAILED counted, a failed send
+    // would never retry. Pin the exact where clause.
+    const { repo, count } = withCount(0);
+    await repo.hasSentOfKind("sub-1", "payment-reminder");
+    expect(count).toHaveBeenCalledWith({
+      where: {
+        submissionId: "sub-1",
+        recipientKind: "payment-reminder",
+        outcome: In([NotificationOutcome.SENT, NotificationOutcome.DEFAULTED]),
+      },
+    });
+  });
+
+  it("returns true when a matching terminal-success row exists", async () => {
+    const { repo } = withCount(1);
+    await expect(repo.hasSentOfKind("sub-1", "payment-reminder")).resolves.toBe(
+      true,
+    );
+  });
+
+  it("returns false when none exists", async () => {
+    const { repo } = withCount(0);
+    await expect(repo.hasSentOfKind("sub-1", "payment-reminder")).resolves.toBe(
+      false,
+    );
+  });
+});
+
+describe("NotificationLogRepository reserve-then-send helpers", () => {
+  it("reserveSend inserts the row before the send and returns its id", async () => {
+    const repo = makeRepo();
+    const insert = vi
+      .fn()
+      .mockResolvedValue({ identifiers: [{ id: "row-1" }] });
+    (repo as any).insert = insert;
+
+    const id = await repo.reserveSend({
+      submissionId: "sub-1",
+      formId: "passport-renewal",
+      referenceCode: "PPT-1",
+      recipientKind: "payment-reminder",
+      recipient: "jane@example.com",
+      outcome: NotificationOutcome.SENT,
+    });
+
+    expect(id).toBe("row-1");
+    expect(insert).toHaveBeenCalledWith({
+      submissionId: "sub-1",
+      formId: "passport-renewal",
+      referenceCode: "PPT-1",
+      recipientKind: "payment-reminder",
+      recipient: "jane@example.com",
+      outcome: NotificationOutcome.SENT,
+      error: null,
+      providerMessageId: null,
+    });
+  });
+
+  it("reserveSend throws when the insert fails, so the caller skips the send", async () => {
+    // Unlike record(), reserveSend must NOT swallow: a lost row would let the
+    // hourly scan re-send forever (#3776). The throw is what lets the caller bail.
+    const repo = makeRepo();
+    (repo as any).insert = vi.fn().mockRejectedValue(new Error("db down"));
+
+    await expect(
+      repo.reserveSend({
+        submissionId: "sub-1",
+        formId: "passport-renewal",
+        recipientKind: "payment-reminder",
+        outcome: NotificationOutcome.SENT,
+      }),
+    ).rejects.toThrow("db down");
+  });
+
+  it("setProviderMessageId attaches the SES id to the reserved row", async () => {
+    const repo = makeRepo();
+    const update = vi.fn().mockResolvedValue({ affected: 1 });
+    (repo as any).update = update;
+
+    await repo.setProviderMessageId("row-1", "ses-123");
+
+    expect(update).toHaveBeenCalledWith("row-1", {
+      providerMessageId: "ses-123",
+    });
+  });
+
+  it("markSendFailed flips the row to FAILED (not SENT) so the next scan retries", async () => {
+    // If this wrote SENT, hasSentOfKind would treat the failed send as done and
+    // the reminder would never retry — yet every other test would still pass.
+    const repo = makeRepo();
+    const update = vi.fn().mockResolvedValue({ affected: 1 });
+    (repo as any).update = update;
+
+    await repo.markSendFailed("row-1", "SES timeout");
+
+    expect(update).toHaveBeenCalledWith("row-1", {
+      outcome: NotificationOutcome.FAILED,
+      error: "SES timeout",
+    });
   });
 });

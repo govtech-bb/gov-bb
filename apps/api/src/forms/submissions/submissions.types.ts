@@ -144,6 +144,31 @@ export interface PaymentRequiredEvent {
   paymentUrl: string;
 }
 
+/**
+ * Emitted by `AbandonedPaymentCleanupService` for each payment it cancels once
+ * the TTL (72h) lapses. Drives the "your application was not submitted" email
+ * (#3776). Carries only the stable keys — the listener re-reads the submission
+ * and the contract to resolve the recipient and reference code, the same source
+ * the original payment-required email used, so nothing extra is stored.
+ */
+export interface PaymentLapsedEvent {
+  submissionId: string;
+  formId: string;
+}
+
+/**
+ * Emitted by `AbandonedPaymentReminderService` for each still-unpaid payment
+ * past the reminder age (~24h) but not yet lapsed (<72h). Drives the "complete
+ * your payment" reminder (#3776, Slice B). Like `PaymentLapsedEvent` it carries
+ * only the stable keys; the listener re-reads the payment (for the pay link and
+ * current status), the submission and the contract, and dedupes via
+ * notification_log so the reminder is sent once.
+ */
+export interface PaymentReminderEvent {
+  submissionId: string;
+  formId: string;
+}
+
 export interface SubmitDto {
   idempotencyKey: string;
   formId: string;

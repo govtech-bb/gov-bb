@@ -100,6 +100,24 @@ const TOKENS = {
   },
 } satisfies Record<string, TokenSpec>;
 
+/** The prod landing origin used when no per-environment origin is configured —
+ *  the shared `{landingUrl}` fallback, exposed for non-markdown surfaces. */
+export const LANDING_URL_FALLBACK = TOKENS.landingUrl.fallback;
+
+/**
+ * Resolve a configured landing origin to an absolute URL — normalised (trailing
+ * slashes stripped) and degrading to the prod origin when unset — so surfaces
+ * that don't go through `interpolateConfirmationMarkdown` (e.g. the payment
+ * emails, #3776) link to the landing site exactly as recipe copy does.
+ */
+export function resolveLandingUrl(value: string | null | undefined): string {
+  const normalised =
+    value === undefined || value === null
+      ? undefined
+      : TOKENS.landingUrl.normalise(value);
+  return normalised ?? LANDING_URL_FALLBACK;
+}
+
 /** Values a caller may supply for the known confirmation tokens. */
 export type ConfirmationTokens = {
   [K in keyof typeof TOKENS]?: string | null;

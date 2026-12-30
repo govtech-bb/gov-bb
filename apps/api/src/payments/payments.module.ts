@@ -16,6 +16,7 @@ import { PaymentReturnController } from "./payment-return.controller";
 import { PaymentWebhookService } from "./payment-webhook.service";
 import { PaymentReconciliationService } from "./payment-reconciliation.service";
 import { AbandonedPaymentCleanupService } from "./abandoned-payment-cleanup.service";
+import { AbandonedPaymentReminderService } from "./abandoned-payment-reminder.service";
 import { FormDefinitionsModule } from "../forms/form-definitions/form-definitions.module";
 import { NotificationsModule } from "@/notifications/notifications.module";
 
@@ -48,6 +49,7 @@ import { NotificationsModule } from "@/notifications/notifications.module";
     PaymentWebhookService,
     PaymentReconciliationService,
     AbandonedPaymentCleanupService,
+    AbandonedPaymentReminderService,
   ],
   exports: [PaymentRepository, EzpayClient, DepartmentKeyResolver],
 })

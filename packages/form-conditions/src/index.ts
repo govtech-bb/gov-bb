@@ -22,9 +22,11 @@ export { evaluateCondition, flattenStepValues } from "./internals";
 // surfaces can't drift (#2201).
 export {
   ALL_POLYCLINIC_CONTACTS_MARKDOWN,
+  LANDING_URL_FALLBACK,
   POLYCLINIC_CONTACTS,
   interpolateConfirmationMarkdown,
   resolveConditionalMarkdown,
+  resolveLandingUrl,
 } from "./confirmation-markdown";
 export type { ConfirmationTokens } from "./confirmation-markdown";
 

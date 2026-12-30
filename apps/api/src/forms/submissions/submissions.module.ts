@@ -33,6 +33,8 @@ import { EmailTemplateService } from "@/email/email-template.service";
 import { EmailBodyBuilder } from "@/email/email-body.builder";
 import { SesMailer } from "@/email/ses-mailer";
 import { PaymentRequiredListener } from "@/email/payment-required.listener";
+import { PaymentLapsedListener } from "@/email/payment-lapsed.listener";
+import { PaymentReminderListener } from "@/email/payment-reminder.listener";
 import { CatchmentModule } from "@/catchment/catchment.module";
 import { NotificationsModule } from "@/notifications/notifications.module";
 import { SubmissionStatusController } from "./status/submission-status.controller";
@@ -65,6 +67,8 @@ import { TrackerLookupClient } from "./status/tracker-lookup.client";
     SubmissionPipelineService,
     SesMailer,
     PaymentRequiredListener,
+    PaymentLapsedListener,
+    PaymentReminderListener,
     EmailTemplateService,
     EmailBodyBuilder,
     // Concrete processor implementations — add new processors here only.

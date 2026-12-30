@@ -1,4 +1,4 @@
-import { DataSource } from "typeorm";
+import { DataSource, In } from "typeorm";
 import { Injectable, Logger } from "@nestjs/common";
 import { BaseRepository } from "@/database/base.repository";
 import {
@@ -54,6 +54,74 @@ export class NotificationLogRepository extends BaseRepository<NotificationLogEnt
         err,
       );
     }
+  }
+
+  /**
+   * Reserve a send by inserting its row BEFORE the message goes out, so the
+   * once-only guard (`hasSentOfKind`) is durable. Unlike `record()`, this
+   * **throws** if the insert fails, letting the caller skip the send rather than
+   * re-send on every scan when the row can't be written (#3776 reminder —
+   * `record()`'s swallowed failure would otherwise mean up to ~48 repeats over
+   * the 24–72h window). Returns the new row id so the caller can finalise it.
+   * Safe to pair with a scan-level advisory lock, which already serialises this.
+   */
+  async reserveSend(input: NotificationOutcomeInput): Promise<string> {
+    const result = await this.insert({
+      submissionId: input.submissionId,
+      formId: input.formId,
+      referenceCode: input.referenceCode ?? null,
+      recipientKind: input.recipientKind,
+      recipient: input.recipient ?? null,
+      outcome: input.outcome,
+      error: input.error ?? null,
+      providerMessageId: input.providerMessageId ?? null,
+    });
+    return String(result.identifiers[0].id);
+  }
+
+  /**
+   * Attach the SES MessageId to a reserved row after an accepted send, so the
+   * SesEventConsumer can still reconcile delivery/bounces onto it.
+   */
+  async setProviderMessageId(
+    id: string,
+    providerMessageId: string | null,
+  ): Promise<void> {
+    await this.update(id, { providerMessageId });
+  }
+
+  /**
+   * Flip a reserved row to FAILED when the send throws, so the next scan retries
+   * it (`hasSentOfKind` counts only SENT/DEFAULTED, so a FAILED row doesn't
+   * dedupe).
+   */
+  async markSendFailed(id: string, error: string): Promise<void> {
+    await this.update(id, { outcome: NotificationOutcome.FAILED, error });
+  }
+
+  /**
+   * Whether a terminal successful send (SENT or DEFAULTED) of the given
+   * `recipientKind` already exists for this submission. Used to make a repeated
+   * scan idempotent — e.g. the payment reminder (#3776) scans still-unpaid
+   * payments hourly, and this stops a second reminder going out once one has
+   * been recorded. Paired with `reserveSend` (which writes the row before the
+   * send), a lost later write can't cause repeats. One exception: if SES accepts
+   * the email but the call still errors (e.g. a timeout), the row is marked
+   * FAILED and the next scan sends again — so an uncertain send may be retried
+   * rather than sent exactly once.
+   */
+  async hasSentOfKind(
+    submissionId: string,
+    recipientKind: string,
+  ): Promise<boolean> {
+    const count = await this.count({
+      where: {
+        submissionId,
+        recipientKind,
+        outcome: In([NotificationOutcome.SENT, NotificationOutcome.DEFAULTED]),
+      },
+    });
+    return count > 0;
   }
 
   /**
