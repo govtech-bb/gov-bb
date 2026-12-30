@@ -23,8 +23,10 @@ export const REMINDER_LOCK_KEY = 91338;
  * [now-72h, now-24h] window and emits `payment.reminder` for each; the
  * PaymentReminderListener re-checks status, dedupes via notification_log, and
  * sends. The scan takes a Postgres advisory lock (like the reconciliation job)
- * so only one instance scans at a time — paired with the listener's
- * notification_log dedup, the reminder is sent once.
+ * and holds it until every reminder has been recorded (emitAsync + the
+ * listener's `promisify: true`), so a second instance can't acquire the lock and
+ * re-send before the first has written its notification_log rows — the reminder
+ * is sent once.
  */
 @Injectable()
 export class AbandonedPaymentReminderService {
@@ -78,12 +80,18 @@ export class AbandonedPaymentReminderService {
           },
         });
 
+        // Send serially and AWAIT each handler (emitAsync, paired with the
+        // listener's `promisify: true`) so the advisory lock below is held until
+        // every reminder has been recorded. Fire-and-forget `emit` would release
+        // the lock first, letting a second task acquire it and re-send before the
+        // first task's listener wrote its notification_log row — breaking "sent
+        // once". Serial dispatch also caps how many sends run at once.
         for (const p of due) {
           const event: PaymentReminderEvent = {
             submissionId: p.submissionId,
             formId: p.formId,
           };
-          this.events.emit("payment.reminder", event);
+          await this.events.emitAsync("payment.reminder", event);
         }
 
         if (due.length > 0) {

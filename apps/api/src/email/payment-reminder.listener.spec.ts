@@ -40,12 +40,19 @@ function makeFormDefs(
   customerEmailPath: string | undefined = "personal.email",
 ): Mocked<FormDefinitionsService> {
   return {
-    findByFormId: vi.fn().mockResolvedValue({
-      title,
-      processors: customerEmailPath
-        ? [{ type: "payment", config: { customerEmailPath } }]
-        : [],
-    } as unknown as ServiceContract),
+    // Mirror the real service: `processors` come back only when the caller
+    // passes `includeProcessors: true` (otherwise they're stripped). This makes
+    // the "sends the reminder" tests fail if the listener drops that flag — the
+    // bug that would record every reminder as no_recipient.
+    findByFormId: vi.fn().mockImplementation(({ includeProcessors } = {}) =>
+      Promise.resolve({
+        title,
+        processors:
+          includeProcessors && customerEmailPath
+            ? [{ type: "payment", config: { customerEmailPath } }]
+            : [],
+      } as unknown as ServiceContract),
+    ),
   } as unknown as Mocked<FormDefinitionsService>;
 }
 

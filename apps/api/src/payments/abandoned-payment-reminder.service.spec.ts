@@ -13,7 +13,9 @@ describe("AbandonedPaymentReminderService.runOnce", () => {
     createQueryRunner: vi.fn(() => runner),
     getRepository: vi.fn(() => paymentsRepo),
   } as unknown as DataSource;
-  const events = { emit: vi.fn() } as unknown as EventEmitter2;
+  const events = {
+    emitAsync: vi.fn(async () => []),
+  } as unknown as EventEmitter2;
   let service: AbandonedPaymentReminderService;
 
   /** Lock query returns the given acquired flag; unlock returns []. */
@@ -36,7 +38,7 @@ describe("AbandonedPaymentReminderService.runOnce", () => {
 
     expect(result).toEqual({ skipped: true, reminded: 0 });
     expect(paymentsRepo.find).not.toHaveBeenCalled();
-    expect(events.emit).not.toHaveBeenCalled();
+    expect(events.emitAsync).not.toHaveBeenCalled();
     expect(runner.release).toHaveBeenCalled();
   });
 
@@ -50,12 +52,12 @@ describe("AbandonedPaymentReminderService.runOnce", () => {
     const result = await service.runOnce({});
 
     expect(result).toEqual({ skipped: false, reminded: 2 });
-    expect(events.emit).toHaveBeenCalledTimes(2);
-    expect(events.emit).toHaveBeenCalledWith("payment.reminder", {
+    expect(events.emitAsync).toHaveBeenCalledTimes(2);
+    expect(events.emitAsync).toHaveBeenCalledWith("payment.reminder", {
       submissionId: "s-1",
       formId: "f-1",
     });
-    expect(events.emit).toHaveBeenCalledWith("payment.reminder", {
+    expect(events.emitAsync).toHaveBeenCalledWith("payment.reminder", {
       submissionId: "s-2",
       formId: "f-2",
     });
@@ -95,7 +97,46 @@ describe("AbandonedPaymentReminderService.runOnce", () => {
     const result = await service.runOnce({});
 
     expect(result).toEqual({ skipped: false, reminded: 0 });
-    expect(events.emit).not.toHaveBeenCalled();
+    expect(events.emitAsync).not.toHaveBeenCalled();
+  });
+
+  it("holds the advisory lock until the reminder send has finished", async () => {
+    // Regression for #4539: fire-and-forget `emit` released the lock before the
+    // async send ran, letting a second task re-send. With `emitAsync` the unlock
+    // query must run only AFTER the (slow) handler completes.
+    withLock(true);
+    paymentsRepo.find.mockResolvedValue([
+      { submissionId: "s-1", formId: "f-1" },
+    ]);
+
+    const realEvents = new EventEmitter2();
+    let handlerStarted!: () => void;
+    const started = new Promise<void>((r) => (handlerStarted = r));
+    let releaseHandler!: () => void;
+    const gate = new Promise<void>((r) => (releaseHandler = r));
+    let handlerFinished = false;
+    realEvents.on("payment.reminder", async () => {
+      handlerStarted();
+      await gate;
+      handlerFinished = true;
+    });
+
+    const svc = new AbandonedPaymentReminderService(dataSource, realEvents);
+    const run = svc.runOnce({});
+
+    await started; // the send is in flight, lock still held
+    const unlockCalled = () =>
+      runner.query.mock.calls.some((call: unknown[]) =>
+        String(call[0]).includes("pg_advisory_unlock"),
+      );
+    expect(handlerFinished).toBe(false);
+    expect(unlockCalled()).toBe(false);
+
+    releaseHandler();
+    await run;
+
+    expect(handlerFinished).toBe(true);
+    expect(unlockCalled()).toBe(true);
   });
 
   it("scheduled() swallows errors from runOnce and does not rethrow", async () => {

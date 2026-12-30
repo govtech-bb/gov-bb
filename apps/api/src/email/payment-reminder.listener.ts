@@ -11,6 +11,8 @@ import { FormSubmissionRepository } from "../forms/submissions/form-submission.r
 import { NotificationLogRepository } from "../forms/submissions/notification-log.repository";
 import { NotificationOutcome } from "@/database/entities/notification-log.entity";
 import { resolvePaymentCitizenEmail } from "./payment-citizen-email";
+import { resolveLandingUrl } from "@govtech-bb/form-conditions";
+import { sanitizeForLog } from "@/common/log-sanitize";
 import { EmailTemplateService } from "./email-template.service";
 import { SesMailer } from "./ses-mailer";
 import type {
@@ -55,7 +57,9 @@ export class PaymentReminderListener {
     private readonly config: ConfigService,
   ) {}
 
-  @OnEvent("payment.reminder", { async: true })
+  // promisify: true so the scan's `emitAsync` awaits this handler and holds its
+  // advisory lock until the reminder is recorded (once-only across API tasks).
+  @OnEvent("payment.reminder", { async: true, promisify: true })
   async handlePaymentReminder(event: PaymentReminderEvent): Promise<void> {
     try {
       const payment = await this.dataSource
@@ -63,7 +67,7 @@ export class PaymentReminderListener {
         .findOne({ where: { submissionId: event.submissionId } });
       if (!payment) {
         this.logger.warn(
-          `[payment-reminder] No payment for submission ${event.submissionId} — skipping`,
+          `[payment-reminder] No payment for submission ${sanitizeForLog(event.submissionId)} — skipping`,
         );
         return;
       }
@@ -90,7 +94,7 @@ export class PaymentReminderListener {
       // No pay link to point them at — can't send a useful reminder.
       if (!payment.providerUrl) {
         this.logger.warn(
-          `[payment-reminder] Payment for submission ${event.submissionId} has no pay URL — skipping`,
+          `[payment-reminder] Payment for submission ${sanitizeForLog(event.submissionId)} has no pay URL — skipping`,
         );
         return;
       }
@@ -100,7 +104,7 @@ export class PaymentReminderListener {
       });
       if (!submission) {
         this.logger.warn(
-          `[payment-reminder] Submission ${event.submissionId} not found — skipping`,
+          `[payment-reminder] Submission ${sanitizeForLog(event.submissionId)} not found — skipping`,
         );
         return;
       }
@@ -109,6 +113,10 @@ export class PaymentReminderListener {
       // Bypass visibility (#2125): the submission already exists.
       const contract = await this.formDefs.findByFormId({
         formId: event.formId,
+        // Without this `processors` is stripped, so resolvePaymentCitizenEmail
+        // always returns null and every reminder records no_recipient (never
+        // sends). Same trap the lapse listener hit.
+        includeProcessors: true,
         bypassVisibility: true,
       });
       const formTitle = contract.title;
@@ -126,7 +134,7 @@ export class PaymentReminderListener {
           {},
         );
         this.logger.warn(
-          `[payment-reminder] No recipient resolved for submission ${event.submissionId} — email not sent`,
+          `[payment-reminder] No recipient resolved for submission ${sanitizeForLog(event.submissionId)} — email not sent`,
         );
         return;
       }
@@ -137,14 +145,18 @@ export class PaymentReminderListener {
         amountDue: `$${Number(payment.expectedAmount).toFixed(2)}`,
         description: payment.description,
         paymentUrl: payment.providerUrl,
-        // Public landing origin, matching email-body.builder's citizen links.
-        landingUrl: this.config.get<string>("app.landingUrl"),
+        // Public landing origin, normalised and degrading to the prod origin
+        // when unset (shared with recipe {landingUrl} resolution) so the link is
+        // never missing.
+        landingUrl: resolveLandingUrl(
+          this.config.get<string>("app.landingUrl"),
+        ),
         coatOfArmsUrl: this.mailer.coatOfArmsUrl,
         year: String(new Date().getFullYear()),
       });
       if (html === null) {
         this.logger.warn(
-          `[payment-reminder] Template render returned null for submission ${event.submissionId} — email not sent`,
+          `[payment-reminder] Template render returned null for submission ${sanitizeForLog(event.submissionId)} — email not sent`,
         );
         return;
       }
@@ -177,12 +189,12 @@ export class PaymentReminderListener {
       );
 
       this.logger.log(
-        `[payment-reminder] Sent for submission ${event.submissionId}`,
+        `[payment-reminder] Sent for submission ${sanitizeForLog(event.submissionId)}`,
       );
     } catch (err) {
       // Best-effort: never let a failed reminder disrupt the scan.
       this.logger.error(
-        `[payment-reminder] Failed to send for submission ${event.submissionId}`,
+        `[payment-reminder] Failed to send for submission ${sanitizeForLog(event.submissionId)}`,
         err,
       );
     }

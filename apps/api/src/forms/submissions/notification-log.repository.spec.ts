@@ -1,9 +1,10 @@
 import type { Mock } from "vitest";
-import { DataSource, EntityManager } from "typeorm";
+import { DataSource, EntityManager, In } from "typeorm";
 import { NotificationLogRepository } from "./notification-log.repository";
 import {
   NotificationLogEntity,
   NotificationDeliveryStatus,
+  NotificationOutcome,
 } from "@/database/entities/notification-log.entity";
 
 function makeRepo(): NotificationLogRepository {
@@ -110,6 +111,44 @@ describe("NotificationLogRepository.findRecent", () => {
     await repo.findRecent(10, 5_000_000);
     expect(find).toHaveBeenLastCalledWith(
       expect.objectContaining({ take: 10, skip: 1_000_000 }),
+    );
+  });
+});
+
+describe("NotificationLogRepository.hasSentOfKind", () => {
+  function withCount(n: number) {
+    const repo = makeRepo();
+    const count = vi.fn().mockResolvedValue(n);
+    (repo as any).count = count;
+    return { repo, count };
+  }
+
+  it("filters on submission, kind, and only the SENT/DEFAULTED outcomes", async () => {
+    // If the recipientKind filter were dropped, the first pay-link email (kind
+    // `payment`) would count as a reminder; if FAILED counted, a failed send
+    // would never retry. Pin the exact where clause.
+    const { repo, count } = withCount(0);
+    await repo.hasSentOfKind("sub-1", "payment-reminder");
+    expect(count).toHaveBeenCalledWith({
+      where: {
+        submissionId: "sub-1",
+        recipientKind: "payment-reminder",
+        outcome: In([NotificationOutcome.SENT, NotificationOutcome.DEFAULTED]),
+      },
+    });
+  });
+
+  it("returns true when a matching terminal-success row exists", async () => {
+    const { repo } = withCount(1);
+    await expect(repo.hasSentOfKind("sub-1", "payment-reminder")).resolves.toBe(
+      true,
+    );
+  });
+
+  it("returns false when none exists", async () => {
+    const { repo } = withCount(0);
+    await expect(repo.hasSentOfKind("sub-1", "payment-reminder")).resolves.toBe(
+      false,
     );
   });
 });
