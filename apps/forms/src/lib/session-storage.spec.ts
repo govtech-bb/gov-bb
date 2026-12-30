@@ -10,11 +10,9 @@
  *  - storeFormData strips undefined from nested objects; filters undefined from arrays
  *  - getCompletedSteps: returns [] when not set; returns stored array
  *  - markStepCompleted: adds step; does not add duplicate
- *  - getFirstIncompleteActiveStep: first incomplete step object; null when all done
+ *  - resolveStepDestination: reachable target, first gap, or last visible step
  *  - getReviewReturnStep: first incomplete-or-invalid step before the review;
  *                         otherwise the review itself, never past it
- *  - isStepAccessible: first step always accessible; true when all preceding completed;
- *                      false when preceding incomplete; false when stepId not in list
  */
 
 import {
@@ -26,9 +24,8 @@ import {
   getCompletedSteps,
   markStepCompleted,
   unmarkStepsCompleted,
-  getFirstIncompleteActiveStep,
+  resolveStepDestination,
   getReviewReturnStep,
-  isStepAccessible,
   storeSubmissionState,
   getSubmissionState,
   clearSubmissionState,
@@ -196,38 +193,33 @@ describe("unmarkStepsCompleted", () => {
 });
 
 // ---------------------------------------------------------------------------
-// getFirstIncompleteActiveStep
+// resolveStepDestination
 // ---------------------------------------------------------------------------
 
-describe("getFirstIncompleteActiveStep", () => {
+describe("resolveStepDestination", () => {
   const activeSteps = [
     { stepId: "step1" },
     { stepId: "step2" },
     { stepId: "step3" },
   ];
 
-  it("returns the first step object when nothing is completed", () => {
-    expect(getFirstIncompleteActiveStep(FORM_ID, activeSteps)).toEqual({
-      stepId: "step1",
-    });
+  it.each([
+    ["", [], "step1"],
+    ["", ["step1"], "step2"],
+    ["", ["step1", "step2", "step3"], "step3"],
+    ["step1", [], "step1"],
+    ["step2", ["step1", "step2", "step3"], "step2"],
+    ["step3", ["step1", "step2"], "step3"],
+    ["step3", ["step1", "step3"], "step2"],
+    ["hidden", ["step1", "hidden"], "step2"],
+    ["unknown", ["step1", "step2", "step3"], "step3"],
+  ])("resolves '%s' with %j completed to %s", (target, completed, expected) => {
+    for (const id of completed) markStepCompleted(FORM_ID, id);
+    expect(resolveStepDestination(FORM_ID, target, activeSteps)).toBe(expected);
   });
 
-  it("returns the first incomplete step object when some are completed", () => {
-    markStepCompleted(FORM_ID, "step1");
-    expect(getFirstIncompleteActiveStep(FORM_ID, activeSteps)).toEqual({
-      stepId: "step2",
-    });
-  });
-
-  it("returns null when all active steps are completed", () => {
-    markStepCompleted(FORM_ID, "step1");
-    markStepCompleted(FORM_ID, "step2");
-    markStepCompleted(FORM_ID, "step3");
-    expect(getFirstIncompleteActiveStep(FORM_ID, activeSteps)).toBeNull();
-  });
-
-  it("returns null for an empty activeSteps array", () => {
-    expect(getFirstIncompleteActiveStep(FORM_ID, [])).toBeNull();
+  it("has no destination when no steps are visible", () => {
+    expect(resolveStepDestination(FORM_ID, "step1", [])).toBeUndefined();
   });
 });
 
@@ -295,44 +287,6 @@ describe("getReviewReturnStep", () => {
     expect(
       getReviewReturnStep(FORM_ID, activeSteps.slice(0, 2), allValid),
     ).toBeNull();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// isStepAccessible
-// ---------------------------------------------------------------------------
-
-describe("isStepAccessible", () => {
-  const activeSteps = [
-    { stepId: "step1" },
-    { stepId: "step2" },
-    { stepId: "step3" },
-  ];
-
-  it("returns true for the first step (no prerequisites)", () => {
-    expect(isStepAccessible(FORM_ID, "step1", activeSteps)).toBe(true);
-  });
-
-  it("returns true when all preceding steps are completed", () => {
-    markStepCompleted(FORM_ID, "step1");
-    markStepCompleted(FORM_ID, "step2");
-    expect(isStepAccessible(FORM_ID, "step3", activeSteps)).toBe(true);
-  });
-
-  it("returns false when a preceding step is incomplete", () => {
-    markStepCompleted(FORM_ID, "step1");
-    // step2 not completed → step3 is not accessible
-    expect(isStepAccessible(FORM_ID, "step3", activeSteps)).toBe(false);
-  });
-
-  it("returns false when targetStepId is not in activeSteps", () => {
-    markStepCompleted(FORM_ID, "step1");
-    markStepCompleted(FORM_ID, "step2");
-    expect(isStepAccessible(FORM_ID, "step_hidden", activeSteps)).toBe(false);
-  });
-
-  it("returns false for any step when activeSteps is empty", () => {
-    expect(isStepAccessible(FORM_ID, "step1", [])).toBe(false);
   });
 });
 
