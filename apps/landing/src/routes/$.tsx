@@ -89,6 +89,33 @@ async function pageDescription(
     : undefined
 }
 
+/**
+ * Where to send a moved page's old address (#4010) when api_v2 is the source:
+ * only to a page api_v2 serves this viewer, following a later move an editor
+ * published. So a page that was withdrawn, or moved back to the old address,
+ * is a 404 there, not a redirect to nothing or a loop. A `/start` step goes
+ * by its page. `movedTo` is the static answer, which stands when api_v2 was
+ * not asked or `rejected` the address, as for any page.
+ */
+async function servedMove(movedTo: string): Promise<string | undefined> {
+  const step = movedTo.endsWith('/start') ? '/start' : ''
+  const ask = async (path: string) => {
+    const answer = await getApiV2Page({ data: path })
+    if (answer.kind === 'miss') throwIfApiV2Failed(answer.reason, path)
+    return answer
+  }
+  let path = `/${movedTo.slice(0, movedTo.length - step.length)}`
+  let answer = await ask(path)
+  if (answer.kind === 'redirect') {
+    path = answer.to
+    answer = await ask(path)
+  }
+  const served =
+    answer.kind === 'page' ||
+    (answer.kind === 'miss' && answer.reason !== 'not_found')
+  return served ? `${path}${step}` : undefined
+}
+
 /** A `<meta name="description">`, or none for an empty description. */
 const descriptionMeta = (description: string | null | undefined) =>
   description ? [{ name: 'description', content: description }] : []
@@ -443,9 +470,13 @@ export const Route = createFileRoute('/$')({
     // api_v2's moves, so undoing a move does not leave browsers sending
     // people to an address with no page.
     const movedTo = resolveMovedPageRedirect(splat, level, overlay)
-    if (movedTo) {
+    const moveTarget =
+      movedTo && import.meta.env.VITE_API_V2_URL
+        ? await servedMove(movedTo)
+        : movedTo && `/${movedTo}`
+    if (moveTarget) {
       throw redirect({
-        href: `/${movedTo}`,
+        href: moveTarget,
         statusCode: 301,
         headers: { 'Cache-Control': 'no-store' },
       })
