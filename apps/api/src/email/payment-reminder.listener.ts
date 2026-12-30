@@ -161,6 +161,28 @@ export class PaymentReminderListener {
         return;
       }
 
+      // Reserve the row BEFORE sending, with a throwing insert, so a lost write
+      // can't make this reminder repeat on every hourly scan. If the reserve
+      // fails, don't send — the citizen misses one reminder rather than getting
+      // many (#3776 review). The scan's advisory lock already serialises this.
+      let rowId: string;
+      try {
+        rowId = await this.notificationLog.reserveSend({
+          submissionId: event.submissionId,
+          formId: event.formId,
+          referenceCode,
+          recipientKind: PAYMENT_REMINDER_RECIPIENT_KIND,
+          recipient: customerEmail,
+          outcome: NotificationOutcome.SENT,
+        });
+      } catch (err) {
+        this.logger.error(
+          `[payment-reminder] Could not reserve the send row for submission ${sanitizeForLog(event.submissionId)} — not sending`,
+          err,
+        );
+        return;
+      }
+
       let messageId: string | undefined;
       try {
         messageId = await this.mailer.sendSimple({
@@ -170,23 +192,15 @@ export class PaymentReminderListener {
           tags: [{ Name: SUBMISSION_ID_TAG, Value: event.submissionId }],
         });
       } catch (err) {
-        await this.record(
-          event,
-          referenceCode,
-          customerEmail,
-          NotificationOutcome.FAILED,
-          { error: err instanceof Error ? err.message : String(err) },
+        // Flip the reserved row to FAILED so the next scan retries it.
+        await this.notificationLog.markSendFailed(
+          rowId,
+          err instanceof Error ? err.message : String(err),
         );
         throw err;
       }
 
-      await this.record(
-        event,
-        referenceCode,
-        customerEmail,
-        NotificationOutcome.SENT,
-        { providerMessageId: messageId ?? null },
-      );
+      await this.notificationLog.setProviderMessageId(rowId, messageId ?? null);
 
       this.logger.log(
         `[payment-reminder] Sent for submission ${sanitizeForLog(event.submissionId)}`,

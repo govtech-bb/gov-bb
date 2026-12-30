@@ -226,8 +226,11 @@ describe("EmailTemplateService", () => {
       expect(html).toContain("Birth Certificate");
       expect(html).toContain("$5.00");
       expect(html).toContain("BC-20260617-000001");
-      // A misspelt {{paymentUrl}} would ship a "Pay now" button with no link.
-      expect(html).toContain("https://ezpay.example/pay?token");
+      // Assert the button's href specifically — not just any occurrence of the
+      // URL (it also appears as copy-paste text). A misspelt {{paymentUrl}} in
+      // the button would otherwise still pass and ship a dead "Pay now" button.
+      // (Stops at "token" because Handlebars escapes the "=" to &#x3D;.)
+      expect(html).toContain("href='https://ezpay.example/pay?token");
       expect(html).toContain("Pay now");
     });
 

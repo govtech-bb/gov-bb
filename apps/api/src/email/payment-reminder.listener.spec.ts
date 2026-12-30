@@ -88,6 +88,9 @@ function makeNotificationLog(
   return {
     record: vi.fn().mockResolvedValue(undefined),
     hasSentOfKind: vi.fn().mockResolvedValue(alreadySent),
+    reserveSend: vi.fn().mockResolvedValue("row-1"),
+    setProviderMessageId: vi.fn().mockResolvedValue(undefined),
+    markSendFailed: vi.fn().mockResolvedValue(undefined),
   } as unknown as Mocked<NotificationLogRepository>;
 }
 
@@ -143,16 +146,20 @@ describe("PaymentReminderListener", () => {
         tags: [{ Name: "submissionId", Value: "sub-1" }],
       }),
     );
-    expect(notificationLog.record).toHaveBeenCalledWith({
+    // Reserve-then-send: the row is written BEFORE the send (durable once-only),
+    // then the SES message id is attached after it's accepted.
+    expect(notificationLog.reserveSend).toHaveBeenCalledWith({
       submissionId: "sub-1",
       formId: "birth-certificate",
       referenceCode: "BC-20260617-000001",
       recipientKind: "payment-reminder",
       recipient: "citizen@example.com",
       outcome: "sent",
-      error: null,
-      providerMessageId: "ses-reminder-001",
     });
+    expect(notificationLog.setProviderMessageId).toHaveBeenCalledWith(
+      "row-1",
+      "ses-reminder-001",
+    );
   });
 
   it("does not send when the payment is no longer pending/initiated (paid or cancelled since the scan)", async () => {
@@ -214,14 +221,28 @@ describe("PaymentReminderListener", () => {
     await expect(
       listener.handlePaymentReminder(EVENT),
     ).resolves.toBeUndefined();
-    expect(notificationLog.record).toHaveBeenCalledWith(
-      expect.objectContaining({
-        recipientKind: "payment-reminder",
-        outcome: "failed",
-        error: "SES throttled",
-        providerMessageId: null,
-      }),
+    // The reserved row is flipped to FAILED so the next scan retries it.
+    expect(notificationLog.reserveSend).toHaveBeenCalled();
+    expect(notificationLog.markSendFailed).toHaveBeenCalledWith(
+      "row-1",
+      "SES throttled",
     );
+  });
+
+  it("does not send when the reserve insert fails (a lost log row can't cause hourly repeats)", async () => {
+    const mailer = makeMailer();
+    const notificationLog = makeNotificationLog();
+    notificationLog.reserveSend.mockRejectedValueOnce(
+      new Error("insert failed"),
+    );
+    const listener = makeListener({ mailer, notificationLog });
+
+    await expect(
+      listener.handlePaymentReminder(EVENT),
+    ).resolves.toBeUndefined();
+    expect(mailer.sendSimple).not.toHaveBeenCalled();
+    expect(notificationLog.setProviderMessageId).not.toHaveBeenCalled();
+    expect(notificationLog.markSendFailed).not.toHaveBeenCalled();
   });
 
   it("does not send or throw when there is no payment for the submission", async () => {

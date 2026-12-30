@@ -1,10 +1,18 @@
-import { EventEmitter2 } from "@nestjs/event-emitter";
+import { EventEmitter2, EventEmitterModule } from "@nestjs/event-emitter";
+import { Test } from "@nestjs/testing";
+import { ConfigService } from "@nestjs/config";
 import { DataSource, In } from "typeorm";
 import {
   AbandonedPaymentReminderService,
   REMINDER_LOCK_KEY,
 } from "./abandoned-payment-reminder.service";
 import { PaymentStatus } from "../database/entities/payment.entity";
+import { PaymentReminderListener } from "@/email/payment-reminder.listener";
+import { FormDefinitionsService } from "@/forms/form-definitions/form-definitions.service";
+import { FormSubmissionRepository } from "@/forms/submissions/form-submission.repository";
+import { EmailTemplateService } from "@/email/email-template.service";
+import { SesMailer } from "@/email/ses-mailer";
+import { NotificationLogRepository } from "@/forms/submissions/notification-log.repository";
 
 describe("AbandonedPaymentReminderService.runOnce", () => {
   const paymentsRepo = { find: vi.fn() };
@@ -100,43 +108,111 @@ describe("AbandonedPaymentReminderService.runOnce", () => {
     expect(events.emitAsync).not.toHaveBeenCalled();
   });
 
-  it("holds the advisory lock until the reminder send has finished", async () => {
+  it("holds the advisory lock until the REAL listener has recorded the send", async () => {
     // Regression for #4539: fire-and-forget `emit` released the lock before the
-    // async send ran, letting a second task re-send. With `emitAsync` the unlock
-    // query must run only AFTER the (slow) handler completes.
-    withLock(true);
-    paymentsRepo.find.mockResolvedValue([
-      { submissionId: "s-1", formId: "f-1" },
-    ]);
+    // async send ran, letting a second task re-send. The fix is `emitAsync` on
+    // the scan paired with `@OnEvent({ promisify: true })` on the listener.
+    //
+    // This boots the REAL PaymentReminderListener through EventEmitterModule, so
+    // it fails if `promisify: true` is removed (a bare `.on` handler would be
+    // awaited regardless and hide the regression). The unlock query must run
+    // only AFTER the listener's send is recorded.
+    const lockRunner = { connect: vi.fn(), release: vi.fn(), query: vi.fn() };
+    lockRunner.query.mockImplementation(async (sql: string) =>
+      sql.includes("pg_try_advisory_lock")
+        ? [{ pg_try_advisory_lock: true }]
+        : [],
+    );
+    const paymentRepo = {
+      find: vi.fn().mockResolvedValue([{ submissionId: "s-1", formId: "f-1" }]),
+      findOne: vi.fn().mockResolvedValue({
+        submissionId: "s-1",
+        formId: "f-1",
+        status: PaymentStatus.INITIATED,
+        providerUrl: "https://pay.example/xyz",
+        expectedAmount: "50.00",
+        description: "Fee",
+      }),
+    };
+    const ds = {
+      createQueryRunner: vi.fn(() => lockRunner),
+      getRepository: vi.fn(() => paymentRepo),
+    } as unknown as DataSource;
 
-    const realEvents = new EventEmitter2();
-    let handlerStarted!: () => void;
-    const started = new Promise<void>((r) => (handlerStarted = r));
-    let releaseHandler!: () => void;
-    const gate = new Promise<void>((r) => (releaseHandler = r));
-    let handlerFinished = false;
-    realEvents.on("payment.reminder", async () => {
-      handlerStarted();
-      await gate;
-      handlerFinished = true;
-    });
+    // Slow mailer: signals when the send is in flight, resolves on a gate.
+    let sendStarted!: () => void;
+    const started = new Promise<void>((r) => (sendStarted = r));
+    let releaseSend!: () => void;
+    const gate = new Promise<void>((r) => (releaseSend = r));
+    const mailer = {
+      coatOfArmsUrl: undefined,
+      sendSimple: vi.fn(async () => {
+        sendStarted();
+        await gate;
+        return "ses-1";
+      }),
+    };
 
-    const svc = new AbandonedPaymentReminderService(dataSource, realEvents);
+    let recorded = false;
+    const notificationLog = {
+      hasSentOfKind: vi.fn().mockResolvedValue(false),
+      reserveSend: vi.fn().mockResolvedValue("row-1"),
+      setProviderMessageId: vi.fn(async () => {
+        recorded = true;
+      }),
+      markSendFailed: vi.fn(),
+      record: vi.fn(),
+    };
+    const formDefs = {
+      findByFormId: vi.fn().mockResolvedValue({
+        title: "Form",
+        processors: [
+          { type: "payment", config: { customerEmailPath: "p.email" } },
+        ],
+      }),
+    };
+    const submissions = {
+      findOne: vi.fn().mockResolvedValue({
+        referenceCode: "R-1",
+        values: { p: { email: "c@example.com" } },
+      }),
+    };
+    const templateSvc = { render: vi.fn().mockReturnValue("<html></html>") };
+    const config = { get: vi.fn().mockReturnValue("https://alpha.gov.bb") };
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [EventEmitterModule.forRoot()],
+      providers: [
+        AbandonedPaymentReminderService,
+        PaymentReminderListener,
+        { provide: DataSource, useValue: ds },
+        { provide: FormDefinitionsService, useValue: formDefs },
+        { provide: FormSubmissionRepository, useValue: submissions },
+        { provide: EmailTemplateService, useValue: templateSvc },
+        { provide: SesMailer, useValue: mailer },
+        { provide: NotificationLogRepository, useValue: notificationLog },
+        { provide: ConfigService, useValue: config },
+      ],
+    }).compile();
+    await moduleRef.init();
+
+    const svc = moduleRef.get(AbandonedPaymentReminderService);
     const run = svc.runOnce({});
 
-    await started; // the send is in flight, lock still held
+    await started; // the send is in flight; the lock must still be held
     const unlockCalled = () =>
-      runner.query.mock.calls.some((call: unknown[]) =>
+      lockRunner.query.mock.calls.some((call: unknown[]) =>
         String(call[0]).includes("pg_advisory_unlock"),
       );
-    expect(handlerFinished).toBe(false);
+    expect(recorded).toBe(false);
     expect(unlockCalled()).toBe(false);
 
-    releaseHandler();
+    releaseSend();
     await run;
 
-    expect(handlerFinished).toBe(true);
+    expect(recorded).toBe(true);
     expect(unlockCalled()).toBe(true);
+    await moduleRef.close();
   });
 
   it("scheduled() swallows errors from runOnce and does not rethrow", async () => {
