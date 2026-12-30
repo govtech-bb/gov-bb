@@ -1421,17 +1421,170 @@ test.each([
   expect(button("Approve and publish")).toBeUndefined();
 });
 
-test("a visibility request says the deploy import submitted it, and is still published", async () => {
-  await render("review", undefined, undefined, undefined, {
-    ...removal,
-    kind: "visibility",
-    changes: [{ field: "visibility", live: "public", proposed: "preview" }],
-  });
-  await shown();
+type Visibility = ApiPage["visibility"];
 
-  await until(() => expect(text()).toContain("Submitted by the deploy import on"));
-  expect(text()).not.toContain("deletes");
-  expect(button("Approve and publish")).toBeDefined();
+/** The deploy import's request to change who can see the page (#4570). */
+const visibilityRequest = (live: Visibility, proposed: Visibility): ApiRevision => ({
+  ...removal,
+  kind: "visibility",
+  fields: { ...revision.fields, visibility: proposed },
+  changes: [{ field: "visibility", live, proposed }],
+});
+
+const SEES_PAGE = /citizens (will|now) see/i;
+
+test.each([
+  {
+    live: "public",
+    proposed: "preview",
+    approve: "Approve and hide page",
+    asks: "Citizens will no longer see it at /money/severance-pay",
+    says: "Citizens no longer see it on the site.",
+    seen: false,
+  },
+  {
+    live: "public",
+    proposed: "draft",
+    approve: "Approve and hide page",
+    asks: "Citizens will no longer see it at /money/severance-pay",
+    says: "Citizens no longer see it on the site.",
+    seen: false,
+  },
+  {
+    live: "preview",
+    proposed: "draft",
+    approve: "Approve change",
+    asks: "Citizens can't see the page at /money/severance-pay now",
+    says: "Citizens still can't see the page.",
+    seen: false,
+  },
+  {
+    live: "draft",
+    proposed: "preview",
+    approve: "Approve change",
+    asks: "Citizens can't see the page at /money/severance-pay now",
+    says: "Citizens still can't see the page.",
+    seen: false,
+  },
+  {
+    live: "preview",
+    proposed: "public",
+    approve: "Approve and publish",
+    asks: "Citizens will see it at /money/severance-pay",
+    says: "Citizens now see it on the live page.",
+    seen: true,
+  },
+] as const)(
+  "approving a $live page becoming $proposed says what citizens see, even when the answer is lost",
+  async ({ live, proposed, approve, asks, says, seen }) => {
+    const request = visibilityRequest(live, proposed);
+    const { server, router } = await render("review", undefined, undefined, undefined, request);
+    await shown();
+    await until(() => expect(text()).toContain("Submitted by the deploy import on"));
+    server.pageRead(() => Response.json({ ...publishedPage, visibility: proposed }));
+    server.answer(() => {
+      server.replace(null);
+      throw new TypeError("Lost answer");
+    });
+
+    await press(approve);
+    await until(() => expect(dialog()?.textContent).toContain(asks));
+    expect(SEES_PAGE.test(text())).toBe(seen);
+    await until(() =>
+      expect([...dialog()!.querySelectorAll("button")].at(-1)!.disabled).toBe(false),
+    );
+    await confirmDecision();
+
+    await until(() => expect(router.state.location.pathname).toBe("/reviews"));
+    await until(() => expect(text()).toContain(says));
+    expect(server.sent).toHaveLength(1);
+  },
+);
+
+test.each([
+  {
+    live: "draft",
+    proposed: "public",
+    approve: "Approve and publish",
+    asks: "Citizens will see it at /money/severance-pay straight away if every page above it is public.",
+    says: "Citizens can see it on the live page if every page above it is public.",
+  },
+  {
+    live: "public",
+    proposed: "preview",
+    approve: "Approve and hide page",
+    asks: "Citizens won't see it at /money/severance-pay, even if every page above it is public.",
+    says: "Citizens can't see it on the site.",
+  },
+] as const)(
+  "approving a $live sub-page becoming $proposed doesn't promise a change that a hidden page above it prevents",
+  async ({ live, proposed, approve, asks, says }) => {
+    const parent_id = "66666666-6666-4666-8666-666666666666";
+    const request = visibilityRequest(live, proposed);
+
+    const { server } = await render("review", undefined, undefined, undefined, {
+      ...request,
+      fields: { ...request.fields, parent_id },
+    });
+
+    await shown();
+    server.answer(() => {
+      server.replace(null);
+
+      return Response.json({ ...publishedPage, visibility: proposed, parent_id });
+    });
+
+    await press(approve);
+    await until(() => expect(dialog()?.textContent).toContain(asks));
+    await until(() =>
+      expect([...dialog()!.querySelectorAll("button")].at(-1)!.disabled).toBe(false),
+    );
+    await confirmDecision();
+
+    await until(() => expect(text()).toContain(says));
+  },
+);
+
+test("hiding a page doesn't wait for its links to be checked", async () => {
+  await render(
+    "review",
+    undefined,
+    "[Apply](/money/apply)",
+    () => new Promise<Response>(() => {}),
+    visibilityRequest("public", "preview"),
+  );
+  await shown();
+  await press("Approve and hide page");
+  await until(() => expect(dialog()).not.toBeNull());
+
+  expect(dialog()?.textContent).not.toContain("Checking its links");
+  expect([...dialog()!.querySelectorAll("button")].at(-1)!.disabled).toBe(false);
+});
+
+test("hiding a page whose answer was lost, with the page still public, says we don't know if it was hidden", async () => {
+  const { server, router } = await render(
+    "review",
+    undefined,
+    undefined,
+    undefined,
+    visibilityRequest("public", "preview"),
+  );
+
+  await shown();
+  server.pageRead(() => Response.json(publishedPage));
+  server.answer(() => {
+    server.replace(null);
+    throw new TypeError("Lost answer");
+  });
+
+  await press("Approve and hide page");
+  await until(() => expect(dialog()).not.toBeNull());
+  await confirmDecision();
+
+  await until(() =>
+    expect(dialog()?.textContent).toContain("we don't know if the page was hidden"),
+  );
+  expect(router.state.location.pathname).toBe(`/reviews/${PAGE}`);
 });
 
 test("approving a removal deletes the page at the version reviewed, and returns to the queue", async () => {

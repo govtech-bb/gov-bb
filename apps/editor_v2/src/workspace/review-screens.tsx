@@ -226,25 +226,97 @@ const STATUS = {
 
 type Decision = "publish" | "reject";
 
+/** What approving a change does to the page, by whether citizens can see it now and would then. */
+type Effect = "publish" | "hide" | "keep-hidden" | "remove";
+
+function effectOf({ kind, fields, changes }: ApiRevision): Effect {
+  if (kind === "removal") return "remove";
+
+  if (fields.visibility === "public") return "publish";
+  const change = changes.find(({ field }) => field === "visibility");
+
+  return change?.live === "public" ? "hide" : "keep-hidden";
+}
+
+/**
+ * How the screen words each approval: its button, its dialog, what it says once done, and why it failed.
+ * `nested` when the page is under another: it is as hidden as any page above it, which this screen doesn't read,
+ * so those words don't promise a change in what citizens see.
+ */
+const APPROVAL = {
+  publish: {
+    button: "Approve and publish",
+    title: "Publish this change?",
+    asks: (url: string, nested: boolean) =>
+      `Citizens will see it at ${url} straight away${nested ? " if every page above it is public" : ""}.`,
+    pending: "Publishing…",
+    toast: "Change published",
+    toastDescription: (nested: boolean) =>
+      nested
+        ? "Citizens can see it on the live page if every page above it is public."
+        : "Citizens now see it on the live page.",
+    done: "the change was published",
+    action: "publish this change",
+  },
+  hide: {
+    button: "Approve and hide page",
+    title: "Hide this page?",
+    asks: (url: string, nested: boolean) =>
+      nested
+        ? `Citizens won't see it at ${url}, even if every page above it is public. This applies straight away.`
+        : `Citizens will no longer see it at ${url}. This happens straight away.`,
+    pending: "Hiding page…",
+    toast: "Page hidden",
+    toastDescription: (nested: boolean) =>
+      nested ? "Citizens can't see it on the site." : "Citizens no longer see it on the site.",
+    done: "the page was hidden",
+    action: "hide this page",
+  },
+  "keep-hidden": {
+    button: "Approve change",
+    title: "Approve this change?",
+    asks: (url: string) =>
+      `Citizens can't see the page at ${url} now, and approving this doesn't change that.`,
+    pending: "Approving…",
+    // Not "approved": after a lost answer, someone else may have made the same change
+    toast: "Visibility updated",
+    toastDescription: () => "Citizens still can't see the page.",
+    done: "the change was approved",
+    action: "approve this change",
+  },
+  remove: {
+    button: "Approve and delete page",
+    title: "Delete this page?",
+    asks: (page: string) =>
+      `${page} is deleted and, if it is public, removed from the site straight away.`,
+    pending: "Deleting page…",
+    toast: "Page deleted",
+    toastDescription: () => undefined,
+    done: "the page was deleted",
+    action: "delete this page",
+  },
+} as const;
+
+const isNested = ({ fields }: ApiRevision) => fields.parent_id !== null;
+
 /** Why a decision was refused, and whether the change must be read again before deciding. */
 type Refusal = { message: string; reload: boolean };
 
 /**
  * Why a decision was refused, in words the approver can act on; `reload` when the change must be read again first.
- * `afterUnknown` when an earlier attempt got no answer: that attempt may be what moved the change on. `removal` when
- * publishing the change deletes the page.
+ * `afterUnknown` when an earlier attempt got no answer: that attempt may be what moved the change on. `effect` is
+ * what approving the change does to the page.
  */
 function refusal(
   outcome: Outcome<unknown>,
   decision: Decision,
   afterUnknown = false,
-  removal = false,
+  effect: Effect = "publish",
 ): Refusal {
-  const deleting = removal && decision === "publish";
-
-  const done = deleting
-    ? "the page was deleted"
-    : `the change was ${decision === "publish" ? "published" : "rejected"}`;
+  const { done, action } =
+    decision === "publish"
+      ? APPROVAL[effect]
+      : { done: "the change was rejected", action: "reject this change" };
 
   if (outcome.kind === "unknown")
     return {
@@ -260,7 +332,7 @@ function refusal(
 
   switch (outcome.kind) {
     case "forbidden":
-      return { message: outcome.message ?? `You can't ${decision} this change.`, reload: true };
+      return { message: outcome.message ?? `You can't ${action}.`, reload: true };
     case "conflict":
       return {
         message:
@@ -279,7 +351,7 @@ function refusal(
         message:
           outcome.errors
             .map((item) => `${pageFieldLabel(item.field)}: ${item.message}`)
-            .join(" ") || "This change can't be published as it stands.",
+            .join(" ") || `You can't ${action} as it stands.`,
         reload: false,
       };
     case "refused":
@@ -290,7 +362,7 @@ function refusal(
             reload: true,
           }
         : {
-            message: `We could not ${deleting ? "delete this page" : `${decision} this change`}. Try again.`,
+            message: `We could not ${action}. Try again.`,
             reload: false,
           };
     case "landed":
@@ -348,12 +420,15 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
 
   const decided = useEffectEvent(async (result: Outcome<unknown>, decision: Decision) => {
     const kind = deciding?.snapshot.kind;
+    const effect = deciding && effectOf(deciding.snapshot);
 
     if (result.kind === "landed") {
-      if (decision === "publish" && kind === "removal") toast("Page deleted");
-      else if (decision === "publish")
-        toast("Change published", { description: "Citizens now see it on the live page." });
-      else if (kind === "edit")
+      if (decision === "publish") {
+        const approved = APPROVAL[effect ?? "publish"];
+        toast(approved.toast, {
+          description: approved.toastDescription(!!deciding && isNested(deciding.snapshot)),
+        });
+      } else if (kind === "edit")
         toast("Change rejected", { description: "The editor sees your comment with the change." });
       else toast("Request rejected", { description: "The page stays as it is." });
       setDeciding(undefined);
@@ -372,7 +447,7 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
     const afterUnknown = unanswered.current;
 
     if (result.kind === "unknown") unanswered.current = true;
-    const refused = refusal(result, decision, afterUnknown, kind === "removal");
+    const refused = refusal(result, decision, afterUnknown, effect);
 
     if (!refused.reload) return;
     // Closed, so nothing is decided on a version the approver hasn't seen
@@ -463,8 +538,8 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
       snapshot: structuredClone(revision.data),
     });
 
-    // A page that goes takes its links with it
-    if (decision === "publish" && revision.data.kind !== "removal")
+    // Broken links only matter on a page citizens will see
+    if (decision === "publish" && effectOf(revision.data) === "publish")
       void checkLinks(revision.data.fields.body_markdown, revision.data.fields.url);
   };
 
@@ -484,12 +559,7 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
 
   const refused =
     decide.outcome && deciding
-      ? refusal(
-          decide.outcome,
-          deciding.decision,
-          unanswered.current,
-          deciding.snapshot.kind === "removal",
-        )
+      ? refusal(decide.outcome, deciding.decision, unanswered.current, effectOf(deciding.snapshot))
       : undefined;
 
   const dialogError = refused && !refused.reload ? refused.message : undefined;
@@ -563,6 +633,8 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
   const change = deciding?.snapshot ?? revision.data;
   const status = STATUS[change.status];
   const removal = change.kind === "removal";
+  const effect = effectOf(change);
+  const approval = APPROVAL[effect];
   const pageName = `“${change.fields.title}” (${change.fields.url})`;
 
   // An edit's submitter goes unnamed until the queue names them
@@ -633,7 +705,7 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
       {decidable ? (
         <div className="flex flex-wrap gap-2">
           <Button size="md" variant={removal ? "danger" : "accent"} onClick={() => open("publish")}>
-            {removal ? "Approve and delete page" : "Approve and publish"}
+            {approval.button}
           </Button>
           <Button size="md" variant="secondary" onClick={() => open("reject")}>
             Reject
@@ -666,36 +738,26 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
       )}
       {discard.dialog}
       <ConfirmDialog
-        open={deciding?.decision === "publish" && removal}
+        open={deciding?.decision === "publish"}
         onOpenChange={(next) => {
           if (!next) close();
         }}
-        title="Delete this page?"
-        description={`${pageName} is deleted and, if it is public, removed from the site straight away.`}
-        confirmLabel="Approve and delete page"
-        pendingLabel="Deleting page…"
-        pending={pending}
-        error={dialogError}
-        onConfirm={sendDecision}
-      />
-      <ConfirmDialog
-        open={deciding?.decision === "publish" && !removal}
-        onOpenChange={(next) => {
-          if (!next) close();
-        }}
-        title="Publish this change?"
+        title={approval.title}
         description={
           <>
-            Citizens will see it at {change.fields.url} straight away.
-            {linkCheck?.status === "checking" && " Checking its links…"}
-            {linkCheck?.status === "done" && linkCheck.note && ` ${linkCheck.note}`}
+            {approval.asks(removal ? pageName : change.fields.url, isNested(change))}
+            {effect === "publish" && linkCheck?.status === "checking" && " Checking its links…"}
+            {effect === "publish" &&
+              linkCheck?.status === "done" &&
+              linkCheck.note &&
+              ` ${linkCheck.note}`}
           </>
         }
-        confirmDisabled={linkCheck?.status !== "done"}
-        confirmLabel="Approve and publish"
-        pendingLabel="Publishing…"
+        confirmDisabled={effect === "publish" && linkCheck?.status !== "done"}
+        confirmLabel={approval.button}
+        pendingLabel={approval.pending}
         pending={pending}
-        variant="accent"
+        variant={removal ? "danger" : "accent"}
         error={dialogError}
         onConfirm={sendDecision}
       />
