@@ -28,8 +28,14 @@ call this number?", with the answers `yes` and `whatsapp-only`.
 - "No, WhatsApp only" shows a short message asking for a number that takes
   calls, if the applicant has one.
 - It is asked once, about the person the form treats as the main contact: the
-  applicant, or a parent or guardian for a younger applicant. Each form keeps
-  its own age rule. "Other" and emergency numbers don't get the question.
+  applicant, a parent for a younger applicant, or in Cultural Training the
+  guardian who is registering someone else, whatever that person's age. Each
+  form keeps its own rule. "Other" and emergency numbers don't get the
+  question.
+- Get Hired takes up to three numbers, so it asks "Can we call the first
+  number?", and its message asks for a number that takes calls to go first.
+- Every main number also gets the hint "Make sure this number can receive phone
+  calls.", except on Pathways. Its own hint already says we will call.
 - We don't look numbers up or send codes to check them.
 
 ## Consequences
