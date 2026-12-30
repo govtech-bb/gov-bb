@@ -3,7 +3,7 @@
   "title": "Apply for the Get Hired programme",
   "description": "Application form for Get Hired, a King’s Trust International programme run by the Division of Youth Affairs Employability Unit.",
   "createdAt": "2026-12-16T00:00:00.000Z",
-  "updatedAt": "2026-12-30T07:27:56.291Z",
+  "updatedAt": "2026-12-30T09:01:24.000Z",
   "steps": [
     {
       "stepId": "demographic-information",
@@ -534,7 +534,7 @@
           "overrides": {
             "fieldId": "applicant-telephone-can-call-notice",
             "variant": "text",
-            "content": "If you have another number that can receive phone calls, enter that number instead and choose \"Yes\". If not, you can continue with this number.",
+            "content": "If you have a number that can receive phone calls, enter it as the first number and choose \"Yes\". If not, you can continue with this number.",
             "behaviours": [
               {
                 "type": "fieldConditionalOn",
