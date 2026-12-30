@@ -45,6 +45,10 @@ const At = ({ value }: { value: string }) => (
   </time>
 );
 
+/** Who submitted it: the deploy import for its own requests, whose account is no person's (#4570). */
+const submitterOf = (kind: ApiRevision["kind"], name: string | null) =>
+  kind === "edit" ? (name ?? "a former employee") : "the deploy import";
+
 /** Every change waiting for an approver, the longest-waiting first, each linking to its comparison. */
 export function ReviewQueueScreen({ api }: { api: EditorApi }) {
   const queue = useQuery(reviewQueueQuery(api));
@@ -92,8 +96,13 @@ export function ReviewQueueScreen({ api }: { api: EditorApi }) {
                 {entry.title}
               </TextLink>
               <span className="font-mono text-12 wrap-anywhere text-muted">{entry.url}</span>
+              {entry.kind === "removal" && (
+                <Badge tone="error" className="w-fit">
+                  Removes the page
+                </Badge>
+              )}
               <span className="text-14 text-muted">
-                Submitted by {entry.submitted_by_name ?? "a former employee"} on{" "}
+                Submitted by {submitterOf(entry.kind, entry.submitted_by_name)} on{" "}
                 <At value={entry.submitted_at} />
               </span>
               {/* A queue entry doesn't list who saved to it: they discard it from the change or the page */}
@@ -222,14 +231,24 @@ type Refusal = { message: string; reload: boolean };
 
 /**
  * Why a decision was refused, in words the approver can act on; `reload` when the change must be read again first.
- * `afterUnknown` when an earlier attempt got no answer: that attempt may be what moved the change on.
+ * `afterUnknown` when an earlier attempt got no answer: that attempt may be what moved the change on. `removal` when
+ * publishing the change deletes the page.
  */
-function refusal(outcome: Outcome<unknown>, decision: Decision, afterUnknown = false): Refusal {
-  const done = decision === "publish" ? "published" : "rejected";
+function refusal(
+  outcome: Outcome<unknown>,
+  decision: Decision,
+  afterUnknown = false,
+  removal = false,
+): Refusal {
+  const deleting = removal && decision === "publish";
+
+  const done = deleting
+    ? "the page was deleted"
+    : `the change was ${decision === "publish" ? "published" : "rejected"}`;
 
   if (outcome.kind === "unknown")
     return {
-      message: `We didn't get an answer, so we don't know if the change was ${done}. Try again to send the same decision. If the first one went through, it won't be applied twice.`,
+      message: `We didn't get an answer, so we don't know if ${done}. Try again to send the same decision. If the first one went through, it won't be applied twice.`,
       reload: false,
     };
 
@@ -270,7 +289,10 @@ function refusal(outcome: Outcome<unknown>, decision: Decision, afterUnknown = f
               outcome.message ?? "This change is not in the state required for that decision.",
             reload: true,
           }
-        : { message: `We could not ${decision} this change. Try again.`, reload: false };
+        : {
+            message: `We could not ${deleting ? "delete this page" : `${decision} this change`}. Try again.`,
+            reload: false,
+          };
     case "landed":
       return { message: "", reload: false };
   }
@@ -291,9 +313,7 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
   const editor = permissions?.includes("pages:edit") ?? false;
   const me = useQuery(employeeIdQuery(api)).data;
 
-  const submitter = useQuery(reviewQueueQuery(api)).data?.find(
-    (entry) => entry.page_id === pageId,
-  )?.submitted_by_name;
+  const queued = useQuery(reviewQueueQuery(api)).data?.find((entry) => entry.page_id === pageId);
 
   // The version the approver opened the decision on, so a change that moves underneath it is refused, not decided
   const [deciding, setDeciding] = useState<{
@@ -327,13 +347,15 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
     reject.outcome?.kind === "landed";
 
   const decided = useEffectEvent(async (result: Outcome<unknown>, decision: Decision) => {
+    const kind = deciding?.snapshot.kind;
+
     if (result.kind === "landed") {
-      toast(decision === "publish" ? "Change published" : "Change rejected", {
-        description:
-          decision === "publish"
-            ? "Citizens now see it on the live page."
-            : "The editor sees your comment with the change.",
-      });
+      if (decision === "publish" && kind === "removal") toast("Page deleted");
+      else if (decision === "publish")
+        toast("Change published", { description: "Citizens now see it on the live page." });
+      else if (kind === "edit")
+        toast("Change rejected", { description: "The editor sees your comment with the change." });
+      else toast("Request rejected", { description: "The page stays as it is." });
       setDeciding(undefined);
       // Off the queue before it shows, and not read again by this screen as it goes
       client.setQueryData(reviewQueueQuery(api).queryKey, (queue) =>
@@ -350,7 +372,7 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
     const afterUnknown = unanswered.current;
 
     if (result.kind === "unknown") unanswered.current = true;
-    const refused = refusal(result, decision, afterUnknown);
+    const refused = refusal(result, decision, afterUnknown, kind === "removal");
 
     if (!refused.reload) return;
     // Closed, so nothing is decided on a version the approver hasn't seen
@@ -441,7 +463,8 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
       snapshot: structuredClone(revision.data),
     });
 
-    if (decision === "publish")
+    // A page that goes takes its links with it
+    if (decision === "publish" && revision.data.kind !== "removal")
       void checkLinks(revision.data.fields.body_markdown, revision.data.fields.url);
   };
 
@@ -461,7 +484,12 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
 
   const refused =
     decide.outcome && deciding
-      ? refusal(decide.outcome, deciding.decision, unanswered.current)
+      ? refusal(
+          decide.outcome,
+          deciding.decision,
+          unanswered.current,
+          deciding.snapshot.kind === "removal",
+        )
       : undefined;
 
   const dialogError = refused && !refused.reload ? refused.message : undefined;
@@ -534,6 +562,12 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
 
   const change = deciding?.snapshot ?? revision.data;
   const status = STATUS[change.status];
+  const removal = change.kind === "removal";
+  const pageName = `“${change.fields.title}” (${change.fields.url})`;
+
+  // An edit's submitter goes unnamed until the queue names them
+  const submitter =
+    change.kind === "edit" ? queued?.submitted_by_name : submitterOf(change.kind, null);
 
   // The API refuses anyone who worked on the change
   const own = !!me && (change.submitted_by === me || change.contributors.includes(me));
@@ -587,12 +621,19 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
         <h2 id="review-changes" className="mb-4 text-20 font-semibold">
           What changes on the live page
         </h2>
-        <Changes api={api} revision={change} />
+        {removal ? (
+          <Banner tone="warning" title="This request removes the page">
+            Approving this deletes {pageName}. A merged content change took it out of the site's
+            content.
+          </Banner>
+        ) : (
+          <Changes api={api} revision={change} />
+        )}
       </section>
       {decidable ? (
         <div className="flex flex-wrap gap-2">
-          <Button size="md" variant="accent" onClick={() => open("publish")}>
-            Approve and publish
+          <Button size="md" variant={removal ? "danger" : "accent"} onClick={() => open("publish")}>
+            {removal ? "Approve and delete page" : "Approve and publish"}
           </Button>
           <Button size="md" variant="secondary" onClick={() => open("reject")}>
             Reject
@@ -625,7 +666,20 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
       )}
       {discard.dialog}
       <ConfirmDialog
-        open={deciding?.decision === "publish"}
+        open={deciding?.decision === "publish" && removal}
+        onOpenChange={(next) => {
+          if (!next) close();
+        }}
+        title="Delete this page?"
+        description={`${pageName} is deleted and, if it is public, removed from the site straight away.`}
+        confirmLabel="Approve and delete page"
+        pendingLabel="Deleting page…"
+        pending={pending}
+        error={dialogError}
+        onConfirm={sendDecision}
+      />
+      <ConfirmDialog
+        open={deciding?.decision === "publish" && !removal}
         onOpenChange={(next) => {
           if (!next) close();
         }}
@@ -651,7 +705,11 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
           if (!next) close();
         }}
         title="Reject this change"
-        description="The live page stays as it is. The editor sees your comment with their change."
+        description={
+          change.kind === "edit"
+            ? "The live page stays as it is. The editor sees your comment with their change."
+            : "The page stays as it is. The deploy import doesn't ask again unless the merged content changes again."
+        }
         pending={pending}
         onSubmit={() => {
           if (resending) return sendDecision();
@@ -686,7 +744,9 @@ export function ReviewScreen({ api, pageId }: { api: EditorApi; pageId: string }
           hint={
             resending
               ? "Trying again sends this comment as you first sent it."
-              : "Say what the editor needs to change."
+              : change.kind === "edit"
+                ? "Say what the editor needs to change."
+                : undefined
           }
           error={commentError}
         >
