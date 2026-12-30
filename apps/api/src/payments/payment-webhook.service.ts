@@ -157,7 +157,9 @@ export class PaymentWebhookService {
     );
 
     if (duplicate) await this.alertDuplicateCharge(current.id);
-    if (outcome === "success") await this.fireDownstream(current, verified);
+    if (outcome === "success") {
+      await this.fireDownstream(current, verified.transactionNumber);
+    }
     return { payment: current, outcome };
   }
 
@@ -196,9 +198,9 @@ export class PaymentWebhookService {
   /**
    * Whether a repeat confirmation has nothing left to do, so EzPay need not be
    * asked again. A SUCCESS payment is not enough on its own: its submission may
-   * still be waiting, if an earlier confirmation stopped half way
-   * (reconciliation skips SUCCESS), and a transaction we haven't recorded, or
-   * have only seen as initiated, may be a second charge.
+   * still be waiting, if an earlier confirmation stopped half way and
+   * reconciliation has not reached it yet, and a transaction we haven't
+   * recorded, or have only seen as initiated, may be a second charge.
    */
   private async isSettled(
     payment: PaymentEntity,
@@ -299,9 +301,15 @@ export class PaymentWebhookService {
     return PaymentTransactionStatus.INITIATED;
   }
 
-  private async fireDownstream(
+  /**
+   * Finish the submission a confirmed payment paid for: mark it submitted and
+   * emit `submission.created`. Does nothing if it is already finished, so a
+   * confirmation and reconciliation can both call it. It does not check the
+   * payment: only call it for one EzPay has confirmed (SUCCESS).
+   */
+  async fireDownstream(
     payment: PaymentEntity,
-    verified: VerifyPaymentResult,
+    transactionNumber: string | null,
   ): Promise<void> {
     // Emit AFTER the transaction commits, never inside it. EventEmitter2
     // fires listeners synchronously and the SubmissionProcessorListener enqueues
@@ -358,10 +366,10 @@ export class PaymentWebhookService {
           // what EzPay reported). A transaction number is always present on a
           // verified Success; guard defensively so a missing one omits the block
           // rather than rendering "undefined".
-          ...(verified.transactionNumber && {
+          ...(transactionNumber && {
             payment: {
               amountReceived: `$${Number(payment.expectedAmount).toFixed(2)}`,
-              transactionId: verified.transactionNumber,
+              transactionId: transactionNumber,
             },
           }),
         };

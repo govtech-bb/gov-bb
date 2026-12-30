@@ -706,6 +706,7 @@ jobs:
             src/jobs/upload-cleanup.integration.spec.ts \
             src/forms/submissions/status/submission-status.integration.spec.ts \
             src/forms/survey-responses/survey-responses.integration.spec.ts \
+            src/payments/payment-reconciliation.integration.spec.ts \
             --coverage.enabled=false
 
       # The form recipes chain (#3216): api v1's spec against a built api_v2

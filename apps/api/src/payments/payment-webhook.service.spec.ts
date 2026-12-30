@@ -510,7 +510,7 @@ describe("PaymentWebhookService", () => {
     );
 
     // A crash between saving the payment and finalising the submission leaves
-    // it here, and reconciliation skips SUCCESS, so a repeat call must recover.
+    // it here until reconciliation runs, so a repeat call must recover it too.
     it("is still finalised when its submission was left waiting", async () => {
       const submission = makeSubmission();
       submissionRepo.findOne.mockResolvedValue(submission);
