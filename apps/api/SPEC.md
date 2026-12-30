@@ -127,7 +127,7 @@ The largest module. Houses:
 ### 3.5 Payments Module
 - **EzPay client** — wraps `ezpay_receivecart`, `check_api`, and `transactions_api` endpoints. Per-department API keys are resolved via `DepartmentKeyResolver` (parsed from the `EZPAY_DEPARTMENT_API_KEYS` JSON env var).
 - **Webhook service** — verifies the EzPay status, reconciles the amount, writes a `payment_transactions` row, and on success transitions the linked submission from `pending_payment` to `submitted` (in a `FOR UPDATE` transaction) and re-emits `submission.created` to dispatch non-gating processors.
-- **Reconciliation service** — every 5 minutes pulls the last 24 h of EzPay transactions, finds any local payments whose status hasn't converged, and replays them through the webhook handler. Guarded by a Postgres advisory lock so multiple API tasks don't double-process.
+- **Reconciliation service** — runs every 5 minutes, in two steps. First it finishes any submission still `pending_payment` whose payment is already `success` (finishing it failed after the payment was saved, #4413): it uses the confirmation already recorded, without asking EzPay, and has no age limit. Then it re-checks `pending`/`initiated` payments created in the last 72 h with EzPay's `check_api`, by our reference, through the webhook handler; EzPay does not currently find paid payments that way (#3775). One failure doesn't stop the rest. Guarded by a Postgres advisory lock so multiple API tasks don't double-process. A payment refunded at EzPay stays `success` here, because nothing writes `refunded`, so its submission is still finished if it was left waiting.
 - **Abandoned-payment cleanup** — daily cron that marks `pending`/`initiated` payments older than 72 h as `cancelled`.
 
 ### 3.6 Expressions Module
