@@ -45,7 +45,7 @@ function isoYearsAgo(years: number): string {
 function answers(
   who: "myself" | "someone-else",
   age: number,
-  extra: Record<string, Record<string, string>> = {},
+  extra: Record<string, Record<string, string | undefined>> = {},
 ): SubmissionValues {
   return {
     "who-are-you-registering": { "who-are-you-registering": who },
@@ -383,6 +383,31 @@ describe("cultural-training-registration-2026-2027 can we call this number", () 
       `${telephone}-can-call-notice`,
     ]);
   });
+
+  it.each([
+    ["myself", 16, "parent", "yes"],
+    ["myself", 16, "parent", undefined],
+    ["myself", 17, "applicant", "yes"],
+    ["myself", 17, "applicant", undefined],
+    ["someone-else", 12, "guardian", "yes"],
+    ["someone-else", 12, "guardian", undefined],
+  ] as const)(
+    "registering %s at %i shows the %s no notice when the answer is %s",
+    async (who, age, contact, answer) => {
+      const { activeFieldsByInstance } = evaluateFormConditions(
+        await contract(),
+        answers(who, age, {
+          [`${contact}-contact-details`]: {
+            [`${contact}-telephone-can-call`]: answer,
+          },
+        }),
+      );
+      const shown = [...activeFieldsByInstance.values()]
+        .flatMap(([fields]) => [...(fields ?? [])])
+        .filter((id) => id.includes("can-call"));
+      expect(shown).toEqual([`${contact}-telephone-can-call`]);
+    },
+  );
 });
 
 describe("cultural-training-registration-2026-2027 which school", () => {

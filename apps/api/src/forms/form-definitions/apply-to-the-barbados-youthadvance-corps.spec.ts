@@ -134,6 +134,28 @@ it.each([
   },
 );
 
+it.each([
+  [17, "yes"],
+  [17, undefined],
+  [18, "yes"],
+  [18, undefined],
+])("shows no notice at age %i when the answer is %s", async (age, answer) => {
+  const { activeFieldsByInstance } = evaluateFormConditions(
+    await hydratedContract(),
+    {
+      "applicant-details": { "applicant-dob": isoYearsAgo(age) },
+      "your-address-and-contact-details": { "telephone-can-call": answer },
+      "parent-or-guardian": { "parent-telephone-can-call": answer },
+    },
+  );
+  const shown = [...activeFieldsByInstance.values()]
+    .flatMap(([fields]) => [...(fields ?? [])])
+    .filter((id) => id.includes("can-call"));
+  expect(shown).toEqual([
+    age < 18 ? "parent-telephone-can-call" : "telephone-can-call",
+  ]);
+});
+
 // The school dropdowns take their lists from the registry and add "Other" with
 // `includeOther`, so a school added to the registry reaches this form too
 // (#3949). A copied list would stop getting those changes.
