@@ -970,7 +970,7 @@ describe("EmailProcessor — reference code in plain-text and fallback HTML bodi
     const html = input.Content?.Simple?.Body?.Html?.Data as string;
 
     expect(text).toContain("PPT-20260604-130732-9JZRZC");
-    expect(text).not.toContain("Reference: sub-001");
+    expect(text).not.toContain("sub-001");
     expect(html).toContain("PPT-20260604-130732-9JZRZC");
     // Ensure no stray JS comment leaks into the HTML body as literal text
     expect(html).not.toContain("referenceCode is required on the event");
@@ -998,7 +998,7 @@ describe("EmailProcessor — reference code in plain-text and fallback HTML bodi
     await processor.process(payload);
 
     const text = getSentInput().Content?.Simple?.Body?.Text?.Data as string;
-    expect(text).toContain("Reference: sub-001");
+    expect(text).toContain("sub-001");
   });
 });
 

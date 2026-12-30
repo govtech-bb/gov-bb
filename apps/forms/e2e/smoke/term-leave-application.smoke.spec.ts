@@ -130,7 +130,7 @@ test.describe("Term Leave Application — Live Smoke", () => {
     await submitAndConfirm(page, {
       heading: "Your request has been submitted",
       subheading: "Your request for term's leave has been submitted.",
-      referenceLabel: "Submission ID",
+      referenceLabel: "Reference number",
     });
   });
 });

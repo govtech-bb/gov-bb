@@ -144,7 +144,7 @@ export default function SubmissionConfirmation({
         </div>
       )}
 
-      {/* Print the confirmation (submission ID, next steps, contact) for
+      {/* Print the confirmation (reference number, next steps, contact) for
           citizens who need a paper copy. Sits after the recipe's markdown and
           before the contact details. The button itself is hidden in the
           printed output via the `form-page__print` @media print rule in
@@ -233,7 +233,7 @@ export default function SubmissionConfirmation({
             rows={[
               { key: "Service", value: serviceTitle },
               ...(referenceNumber && !hideReferenceNumber
-                ? [{ key: "Submission ID", value: referenceNumber }]
+                ? [{ key: "Reference number", value: referenceNumber }]
                 : []),
             ]}
           />
@@ -275,7 +275,7 @@ export default function SubmissionConfirmation({
             <div className="govbb-grid-column-two-thirds-from-desktop form-page__confirmation">
               <SummaryList
                 className="form-page__reference"
-                rows={[{ key: "Submission ID", value: referenceNumber }]}
+                rows={[{ key: "Reference number", value: referenceNumber }]}
               />
             </div>
           </div>
@@ -356,7 +356,7 @@ export default function SubmissionConfirmation({
             {referenceNumber && !hideReferenceNumber && (
               <SummaryList
                 className="form-page__reference"
-                rows={[{ key: "Submission ID", value: referenceNumber }]}
+                rows={[{ key: "Reference number", value: referenceNumber }]}
               />
             )}
             {trailingSections}
@@ -381,7 +381,7 @@ export default function SubmissionConfirmation({
           (paymentSuccess || isSafePaymentUrl(paymentUrl)) && (
             <SummaryList
               className="form-page__reference"
-              rows={[{ key: "Submission ID", value: referenceNumber }]}
+              rows={[{ key: "Reference number", value: referenceNumber }]}
             />
           )}
 

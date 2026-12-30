@@ -259,8 +259,8 @@ test.describe("Master Contract — Happy Path", () => {
 
     // Confirmation page shows the reference from the mock. Read it from the
     // on-screen reference list, not page-wide: the printed copy of the answers
-    // repeats the Submission ID and would trip strict mode (#3861).
-    await expectSubmissionReference(page, "Submission ID", "TEST-REF-001");
+    // repeats the reference number and would trip strict mode (#3861).
+    await expectSubmissionReference(page, "Reference number", "TEST-REF-001");
   });
 
   // ─── Back Navigation ────────────────────────────────────────────────────────

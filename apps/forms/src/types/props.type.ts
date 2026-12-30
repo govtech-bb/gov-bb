@@ -199,7 +199,7 @@ export interface SubmissionConfirmationProps {
    */
   markdownContent?: string;
   /**
-   * Suppress the "Submission ID" line on the confirmation page. Set for
+   * Suppress the "Reference number" line on the confirmation page. Set for
    * anonymous forms (e.g. the exit survey) that issue no meaningful reference.
    */
   hideReferenceNumber?: boolean;
