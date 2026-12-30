@@ -108,6 +108,32 @@ it("asks for an emergency contact once a corrected date of birth hides the paren
   expect(cond.activeStepIds.has("emergency-contact")).toBe(true);
 });
 
+// Officers call the parent first when the applicant is under 18 (#4525). Each
+// question is answered "WhatsApp only" to show that an answer left behind when
+// the date of birth is corrected brings neither its question nor its notice.
+it.each([
+  [17, ["parent-telephone-can-call", "parent-telephone-can-call-notice"]],
+  [18, ["telephone-can-call", "telephone-can-call-notice"]],
+])(
+  "asks at age %i whether we can call the main contact only",
+  async (age, expected) => {
+    const { activeFieldsByInstance } = evaluateFormConditions(
+      await hydratedContract(),
+      {
+        "applicant-details": { "applicant-dob": isoYearsAgo(age) },
+        "your-address-and-contact-details": {
+          "telephone-can-call": "whatsapp-only",
+        },
+        "parent-or-guardian": { "parent-telephone-can-call": "whatsapp-only" },
+      },
+    );
+    const shown = [...activeFieldsByInstance.values()]
+      .flatMap(([fields]) => [...(fields ?? [])])
+      .filter((id) => id.includes("can-call"));
+    expect(shown).toEqual(expected);
+  },
+);
+
 // The school dropdowns take their lists from the registry and add "Other" with
 // `includeOther`, so a school added to the registry reaches this form too
 // (#3949). A copied list would stop getting those changes.
