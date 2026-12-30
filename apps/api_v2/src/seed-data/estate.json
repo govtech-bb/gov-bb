@@ -672,21 +672,6 @@
       }
     },
     {
-      "url": "/education/apply-national-science-camp-2026",
-      "category": "education",
-      "parent": null,
-      "title": "Apply for National Summer Camp Science Programme 2026",
-      "description": "Apply for a child to attend Tropical Trails and Tales Science Camp 2026 (13 July to 21 August 2026).",
-      "visibility": "public",
-      "form_id": "apply-for-national-summer-camp-programme-tropical-trails-and-tales-science-camp-2026",
-      "content_slug": "apply-national-science-camp-2026",
-      "published_at": "2026-06-22T00:00:00.000Z",
-      "body_markdown": "Use this service to apply for a child to attend Tropical Trails and Tales Science Camp 2026.\n\nThis camp is part of the National Summer Camp Programme.\n\nThere is no fee to apply or attend camp.\n\nApplying does not mean the child has a place.\n\n## Who can apply\n\nYou can apply if you are the child's parent or guardian.\n\nThe child must be 12 to 15 years old.\n\n## Before you start\n\nHave these details ready:\n\n-   the child's date of birth\n-   your email address and phone number\n-   a phone number for another adult we can contact in an emergency\n-   details of any health condition, allergy, medicine or food need\n-   the name and phone number for the child's doctor or polyclinic, if they have one\n-   names and phone numbers for people allowed to collect the child, if the child cannot make their own way home\n\n## About the camp\n\nThe camp runs from 13 July to 21 August 2026, Monday to Friday, 9am to 3pm.\n\nCamp activities take place at:\n\n-   Welchman Hall Seventh-day Adventist Church, Vault Road, Welchman Hall, St. Thomas\n-   Natural Heritage Department Grounds, #1 Sturges, St. Thomas\n\n## When you can apply\n\nApplications close on 5 July 2026.\n\nThe Ministry will contact you by 7 July 2026 if the child gets a place.\n\n## What happens after you apply\n\nThe Ministry will review your application and contact you about the next steps.\n\n## If you need help\n\nFor help with Tropical Trails and Tales Science Camp 2026, contact:\n\nTelephone: (246) 535-3846 or (246) 832-2507 Email: [doyaresearchunit@gmail.com](mailto:doyaresearchunit@gmail.com)\n\n:::action{target=\"form\"}\nStart now\n:::",
-      "frontmatter": {
-        "stage": "alpha"
-      }
-    },
-    {
       "url": "/education/apply-to-home-school-your-child",
       "category": "education",
       "parent": null,

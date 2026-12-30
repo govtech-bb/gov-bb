@@ -54,8 +54,11 @@
   "title": "E2E analytics check (test service)",
   "formId": "e2e-analytics-check",
   "createdAt": "2026-10-28T00:00:00.000Z",
-  "updatedAt": "2026-10-28T00:00:00.000Z",
+  "updatedAt": "2026-12-29T17:58:55.000Z",
   "processors": [],
-  "description": "Internal end-to-end test service for the nightly analytics journey (#3014). Not a real government service; kept non-public (preview) so it never appears in any citizen-facing listing, and its form ID labels every analytics event it sends as test data.",
-  "meta": { "visibility": "preview" }
+  "description": "Internal end-to-end test service for the nightly analytics journey (#3014). Not a real government service; kept non-public (preview) so it never appears in any citizen-facing listing, and its form ID labels every analytics event it sends as test data. Its far-off closing date gives the form recipes chain check a form that closes (#4543).",
+  "meta": {
+    "visibility": "preview",
+    "closingDateTime": "2099-01-01T00:00:00-04:00"
+  }
 }

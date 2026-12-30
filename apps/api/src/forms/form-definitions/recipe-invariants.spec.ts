@@ -314,7 +314,7 @@ it("no recipe uses the retired nextSteps field (#2442)", async () => {
 // default-inbox fallback — the catchment path has none; an unresolved recipient
 // fails NO_RECIPIENT and sends nothing. The `config.mdaEmail` path is the one
 // with a default-inbox fallback, so this check is scoped to `catchment.mdaEmail`
-// and does not touch a `config.mdaEmail` form like the science camp.)
+// and does not touch a `config.mdaEmail` form.)
 it("a recipe that sends to CaMS does not also email catchment.mdaEmail (#3962)", async () => {
   const problems: string[] = [];
   const recipes = await readRecipeFiles();

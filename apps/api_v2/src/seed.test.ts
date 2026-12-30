@@ -507,22 +507,24 @@ describe("seed", () => {
     const { db, close } = await createTestDb();
     const keyOf = (page: (typeof ESTATE.pages)[number]) =>
       page.form_id ?? page.content_slug;
-    // One page per key, so each status moves exactly one page.
+    // One page per key, so Q's and D's statuses each move exactly one page.
     const sole = (page: (typeof ESTATE.pages)[number]) =>
       ESTATE.pages.filter((other) => keyOf(other) === keyOf(page)).length === 1;
     const P = ESTATE.pages.find(
       (page) =>
-        page.visibility === "public" &&
-        page.form_id &&
-        page.published_at &&
-        sole(page),
+        page.visibility === "public" && page.form_id && page.published_at,
     )!;
+    // P's status moves every page of its form: the entry page and /start.
+    const formPages = ESTATE.pages.filter((page) => page.form_id === P.form_id);
     const Q = ESTATE.pages.find(
       (page) =>
         page.visibility === "preview" && !page.published_at && sole(page),
     )!;
     const R = ESTATE.pages.find(
-      (page) => page.visibility === "public" && page.form_id && page !== P,
+      (page) =>
+        page.visibility === "public" &&
+        page.form_id &&
+        page.form_id !== P.form_id,
     )!;
     const D = ESTATE.pages.find(
       (page) => page.visibility === "draft" && sole(page),
@@ -538,7 +540,11 @@ describe("seed", () => {
     const { pages, changes } = applyServiceStatuses(ESTATE.pages, statuses);
     expect(changes).toEqual(
       [
-        { url: P.url, from: "public", to: "preview" },
+        ...formPages.map(({ url }) => ({
+          url,
+          from: "public",
+          to: "preview",
+        })),
         { url: Q.url, from: "preview", to: "public" },
         { url: D.url, from: "draft", to: "preview" },
       ].sort(

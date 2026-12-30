@@ -1,13 +1,12 @@
 [
   {
     "path": "/",
-    "reason": "Environment data, not content: the home page lists only categories with a public page, and suggests the first 3 curated questions whose page is public. Sandbox's service_status publishes the science camp and the textbook grant page, and hides the NHC land page; prod does the opposite (see the /education, /housing and textbook grant entries).",
+    "reason": "Environment data, not content: the home page lists only categories with a public page, and suggests the first 3 curated questions whose page is public. Sandbox's service_status publishes the textbook grant page and hides the NHC land page; prod does the opposite (see the /housing and textbook grant entries).",
     "diffs": [
       "main text 88.8% similar",
       "link missing: \"https://chat.alpha.gov.bb/?q=How+do+I+get+a+document+notarised%3F\"",
       "link missing: \"/housing\"",
-      "link not in static: \"https://chat.alpha.gov.bb/?q=How+do+I+get+a+primary+school+textbook+grant%3F\"",
-      "link not in static: \"/education\""
+      "link not in static: \"https://chat.alpha.gov.bb/?q=How+do+I+get+a+primary+school+textbook+grant%3F\""
     ]
   },
   {
@@ -60,16 +59,6 @@
       "link not in static: \"/business-trade/loud-music-permit#who-needs-a-license-to-play-loud-music\"",
       "link not in static: \"/business-trade/loud-music-permit#how-to-apply-for-a-license\""
     ]
-  },
-  {
-    "path": "/education",
-    "reason": "Environment data, not content: its only page is the science camp, which sandbox service_status publishes and prod does not, so the category has no public page on prod (404 there).",
-    "diffs": ["status: 200 ≠ static 404"]
-  },
-  {
-    "path": "/education/apply-national-science-camp-2026",
-    "reason": "Environment data, not content: service_status is enabled on sandbox and disabled on prod (404 there).",
-    "diffs": ["status: 200 ≠ static 404"]
   },
   {
     "path": "/family-birth-relationships/register-a-birth",
@@ -134,11 +123,10 @@
   },
   {
     "path": "/services",
-    "reason": "Environment data, not content: lists the 5 Environmental Health licence pages, the science camp and the textbook grant page, which sandbox service_status publishes and prod does not, and leaves out the NHC land page, which prod publishes and sandbox does not (see each page's entry). Its main text also takes sandbox's conductor licence title (#4152).",
+    "reason": "Environment data, not content: lists the 5 Environmental Health licence pages and the textbook grant page, which sandbox service_status publishes and prod does not, and leaves out the NHC land page, which prod publishes and sandbox does not (see each page's entry). Its main text also takes sandbox's conductor licence title (#4152).",
     "diffs": [
       "main text 86.9% similar",
       "link missing: \"/housing/apply-to-buy-nhc-land-or-property\"",
-      "link not in static: \"/education/apply-national-science-camp-2026\"",
       "link not in static: \"/money-financial-support/get-a-primary-school-textbook-grant\"",
       "link not in static: \"/business-trade/apply-for-hotel-licence\"",
       "link not in static: \"/business-trade/apply-for-swimming-pool-licence\"",
