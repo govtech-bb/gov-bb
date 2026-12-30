@@ -16,9 +16,13 @@ vi.mock('../lib/api-v2-page', async (importOriginal) => ({
   ...v2Mocks,
 }))
 vi.mock('../lib/available-forms', () => ({
-  getAvailableForms: async () => ['licence-form'],
+  getAvailableForms: async () => ['licence-form', 'closed-form'],
   getMaintenanceForms: async () => [],
-  getClosedForms: async () => [],
+  getClosedForms: async () => ['closed-form'],
+}))
+vi.mock('../lib/preview-form-access', () => ({
+  checkFormAccessible: async ({ data }: { data: string }) =>
+    data === 'preview-form',
 }))
 
 const NEW = '/business-trade/apply-for-conductor-licence'
@@ -30,7 +34,11 @@ const missing = (reason: string) => ({ kind: 'miss', reason })
 const served = (path: string, form_id?: string) => ({
   kind: 'page',
   page: {
-    slug: 'apply-for-conductor-licence',
+    // As `fromApiV2` does: a step's slug keeps its page's.
+    slug: path
+      .split('/')
+      .slice(path.endsWith('/start') ? -2 : -1)
+      .join('/'),
     url: path.slice(1),
     frontmatter: {
       title: 'Licence',
@@ -62,7 +70,10 @@ beforeEach(() => {
 })
 
 /** Every address a visitor passes through, then how the last one answers. */
-async function visit(path: string): Promise<string[]> {
+async function visit(
+  path: string,
+  { level = 'public', disabled = [] as string[] } = {},
+): Promise<string[]> {
   const loader = Route.options.loader as (a: unknown) => Promise<unknown>
   const trail = [path]
   while (trail.length <= 5) {
@@ -70,8 +81,8 @@ async function visit(path: string): Promise<string[]> {
       await loader({
         params: { _splat: trail.at(-1)!.slice(1) },
         context: {
-          level: 'public',
-          serviceStatuses: [],
+          level,
+          serviceStatuses: disabled.map((id) => [id, 'form_disabled']),
           categoryTree: { kind: 'disabled' },
         },
       })
@@ -157,6 +168,36 @@ describe('the old address of a moved page, in api_v2 mode (#4010)', () => {
       [`${NEW}/start`]: served(`${NEW}/start`, 'retired-form'),
     })
     expect(await visit(`${OLD}/start`)).toEqual([`${OLD}/start`, NEW, '200'])
+  })
+
+  // Some services name the form on the step only, as the API's catalogue allows.
+  describe('to a page with no form, whose step has one', () => {
+    const moved = (form: string) =>
+      apiV2({
+        [OLD]: redirectTo(NEW),
+        [NEW]: served(NEW),
+        [`${NEW}/start`]: served(`${NEW}/start`, form),
+      })
+    const toStep = [`${OLD}/start`, `${NEW}/start`, '200']
+    const toPage = [`${OLD}/start`, NEW, '200']
+
+    it('goes to the step when the viewer can open the form', async () => {
+      moved('licence-form')
+      expect(await visit(`${OLD}/start`)).toEqual(toStep)
+      moved('preview-form')
+      expect(await visit(`${OLD}/start`, { level: 'preview' })).toEqual(toStep)
+    })
+
+    it('goes to the page when they cannot', async () => {
+      moved('preview-form')
+      expect(await visit(`${OLD}/start`)).toEqual(toPage)
+      moved('closed-form')
+      expect(await visit(`${OLD}/start`)).toEqual(toPage)
+      moved('licence-form')
+      expect(
+        await visit(`${OLD}/start`, { disabled: ['licence-form'] }),
+      ).toEqual(toPage)
+    })
   })
 
   // The same, after an editor has moved the page, so api_v2 has the rule.
