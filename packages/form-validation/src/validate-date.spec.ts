@@ -334,22 +334,27 @@ describe("validateDateField", () => {
       );
     });
 
-    it("uses 'before' wording with a formatted referenced date", () => {
+    it("reads the current step's date once for the comparison and its message", () => {
       const field = makeField({
         before: { referenceFieldId: "courseStart" },
       });
-      const allValues = {
-        course: { courseStart: { day: "1", month: "9", year: "2017" } },
+      let reads = 0;
+      const step = {
+        get courseStart() {
+          reads++;
+          return { day: "1", month: "9", year: "2017" };
+        },
       };
       const err = validateDateField(
         field,
         { day: "1", month: "1", year: "2020" },
-        allValues,
-        { courseStart: { day: "1", month: "9", year: "2017" } },
+        { other: { courseStart: "2025-01-01" } },
+        step,
       );
       expect(err?.message).toBe(
         "Date of birth must be before 1 September 2017",
       );
+      expect(reads).toBe(1);
     });
 
     it("uses 'the same as or before' wording for onOrBefore", () => {

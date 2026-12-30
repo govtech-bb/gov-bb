@@ -69,6 +69,23 @@ describe("custom page preview handlers", () => {
     ).toThrow(UnsupportedPageContent);
   });
 
+  it.each([
+    [
+      "shared",
+      {
+        ...govbbPageEditor,
+        pageHandlers: govbbPageEditor.pageHandlers.filter((handler) => !handler.render),
+      },
+    ],
+    ["custom", definition],
+  ] as const)("shows HTML as text in the %s preview, as landing does (#3609)", (_, editor) => {
+    const source = "First<br>Second\\\nThird";
+    const html = renderToStaticMarkup(<PagePreview source={source} definition={editor} />);
+
+    expect(html).toContain("First&lt;br&gt;Second<br/>");
+    expect(html).toContain("Third");
+  });
+
   it("keeps the module renderer and recursive context inside shared components", () => {
     const source = [
       "Before **very _important_** after.",

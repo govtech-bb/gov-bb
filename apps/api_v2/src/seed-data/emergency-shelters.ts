@@ -123,7 +123,7 @@ export const EMERGENCY_SHELTERS: SeedCollection = {
       access: false,
       lat: 13.2292129,
       lon: -59.6233299,
-      address: "Ronald Mapp Highway, Westmoreland, St. Peter",
+      address: "Ronald Mapp Highway, Westmoreland, St. James",
       order: 5,
     },
     {

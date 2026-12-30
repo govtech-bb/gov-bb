@@ -68,6 +68,8 @@ vi.mock("@forms/components", () => ({
 vi.mock("../../../lib/session-storage", () => ({
   getFormData: vi.fn(() => null),
   storeFormData: vi.fn(),
+  getRepeatCounts: vi.fn(() => ({})),
+  storeRepeatCounts: vi.fn(),
   unmarkStepsCompleted: vi.fn(),
   clearFormState: vi.fn(),
   getSubmissionState: vi.fn(() => null),
@@ -1327,6 +1329,11 @@ describe("RouteComponent onSubmit handler", () => {
           isValid: false,
         }),
       );
+      // After a reload at review, the address page may never have mounted.
+      expect(updater(undefined)).toMatchObject({
+        errorMap: { onServer: "Select the parish" },
+        isValid: false,
+      });
     });
 
     it("sends the citizen back to the step holding the error", async () => {

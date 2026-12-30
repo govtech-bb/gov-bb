@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import ReviewPage from "./review";
-import { evaluateFormView } from "@forms/lib";
+import { buildRepeatPages, evaluateFormView } from "@forms/lib";
 import type { ClientFormStep, FormMeta } from "@forms/types";
 
 // Mock TanStack Router — Review calls useNavigate({ from: "/forms/$formId/" })
@@ -470,6 +470,64 @@ describe("Review", () => {
       screen.queryByText("I don't have a National ID"),
     ).not.toBeInTheDocument();
     expect(screen.queryByText("true")).not.toBeInTheDocument();
+  });
+
+  it("does not render the add another question for any copy of a repeatable step, but keeps each copy's answers (#2983)", () => {
+    const { steps } = buildRepeatPages(
+      [
+        makeStep({
+          stepId: "pools",
+          title: "Pool details",
+          behaviours: [
+            {
+              type: "repeatable",
+              min: 1,
+              max: 5,
+              addAnotherLabel: "Do you want to add another pool?",
+            },
+          ],
+          fields: [
+            makeField({
+              id: "pools_pool-name",
+              fieldId: "pool-name",
+              stepId: "pools",
+              label: "Pool name",
+            }),
+          ],
+        }),
+      ],
+      { pools: 2 },
+    );
+
+    render(
+      <Review
+        formMeta={{ ...baseFormMeta, steps } as FormMeta}
+        form={
+          makeMockForm({
+            "pools_pool-name": "Main pool",
+            pools_addAnother: "yes",
+            "pools~1_pool-name": "Kiddie pool",
+            "pools~1_addAnother": "no",
+          }) as never
+        }
+        visibleSteps={steps}
+      />,
+    );
+
+    expect(
+      screen.queryByText("Do you want to add another pool?"),
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByText("Pool name")).toHaveLength(2);
+    expect(screen.getByText("Main pool")).toBeInTheDocument();
+    expect(screen.getByText("Kiddie pool")).toBeInTheDocument();
+    expect(
+      screen
+        .getAllByRole("link", { name: /^Change Pool details/ })
+        .map((link) => link.getAttribute("href")),
+    ).toEqual([
+      expect.stringContaining("step=pools&"),
+      expect.stringContaining("step=pools%7E1&"),
+    ]);
   });
 
   it("does not render content elements — they carry no submission value", () => {

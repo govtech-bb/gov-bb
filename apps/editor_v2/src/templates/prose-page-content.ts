@@ -17,7 +17,7 @@ export type ProsePageDocument = {
 
 type ProseNode = CompiledContentMarkdown["hast"]["children"][number];
 
-// Legacy HTML executes beside editor credentials; parsing it is not sanitization.
+// The preview runs beside editor credentials, so check the compiled tree as well as escaping HTML.
 function assertProseMarkup(nodes: ProseNode[]) {
   for (const node of nodes) {
     if (node.type !== "element") continue;
@@ -82,7 +82,7 @@ export function prepareProsePage(document: ProsePageDocument) {
     );
   }
 
-  const compiled = compileContentMarkdown(document.body, { html: "legacy", frontmatter: false });
+  const compiled = compileContentMarkdown(document.body, { frontmatter: false });
 
   if (!compiled.ok) throw compiled.errors[0];
   const { hast } = compiled.value;

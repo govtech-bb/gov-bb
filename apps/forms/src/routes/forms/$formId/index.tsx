@@ -23,6 +23,8 @@ import {
   clearFormState,
   getFormData,
   storeFormData,
+  getRepeatCounts,
+  storeRepeatCounts,
   unmarkStepsCompleted,
   storeSubmissionState,
   getSubmissionState,
@@ -272,13 +274,16 @@ function FormView() {
     return () => document.removeEventListener("click", handleExit);
   }, [step, submissionState, formMeta.formId]);
 
-  // An added entry exists before its first answer. Only restore counts from
-  // saved keys when opening the application, not while the applicant edits it.
+  // Restore pages only when opening the application, not while editing answers.
   const [draftAnswers] = React.useState<FormValues>(
     () => getFormData(formMeta.formId) ?? {},
   );
   const [repeatCounts, setRepeatCounts] = React.useState(() =>
-    restoreRepeatCounts(formMeta.steps, draftAnswers),
+    restoreRepeatCounts(
+      formMeta.steps,
+      draftAnswers,
+      getRepeatCounts(formMeta.formId),
+    ),
   );
   const { steps, repeatSettings } = React.useMemo(
     () => buildRepeatPages(formMeta.steps, repeatCounts),
@@ -412,7 +417,7 @@ function FormView() {
                 ...prev,
                 isValid: false,
                 errors: messages,
-                errorMap: { ...prev.errorMap, onServer: messages[0] },
+                errorMap: { ...prev?.errorMap, onServer: messages[0] },
               }));
             }
             trackEvent("form-submit-error", {
@@ -526,6 +531,7 @@ function FormView() {
 
     // Continue needs the next page list before React commits the new count.
     const counts = { ...repeatCounts, [base]: count };
+    storeRepeatCounts(formMeta.formId, counts);
     setRepeatCounts(counts);
     const next = buildRepeatPages(formMeta.steps, counts);
     return evaluateFormView(next.steps, form.state.values).visibleSteps;

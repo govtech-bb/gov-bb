@@ -11,8 +11,8 @@ import {
 } from "@govtech-bb/form-types";
 import { RULE_REGISTRY } from "./rules";
 import { runRule } from "./rules/run-rule";
-import { parseDate, today } from "./rules/date";
-import { resolveReference, MISSING } from "./rules/resolve-reference";
+import { parseDate, resolveDateRef, today } from "./rules/date";
+import { MISSING } from "./rules/resolve-reference";
 
 export { DATE_PARTS, type DatePart };
 
@@ -351,10 +351,9 @@ function runConfiguredRules(
     if (!runner || !config) continue;
 
     const comparison = isComparisonDateRule(type);
-    const target =
-      comparison && config.referenceFieldId !== undefined
-        ? resolveReference(config, allValues, stepValues)
-        : config.value;
+    const target = comparison
+      ? resolveDateRef(config, allValues, stepValues)
+      : config.value;
     if (target === MISSING) continue;
 
     const shorterReference =
@@ -386,13 +385,12 @@ function runConfiguredRules(
       return { message: config.error ?? message, parts, code: type };
     }
 
-    const patched =
-      config.error !== undefined
-        ? config
-        : {
-            ...config,
-            error: defaultRuleMessage(type, label, target),
-          };
+    // Pass the same threshold we checked for precision to runRule as a literal.
+    const patched = {
+      ...config,
+      ...(comparison && { value: target, referenceFieldId: undefined }),
+      error: config.error ?? defaultRuleMessage(type, label, target),
+    };
 
     const input =
       parts.length < 3 &&

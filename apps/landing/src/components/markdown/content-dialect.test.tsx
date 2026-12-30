@@ -16,7 +16,7 @@ async function renderContent(
   forms = new Set<string>(),
   hideStartLink = false,
 ) {
-  const { hast } = await processMarkdown(source)
+  const { hast } = await processMarkdown(source, { html: 'legacy' })
   bakeStartLinkFormId(hast, formId)
   const router = createRouter({
     routeTree: createRootRoute(),

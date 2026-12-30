@@ -11,7 +11,7 @@ export function markdown(): Plugin {
     async transform(code, id) {
       if (!id.endsWith('.md') || id.includes('/node_modules/')) return null
       const { data, content } = matter(code)
-      const { hast } = await processMarkdown(content)
+      const { hast } = await processMarkdown(content, { html: 'legacy' })
       const json = (value: unknown) => JSON.stringify(value)
       return {
         code: [

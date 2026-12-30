@@ -48,12 +48,25 @@ export function getFormData(formId: string) {
   return data ? JSON.parse(data) : null;
 }
 
-// Clear a form's persisted progress (field values + completed steps).
+export function storeRepeatCounts(
+  formId: string,
+  counts: Record<string, number>,
+) {
+  sessionStorage.setItem(`repeatCounts_${formId}`, JSON.stringify(counts));
+}
+
+export function getRepeatCounts(formId: string): Record<string, number> {
+  const counts = sessionStorage.getItem(`repeatCounts_${formId}`);
+  return counts ? JSON.parse(counts) : {};
+}
+
+// Clear a form's persisted progress (field values, repeat counts and completed steps).
 // Note: this deliberately does NOT touch the persisted submissionState — it is
 // called on submit success, and the committed outcome must survive so a refresh
 // on the confirmation step can still render it. See clearSubmissionState.
 export function clearFormState(formId: string) {
   sessionStorage.removeItem(`formData_${formId}`);
+  sessionStorage.removeItem(`repeatCounts_${formId}`);
   sessionStorage.removeItem(`completedSteps_${formId}`);
 }
 
@@ -101,19 +114,20 @@ export function unmarkStepsCompleted(formId: string, stepIds: string[]) {
   sessionStorage.setItem(`completedSteps_${formId}`, JSON.stringify(remaining));
 }
 
-/**
- * Returns the first step in `activeSteps` that has not yet been completed.
- *
- * Only the steps currently visible (condition-filtered) are considered —
- * hidden steps are not blocking, regardless of their stored completion state.
- * Returns null when every active step is already completed.
- */
-export function getFirstIncompleteActiveStep(
+/** Stop at the target or first visible gap; fall back to the last visible step. */
+export function resolveStepDestination(
   formId: string,
+  targetStepId: string,
   activeSteps: { stepId: string }[],
-): { stepId: string } | null {
+): string | undefined {
+  if (activeSteps.length === 0) return undefined;
   const completedSteps = getCompletedSteps(formId);
-  return activeSteps.find((s) => !completedSteps.includes(s.stepId)) ?? null;
+  for (const { stepId } of activeSteps) {
+    if (stepId === targetStepId || !completedSteps.includes(stepId)) {
+      return stepId;
+    }
+  }
+  return activeSteps.at(-1)?.stepId;
 }
 
 /**
@@ -126,7 +140,7 @@ export function getFirstIncompleteActiveStep(
  * on an already-completed step required, which completion records can't see.
  *
  * The scan stops at the review: Continue on the review marks it completed, so
- * `getFirstIncompleteActiveStep` would carry on to the declaration.
+ * looking only for incomplete steps would carry on to the declaration.
  * Returns null only if there is no check-your-answers step.
  */
 export function getReviewReturnStep<T extends { stepId: string }>(
@@ -157,27 +171,4 @@ export function getFormStartTime(formId: string): number | null {
 
 export function clearFormStartTime(formId: string) {
   sessionStorage.removeItem(`formStart_${formId}`);
-}
-
-/**
- * Returns true when every step that precedes `targetStepId` inside
- * `activeSteps` has already been completed.
- *
- * This is the single source of truth for "can the user navigate here?":
- * - Step is not in activeSteps → false (hidden by condition, not reachable)
- * - Step is first in activeSteps → true (no prerequisites)
- * - All steps before it are completed → true
- * - Any step before it is incomplete → false
- */
-export function isStepAccessible(
-  formId: string,
-  targetStepId: string,
-  activeSteps: { stepId: string }[],
-): boolean {
-  const completedSteps = getCompletedSteps(formId);
-  for (const step of activeSteps) {
-    if (step.stepId === targetStepId) return true; // reached target: all preceding steps were complete
-    if (!completedSteps.includes(step.stepId)) return false; // preceding step not complete
-  }
-  return false; // targetStepId not found in activeSteps
 }

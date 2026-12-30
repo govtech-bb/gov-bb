@@ -3,10 +3,9 @@ import { shallow } from "@tanstack/react-store";
 import { useNavigate } from "@tanstack/react-router";
 import type { ClientFormStep, UseStepGuardProps } from "@forms/types";
 import {
-  getFirstIncompleteActiveStep,
   getReviewReturnStep,
-  isStepAccessible,
   markStepCompleted,
+  resolveStepDestination,
 } from "../lib/session-storage";
 
 // Module-level so the default keeps a stable identity across renders.
@@ -67,17 +66,12 @@ export function useStepGuard({
    */
   const navigateToStep = useCallback(
     (targetStepId: string, stepsOverride?: ClientFormStep[]) => {
-      const steps = stepsOverride ?? activeSteps;
-      if (isStepAccessible(formId, targetStepId, steps)) {
-        navigateToStepId(targetStepId);
-        return;
-      }
-      // Target is not accessible — land on the first step the user still owes.
-      const fallback =
-        getFirstIncompleteActiveStep(formId, steps) ??
-        steps[steps.length - 1] ??
-        steps[0];
-      if (fallback) navigateToStepId(fallback.stepId);
+      const destination = resolveStepDestination(
+        formId,
+        targetStepId,
+        stepsOverride ?? activeSteps,
+      );
+      if (destination !== undefined) navigateToStepId(destination);
     },
     [formId, activeSteps, navigateToStepId],
   );
@@ -141,7 +135,6 @@ export function useStepGuard({
     const path = [formId, currentStepId, ...activeSteps.map((s) => s.stepId)];
     if (shallow(checkedPath.current, path)) return;
     checkedPath.current = path;
-    if (activeSteps.length === 0) return;
 
     // Terminal step: completed-step records are cleared on a successful
     // submission, so its prerequisites no longer look complete. The renderer
@@ -149,33 +142,14 @@ export function useStepGuard({
     // citizen off their confirmation here.
     if (currentStepId === "submission-confirmation") return;
 
-    // Rule 1 — no step in URL
-    if (!currentStepId) {
-      const target =
-        getFirstIncompleteActiveStep(formId, activeSteps) ??
-        activeSteps[activeSteps.length - 1];
-      navigateToStepId(target.stepId);
-      return;
+    const destination = resolveStepDestination(
+      formId,
+      currentStepId,
+      activeSteps,
+    );
+    if (destination !== undefined && destination !== currentStepId) {
+      navigateToStepId(destination);
     }
-
-    const stepIsActive = activeSteps.some((s) => s.stepId === currentStepId);
-
-    // Rule 2 — step was hidden by a condition change
-    if (!stepIsActive) {
-      const target =
-        getFirstIncompleteActiveStep(formId, activeSteps) ??
-        activeSteps[activeSteps.length - 1];
-      navigateToStepId(target.stepId);
-      return;
-    }
-
-    // Rule 3 — step exists but is not yet reachable (URL manipulation)
-    if (!isStepAccessible(formId, currentStepId, activeSteps)) {
-      const target =
-        getFirstIncompleteActiveStep(formId, activeSteps) ?? activeSteps[0];
-      navigateToStepId(target.stepId);
-    }
-    // Rule 4 — all checks passed: user is on a valid, accessible step
   }, [currentStepId, activeSteps, formId, navigateToStepId]);
 
   // ─── Derived index — stable when URL and activeSteps are in sync ─────────

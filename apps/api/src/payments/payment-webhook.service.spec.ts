@@ -1,9 +1,10 @@
-import type { Mock } from "vitest";
+import { Logger } from "@nestjs/common";
 import { Test, TestingModule } from "@nestjs/testing";
 import { DataSource } from "typeorm";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { PaymentWebhookService } from "./payment-webhook.service";
 import { PaymentRepository } from "./payment.repository";
+import { SlackNotifierService } from "@/notifications/slack-notifier.service";
 import { EzpayClient } from "../forms/submissions/processors/payment/ezpay/ezpay.client";
 import { DepartmentKeyResolver } from "../forms/submissions/processors/payment/ezpay/department-keys";
 import { FormDefinitionsService } from "../forms/form-definitions/form-definitions.service";
@@ -82,13 +83,20 @@ describe("PaymentWebhookService", () => {
   const deptKeys = { get: vi.fn().mockReturnValue("api-key") };
   const formDefs = { findByFormId: vi.fn() };
   const events = { emit: vi.fn() };
+  const slack = { notify: vi.fn() };
 
   const submissionRepo = { findOne: vi.fn(), save: vi.fn() };
   const txRepo = {
     findOne: vi.fn(),
+    existsBy: vi.fn(),
     save: vi.fn(),
     create: vi.fn().mockImplementation((d) => d),
   };
+  const payments = {
+    findOneOrFail: vi.fn(),
+    save: paymentRepo.save,
+  };
+  const committed = vi.fn();
   const dataSource = {
     getRepository: vi.fn((entity: unknown) => {
       if (entity === PaymentTransactionEntity) return txRepo;
@@ -96,19 +104,24 @@ describe("PaymentWebhookService", () => {
       throw new Error(`Unexpected entity in test: ${String(entity)}`);
     }),
     transaction: vi.fn(async (cb: (mgr: unknown) => Promise<unknown>) => {
-      return cb({
-        getRepository: (entity: unknown) => {
-          if (entity === FormSubmissionEntity) return submissionRepo;
-          throw new Error(
-            `Unexpected entity inside transaction: ${String(entity)}`,
-          );
-        },
+      const result = await cb({
+        getRepository: (entity: unknown) =>
+          entity === PaymentEntity
+            ? payments
+            : dataSource.getRepository(entity),
       });
+      committed();
+      return result;
     }),
-  } as unknown as DataSource;
+  };
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    committed.mockReset();
+    payments.findOneOrFail.mockImplementation(() =>
+      paymentRepo.findByReference(),
+    );
+    txRepo.existsBy.mockResolvedValue(false);
     txRepo.create.mockImplementation((d) => d);
     deptKeys.get.mockReturnValue("api-key");
 
@@ -120,6 +133,7 @@ describe("PaymentWebhookService", () => {
         { provide: DepartmentKeyResolver, useValue: deptKeys },
         { provide: DataSource, useValue: dataSource },
         { provide: EventEmitter2, useValue: events },
+        { provide: SlackNotifierService, useValue: slack },
         { provide: FormDefinitionsService, useValue: formDefs },
       ],
     }).compile();
@@ -127,6 +141,7 @@ describe("PaymentWebhookService", () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     if (module) await module.close();
   });
 
@@ -158,6 +173,7 @@ describe("PaymentWebhookService", () => {
     const result = await service.handleEzpayCallback(callbackBody);
 
     expect(result).toEqual({ acknowledged: true });
+    expect(slack.notify).not.toHaveBeenCalled();
     expect(ezpay.verifyPayment).toHaveBeenCalledWith(
       { transactionNumber: "TXN-1", reference: REFERENCE },
       "api-key",
@@ -220,26 +236,15 @@ describe("PaymentWebhookService", () => {
     // pre-#299 code (emit inside the callback) this order is reversed, so this
     // assertion fails — exactly the regression we're guarding against.
     const order: string[] = [];
-    (dataSource.transaction as unknown as Mock).mockImplementationOnce(
-      async (cb: (mgr: unknown) => Promise<unknown>) => {
-        const out = await cb({
-          getRepository: (entity: unknown) => {
-            if (entity === FormSubmissionEntity) return submissionRepo;
-            throw new Error(`Unexpected entity inside transaction: ${entity}`);
-          },
-        });
-        order.push("tx-resolved");
-        return out;
-      },
-    );
-    (events.emit as unknown as Mock).mockImplementationOnce(() => {
+    committed.mockImplementation(() => order.push("tx-resolved"));
+    events.emit.mockImplementationOnce(() => {
       order.push("emit");
       return true;
     });
 
     await service.handleEzpayCallback(callbackBody);
 
-    expect(order).toEqual(["tx-resolved", "emit"]);
+    expect(order).toEqual(["tx-resolved", "tx-resolved", "emit"]);
   });
 
   it("on amount mismatch: marks payment MISMATCHED, does NOT emit, does NOT touch submission", async () => {
@@ -461,6 +466,9 @@ describe("PaymentWebhookService", () => {
   });
 
   describe("a payment that already succeeded", () => {
+    const second = { ...callbackBody, _transaction_number: "TXN-2" };
+    const verifiedSecond = makeVerified({ transactionNumber: "TXN-2" });
+
     beforeEach(() => {
       paymentRepo.findByReference.mockResolvedValue(
         makePayment({ status: PaymentStatus.SUCCESS }),
@@ -469,6 +477,12 @@ describe("PaymentWebhookService", () => {
         makeSubmission({ status: FormSubmissionStatus.SUBMITTED }),
       );
       ezpay.verifyPayment.mockResolvedValue(makeVerified());
+      txRepo.existsBy.mockImplementation(
+        async ({ paymentId, status, amount }) =>
+          paymentId === "pay-1" &&
+          status === PaymentTransactionStatus.SUCCESS &&
+          amount === "50.00",
+      );
       txRepo.findOne.mockResolvedValue({
         transactionNumber: "TXN-1",
         status: PaymentTransactionStatus.SUCCESS,
@@ -491,6 +505,7 @@ describe("PaymentWebhookService", () => {
           formId: "passport-renewal",
         });
         expect(ezpay.verifyPayment).not.toHaveBeenCalled();
+        expect(slack.notify).not.toHaveBeenCalled();
       },
     );
 
@@ -504,7 +519,37 @@ describe("PaymentWebhookService", () => {
 
       expect(submission.status).toBe(FormSubmissionStatus.SUBMITTED);
       expect(events.emit).toHaveBeenCalledTimes(1);
+      expect(slack.notify).not.toHaveBeenCalled();
     });
+
+    it.each(["Success", "Initiated"])(
+      "keeps the return's success and single alert when a concurrent webhook verifies %s late",
+      async (status) => {
+        txRepo.findOne.mockResolvedValue(null);
+        ezpay.verifyPayment
+          .mockImplementationOnce(async () => {
+            await service.confirmReturn({
+              reference: REFERENCE,
+              transactionNumber: "TXN-2",
+            });
+            txRepo.findOne.mockResolvedValue(txRepo.save.mock.calls[0][0]);
+            return { ...verifiedSecond, status };
+          })
+          .mockResolvedValueOnce(verifiedSecond);
+
+        await service.handleEzpayCallback(second);
+
+        expect(payments.findOneOrFail).toHaveBeenCalledWith({
+          where: { id: "pay-1" },
+          lock: { mode: "pessimistic_write" },
+        });
+        expect(txRepo.save.mock.lastCall?.[0].status).toBe(
+          PaymentTransactionStatus.SUCCESS,
+        );
+        expect(slack.notify).toHaveBeenCalledTimes(1);
+        expect(events.emit).not.toHaveBeenCalled();
+      },
+    );
 
     it("still updates a second charge first seen as initiated", async () => {
       const row = {
@@ -512,9 +557,7 @@ describe("PaymentWebhookService", () => {
         status: PaymentTransactionStatus.INITIATED,
       };
       txRepo.findOne.mockResolvedValue(row);
-      ezpay.verifyPayment.mockResolvedValue(
-        makeVerified({ transactionNumber: "TXN-2" }),
-      );
+      ezpay.verifyPayment.mockResolvedValue(verifiedSecond);
 
       await service.confirmReturn({
         reference: REFERENCE,
@@ -522,22 +565,60 @@ describe("PaymentWebhookService", () => {
       });
 
       expect(row.status).toBe(PaymentTransactionStatus.SUCCESS);
+      expect(slack.notify).toHaveBeenCalledTimes(1);
+      expect(events.emit).not.toHaveBeenCalled();
     });
 
-    it("still records a second charge on the same reference", async () => {
+    it("warns and alerts once with only the internal payment ID for a second charge", async () => {
+      const warn = vi.spyOn(Logger.prototype, "warn").mockReturnValue();
       txRepo.findOne.mockResolvedValue(null);
-      ezpay.verifyPayment.mockResolvedValue(
-        makeVerified({ transactionNumber: "TXN-2" }),
-      );
+      ezpay.verifyPayment.mockResolvedValue(verifiedSecond);
 
-      await service.handleEzpayCallback({
-        ...callbackBody,
-        _transaction_number: "TXN-2",
-      });
+      await service.handleEzpayCallback(second);
+      txRepo.findOne.mockResolvedValue(txRepo.save.mock.calls[0][0]);
+      await service.handleEzpayCallback(second);
 
       expect(txRepo.save).toHaveBeenCalledWith(
         expect.objectContaining({ transactionNumber: "TXN-2" }),
       );
+      const message = "Duplicate EZ Pay charge for payment pay-1";
+      expect(slack.notify.mock.calls).toEqual([[message]]);
+      expect(committed).toHaveBeenCalledBefore(slack.notify);
+      expect(warn.mock.calls).toEqual([[message]]);
+      expect(events.emit).not.toHaveBeenCalled();
+    });
+
+    it("keeps the second charge confirmed if Slack rejects", async () => {
+      txRepo.findOne.mockResolvedValue(null);
+      ezpay.verifyPayment.mockResolvedValue(verifiedSecond);
+      slack.notify.mockRejectedValueOnce(new Error("unavailable"));
+
+      const result = await service.confirmReturn({
+        reference: REFERENCE,
+        transactionNumber: "TXN-2",
+      });
+
+      expect(slack.notify).toHaveBeenCalledTimes(1);
+      expect(result.outcome).toBe("success");
+      expect(txRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ status: PaymentTransactionStatus.SUCCESS }),
+      );
+      expect(events.emit).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { status: PaymentStatus.FAILED, result: { status: "Failed" } },
+      { status: PaymentStatus.MISMATCHED, result: { amount: 10 } },
+    ])("marks it $status without alerting", async ({ status, result }) => {
+      txRepo.findOne.mockResolvedValue(null);
+      ezpay.verifyPayment.mockResolvedValue({ ...verifiedSecond, ...result });
+
+      await service.handleEzpayCallback(second);
+
+      expect(paymentRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ status }),
+      );
+      expect(slack.notify).not.toHaveBeenCalled();
       expect(events.emit).not.toHaveBeenCalled();
     });
   });
