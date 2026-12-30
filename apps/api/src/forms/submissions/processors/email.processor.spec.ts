@@ -175,10 +175,66 @@ function makeFormConfigService(
 
 /** NotificationLogRepository stub. `record` is best-effort and never throws;
  *  returned so tests can assert what outcome was logged. */
-function makeNotificationLog(): Mocked<NotificationLogRepository> {
+function makeNotificationLog(
+  overrides: Partial<Mocked<NotificationLogRepository>> = {},
+): Mocked<NotificationLogRepository> {
   return {
     record: vi.fn().mockResolvedValue(undefined),
+    hasSuccessfulSend: vi.fn().mockResolvedValue(false),
+    ...overrides,
   } as unknown as Mocked<NotificationLogRepository>;
+}
+
+/** A notification_log that remembers what was recorded, so the processor can
+ *  run twice for the same message, as an SQS redelivery does. It answers
+ *  `hasSuccessfulSend` the way the real query does; that query is checked
+ *  against Postgres in notification-log.integration.spec.ts. */
+function makeRememberingNotificationLog(): Mocked<NotificationLogRepository> {
+  const rows: Array<{
+    submissionId: string;
+    processorIndex?: number | null;
+    outcome: string;
+  }> = [];
+  return makeNotificationLog({
+    record: vi.fn(async (input) => {
+      rows.push(input);
+    }),
+    hasSuccessfulSend: vi.fn(
+      async (submissionId: string, processorIndex: number) =>
+        rows.some(
+          (r) =>
+            r.submissionId === submissionId &&
+            r.processorIndex === processorIndex &&
+            (r.outcome === "sent" || r.outcome === "defaulted"),
+        ),
+    ),
+  });
+}
+
+/** Two emails for one submission: the applicant's confirmation at index 0 and
+ *  the MDA's notification at index 1, as a multi-email form sends them. */
+function makeTwoEmailPayload(processorIndex: number): SubmissionCreatedEvent {
+  const base = makePayload();
+  return {
+    ...base,
+    processors: [
+      { type: "email", config: { recipientField: "personal.email" } },
+      { type: "email", config: { recipientField: "mda@example.gov.bb" } },
+    ],
+    processorIndex,
+  };
+}
+
+function makeProcessor(notificationLog: Mocked<NotificationLogRepository>) {
+  return new EmailProcessor(
+    makeConfig(),
+    makeMailer(),
+    makeTemplateService(),
+    makeBodyBuilder(),
+    makeFilesService(),
+    makeFormConfigService(),
+    notificationLog,
+  );
 }
 
 describe("EmailProcessor", () => {
@@ -204,6 +260,88 @@ describe("EmailProcessor", () => {
       expect(getSentInput().Destination?.ToAddresses).toEqual([
         "jane@example.com",
       ]);
+    });
+
+    // SQS is at-least-once: the same message can arrive again after its email
+    // was sent (#4433). Run the processor twice on the same (submissionId,
+    // processorIndex): the second run sends nothing.
+    it("does NOT resend when the same message is delivered again (#4433)", async () => {
+      const notificationLog = makeRememberingNotificationLog();
+      const proc = makeProcessor(notificationLog);
+
+      expect(await proc.process(makePayload())).toEqual({ kind: "completed" });
+      expect(await proc.process(makePayload())).toEqual({ kind: "completed" });
+
+      expect(mockSend).toHaveBeenCalledTimes(1);
+      expect(notificationLog.hasSuccessfulSend).toHaveBeenNthCalledWith(
+        2,
+        "sub-001",
+        0,
+      );
+    });
+
+    // The column exists for this case: the applicant's email at index 0 has
+    // sent, and the MDA's at index 1 still must (#4463 review).
+    it("still sends the other email of the same submission, and records its own index (#4433)", async () => {
+      const notificationLog = makeRememberingNotificationLog();
+      const proc = makeProcessor(notificationLog);
+
+      await proc.process(makeTwoEmailPayload(0));
+      await proc.process(makeTwoEmailPayload(1));
+      // And a redelivery of index 1 sends nothing more.
+      await proc.process(makeTwoEmailPayload(1));
+
+      expect(mockSend).toHaveBeenCalledTimes(2);
+      expect(notificationLog.hasSuccessfulSend).toHaveBeenCalledWith(
+        "sub-001",
+        1,
+      );
+      expect(notificationLog.record).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: "sent", processorIndex: 1 }),
+      );
+    });
+
+    it("retries an entry whose earlier attempt failed (#4433)", async () => {
+      const notificationLog = makeRememberingNotificationLog();
+      const proc = makeProcessor(notificationLog);
+      mockSend.mockRejectedValueOnce(new Error("SES throttled"));
+
+      await expect(proc.process(makePayload())).rejects.toThrow();
+      await proc.process(makePayload());
+
+      expect(mockSend).toHaveBeenCalledTimes(2);
+    });
+
+    // Fails closed: if the guard can't read the log, nothing is sent and SQS
+    // retries. Sending anyway would risk the very resend this guards against.
+    it("sends nothing when the redelivery check cannot read the log (#4433)", async () => {
+      const notificationLog = makeNotificationLog({
+        hasSuccessfulSend: vi.fn().mockRejectedValue(new Error("db down")),
+      });
+      const proc = makeProcessor(notificationLog);
+
+      await expect(proc.process(makePayload())).rejects.toThrow("db down");
+      expect(mockSend).not.toHaveBeenCalled();
+    });
+
+    it("records the processorIndex on a successful send, so a later redelivery can dedupe it (#4433)", async () => {
+      const notificationLog = makeNotificationLog();
+      const proc = new EmailProcessor(
+        makeConfig(),
+        makeMailer(),
+        makeTemplateService(),
+        makeBodyBuilder(),
+        makeFilesService(),
+        makeFormConfigService(),
+        notificationLog,
+      );
+
+      await proc.process(makePayload());
+
+      expect(mockSend).toHaveBeenCalledTimes(1);
+      expect(notificationLog.record).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: "sent", processorIndex: 0 }),
+      );
     });
 
     it("sends to a literal email when recipientField is an address, not a field path", async () => {
