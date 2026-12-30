@@ -56,7 +56,7 @@ export interface Mission6SurveyRow {
 
 export interface Mission6Report {
   generatedAt: string;
-  /** formId → the form's title, for every form that appears below. */
+  /** formId → the form's title, for every form that appears below. Tools aren't listed. */
   services: Record<string, string>;
   applications: Mission6ApplicationsRow[];
   payments: Mission6PaymentsRow[];
@@ -139,6 +139,8 @@ const IDENTITY_SQL = `(
   ) ids
 )`;
 
+const MARKED_TEST_SQL = `coalesce(fs.meta ->> 'test' = 'true', false)`;
+
 // Applications: submissions that reached the MDA (submitted, processing or
 // complete). Drafts, unpaid and errored submissions are not applications.
 // Dated by created_at (when the applicant pressed submit), not submitted_at:
@@ -146,10 +148,13 @@ const IDENTITY_SQL = `(
 // comparable. For a paid form, a citizen who submits on 31 Oct and pays on
 // 2 Nov is an October application with a November payment.
 // created_at is UTC; Barbados is UTC-4 all year.
+// The survey asks for no name or email, so its tests carry a mark instead (ADR
+// 0148).
 const APPLICATIONS_SQL = `
   select fs.form_id as "formId",
          to_char(fs.created_at - interval '4 hours', 'YYYY-MM') as month,
-         ${IDENTITY_SQL} as identity
+         ${IDENTITY_SQL} as identity,
+         ${MARKED_TEST_SQL} as "isTest"
   from form_submissions fs
   where fs.status in ('submitted', 'processing', 'complete')`;
 
@@ -189,7 +194,7 @@ const SURVEY_SQL = `
          coalesce(fs.values #>> '{clarity-rating,clarity-rating}', fs.values ->> 'clarity-rating') as clarity,
          coalesce(fs.values #>> '{technical-problems,technical-problems}', fs.values ->> 'technical-problems') as "technicalProblem",
          fs.status <> 'draft' as completed,
-         coalesce(fs.meta ->> 'test' = 'true', false) as "isTest"
+         ${MARKED_TEST_SQL} as "isTest"
   from form_submissions fs
   where fs.form_id = $1
     and jsonb_typeof(fs.values) = 'object'
@@ -212,9 +217,10 @@ interface ApplicationRow {
   formId: string;
   month: string;
   identity: IdentityAnswers;
+  isTest: boolean;
 }
 
-interface PaymentRow extends ApplicationRow {
+interface PaymentRow extends Omit<ApplicationRow, "isTest"> {
   amount: string;
 }
 
@@ -262,7 +268,8 @@ export class Mission6Service {
         applications: 0,
         leftOutAsTests: 0,
       };
-      if (isTestApplicant(r.identity, namedInboxes)) row.leftOutAsTests++;
+      if (r.isTest || isTestApplicant(r.identity, namedInboxes))
+        row.leftOutAsTests++;
       else row.applications++;
       applications.set(key, row);
     }
