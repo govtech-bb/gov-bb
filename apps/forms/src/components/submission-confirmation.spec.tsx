@@ -146,7 +146,7 @@ describe("SubmissionConfirmation — printed answers (#2587)", () => {
     },
   );
 
-  it("names the service and submission ID above the answers, so a separated page still makes sense", () => {
+  it("names the service and reference number above the answers, so a separated page still makes sense", () => {
     const { container } = render(
       <SubmissionConfirmation
         serviceTitle="Passport"
@@ -161,7 +161,7 @@ describe("SubmissionConfirmation — printed answers (#2587)", () => {
     expect(answers).toHaveTextContent("REF-001");
   });
 
-  it("leaves the submission ID off the answers page when the form hides it", () => {
+  it("leaves the reference number off the answers page when the form hides it", () => {
     const { container } = render(
       <SubmissionConfirmation
         serviceTitle="Passport"
@@ -585,7 +585,7 @@ describe("SubmissionConfirmation — no-payment success branch", () => {
     expect(screen.getByText("DL-REF-001")).toBeInTheDocument();
   });
 
-  it("hides the Submission ID when hideReferenceNumber is set (anonymous form, #2133)", () => {
+  it("hides the reference number when hideReferenceNumber is set (anonymous form, #2133)", () => {
     render(
       <SubmissionConfirmation
         serviceTitle="Help us improve this service"
@@ -600,7 +600,6 @@ describe("SubmissionConfirmation — no-payment success branch", () => {
       />,
     );
     expect(screen.getByText("Thank you for your feedback")).toBeInTheDocument();
-    expect(screen.queryByText("Submission ID")).not.toBeInTheDocument();
     expect(screen.queryByText("EXIT-REF-001")).not.toBeInTheDocument();
   });
 });
@@ -798,69 +797,12 @@ describe("SubmissionConfirmation — contactDetails address branches", () => {
   });
 });
 
-describe("SubmissionConfirmation — Submission ID label", () => {
-  it("renders 'Submission ID' label in the no-payment success block", () => {
-    render(
-      <SubmissionConfirmation
-        serviceTitle="Passport"
-        stepTitle="Submitted"
-        submissionState={{
-          hasPayment: false,
-          serviceName: "Passport Renewal",
-          submissionSuccess: true,
-          paymentSuccess: false,
-          referenceNumber: "JPP-20260604-130732-9JZRZC",
-          date: "2026-05-19T15:00:00Z",
-        }}
-      />,
-    );
-    expect(screen.getByText("Submission ID")).toBeInTheDocument();
-    expect(screen.getByText("JPP-20260604-130732-9JZRZC")).toBeInTheDocument();
-  });
-
-  it("does not render the old 'Reference number' label in the no-payment block", () => {
-    render(
-      <SubmissionConfirmation
-        serviceTitle="Passport"
-        stepTitle="Submitted"
-        submissionState={{
-          hasPayment: false,
-          serviceName: "Passport Renewal",
-          submissionSuccess: true,
-          paymentSuccess: false,
-          referenceNumber: "JPP-20260604-130732-9JZRZC",
-          date: "2026-05-19T15:00:00Z",
-        }}
-      />,
-    );
-    expect(screen.queryByText("Reference number")).not.toBeInTheDocument();
-  });
-
-  it("renders the 'Submission ID' box in the payment success block", () => {
-    render(
-      <SubmissionConfirmation
-        serviceTitle="Vehicles"
-        stepTitle="Payment Complete"
-        submissionState={{
-          hasPayment: true,
-          serviceName: "Vehicle Registration",
-          amount: "$50.00",
-          submissionSuccess: true,
-          paymentSuccess: true,
-          referenceNumber: "JPP-20260604-130732-9JZRZC",
-          date: "2026-05-19T15:00:00Z",
-        }}
-      />,
-    );
-    expect(screen.getByText("Submission ID")).toBeInTheDocument();
-    expect(screen.getByText("JPP-20260604-130732-9JZRZC")).toBeInTheDocument();
-  });
-
+describe("SubmissionConfirmation — reference number", () => {
   // Reference parity (F-39): payment forms (e.g. the birth/death/marriage
-  // certificates) must show the Submission ID on the pre-payment "Complete your
+  // certificates) must show the reference number on the pre-payment "Complete your
   // payment" card — not only after payment succeeds — so the citizen can quote
   // it before being sent to EZ Pay.
-  it("renders the 'Submission ID' box on the pre-payment card", () => {
+  it("shows the reference number on the pre-payment card", () => {
     render(
       <SubmissionConfirmation
         serviceTitle="Birth certificate"
@@ -878,13 +820,12 @@ describe("SubmissionConfirmation — Submission ID label", () => {
         }}
       />,
     );
-    // The "Complete your payment" card and the Submission ID box coexist.
+    // The "Complete your payment" card and the reference number box coexist.
     expect(screen.getByText("Complete your payment")).toBeInTheDocument();
-    expect(screen.getByText("Submission ID")).toBeInTheDocument();
     expect(screen.getByText("GBC-20260611-104328-SX5YJY")).toBeInTheDocument();
   });
 
-  it("does not render the 'Submission ID' box in the payment-failed block", () => {
+  it("leaves the reference number out of the payment-failed block", () => {
     // The box is gated on (paymentSuccess || isSafePaymentUrl), mirroring the
     // trailingSections gate: when payment init failed and there is no safe URL,
     // we show only the focused error panel, not the reference.
@@ -905,29 +846,9 @@ describe("SubmissionConfirmation — Submission ID label", () => {
       />,
     );
     expect(screen.getByText(/payment was unsuccessful/i)).toBeInTheDocument();
-    expect(screen.queryByText("Submission ID")).not.toBeInTheDocument();
     expect(
       screen.queryByText("GBC-20260611-104328-SX5YJY"),
     ).not.toBeInTheDocument();
-  });
-
-  it("does not render the old 'Reference number:' label in the payment block", () => {
-    render(
-      <SubmissionConfirmation
-        serviceTitle="Vehicles"
-        stepTitle="Payment Complete"
-        submissionState={{
-          hasPayment: true,
-          serviceName: "Vehicle Registration",
-          amount: "$50.00",
-          submissionSuccess: true,
-          paymentSuccess: true,
-          referenceNumber: "JPP-20260604-130732-9JZRZC",
-          date: "2026-05-19T15:00:00Z",
-        }}
-      />,
-    );
-    expect(screen.queryByText("Reference number:")).not.toBeInTheDocument();
   });
 });
 

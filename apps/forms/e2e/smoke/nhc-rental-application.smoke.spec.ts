@@ -212,7 +212,7 @@ async function agreeAndSubmit(page: Page, name: string): Promise<void> {
     .check();
   await submitAndConfirm(page, {
     heading: "Application submitted",
-    referenceLabel: "Submission ID",
+    referenceLabel: "Reference number",
   });
   await expect(
     page.getByText(`Your application for an NHC ${name} has been submitted.`),

@@ -51,7 +51,7 @@ describe("formStepSchema", () => {
       formStepSchema.parse({ ...validStep, hideReferenceNumber: true })
         .hideReferenceNumber,
     ).toBe(true);
-    // omitted → undefined (the Submission ID shows as before)
+    // omitted → undefined (the reference number shows as before)
     expect(formStepSchema.parse(validStep).hideReferenceNumber).toBeUndefined();
   });
 

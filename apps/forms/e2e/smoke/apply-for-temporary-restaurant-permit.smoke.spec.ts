@@ -471,7 +471,7 @@ test.describe("Temporary Restaurant Permit — Live Smoke", () => {
     // ─── Submit + Submission Confirmation ────────────────────────────────────
     await submitAndConfirm(page, {
       heading: "Application submitted",
-      referenceLabel: "Submission ID",
+      referenceLabel: "Reference number",
     });
 
     // Hold the browser open on the confirmation screen for manual inspection
