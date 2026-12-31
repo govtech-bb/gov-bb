@@ -111,81 +111,61 @@ jobs:
             echo "   For a deliberate rollback/hotfix from another ref, set allow_non_staging=true."
             exit 1
           fi
-      # Journey 5 (#3012) pays for a certificate on staging after each staging
-      # deploy. Once E2E_PAYMENTS_ENABLED=true, prod only ships a commit whose
-      # staging run passed it. Off (or a deliberate allow_non_staging
-      # rollback/hotfix) → no check, exactly as before.
-      - name: Guard — staging passed Journey 5 for this commit
-        if: vars.E2E_PAYMENTS_ENABLED == 'true' && inputs.allow_non_staging != true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          runs=$(gh api "repos/$REPO/actions/workflows/deploy-staging.yml/runs?head_sha=$SHA&per_page=20" \
-            --jq '.workflow_runs[].id')
-          for run in $runs; do
-            conclusions=$(gh api "repos/$REPO/actions/runs/$run/jobs?per_page=100" \
-              --jq '.jobs[] | select(.name | startswith("Journey 5")) | .conclusion')
-            if grep -qx success <<<"$conclusions"; then
-              echo "✅ Journey 5 passed on staging for $SHA (run $run)"
-              exit 0
-            fi
-          done
-          echo "::error title=Journey 5 not passed::No Deploy Staging run for $SHA has a passing Journey 5 (EZ Pay) job (failed, skipped or still running). Fix or re-run it on staging before deploying to prod."
-          exit 1
-
-      # Journey 4 (#3011/#3861): a submission reaches case-management (CaMS) and
-      # back on staging after each staging deploy. The staging job is now a real
-      # gate (#4008 — no longer continue-on-error), so prod only ships a commit
-      # whose staging run passed it. allow_non_staging skips this for a
-      # deliberate rollback/hotfix, exactly like the Journey 5 guard above.
-      - name: Guard — staging passed Journey 4 for this commit
+      # Prod ships only a commit that one staging run proved end to end. The
+      # required gates — Journey 4 (#3011/#3861, forms → CaMS), the forms smoke
+      # (#3008) and, once EZ Pay E2E is on, Journey 5 (#3012) — must all have
+      # passed IN THE SAME staging run.
+      #
+      # Three independent guards used to check these separately, each passing if
+      # ANY of the last ~20 runs had its own gate green (#4356). That let a commit
+      # reach prod when run A passed Journey 4 while failing the smoke and run B
+      # passed the smoke while failing Journey 4 — both guards green, though
+      # neither run was fully green. One loop that requires every gate in the same
+      # run closes that gap. allow_non_staging skips the whole check for a
+      # deliberate rollback/hotfix, exactly as before.
+      - name: Guard — one staging run passed every required gate for this commit
         if: inputs.allow_non_staging != true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
+          # Journey 5 pays for a real certificate on staging; it only gates prod
+          # once EZ Pay E2E is enabled. Off → not required, exactly as before.
+          REQUIRE_J5: ${{ vars.E2E_PAYMENTS_ENABLED == 'true' }}
         run: |
           set -euo pipefail
           runs=$(gh api "repos/$REPO/actions/workflows/deploy-staging.yml/runs?head_sha=$SHA&per_page=20" \
             --jq '.workflow_runs[].id')
-          for run in $runs; do
-            conclusions=$(gh api "repos/$REPO/actions/runs/$run/jobs?per_page=100" \
-              --jq '.jobs[] | select(.name | startswith("Journey 4")) | .conclusion')
-            if grep -qx success <<<"$conclusions"; then
-              echo "✅ Journey 4 passed on staging for $SHA (run $run)"
-              exit 0
-            fi
-          done
-          echo "::error title=Journey 4 not passed::No Deploy Staging run for $SHA has a passing Journey 4 (forms → CaMS) job (failed, skipped or still running). Fix or re-run it on staging before deploying to prod."
-          exit 1
 
-      # Journey 1 (#3008): the landing → forms smoke runs on every staging
-      # deploy, so prod only ships a commit whose staging run passed every leg.
-      # A run with no smoke legs (a staging deploy from before the job existed)
-      # doesn't count. allow_non_staging skips this for a deliberate rollback.
-      - name: Guard — staging passed the forms smoke for this commit
-        if: inputs.allow_non_staging != true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          runs=$(gh api "repos/$REPO/actions/workflows/deploy-staging.yml/runs?head_sha=$SHA&per_page=20" \
-            --jq '.workflow_runs[].id')
+          gates="Journey 4 (forms → CaMS) and the forms smoke"
+          if [ "$REQUIRE_J5" = "true" ]; then
+            gates="Journey 5 (EZ Pay), $gates"
+          fi
+
           for run in $runs; do
-            # One line per matrix leg; every leg must have succeeded.
-            legs=$(gh api "repos/$REPO/actions/runs/$run/jobs?per_page=100" \
-              --jq '[.jobs[] | select(.name | startswith("Smoke test forms")) | .conclusion]')
-            if [ "$(jq 'length > 0 and all(. == "success")' <<<"$legs")" = "true" ]; then
-              echo "✅ Forms smoke passed on staging for $SHA (run $run, $(jq length <<<"$legs") legs)"
-              exit 0
+            # Fetch this run's jobs once, then require every gate within it.
+            jobs=$(gh api "repos/$REPO/actions/runs/$run/jobs?per_page=100")
+
+            # Journey 4 — a passing Journey 4 job.
+            j4=$(jq -r '.jobs[] | select(.name | startswith("Journey 4")) | .conclusion' <<<"$jobs")
+            grep -qx success <<<"$j4" || continue
+
+            # Forms smoke — every matrix leg must have succeeded, and there must
+            # be at least one (a run from before the job existed doesn't count).
+            legs=$(jq '[.jobs[] | select(.name | startswith("Smoke test forms")) | .conclusion]' <<<"$jobs")
+            [ "$(jq 'length > 0 and all(. == "success")' <<<"$legs")" = "true" ] || continue
+
+            # Journey 5 — only required when EZ Pay E2E is enabled.
+            if [ "$REQUIRE_J5" = "true" ]; then
+              j5=$(jq -r '.jobs[] | select(.name | startswith("Journey 5")) | .conclusion' <<<"$jobs")
+              grep -qx success <<<"$j5" || continue
             fi
+
+            echo "✅ Staging run $run passed every required gate ($gates) for $SHA"
+            exit 0
           done
-          echo "::error title=Forms smoke not passed::No Deploy Staging run for $SHA passed every forms smoke leg (failed, skipped, missing or still running). Fix or re-run it on staging before deploying to prod."
+
+          echo "::error title=No fully-green staging run::No Deploy Staging run for $SHA passed every required gate ($gates) in a single run (a gate failed, was skipped or is still running, or different runs each passed a different gate). Fix or re-run staging before deploying to prod."
           exit 1
 
       # Read BEFORE the fast-forward below moves the ref — this is the SHA
