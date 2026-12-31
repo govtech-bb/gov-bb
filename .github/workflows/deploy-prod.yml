@@ -754,6 +754,48 @@ jobs:
           EXPECT_CODES: "200,302,307"
         run: bash .github/scripts/smoke-test-url.sh
 
+  # Reports, never gates (#3987): scripts/check-cams-programmes.ts reads api
+  # v1's CaMS programme audit (#3986) from GET /monitoring/webhook-destinations
+  # and writes it to the job summary as warnings. Sandbox and staging fail on
+  # the same problems; production only shows them. Only the summary needs this
+  # job, and REPORT_ONLY plus continue-on-error keep it from failing the run.
+  #
+  # Reads the MONITORING_API_TOKEN_PROD secret, equal to production api v1's
+  # MONITORING_API_TOKEN. Without it the summary carries a warning.
+  check-cams-programmes:
+    name: Check CaMS programme codes (report only)
+    needs: [setup, deploy-api]
+    if: ${{ !cancelled() && needs.setup.result == 'success' && (needs.deploy-api.result == 'success' || needs.deploy-api.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      # As in sandbox and staging: report only an audit that read the recipes
+      # after this job started, not an older result.
+      - name: Note the start time
+        id: start
+        run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+      - name: Read api v1's CaMS programme audit
+        env:
+          API_V1_URL: https://api.ssb.alpha.gov.bb
+          ENV_LABEL: production
+          AUDIT_AFTER: ${{ steps.start.outputs.at }}
+          MONITORING_API_TOKEN: ${{ secrets.MONITORING_API_TOKEN_PROD }}
+          REPORT_ONLY: "true"
+        run: pnpm tsx scripts/check-cams-programmes.ts
+
   summary:
     name: Deployment summary
     needs:
@@ -765,11 +807,14 @@ jobs:
         amplify-landing,
         amplify-feature-flagging,
         amplify-analytics,
+        check-cams-programmes,
       ]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Summary
+        env:
+          CAMS_PROGRAMMES_RESULT: ${{ needs.check-cams-programmes.result }}
         run: |
           row() {
             local label="$1" result="$2"
@@ -800,6 +845,8 @@ jobs:
             # 2026-07-29 deploy reported success without ever showing that
             # analytics had been skipped. Unreported targets hide drift.
             row "Amplify analytics"   "${{ needs.amplify-analytics.result }}"
+            # Report only (#3987): its own summary section lists any problem.
+            row "CaMS programme codes (report only)" "$CAMS_PROGRAMMES_RESULT"
             echo ""
             echo "**URLs (ALB / amplifyapp.com until DNS lands):**"
             echo "- API: ${{ env.API_SMOKE_URL }}"
