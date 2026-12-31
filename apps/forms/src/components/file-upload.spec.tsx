@@ -1273,14 +1273,23 @@ describe("FileUpload", () => {
       mockSendFile.mockImplementation(() => new Promise(() => {}));
       const fileInput = renderHarness();
       await user.upload(fileInput, pdf());
+      // A screen reader reads the label as focus arrives, so a message added
+      // after that is not heard.
+      let labelAtFocus: string | null | undefined;
+      fileInput.addEventListener(
+        "focus",
+        () => (labelAtFocus = fileInput.labels?.[0].textContent),
+        { once: true },
+      );
       await user.click(
         await screen.findByRole("button", { name: "Cancel doc.pdf" }),
       );
-      expect(fileInput).toHaveAccessibleName(
+      expect(labelAtFocus).toMatch(
         /^Upload of doc\.pdf cancelled\. Upload document/,
       );
 
-      await user.upload(fileInput, pdf());
+      // Not user.upload: it moves focus away first, which clears the message.
+      fireEvent.change(fileInput, { target: { files: [pdf()] } });
 
       expect(liveRegion()).toHaveTextContent(/^Uploading doc\.pdf$/);
       expect(fileInput).toHaveAccessibleName(/^Upload document/);
