@@ -412,8 +412,8 @@
   align-self: stretch;
   height: 20rem;
   margin-top: var(--govbb-space-xs);
-  /* Leaflet stacks its panes and controls at z-index 400-1000; keep them inside
-     the map so the address suggestions (z-index 10) float over it. */
+  /* Keep the map's own stacking inside it, so the address suggestions
+     (z-index 10) float over it. */
   isolation: isolate;
 }
 
@@ -421,12 +421,12 @@
   margin: var(--govbb-space-xs) 0 0;
 }
 
-/* The shape sits on an inner span: Leaflet positions the marker element itself
-   with an inline transform. */
-.address-pin span {
+/* The pin's shape. Google positions the marker element round it, so the
+   bottom of the box is the point on the map. */
+.address-pin {
   display: block;
-  width: 100%;
-  height: 100%;
+  width: 24px;
+  height: 24px;
   border: 3px solid var(--govbb-color-surface);
   border-radius: 50% 50% 50% 0;
   background: var(--govbb-color-interactive);
@@ -434,7 +434,7 @@
   transform: rotate(-45deg);
 }
 
-.address-pin:focus-visible {
+.address-pin-map gmp-advanced-marker:focus-visible {
   outline: 3px solid var(--govbb-color-focus);
   outline-offset: 2px;
 }

@@ -7,7 +7,7 @@
     "noEmit": true,
     "incremental": true,
     "isolatedModules": true,
-    "types": ["react", "react-dom", "node", "vite/client"],
+    "types": ["react", "react-dom", "node", "vite/client", "google.maps"],
     "lib": ["ES2022", "DOM", "DOM.Iterable"]
   },
   "references": [

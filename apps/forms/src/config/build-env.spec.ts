@@ -4,6 +4,8 @@ const allSet = {
   VITE_API_URL: "https://api.example",
   VITE_LANDING_URL: "https://landing.example",
   VITE_CHAT_URL: "https://chat.example",
+  VITE_GOOGLE_MAPS_API_KEY: "browser-key",
+  VITE_GOOGLE_MAPS_MAP_ID: "map-id",
 };
 
 describe("assertDeployedEnv", () => {
@@ -36,7 +38,7 @@ describe("assertDeployedEnv", () => {
 
     it("names every missing variable", () => {
       expect(() => assertDeployedEnv("build", {})).toThrow(
-        "VITE_API_URL, VITE_LANDING_URL, VITE_CHAT_URL",
+        "VITE_API_URL, VITE_LANDING_URL, VITE_CHAT_URL, VITE_GOOGLE_MAPS_API_KEY, VITE_GOOGLE_MAPS_MAP_ID",
       );
     });
 
