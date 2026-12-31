@@ -266,7 +266,7 @@ test("routes a Frederick Miller event to St. Philip and mints an MOH-EHO referen
   // which accepts the two-segment `MDA-PROG` prefix (#2331) as of this branch.
   const response = await submitAndConfirm(page, {
     heading: "Request submitted",
-    referenceLabel: "Submission ID",
+    referenceLabel: "Reference number",
   });
 
   const body = await response.json();

@@ -12,22 +12,18 @@ export {
   mapContractToLocale,
 } from "./field-mapper";
 export {
-  setupRepeatSteps,
+  buildRepeatPages,
+  restoreRepeatCounts,
+  nextRepeatCount,
   generateRepeatableAddAnotherField,
-  generateRepeatStepFields,
   repeatStepConcactenator,
   getRepeatStepId,
   getRepeatStepCount,
   getInstanceMarker,
-  removeRepeatableStep,
-  addRepeatableStep,
-  restoreRepeatableStepsFromStorage,
 } from "./helpers/repeatable-helper";
 export {
-  getVisibleSteps,
-  getVisibleFields,
-  getVisibleValues,
-  isFieldVisible,
+  evaluateFormView,
+  type EvaluatedFormView,
 } from "./helpers/behavior-helper";
 export {
   contractQueryOptions,

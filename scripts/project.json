@@ -8,7 +8,9 @@
       "inputs": [
         "default",
         "{workspaceRoot}/.oxlintrc.json",
-        "{workspaceRoot}/services/*.json"
+        "{workspaceRoot}/services/*.json",
+        "{workspaceRoot}/.github/scripts/import-pages.sh",
+        "{workspaceRoot}/.github/scripts/api-v2-needs-deploy.sh"
       ],
       "options": {
         "command": "vitest run",

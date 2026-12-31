@@ -41,6 +41,42 @@ describe("assembleStepKeyedValues", () => {
     });
   });
 
+  it("sends just the requested date parts without accepting an incomplete full date", () => {
+    const saved = { day: "03", month: "09", year: "2024" };
+    expect(
+      assembleStepKeyedValues([
+        {
+          stepId: "s",
+          fieldId: "start",
+          value: saved,
+          dateParts: ["month", "year"],
+        },
+        {
+          stepId: "s",
+          fieldId: "end",
+          value: { year: "2025" },
+          dateParts: ["year"],
+        },
+        {
+          stepId: "s",
+          fieldId: "cleared",
+          value: { year: "" },
+          dateParts: ["year"],
+        },
+        {
+          stepId: "s",
+          fieldId: "partial",
+          value: { year: "2025" },
+          dateParts: ["month", "year"],
+        },
+        { stepId: "s", fieldId: "full", value: { month: "09", year: "2024" } },
+      ]),
+    ).toEqual({
+      s: { start: { month: "09", year: "2024" }, end: { year: "2025" } },
+    });
+    expect(saved.day).toBe("03");
+  });
+
   it("drops empty values but keeps an explicit `false`", () => {
     const entries: StepFieldEntry[] = [
       { stepId: "s", fieldId: "filled", value: "yes" },

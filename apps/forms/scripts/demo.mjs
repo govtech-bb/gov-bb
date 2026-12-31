@@ -141,7 +141,7 @@ function launch(res, scenario) {
   res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><title>Opening the demo</title>
     <p>Opening the demo…</p><script>
     for (const id of ["showcase", "showcase-no-reference"]) {
-      for (const prefix of ["formData_", "completedSteps_", "submissionState_", "formStart_"]) sessionStorage.removeItem(prefix + id);
+      for (const prefix of ["formData_", "repeatCounts_", "completedSteps_", "submissionState_", "formStart_"]) sessionStorage.removeItem(prefix + id);
     }
     if (${!reset}) {
       sessionStorage.setItem("formData_${formId}", ${JSON.stringify(JSON.stringify(answers))});
@@ -249,6 +249,9 @@ async function handle(req, res, next) {
     }
     return json(res, { status: "success", data });
   }
+  // Like an API with no GEOCODE_TOKEN_SECRET: no token, and lookups need none.
+  if (req.method === "POST" && path === `${api}/geocode/token`)
+    return json(res, { token: null }, 201);
   if (req.method === "GET" && path === `${api}/geocode`) {
     const q = (url.searchParams.get("q") || "").toLowerCase();
     if (q.includes("offline"))

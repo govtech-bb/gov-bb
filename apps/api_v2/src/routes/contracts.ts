@@ -561,13 +561,18 @@ export const SCHEMAS = {
       "The page `expected_version` is required. 404 when nothing is " +
       "waiting for review; 409 `not_submitted` for a draft, or `version_conflict` " +
       "when the page is no longer the version reviewed. " +
-      "Returns the page as it now stands.",
+      "Returns the page as it now stands. A `removal` deletes the page and " +
+      "returns 204, or is refused with a 422 while the page has sub-pages. A " +
+      "`visibility` request changes only that, and one that makes the page " +
+      "public is refused (403) to an approver who changed its content since " +
+      "it was last public.",
     tags: ["pages"],
     params: idParams,
     body: VersionCommandBody,
     security: editorSecurity,
     response: {
       200: EditorPage,
+      204: z.undefined(),
       400: error,
       404: error,
       409: z.union([conflict, revisionState]),

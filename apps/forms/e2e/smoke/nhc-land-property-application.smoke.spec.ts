@@ -382,7 +382,7 @@ async function confirmAndSubmit(page: Page): Promise<void> {
 
   await submitAndConfirm(page, {
     heading: "Application submitted",
-    referenceLabel: "Submission ID",
+    referenceLabel: "Reference number",
   });
 
   // The "What happens next" copy now renders from the step's `markdownContent`

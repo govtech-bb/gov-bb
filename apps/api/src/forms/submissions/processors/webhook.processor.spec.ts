@@ -344,6 +344,24 @@ describe("WebhookProcessor — mapped mode (per-MDA destination)", () => {
     });
   });
 
+  // Knowing the reference is the access, so it must not reach the logs (#3594).
+  it("logs the hand-off by submission ID, never by reference", async () => {
+    const log = vi.spyOn(Logger.prototype, "log").mockImplementation(() => {});
+    const processor = new WebhookProcessor(
+      http,
+      makeDestinations(DEST),
+      formDefinitions,
+      submissions,
+    );
+
+    await processor.process(makeMappedPayload());
+
+    const lines = log.mock.calls.map(([line]) => String(line)).join("\n");
+    log.mockRestore();
+    expect(lines).toContain("submission=sub-200");
+    expect(lines).not.toContain("PRM-20260604-130732-000200");
+  });
+
   // A tracker record only appears once CaMS has the case, so the status lookup
   // needs to know the hand-off itself succeeded (#3714).
   it("records that CaMS accepted the hand-off, once the POST succeeds", async () => {

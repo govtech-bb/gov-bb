@@ -5,7 +5,7 @@ import {
 } from "@tanstack/react-router";
 import remarkGfm from "remark-gfm";
 import { interpolateConfirmationMarkdown } from "@govtech-bb/form-conditions";
-import { summaryValueToText } from "@govtech-bb/submission-summary";
+import AnswerRows from "./answer-rows";
 import { markdownUrlTransform } from "./markdown-url-transform";
 import { LANDING_URL } from "../config/landing";
 import { isSafePaymentUrl } from "../lib/security/safe-payment-url";
@@ -144,7 +144,7 @@ export default function SubmissionConfirmation({
         </div>
       )}
 
-      {/* Print the confirmation (submission ID, next steps, contact) for
+      {/* Print the confirmation (reference number, next steps, contact) for
           citizens who need a paper copy. Sits after the recipe's markdown and
           before the contact details. The button itself is hidden in the
           printed output via the `form-page__print` @media print rule in
@@ -218,20 +218,14 @@ export default function SubmissionConfirmation({
             Give feedback on this service
           </LinkButton>
           <Text>
-            This will take about 30 seconds. Your responses are anonymous.
+            This will take about 30 seconds. We will not ask for your name or
+            contact details.
           </Text>
         </section>
       )}
 
-      {/* The applicant's answers, for the printed copy only (#2587). Built at
-          submit time from the same shared builder the MDA email uses, so the
-          paper copy reads exactly like the email the MDA received — the same
-          question text, the same order, the same dates, and nothing the
-          applicant was never asked. Hidden on screen: the confirmation page
-          itself is a receipt, not a review screen. Rendered last and started
-          on a new printed page (govtech.css), so page 1 is the whole
-          confirmation; the service and submission ID are repeated so the
-          answers still make sense if the pages are separated (#3041). */}
+      {/* Print the reviewed answers on a new page after the confirmation.
+          Repeat the service and reference in case the pages are separated (#3041). */}
       {sections && sections.length > 0 && (
         <div className="form-page__printed-answers hidden print:block">
           <Heading as="h2">Your answers</Heading>
@@ -239,7 +233,7 @@ export default function SubmissionConfirmation({
             rows={[
               { key: "Service", value: serviceTitle },
               ...(referenceNumber && !hideReferenceNumber
-                ? [{ key: "Submission ID", value: referenceNumber }]
+                ? [{ key: "Reference number", value: referenceNumber }]
                 : []),
             ]}
           />
@@ -249,12 +243,7 @@ export default function SubmissionConfirmation({
               className="form-page__printed-answers-section"
             >
               <Heading as="h3">{section.title}</Heading>
-              <SummaryList
-                rows={section.fields.map((field) => ({
-                  key: field.label,
-                  value: summaryValueToText(field.value),
-                }))}
-              />
+              <AnswerRows section={section} />
             </div>
           ))}
         </div>
@@ -286,7 +275,7 @@ export default function SubmissionConfirmation({
             <div className="govbb-grid-column-two-thirds-from-desktop form-page__confirmation">
               <SummaryList
                 className="form-page__reference"
-                rows={[{ key: "Submission ID", value: referenceNumber }]}
+                rows={[{ key: "Reference number", value: referenceNumber }]}
               />
             </div>
           </div>
@@ -367,7 +356,7 @@ export default function SubmissionConfirmation({
             {referenceNumber && !hideReferenceNumber && (
               <SummaryList
                 className="form-page__reference"
-                rows={[{ key: "Submission ID", value: referenceNumber }]}
+                rows={[{ key: "Reference number", value: referenceNumber }]}
               />
             )}
             {trailingSections}
@@ -392,7 +381,7 @@ export default function SubmissionConfirmation({
           (paymentSuccess || isSafePaymentUrl(paymentUrl)) && (
             <SummaryList
               className="form-page__reference"
-              rows={[{ key: "Submission ID", value: referenceNumber }]}
+              rows={[{ key: "Reference number", value: referenceNumber }]}
             />
           )}
 
@@ -406,7 +395,7 @@ export default function SubmissionConfirmation({
         ) : isSafePaymentUrl(paymentUrl) ? (
           <Payment
             title="Complete your payment"
-            description="Please review and complete your payment to finalize your submission"
+            description="Please review and complete your payment to finalise your submission"
             rows={paymentRows}
             note="You will be redirected to EZ Pay to securely complete your payment."
           >

@@ -4,9 +4,7 @@ import type {
   FieldValidationErrors,
   FieldValidationProperties,
   FormRendererProps,
-  FormValues,
 } from "@forms/types";
-import type { InsetFieldEntry } from "./field-renderer";
 import FieldRenderer from "./field-renderer";
 import React from "react";
 import ReactMarkdown from "react-markdown";
@@ -17,24 +15,19 @@ import { shallow } from "@tanstack/react-store";
 import { isDateValidationError } from "@govtech-bb/form-validation";
 import type { Behaviour } from "@govtech-bb/form-types";
 import { useStepGuard } from "../hooks/use-step-guard";
-import { unmarkStepsCompleted } from "../lib/session-storage";
 import Review from "./review";
 import SubmissionConfirmation from "./submission-confirmation";
 import ApplicantNameDisplay from "./applicant-name-display";
 import {
   getFullFieldId,
-  addRepeatableStep,
-  removeRepeatableStep,
-  stepFieldIdConcactenator,
-  repeatStepConcactenator,
-  getRepeatStepCount,
   getInstanceMarker,
-  getVisibleValues,
+  evaluateFormView,
   buildFieldValidationProperties,
   collectStepErrorCodes,
   stepPassesValidation,
 } from "@forms/lib";
 import { trackEvent } from "../lib/analytics";
+import { EXIT_SURVEY_FORM_ID } from "../lib/start-journey";
 import { formCategory } from "../lib/form-category";
 import {
   confirmationOutcome,
@@ -50,25 +43,17 @@ import {
   ServiceHeading,
   StatusBanner,
 } from "@govtech-bb/react";
-import {
-  resolveConditionalMarkdown,
-  resolveFieldHint,
-  resolveFieldLabel,
-  resolveStepTitle,
-} from "@govtech-bb/form-conditions";
+import { resolveConditionalMarkdown } from "@govtech-bb/form-conditions";
 
-// The feedback form citizens are sent to from a confirmation page, and its
-// first step. A root-relative path (not the absolute sandbox URL) so the link
-// resolves to whichever environment is serving the form — sandbox, prod, or
-// local. The originating form id is appended as `?source=` at render time.
-const EXIT_SURVEY_FORM_ID = "exit-survey";
+// The first step of the feedback form (EXIT_SURVEY_FORM_ID) citizens are sent
+// to from a confirmation page. A root-relative path (not the absolute sandbox
+// URL) so the link resolves to whichever environment is serving the form —
+// sandbox, prod, or local. The originating form id is appended as `?source=`
+// at render time.
+// Keep this name, though the step now asks about satisfaction: the Mission 6
+// feed and links people already have depend on it (#4459). See
+// exit-survey.spec.ts in the API.
 const EXIT_SURVEY_FIRST_STEP = "difficulty-rating";
-
-/** Stable empty map for steps with no `conditionalLabel` fields (#2521), so
- * the label selector returns an unchanging reference for them. */
-const EMPTY_LABELS: Record<string, string> = {};
-/** Stable empty map for steps with no `conditionalHint` fields (#3637). */
-const EMPTY_HINTS: Record<string, string | undefined> = {};
 
 // ---------------------------------------------------------------------------
 // Field grouping (show-hide + radio/select conditional reveal)
@@ -77,8 +62,8 @@ const EMPTY_HINTS: Record<string, string | undefined> = {};
 type PlainFieldGroup = { type: "plain"; field: ClientPrimitive };
 type ShowHideFieldGroup = {
   type: "show-hide";
-  toggle: ClientPrimitive;
-  controlled: ClientPrimitive[];
+  field: ClientPrimitive;
+  controlled: PlainFieldGroup[];
 };
 /**
  * A radio, single-value select or checkbox field that has one or more sibling
@@ -143,7 +128,10 @@ function revealedOptionValue(behaviour: Behaviour): string | null {
  * - option-conditional: a radio/select whose options have inset reveal fields.
  * - plain: everything else.
  */
-function buildFieldGroups(fields: ClientPrimitive[]): FieldGroup[] {
+function buildFieldGroups(
+  fields: ClientPrimitive[],
+  insideOption = false,
+): FieldGroup[] {
   const groups: FieldGroup[] = [];
   const controlledIds = new Set<string>();
 
@@ -159,8 +147,14 @@ function buildFieldGroups(fields: ClientPrimitive[]): FieldGroup[] {
             b.targetFieldId === field.fieldId,
         ),
       );
-      controlled.forEach((f) => controlledIds.add(f.id));
-      groups.push({ type: "show-hide", toggle: field, controlled });
+      const children = controlled.map((child): PlainFieldGroup => {
+        controlledIds.add(child.id);
+        return { type: "plain", field: child };
+      });
+      // Only page-level disclosures wrap their fields. Within an option the
+      // toggle and its follow-ups share the option's existing inset.
+      if (insideOption) groups.push({ type: "plain", field }, ...children);
+      else groups.push({ type: "show-hide", field, controlled: children });
     } else if (supportsOptionConditionals(field)) {
       // Collect sibling fields that are revealed by a specific option value
       // on this radio/select/checkbox (see `revealedOptionValue`).
@@ -199,7 +193,7 @@ function buildFieldGroups(fields: ClientPrimitive[]): FieldGroup[] {
           conditionalsByOption: new Map(
             [...conditionalsByOption.entries()].map(([optVal, revealed]) => [
               optVal,
-              buildFieldGroups(revealed),
+              buildFieldGroups(revealed, true),
             ]),
           ),
         });
@@ -214,74 +208,22 @@ function buildFieldGroups(fields: ClientPrimitive[]): FieldGroup[] {
   return groups;
 }
 
-/**
- * Flatten grouped reveals into the entries a radio/select/checkbox renders
- * under one option. An option-conditional group keeps its own reveal map, so
- * the nesting carries as deep as the conditions go. A show-hide group inside a
- * reveal keeps its pre-existing flat rendering — its bordered wrapper is a
- * page-level affordance.
- */
-function insetEntriesFromGroups(
-  groups: FieldGroup[],
-  resolveValidators: (field: ClientPrimitive) => FieldValidationProperties,
-): InsetFieldEntry[] {
-  return groups.flatMap((group) => {
-    if (group.type === "option-conditional") {
-      return [
-        {
-          field: group.field,
-          validationProperties: resolveValidators(group.field),
-          insetFieldsByOption: insetFieldsByOptionFromGroups(
-            group.conditionalsByOption,
-            resolveValidators,
-          ),
-        },
-      ];
-    }
-    if (group.type === "show-hide") {
-      return [group.toggle, ...group.controlled].map((field) => ({
-        field,
-        validationProperties: resolveValidators(field),
-      }));
-    }
-    return [
-      {
-        field: group.field,
-        validationProperties: resolveValidators(group.field),
-      },
-    ];
-  });
-}
-
-/** The option → inset entries map a host field is rendered with. */
-function insetFieldsByOptionFromGroups(
-  conditionalsByOption: Map<string, FieldGroup[]>,
-  resolveValidators: (field: ClientPrimitive) => FieldValidationProperties,
-): Map<string, InsetFieldEntry[]> {
-  return new Map(
-    [...conditionalsByOption.entries()].map(([optVal, groups]) => [
-      optVal,
-      insetEntriesFromGroups(groups, resolveValidators),
-    ]),
-  );
-}
-
 export default function FormRenderer({
   form,
   formMeta,
   stepId,
-  visibleSteps,
-  repeatableStepSettingsRef,
+  view,
+  onRepeatChange,
   submissionState,
   isDraft = false,
   previewToken,
   draftToken,
   returnToReview,
 }: FormRendererProps) {
-  // Judges steps the applicant isn't on, for the return from a Change (#2812).
+  const { visibleSteps } = view;
   const isStepValid = React.useCallback(
-    (step: ClientFormStep) => stepPassesValidation(step, form, formMeta.steps),
-    [form, formMeta],
+    (step: ClientFormStep) => stepPassesValidation(step, view),
+    [view],
   );
 
   const { navigateToStep, completeAndContinue, currentIndex } = useStepGuard({
@@ -374,12 +316,11 @@ export default function FormRenderer({
     <ActiveStep
       form={form}
       formMeta={formMeta}
-      stepId={stepId}
       currentStep={currentStep}
       stepIndex={stepIndex}
       hidePrevious={hidePrevious}
-      visibleSteps={visibleSteps}
-      repeatableStepSettingsRef={repeatableStepSettingsRef}
+      view={view}
+      onRepeatChange={onRepeatChange}
       submissionState={submissionState}
       isDraft={isDraft}
       previewToken={previewToken}
@@ -392,8 +333,8 @@ export default function FormRenderer({
 
 type StepGuard = ReturnType<typeof useStepGuard>;
 
-interface ActiveStepProps extends FormRendererProps {
-  currentStep: FormRendererProps["visibleSteps"][number];
+interface ActiveStepProps extends Omit<FormRendererProps, "stepId"> {
+  currentStep: ClientFormStep;
   stepIndex: number;
   hidePrevious: boolean;
   navigateToStep: StepGuard["navigateToStep"];
@@ -409,12 +350,11 @@ interface ActiveStepProps extends FormRendererProps {
 function ActiveStep({
   form,
   formMeta,
-  stepId,
   currentStep,
   stepIndex,
   hidePrevious,
-  visibleSteps,
-  repeatableStepSettingsRef,
+  view,
+  onRepeatChange,
   submissionState,
   isDraft = false,
   previewToken,
@@ -422,81 +362,16 @@ function ActiveStep({
   navigateToStep,
   completeAndContinue,
 }: ActiveStepProps) {
-  // A field may carry `conditionalLabel` overrides (#2521) that reword it off
-  // an earlier answer, so its label — like the step title below — has to
-  // recompute when the watched value changes. Only fields that actually carry
-  // overrides are resolved; every other step keeps the stable empty map and
-  // re-renders exactly as before.
-  const hasConditionalLabels = React.useMemo(
-    () => currentStep.fields.some((field) => field.conditionalLabel?.length),
-    [currentStep],
-  );
-  const resolvedLabels = useStore(
-    form.store,
-    (state) => {
-      if (!hasConditionalLabels) return EMPTY_LABELS;
-      const values = getVisibleValues(
-        formMeta.steps,
-        state.values as Record<string, unknown>,
-      );
-      const labels: Record<string, string> = {};
-      for (const field of currentStep.fields) {
-        if (field.conditionalLabel?.length) {
-          labels[field.id] = resolveFieldLabel(field, values);
-        }
-      }
-      return labels;
-    },
-    shallow,
-  );
-  // `conditionalHint` (#3637) is the hint counterpart, resolved the same way.
-  // A resolved hint may be `undefined` (no static hint and no match), so the
-  // field's own key — not a truthy value — marks it as resolved.
-  const hasConditionalHints = React.useMemo(
-    () => currentStep.fields.some((field) => field.conditionalHint?.length),
-    [currentStep],
-  );
-  const resolvedHints = useStore(
-    form.store,
-    (state) => {
-      if (!hasConditionalHints) return EMPTY_HINTS;
-      const values = getVisibleValues(
-        formMeta.steps,
-        state.values as Record<string, unknown>,
-      );
-      const hints: Record<string, string | undefined> = {};
-      for (const field of currentStep.fields) {
-        if (field.conditionalHint?.length) {
-          hints[field.id] = resolveFieldHint(field, values);
-        }
-      }
-      return hints;
-    },
-    shallow,
-  );
-  const currentFields = React.useMemo(
-    () =>
-      currentStep.fields.map((field) => {
-        let resolved = field;
-        if (resolvedLabels[field.id])
-          resolved = { ...resolved, label: resolvedLabels[field.id] };
-        if (field.id in resolvedHints)
-          resolved = { ...resolved, hint: resolvedHints[field.id] };
-        return resolved;
-      }),
-    [currentStep, resolvedLabels, resolvedHints],
-  );
+  const { visibleSteps } = view;
+  const currentFields = currentStep.fields;
 
   // #801: distinguish repeat instances beyond the first. undefined for base
   // steps / first instances (renders exactly as before).
   const instanceMarker = getInstanceMarker(currentStep);
 
-  // Validators are built here, not in buildForm, so they read the live step
-  // list: "Add another" replaces formMeta.steps, and a repeat instance
-  // (`step~N_*`, #432) only exists after that. optionalIf is judged against it
-  // (#3999).
-  const liveSteps = React.useRef(formMeta.steps);
-  liveSteps.current = formMeta.steps;
+  // Cached validators must read the latest view, including newly added entries.
+  const liveView = React.useRef(view);
+  liveView.current = view;
   // formMeta is the cache key: a refetched contract may change the rules.
   // Within it, each field's validators are rebuilt when its resolved label
   // changes: a date field's default messages ("Enter <label>") read the label,
@@ -512,10 +387,12 @@ function ActiveStep({
   const resolveValidators = (field: ClientPrimitive) => {
     const cached = validatorsById.get(field.id);
     if (cached?.label === field.label) return cached.validators;
-    const validators = buildFieldValidationProperties(
-      field,
-      () => liveSteps.current,
-    );
+    const validators = buildFieldValidationProperties(field, (values) => {
+      const latest = liveView.current;
+      return latest.values === values
+        ? latest
+        : evaluateFormView(latest.steps, values);
+    });
     validatorsById.set(field.id, { label: field.label, validators });
     return validators;
   };
@@ -532,48 +409,6 @@ function ActiveStep({
     }
   };
 
-  // shallow so this only re-renders (and re-runs the effect below) when a
-  // repeatable-step value actually changes, not on every store update (#1991).
-  const repeatableStepValues = useStore(
-    form.store,
-    (state) =>
-      Object.fromEntries(
-        Object.entries(state.values).filter(([key]) =>
-          key.startsWith(`${stepId}${stepFieldIdConcactenator}`),
-        ),
-      ) as FormValues,
-    shallow,
-  );
-
-  React.useEffect(() => {
-    if (!repeatableStepValues) return;
-    const [baseStepId, stepRepeatId] = [
-      currentStep.stepId.split(repeatStepConcactenator)[0],
-      getRepeatStepCount(currentStep.stepId),
-    ];
-    const repeatableStepSettings =
-      repeatableStepSettingsRef.current[baseStepId];
-    if (repeatableStepSettings === undefined || stepRepeatId === undefined)
-      return;
-
-    repeatableStepSettings.stepData[currentStep.stepId] = repeatableStepValues;
-
-    // If this is the source step (that contains shared fields)
-    if (repeatableStepSettings.sharedData && stepRepeatId === 0) {
-      // Then set those shared fields
-      for (const [stepFieldId, fieldValue] of Object.entries(
-        repeatableStepValues,
-      )) {
-        const fieldId = stepFieldId.split(stepFieldIdConcactenator)[1];
-        if (!fieldId) continue;
-        if (repeatableStepSettings.sharedData[fieldId] !== undefined)
-          repeatableStepSettings.sharedData[fieldId] = fieldValue;
-      }
-    }
-  }, [repeatableStepValues]);
-
-  const repeatableStepSettings = repeatableStepSettingsRef.current;
-
   // The step's form-validation-error event, from Continue and from Submit. It
   // names only the fields that failed validation on screen. A hidden field is
   // not mounted, so it never fails, but collectStepErrorCodes would still
@@ -585,11 +420,7 @@ function ActiveStep({
         formMeta.formId,
         formCategory(formMeta.formId),
         currentStep.stepId,
-        collectStepErrorCodes(
-          failedFields,
-          form.state.values as Record<string, unknown>,
-          formMeta.steps,
-        ),
+        collectStepErrorCodes(failedFields, liveView.current),
       ),
     );
 
@@ -615,60 +446,11 @@ function ActiveStep({
       return;
     }
 
-    // Handle navigation to repeatable step.
-    const repeatableBehaviour = currentStep.behaviours?.filter(
-      (b) => b.type === "repeatable",
-    )[0];
-    const sharedFieldsBehaviour = currentStep.behaviours?.filter(
-      (b) => b.type === "sharedFields",
-    )[0];
-
-    if (repeatableBehaviour) {
-      const anotherFieldId = getFullFieldId(currentStep.stepId, "addAnother");
-
-      const anotherFieldValue = form.getFieldValue(anotherFieldId);
-      // Per-step completion events (<formId>:form-step-<word>) are not fired for
-      // repeatable add/remove transitions — out of v1 analytics scope. The next
-      // form-step-view still fires.
-      if (anotherFieldValue === "yes") {
-        const updatedSteps = addRepeatableStep({
-          currentStep,
-          repeatableBehaviour,
-          sharedFieldsBehaviour,
-          visibleSteps,
-          formMeta,
-          repeatableStepSettings,
-        });
-        completeAndContinue(currentStep.stepId, updatedSteps);
-        return;
-      } else if (anotherFieldValue === "no") {
-        const updatedSteps = removeRepeatableStep({
-          currentStep,
-          visibleSteps,
-          formMeta,
-          repeatableStepSettings: repeatableStepSettings,
-        });
-
-        // removeRepeatableStep prunes the step list but leaves the removed
-        // instances' values in the form store. storeFormData would re-persist
-        // them and restoreRepeatableStepsFromStorage would resurrect the steps
-        // on refresh — sending the user back to a "step" they declined. Purge
-        // the removed instances' field values so they stay gone. (#432)
-        const remainingStepIds = new Set(updatedSteps.map((s) => s.stepId));
-        const removedStepIds: string[] = [];
-        for (const step of visibleSteps) {
-          if (remainingStepIds.has(step.stepId)) continue;
-          removedStepIds.push(step.stepId);
-          for (const field of step.fields) {
-            form.deleteField(field.id);
-          }
-        }
-        // Their completion goes too: instance ids are reused when the
-        // applicant adds another again, and a stale record would let the
-        // return from a Change skip the new, empty instance (#2812).
-        unmarkStepsCompleted(formMeta.formId, removedStepIds);
-
-        completeAndContinue(currentStep.stepId, updatedSteps);
+    if (currentStep.behaviours?.some((b) => b.type === "repeatable")) {
+      const id = currentStep.stepId;
+      const answer = form.getFieldValue(getFullFieldId(id, "addAnother"));
+      if (answer === "yes" || answer === "no") {
+        completeAndContinue(id, onRepeatChange(id, answer));
         return;
       }
     }
@@ -720,6 +502,7 @@ function ActiveStep({
   const errors = useStore(
     form.store,
     (state) => {
+      if (state.isFieldsValid) return {};
       const fieldValidationErrors: FieldValidationErrors = {};
       for (const field of currentStep.fields) {
         const fieldErrors = state.fieldMeta[field.id]?.errors ?? [];
@@ -756,16 +539,30 @@ function ActiveStep({
     [currentFields],
   );
 
-  // Resolve the step's effective title reactively: a step may carry
-  // `conditionalTitle` overrides (#871) that depend on an earlier answer, so the
-  // heading must recompute when the watched value changes. `resolveStepTitle`
-  // returns the static title unchanged for steps without overrides.
-  const resolvedStepTitle = useStore(form.store, (state) =>
-    resolveStepTitle(
-      currentStep,
-      getVisibleValues(formMeta.steps, state.values as Record<string, unknown>),
-    ),
-  );
+  function renderGroup(group: FieldGroup): React.ReactNode {
+    const field = view.displayField(group.field);
+    const renderInset =
+      group.type === "option-conditional"
+        ? (value: string) =>
+            group.conditionalsByOption.get(value)?.map(renderGroup)
+        : undefined;
+    return (
+      <FieldRenderer
+        key={field.id}
+        form={form}
+        field={field}
+        validationProperties={resolveValidators(field)}
+        renderInset={renderInset}
+        formId={formMeta.formId}
+        previewToken={previewToken}
+        draftToken={draftToken}
+      >
+        {group.type === "show-hide" && group.controlled.map(renderGroup)}
+      </FieldRenderer>
+    );
+  }
+
+  const resolvedStepTitle = view.title(currentStep);
 
   // A content-only step carries `markdownContent` and no fields (e.g. an intro
   // page). Its markdown supplies its own headings, so we suppress the default
@@ -888,9 +685,8 @@ function ActiveStep({
           {currentStep.stepId === "check-your-answers" && (
             <Review
               key={"review-step"}
-              formMeta={formMeta}
-              form={form}
-              visibleSteps={visibleSteps}
+              formId={formMeta.formId}
+              view={view}
               previewToken={previewToken}
               draftToken={draftToken}
             />
@@ -898,78 +694,13 @@ function ActiveStep({
 
           {currentStep.stepId === "declaration" && (
             <ApplicantNameDisplay
-              form={form}
-              steps={formMeta.steps}
+              view={view}
               declarantName={currentStep.declarantName}
               declarantLabel={currentStep.declarantLabel}
             />
           )}
 
-          {fieldGroups.map((group) => {
-            if (group.type === "show-hide") {
-              return (
-                <FieldRenderer
-                  key={group.toggle.id}
-                  form={form}
-                  field={group.toggle}
-                  steps={formMeta.steps}
-                  validationProperties={resolveValidators(group.toggle)}
-                  formId={formMeta.formId}
-                  previewToken={previewToken}
-                  draftToken={draftToken}
-                >
-                  {group.controlled.map((field) => (
-                    <FieldRenderer
-                      key={field.id}
-                      form={form}
-                      field={field}
-                      steps={formMeta.steps}
-                      validationProperties={resolveValidators(field)}
-                      formId={formMeta.formId}
-                      previewToken={previewToken}
-                      draftToken={draftToken}
-                    />
-                  ))}
-                </FieldRenderer>
-              );
-            }
-
-            if (group.type === "option-conditional") {
-              // Build a map of option value → inset entries so the
-              // radio/select FieldRenderer can render inset fields per option.
-              // An entry that is itself an option host carries its own map, so
-              // the reveal nests as deep as the conditions do.
-              const insetFieldsByOption = insetFieldsByOptionFromGroups(
-                group.conditionalsByOption,
-                resolveValidators,
-              );
-
-              return (
-                <FieldRenderer
-                  key={group.field.id}
-                  form={form}
-                  field={group.field}
-                  steps={formMeta.steps}
-                  validationProperties={resolveValidators(group.field)}
-                  insetFieldsByOption={insetFieldsByOption}
-                  formId={formMeta.formId}
-                  previewToken={previewToken}
-                />
-              );
-            }
-
-            return (
-              <FieldRenderer
-                key={group.field.id}
-                form={form}
-                field={group.field}
-                steps={formMeta.steps}
-                validationProperties={resolveValidators(group.field)}
-                formId={formMeta.formId}
-                previewToken={previewToken}
-              />
-            );
-          })}
+          {fieldGroups.map(renderGroup)}
 
           {currentStep.stepId !== "submission-confirmation" && (
             <ButtonGroup>

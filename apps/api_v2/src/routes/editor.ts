@@ -464,6 +464,20 @@ export const editorRoutes: FastifyPluginAsyncZod<{
     schema: SCHEMAS.publishRevision,
     handler: async (request, reply) => {
       const expected = request.body.expected_version;
+      // Read first for which decision this is; each one checks the version,
+      // which moves whenever the page's request does.
+      const waiting = await editing.revision(request.params.id);
+      if (!waiting.ok) return pageRefused(request, reply, waiting.error);
+      if (waiting.value?.kind === "removal") {
+        const removed = await editing.publishRemoval(
+          request.params.id,
+          expected,
+          actor(request),
+        );
+        return removed.ok
+          ? reply.status(204).send()
+          : pageRefused(request, reply, removed.error);
+      }
       const published = await editing.publish(
         request.params.id,
         expected,

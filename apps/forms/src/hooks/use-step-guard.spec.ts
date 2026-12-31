@@ -1,7 +1,6 @@
 import { renderHook, act } from "@testing-library/react";
-import type { AnyFormApi } from "@tanstack/react-form";
 import { useStepGuard } from "./use-step-guard";
-import { getVisibleSteps } from "../lib/form-builder/helpers/behavior-helper";
+import { evaluateFormView } from "../lib/form-builder/helpers/behavior-helper";
 import { stepPassesValidation } from "../lib/form-builder/validation-builder";
 import type { ClientFormStep, ClientPrimitive } from "@forms/types";
 
@@ -28,6 +27,13 @@ describe("useStepGuard", () => {
     mockNavigate.mockClear();
   });
 
+  function lastSearch(prev: Record<string, unknown> = {}) {
+    const call = mockNavigate.mock.calls.at(-1)?.[0] as {
+      search: (p: Record<string, unknown>) => Record<string, unknown>;
+    };
+    return call.search(prev);
+  }
+
   describe("currentIndex", () => {
     it("returns correct index when currentStepId is in activeSteps", () => {
       const { result } = renderHook(() =>
@@ -53,27 +59,55 @@ describe("useStepGuard", () => {
   });
 
   describe("guard effect", () => {
-    it("navigates when currentStepId is not in activeSteps (rule 2)", () => {
-      renderHook(() =>
-        useStepGuard({
-          formId: FORM_ID,
-          activeSteps: steps,
-          currentStepId: "not-a-step",
-        }),
+    it("does not repeat a redirect when an edit leaves the same steps visible", () => {
+      const { rerender } = renderHook(
+        (activeSteps) =>
+          useStepGuard({
+            formId: FORM_ID,
+            activeSteps,
+            currentStepId: "step-3",
+          }),
+        { initialProps: [steps[0], steps[2]] },
       );
-      expect(mockNavigate).toHaveBeenCalled();
+      rerender([steps[0], steps[2]]);
+      expect(mockNavigate).toHaveBeenCalledTimes(1);
+      expect(lastSearch().step).toBe("step-1");
+
+      rerender([steps[1], steps[2]]);
+      expect(mockNavigate).toHaveBeenCalledTimes(2);
+      expect(lastSearch().step).toBe("step-2");
     });
 
-    it("navigates when preceding step is incomplete (rule 3)", () => {
-      // step-1 not completed → step-2 is inaccessible
-      renderHook(() =>
-        useStepGuard({
-          formId: FORM_ID,
-          activeSteps: steps,
-          currentStepId: "step-2",
-        }),
+    it.each(["not-a-step", "step-2"])(
+      "redirects an unknown or hidden step (%s) to the first visible gap",
+      (currentStepId) => {
+        markComplete(FORM_ID, "step-1");
+        renderHook(() =>
+          useStepGuard({
+            formId: FORM_ID,
+            activeSteps: [steps[0], steps[2]],
+            currentStepId,
+          }),
+        );
+        expect(lastSearch().step).toBe("step-3");
+      },
+    );
+
+    it("reads completion once to correct a URL", ({ onTestFinished }) => {
+      markComplete(FORM_ID, "step-1");
+      const { rerender } = renderHook(
+        (currentStepId: string) =>
+          useStepGuard({ formId: FORM_ID, activeSteps: steps, currentStepId }),
+        { initialProps: "step-1" },
       );
-      expect(mockNavigate).toHaveBeenCalled();
+      expect(mockNavigate).not.toHaveBeenCalled();
+      const reads = vi.spyOn(Storage.prototype, "getItem");
+      onTestFinished(() => reads.mockRestore());
+      rerender("step-3");
+      expect(lastSearch().step).toBe("step-2");
+      expect(reads).toHaveBeenCalledExactlyOnceWith(
+        `completedSteps_${FORM_ID}`,
+      );
     });
 
     it("does not navigate when all preceding steps are complete (rule 4)", () => {
@@ -147,11 +181,39 @@ describe("useStepGuard", () => {
       );
       mockNavigate.mockClear();
       act(() => result.current.navigateToStep("step-2"));
-      expect(mockNavigate).toHaveBeenCalled();
+      expect(lastSearch().step).toBe("step-2");
     });
 
-    it("redirects to first incomplete step when target is not accessible", () => {
-      // step-1 not complete → step-2 not accessible
+    it.each(["step-3", "not-a-step", ""])(
+      "falls back to the first incomplete step for %s",
+      (target) => {
+        markComplete(FORM_ID, "step-1");
+        const { result } = renderHook(() =>
+          useStepGuard({
+            formId: FORM_ID,
+            activeSteps: steps,
+            currentStepId: "step-1",
+          }),
+        );
+        act(() => result.current.navigateToStep(target));
+        expect(lastSearch().step).toBe("step-2");
+      },
+    );
+
+    it("uses the last visible step for a hidden target when all are done", () => {
+      markComplete(FORM_ID, "step-1", "step-3");
+      const { result } = renderHook(() =>
+        useStepGuard({
+          formId: FORM_ID,
+          activeSteps: [steps[0], steps[2]],
+          currentStepId: "step-1",
+        }),
+      );
+      act(() => result.current.navigateToStep("step-2"));
+      expect(lastSearch().step).toBe("step-3");
+    });
+
+    it("does not navigate when the updated path is empty", () => {
       const { result } = renderHook(() =>
         useStepGuard({
           formId: FORM_ID,
@@ -159,19 +221,12 @@ describe("useStepGuard", () => {
           currentStepId: "step-1",
         }),
       );
-      mockNavigate.mockClear();
-      act(() => result.current.navigateToStep("step-2"));
-      expect(mockNavigate).toHaveBeenCalled();
+      act(() => result.current.navigateToStep("step-2", []));
+      expect(mockNavigate).not.toHaveBeenCalled();
     });
 
     it("uses stepsOverride to evaluate the target's accessibility (navigates to override-target when accessible there)", () => {
-      // All three real steps are complete; the override appends a new
-      // 'step-extra'. With the override honoured, isStepAccessible can see
-      // every prerequisite is satisfied and the navigate lands on
-      // 'step-extra'. Without it, step-extra isn't in activeSteps, the
-      // accessibility check fails, and the fallback would land elsewhere —
-      // so asserting the destination distinguishes override-used from
-      // override-ignored.
+      // Without the override, the last completed step would win instead.
       markComplete(FORM_ID, "step-1", "step-2", "step-3");
       const extraStep = step("step-extra");
       const { result } = renderHook(() =>
@@ -186,14 +241,7 @@ describe("useStepGuard", () => {
         result.current.navigateToStep("step-extra", [...steps, extraStep]),
       );
       expect(mockNavigate).toHaveBeenCalledTimes(1);
-      const searchFn = (
-        mockNavigate.mock.calls[0][0] as {
-          search: (p: Record<string, unknown>) => Record<string, unknown>;
-        }
-      ).search;
-      expect(searchFn({})).toEqual(
-        expect.objectContaining({ step: "step-extra" }),
-      );
+      expect(lastSearch().step).toBe("step-extra");
     });
   });
 
@@ -267,13 +315,6 @@ describe("useStepGuard", () => {
       step("declaration"),
     ];
 
-    function lastSearch(prev: Record<string, unknown> = {}) {
-      const call = mockNavigate.mock.calls.at(-1)?.[0] as {
-        search: (p: Record<string, unknown>) => Record<string, unknown>;
-      };
-      return call.search(prev);
-    }
-
     function renderReturning(isStepValid?: (s: ClientFormStep) => boolean) {
       const { result } = renderHook(() =>
         useStepGuard({
@@ -312,6 +353,45 @@ describe("useStepGuard", () => {
       const result = renderReturning((s) => s.stepId !== "step-3");
       act(() => result.current.completeAndContinue("step-1"));
       expect(lastSearch()).toEqual(expect.objectContaining({ step: "step-3" }));
+    });
+
+    it("checks the latest answers when an edit makes a later field required during Continue", () => {
+      markComplete(FORM_ID, "step-1", "step-2", "step-3");
+      const { result, rerender } = renderHook(
+        (needsDetails: boolean) =>
+          useStepGuard({
+            formId: FORM_ID,
+            activeSteps: formSteps,
+            currentStepId: "step-1",
+            returnToReview: true,
+            isStepValid: (s) => s.stepId !== "step-2" || !needsDetails,
+          }),
+        { initialProps: false },
+      );
+
+      // Continue holds this callback while it awaits field validation.
+      const finishContinue = result.current.completeAndContinue;
+      rerender(true);
+      act(() => finishContinue("step-1"));
+      expect(lastSearch()).toMatchObject({ step: "step-2" });
+    });
+
+    it("stops at a step revealed while Continue was waiting for validation", () => {
+      markComplete(FORM_ID, "step-1", "step-3");
+      const { result, rerender } = renderHook(
+        (activeSteps) =>
+          useStepGuard({
+            formId: FORM_ID,
+            activeSteps,
+            currentStepId: "step-1",
+            returnToReview: true,
+          }),
+        { initialProps: formSteps.filter((s) => s.stepId !== "step-2") },
+      );
+      const finishContinue = result.current.completeAndContinue;
+      rerender(formSteps);
+      act(() => finishContinue("step-1"));
+      expect(lastSearch()).toMatchObject({ step: "step-2" });
     });
 
     it("judges the stepsOverride list (repeatable add another)", () => {
@@ -437,6 +517,7 @@ describe("useStepGuard", () => {
 
   describe("guard effect — rule 1 (no step in URL)", () => {
     it("navigates to the first incomplete step when currentStepId is empty", () => {
+      markComplete(FORM_ID, "step-1");
       renderHook(() =>
         useStepGuard({
           formId: FORM_ID,
@@ -444,7 +525,7 @@ describe("useStepGuard", () => {
           currentStepId: "",
         }),
       );
-      expect(mockNavigate).toHaveBeenCalled();
+      expect(lastSearch().step).toBe("step-2");
     });
 
     it("navigates to last step when all steps are completed and no currentStepId", () => {
@@ -456,7 +537,7 @@ describe("useStepGuard", () => {
           currentStepId: "",
         }),
       );
-      expect(mockNavigate).toHaveBeenCalled();
+      expect(lastSearch().step).toBe("step-3");
     });
 
     it("does nothing when activeSteps is empty", () => {
@@ -521,11 +602,6 @@ describe("issue #2812 scenario — a Change reveals a step via stepConditionalOn
     { stepId: "check-your-answers", title: "Check your answers", fields: [] },
     { stepId: "declaration", title: "Declaration", fields: [] },
   ];
-  const formApiWith = (values: Record<string, unknown>) =>
-    ({
-      state: { values },
-      getFieldValue: (id: string) => values[id],
-    }) as unknown as AnyFormApi;
 
   function changeOwnerAnswerTo(isOwner: "yes" | "no") {
     // First pass answered Yes: owner-details was hidden and never completed.
@@ -536,19 +612,19 @@ describe("issue #2812 scenario — a Change reveals a step via stepConditionalOn
       "property-details",
       "check-your-answers",
     );
-    const formApi = formApiWith({
+    const view = evaluateFormView(allSteps, {
       application_type: "new",
       "property-owner_is-owner": isOwner,
       "property-details_address": "1 Bay Street",
     });
-    const activeSteps = getVisibleSteps(allSteps, formApi);
+    const activeSteps = view.visibleSteps;
     const { result } = renderHook(() =>
       useStepGuard({
         formId: FORM_ID,
         activeSteps,
         currentStepId: "property-owner",
         returnToReview: true,
-        isStepValid: (s) => stepPassesValidation(s, formApi, allSteps),
+        isStepValid: (s) => stepPassesValidation(s, view),
       }),
     );
     mockNavigate.mockClear();
@@ -596,19 +672,18 @@ describe("issue #2812 scenario — a Change reveals a step via stepConditionalOn
       "property-details",
       "check-your-answers",
     );
-    const formApi = formApiWith({
+    const view = evaluateFormView(optionalOnly, {
       application_type: "new",
       "property-owner_is-owner": "no",
       "property-details_address": "1 Bay Street",
     });
-    const activeSteps = getVisibleSteps(optionalOnly, formApi);
     const { result } = renderHook(() =>
       useStepGuard({
         formId: FORM_ID,
-        activeSteps,
+        activeSteps: view.visibleSteps,
         currentStepId: "property-owner",
         returnToReview: true,
-        isStepValid: (s) => stepPassesValidation(s, formApi, optionalOnly),
+        isStepValid: (s) => stepPassesValidation(s, view),
       }),
     );
     mockNavigate.mockClear();

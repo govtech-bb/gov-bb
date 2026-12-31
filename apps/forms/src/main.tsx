@@ -3,8 +3,8 @@ import ReactDOM from "react-dom/client";
 import { RouterProvider, createRouter } from "@tanstack/react-router";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./lib/query-client";
-import { adoptJourneyId, configureJourney } from "./lib/analytics";
 import { trackPageviewsOnPathChange } from "./lib/pageviews";
+import { startJourney } from "./lib/start-journey";
 import { loadUmamiScript } from "./lib/umami-script";
 import "./styles/govtech.css";
 
@@ -27,8 +27,7 @@ loadUmamiScript(
 // in ?jid= and strip it from the address bar. This runs before the router is
 // created, so the router, every page view and every logged path only ever see
 // the URL without it, whichever router event counts page views.
-configureJourney({ url: import.meta.env.VITE_JOURNEY_URL, app: "forms" });
-adoptJourneyId();
+startJourney(import.meta.env.VITE_JOURNEY_URL);
 
 // Surface otherwise-invisible client errors. Route/render errors are shown by
 // the router's defaultErrorComponent and the top-level ErrorBoundary; these

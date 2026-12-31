@@ -152,7 +152,7 @@ describe("nationality", () => {
   it("asks for the country of birth only when Other is chosen", async () => {
     const c = await contract();
     const asks = (answer: string) =>
-      activeFields(c, "demographic-information", {
+      activeFields(c, "birth-and-nationality", {
         "country-of-birth": answer,
       })?.has("country-of-birth-other");
     expect(asks("other")).toBe(true);
@@ -162,7 +162,7 @@ describe("nationality", () => {
   it("asks for the nationality only when Other is chosen", async () => {
     const c = await contract();
     const asks = (answer: string) =>
-      activeFields(c, "demographic-information", {
+      activeFields(c, "birth-and-nationality", {
         "applicant-nationality": answer,
       })?.has("applicant-nationality-other");
     expect(asks("other")).toBe(true);
@@ -185,7 +185,7 @@ describe("the right to work in Barbados", () => {
     const c = await contract();
     const asked = (nationality: string) =>
       activeSteps(c, {
-        "demographic-information": { "applicant-nationality": nationality },
+        "birth-and-nationality": { "applicant-nationality": nationality },
       }).has("right-to-work");
     expect(asked("caricom-national")).toBe(true);
     expect(asked("barbadian")).toBe(false);
@@ -205,7 +205,7 @@ describe("the right to work in Barbados", () => {
     const c = await contract();
     const warned = (answer: string) =>
       evaluateFormConditions(c, {
-        "demographic-information": {
+        "birth-and-nationality": {
           "applicant-nationality": "caricom-national",
         },
         "right-to-work": { "eligible-to-work-in-barbados": answer },
@@ -221,12 +221,12 @@ describe("National ID number or passport", () => {
   it("asks for a passport number only when the applicant chooses it", async () => {
     const c = await contract();
     expect(
-      activeFields(c, "demographic-information", {
+      activeFields(c, "identity-numbers", {
         "passport-toggle": true,
       })?.has("applicant-passport-number"),
     ).toBe(true);
     expect(
-      activeFields(c, "demographic-information", {
+      activeFields(c, "identity-numbers", {
         "passport-toggle": false,
       })?.has("applicant-passport-number"),
     ).toBe(false);
@@ -236,9 +236,9 @@ describe("National ID number or passport", () => {
     const c = await contract();
     const optional = (toggle: boolean) =>
       evaluateFormConditions(c, {
-        "demographic-information": { "passport-toggle": toggle },
+        "identity-numbers": { "passport-toggle": toggle },
       })
-        .optionalFieldsByInstance.get("demographic-information")?.[0]
+        .optionalFieldsByInstance.get("identity-numbers")?.[0]
         ?.has("national-registration-number") ?? false;
     expect(optional(true)).toBe(true);
     expect(optional(false)).toBe(false);
@@ -247,15 +247,14 @@ describe("National ID number or passport", () => {
 
 it("lets religion, TAMIS and NIS be left blank", async () => {
   const c = await contract();
-  for (const fieldId of [
-    "applicant-religion",
-    "applicant-tamis-number",
-    "applicant-nis-number",
+  for (const [stepId, fieldId] of [
+    ["demographic-information", "applicant-religion"],
+    ["identity-numbers", "applicant-tamis-number"],
+    ["identity-numbers", "applicant-nis-number"],
   ]) {
-    expect(
-      validateField(field(c, "demographic-information", fieldId), "", {}),
-      fieldId,
-    ).toEqual([]);
+    expect(validateField(field(c, stepId, fieldId), "", {}), fieldId).toEqual(
+      [],
+    );
   }
 });
 

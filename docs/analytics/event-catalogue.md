@@ -29,6 +29,11 @@ No event goes to only one of them. What differs is the shape each one stores:
 | Page view  | A Umami page view                                                            | An event named `pageview`                                                                |
 | Referrer   | The entry page keeps Umami's own; later pages send the previous path         | `referrer` on a tab's first page view: host name only, our own sites left out            |
 
+**The exit survey has its own journey ID.** It opens in the same tab as the
+application, so sharing the tab's ID would let its answers be matched to the
+applicant (#4460). Its events and its submission use the page load's ID instead,
+so a reload part way through starts a new one.
+
 **Packed names in Umami.** When the event data has a `form`, Umami stores the
 name as `<form>:<event>`, for example
 `get-birth-certificate:form-step-view`. Umami cuts names off at 50 characters,

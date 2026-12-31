@@ -3,7 +3,9 @@ import type { INestApplication } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import request from "supertest";
+import { GlobalExceptionFilter } from "@/common/exception.filter";
 import { THROTTLERS } from "@/common/throttlers";
+import { MetricsService } from "@/telemetry/metrics.service";
 import { CHAT_LIMITS } from "./chat-caller-throttle";
 import { SubmissionStatusController } from "./submission-status.controller";
 import { SubmissionStatusService } from "./submission-status.service";
@@ -20,6 +22,7 @@ const PER_IP_SHORT = THROTTLERS.find((t) => t.name === "short")!.limit;
  */
 describe("GET /submissions/:reference/status — throttle", () => {
   let app: INestApplication;
+  let errorLines: string[];
 
   beforeEach(async () => {
     process.env.CHAT_CALLER_TOKEN = TOKEN;
@@ -28,6 +31,7 @@ describe("GET /submissions/:reference/status — throttle", () => {
       imports: [ThrottlerModule.forRoot([...THROTTLERS])],
       controllers: [SubmissionStatusController],
       providers: [
+        MetricsService,
         { provide: APP_GUARD, useClass: ThrottlerGuard },
         {
           provide: SubmissionStatusService,
@@ -37,6 +41,13 @@ describe("GET /submissions/:reference/status — throttle", () => {
     }).compile();
 
     app = module.createNestApplication();
+    app.useGlobalFilters(new GlobalExceptionFilter(app.get(MetricsService)));
+    errorLines = [];
+    app.useLogger({
+      log: () => {},
+      warn: () => {},
+      error: (line: string) => errorLines.push(line),
+    });
     await app.init();
   });
 
@@ -103,5 +114,14 @@ describe("GET /submissions/:reference/status — throttle", () => {
     const statuses = await lookups(PER_IP_SHORT + 1, "");
 
     expect(statuses.at(-1)).toBe(429);
+  });
+
+  // Knowing the reference is the access, so it must not reach the logs (#3594).
+  it("logs a throttled lookup without its reference", async () => {
+    await lookups(PER_IP_SHORT + 1);
+
+    expect(errorLines).toEqual([
+      expect.stringMatching(/^GET \/submissions\/:reference\/status 429 — /),
+    ]);
   });
 });

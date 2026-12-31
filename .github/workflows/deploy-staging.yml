@@ -109,6 +109,7 @@ jobs:
     permissions:
       contents: read
       actions: read # list this workflow's past runs to find the affected base
+      id-token: write # read the running api_v2 image from ECS
     outputs:
       api: ${{ steps.affected.outputs.api }}
       forms: ${{ steps.affected.outputs.forms }}
@@ -173,8 +174,17 @@ jobs:
           echo "NX_BASE=$BASE" >> "$GITHUB_ENV"
           echo "Affected window: $BASE..$GITHUB_SHA ($(git rev-list --count "${BASE}..${GITHUB_SHA}") commits)"
 
+      # To read which api_v2 image is running (.github/scripts/api-v2-needs-deploy.sh).
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@254c19bd240aabef8777f48595e9d2d7b972184b # v6.2.1
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN_STAGING }}
+          aws-region: ${{ env.AWS_REGION }}
+
       - name: Compute affected deploy targets
         id: affected
+        env:
+          ECS_SERVICE: api-v2-staging
         run: |
           AFFECTED=$(pnpm exec nx show projects \
             --affected --base="$NX_BASE" --head="$NX_HEAD" --type app --json)
@@ -190,8 +200,11 @@ jobs:
           # api_v2 also deploys when this workflow changes, as the Amplify
           # apps do through amplify-config below. That is how its first staging
           # deploy happens: until then the ECR repo is empty and the service
-          # sits at desired_count 0.
-          if [ "$(has api_v2)" = true ] || git diff --name-only "$NX_BASE" "$NX_HEAD" \
+          # sits at desired_count 0. And when the image it is running differs
+          # from this commit: a red run can leave its image serving, and a
+          # revert of it shows no change since the last green run.
+          API_V2_NEEDS_DEPLOY=$(bash .github/scripts/api-v2-needs-deploy.sh)
+          if [ "$(has api_v2)" = true ] || [ "$API_V2_NEEDS_DEPLOY" = true ] || git diff --name-only "$NX_BASE" "$NX_HEAD" \
               | grep -qx '.github/workflows/deploy-staging.yml'; then
             echo "api-v2=true" >> "$GITHUB_OUTPUT"
           else
@@ -793,6 +806,50 @@ jobs:
           echo "::add-mask::$MONITORING_API_TOKEN"
           pnpm tsx scripts/check-form-recipes-status.ts
 
+  # Write this release's merged markdown pages into api_v2's database (#4555),
+  # as Deploy Sandbox's job of the same name does, so a merged content PR shows
+  # on staging's landing. The markdown wins over edits made in staging's editor
+  # (ADR 0129). A dry run, then the import; with nothing to change it writes
+  # nothing. Steps: .github/scripts/import-pages.sh. It goes once prod's
+  # content is in api_v2 (#4556).
+  #
+  # The smoke tests that open landing pages wait for it. If it fails they are
+  # skipped, so Deploy Production won't ship this commit.
+  #
+  # Off until the repository variable PAGES_IMPORT_STAGING is `true`: see
+  # docs/v2-environment-variables.md for what to do first.
+  import-pages:
+    name: Import merged pages into api_v2
+    needs: [setup, deploy-api-v2]
+    if: always() && vars.PAGES_IMPORT_STAGING == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      ECS_SERVICE: api-v2-staging
+    steps:
+      # Fail, not skip: a skipped import would let the smoke tests pass on the
+      # last release's pages. When advance-staging fails, setup and
+      # deploy-api-v2 are skipped, not failed, so check setup too.
+      - name: Stop if api_v2 did not deploy
+        if: needs.setup.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: |
+          echo "::error::api_v2 did not deploy, so this release's pages were not imported."
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@254c19bd240aabef8777f48595e9d2d7b972184b # v6.2.1
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN_STAGING }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Run import-pages (dry run, then import)
+        run: bash .github/scripts/import-pages.sh
+
   amplify-editor-v2:
     name: Amplify build (editor_v2)
     needs: setup
@@ -871,6 +928,7 @@ jobs:
         amplify-forms,
         amplify-landing,
         import-form-recipes,
+        import-pages,
       ]
     if: |
       always() &&
@@ -953,7 +1011,7 @@ jobs:
   # smoke-test-forms. Script: apps/landing/e2e/smoke/tools.live.pw.ts.
   tool-smoke:
     name: Smoke landing tools (api_v2)
-    needs: [setup, ssr-smoke, amplify-landing, deploy-api-v2]
+    needs: [setup, ssr-smoke, amplify-landing, deploy-api-v2, import-pages]
     if: |
       always() &&
       needs.setup.result == 'success' &&
@@ -1199,6 +1257,7 @@ jobs:
         amplify-feature-flagging,
         deploy-api-v2,
         import-form-recipes,
+        import-pages,
         amplify-editor-v2,
         smoke-test-forms,
         journey-5-payments,
@@ -1215,6 +1274,7 @@ jobs:
           PREVIEW_TOKEN_RESULT: ${{ needs.preview-token.result }}
           TOOL_SMOKE_RESULT: ${{ needs.tool-smoke.result }}
           FORM_RECIPES_RESULT: ${{ needs.import-form-recipes.result }}
+          PAGES_RESULT: ${{ needs.import-pages.result }}
         run: |
           row() {
             local label="$1" result="$2"
@@ -1241,6 +1301,7 @@ jobs:
             row "Amplify feature-flagging" "${{ needs.amplify-feature-flagging.result }}"
             row "api_v2"               "${{ needs.deploy-api-v2.result }}"
             row "Form recipes import"  "$FORM_RECIPES_RESULT"
+            row "Merged pages import"  "$PAGES_RESULT"
             row "Amplify editor_v2"    "${{ needs.amplify-editor-v2.result }}"
             row "Forms smoke (J1)"     "$SMOKE_RESULT"
             row "Journey 5 (EZ Pay)"   "${{ needs.journey-5-payments.result }}"

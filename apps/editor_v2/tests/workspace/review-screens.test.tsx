@@ -31,6 +31,7 @@ const VERSION = "2026-10-28T12:00:00.000Z";
 const entry: ReviewQueueEntry = {
   id: "55555555-5555-4555-8555-555555555555",
   page_id: PAGE,
+  kind: "edit",
   title: "Severance pay",
   url: "/money/severance-pay",
   submitted_by: "editor-1",
@@ -43,6 +44,7 @@ const revision: ApiRevision = {
   version: 1,
   id: entry.id,
   page_id: PAGE,
+  kind: "edit",
   status: "submitted",
   fields: {
     url: entry.url,
@@ -92,6 +94,16 @@ const rejected: ApiRevision = {
   decided_at: VERSION,
 };
 
+/** The deploy import's request to remove the page (#4571). */
+const removal: ApiRevision = {
+  ...revision,
+  kind: "removal",
+  created_by: "system",
+  contributors: ["system"],
+  submitted_by: "system",
+  changes: [],
+};
+
 type Sent = { method: string; path: string; body: unknown };
 
 /** The content API's review routes; `decision` answers a publish or reject. */
@@ -99,12 +111,13 @@ function contentApi(
   roles: string[],
   body?: string,
   paths: () => Promise<Response> = async () => Response.json(["/money/severance-pay"]),
+  opened = revision,
 ) {
   const sent: Sent[] = [];
 
   let current: ApiRevision | null = body
-    ? { ...revision, fields: { ...revision.fields, body_markdown: body } }
-    : revision;
+    ? { ...opened, fields: { ...opened.fields, body_markdown: body } }
+    : opened;
 
   let decision: () => Response | Promise<Response> = () => Response.json({});
 
@@ -147,7 +160,14 @@ function contentApi(
       return Response.json({
         revisions:
           current?.status === "submitted"
-            ? [{ ...entry, submitted_by: current.submitted_by ?? entry.submitted_by }]
+            ? [
+                {
+                  ...entry,
+                  kind: current.kind,
+                  submitted_by: current.submitted_by ?? entry.submitted_by,
+                  submitted_by_name: current.kind === "edit" ? entry.submitted_by_name : "System",
+                },
+              ]
             : [],
       });
 
@@ -199,8 +219,9 @@ async function render(
   roles = ["editor", "approver"],
   body?: string,
   paths?: () => Promise<Response>,
+  opened?: ApiRevision,
 ) {
-  const server = contentApi(roles, body, paths);
+  const server = contentApi(roles, body, paths, opened);
   vi.stubGlobal("fetch", server.fetch);
   const rootRoute = createRootRoute();
 
@@ -1368,4 +1389,303 @@ test("a discard from the review screen whose answer was lost is confirmed by rea
 
   await until(() => expect(text()).toContain("The page is back to its live content."));
   expect(discards(server.sent)).toHaveLength(1);
+});
+
+const renderRemoval = (screen: "queue" | "review", roles?: string[]) =>
+  render(screen, roles, undefined, undefined, removal);
+
+test("the queue marks a request that removes a page, and says the deploy import submitted it", async () => {
+  await renderRemoval("queue");
+
+  await until(() => expect(text()).toContain("Submitted by the deploy import on"));
+  expect(host.querySelector("li")?.textContent).toContain("Removes the page");
+});
+
+test("the queue doesn't mark a change that keeps the page", async () => {
+  await render("queue");
+
+  await until(() => expect(text()).toContain("Submitted by Ada Editor"));
+  expect(text()).not.toContain("Removes the page");
+});
+
+test.each([
+  { who: "an approver", roles: ["approver"] },
+  { who: "an editor", roles: ["editor"] },
+])("a removal's review screen tells $who which page approving deletes", async ({ roles }) => {
+  await renderRemoval("review", roles);
+  await shown();
+
+  await until(() => expect(text()).toContain("Submitted by the deploy import on"));
+  expect(text()).toContain("Approving this deletes “Severance pay” (/money/severance-pay)");
+  expect(text()).not.toContain("matches the live page");
+  expect(button("Approve and publish")).toBeUndefined();
+});
+
+type Visibility = ApiPage["visibility"];
+
+/** The deploy import's request to change who can see the page (#4570). */
+const visibilityRequest = (live: Visibility, proposed: Visibility): ApiRevision => ({
+  ...removal,
+  kind: "visibility",
+  fields: { ...revision.fields, visibility: proposed },
+  changes: [{ field: "visibility", live, proposed }],
+});
+
+const SEES_PAGE = /citizens (will|now) see/i;
+
+test.each([
+  {
+    live: "public",
+    proposed: "preview",
+    approve: "Approve and hide page",
+    asks: "Citizens will no longer see it at /money/severance-pay",
+    says: "Citizens no longer see it on the site.",
+    seen: false,
+  },
+  {
+    live: "public",
+    proposed: "draft",
+    approve: "Approve and hide page",
+    asks: "Citizens will no longer see it at /money/severance-pay",
+    says: "Citizens no longer see it on the site.",
+    seen: false,
+  },
+  {
+    live: "preview",
+    proposed: "draft",
+    approve: "Approve change",
+    asks: "Citizens can't see the page at /money/severance-pay now",
+    says: "Citizens still can't see the page.",
+    seen: false,
+  },
+  {
+    live: "draft",
+    proposed: "preview",
+    approve: "Approve change",
+    asks: "Citizens can't see the page at /money/severance-pay now",
+    says: "Citizens still can't see the page.",
+    seen: false,
+  },
+  {
+    live: "preview",
+    proposed: "public",
+    approve: "Approve and publish",
+    asks: "Citizens will see it at /money/severance-pay",
+    says: "Citizens now see it on the live page.",
+    seen: true,
+  },
+] as const)(
+  "approving a $live page becoming $proposed says what citizens see, even when the answer is lost",
+  async ({ live, proposed, approve, asks, says, seen }) => {
+    const request = visibilityRequest(live, proposed);
+    const { server, router } = await render("review", undefined, undefined, undefined, request);
+    await shown();
+    await until(() => expect(text()).toContain("Submitted by the deploy import on"));
+    server.pageRead(() => Response.json({ ...publishedPage, visibility: proposed }));
+    server.answer(() => {
+      server.replace(null);
+      throw new TypeError("Lost answer");
+    });
+
+    await press(approve);
+    await until(() => expect(dialog()?.textContent).toContain(asks));
+    expect(SEES_PAGE.test(text())).toBe(seen);
+    await until(() =>
+      expect([...dialog()!.querySelectorAll("button")].at(-1)!.disabled).toBe(false),
+    );
+    await confirmDecision();
+
+    await until(() => expect(router.state.location.pathname).toBe("/reviews"));
+    await until(() => expect(text()).toContain(says));
+    expect(server.sent).toHaveLength(1);
+  },
+);
+
+test.each([
+  {
+    live: "draft",
+    proposed: "public",
+    approve: "Approve and publish",
+    asks: "Citizens will see it at /money/severance-pay straight away if every page above it is public.",
+    says: "Citizens can see it on the live page if every page above it is public.",
+  },
+  {
+    live: "public",
+    proposed: "preview",
+    approve: "Approve and hide page",
+    asks: "Citizens won't see it at /money/severance-pay, even if every page above it is public.",
+    says: "Citizens can't see it on the site.",
+  },
+] as const)(
+  "approving a $live sub-page becoming $proposed doesn't promise a change that a hidden page above it prevents",
+  async ({ live, proposed, approve, asks, says }) => {
+    const parent_id = "66666666-6666-4666-8666-666666666666";
+    const request = visibilityRequest(live, proposed);
+
+    const { server } = await render("review", undefined, undefined, undefined, {
+      ...request,
+      fields: { ...request.fields, parent_id },
+    });
+
+    await shown();
+    server.answer(() => {
+      server.replace(null);
+
+      return Response.json({ ...publishedPage, visibility: proposed, parent_id });
+    });
+
+    await press(approve);
+    await until(() => expect(dialog()?.textContent).toContain(asks));
+    await until(() =>
+      expect([...dialog()!.querySelectorAll("button")].at(-1)!.disabled).toBe(false),
+    );
+    await confirmDecision();
+
+    await until(() => expect(text()).toContain(says));
+  },
+);
+
+test("hiding a page doesn't wait for its links to be checked", async () => {
+  await render(
+    "review",
+    undefined,
+    "[Apply](/money/apply)",
+    () => new Promise<Response>(() => {}),
+    visibilityRequest("public", "preview"),
+  );
+  await shown();
+  await press("Approve and hide page");
+  await until(() => expect(dialog()).not.toBeNull());
+
+  expect(dialog()?.textContent).not.toContain("Checking its links");
+  expect([...dialog()!.querySelectorAll("button")].at(-1)!.disabled).toBe(false);
+});
+
+test("hiding a page whose answer was lost, with the page still public, says we don't know if it was hidden", async () => {
+  const { server, router } = await render(
+    "review",
+    undefined,
+    undefined,
+    undefined,
+    visibilityRequest("public", "preview"),
+  );
+
+  await shown();
+  server.pageRead(() => Response.json(publishedPage));
+  server.answer(() => {
+    server.replace(null);
+    throw new TypeError("Lost answer");
+  });
+
+  await press("Approve and hide page");
+  await until(() => expect(dialog()).not.toBeNull());
+  await confirmDecision();
+
+  await until(() =>
+    expect(dialog()?.textContent).toContain("we don't know if the page was hidden"),
+  );
+  expect(router.state.location.pathname).toBe(`/reviews/${PAGE}`);
+});
+
+test("approving a removal deletes the page at the version reviewed, and returns to the queue", async () => {
+  const { server, router } = await renderRemoval("review");
+  await shown();
+  server.answer(() => {
+    server.replace(null);
+
+    return new Response(null, { status: 204 });
+  });
+
+  await press("Approve and delete page");
+  await until(() => expect(dialog()?.textContent).toContain("Delete this page?"));
+  expect(dialog()?.textContent).toContain("“Severance pay” (/money/severance-pay)");
+  await confirmDecision();
+
+  await until(() => expect(router.state.location.pathname).toBe("/reviews"));
+  expect(server.sent).toEqual([
+    {
+      method: "POST",
+      path: `/pages/${PAGE}/revision/publish`,
+      body: { expected_version: removal.version },
+    },
+  ]);
+  expect(text()).toContain("Page deleted");
+  expect(text()).not.toContain("Citizens now see it");
+  expect(client.getQueryData<ReviewQueueEntry[]>(["content", "review-queue"])).toEqual([]);
+  expect(document.activeElement?.id).toBe("workspace-content");
+});
+
+test("a removal whose answer was lost is confirmed by the page having gone", async () => {
+  const { server, router } = await renderRemoval("review");
+  await shown();
+  server.answer(() => {
+    server.replace(null);
+    throw new TypeError("Lost answer");
+  });
+
+  await press("Approve and delete page");
+  await until(() => expect(dialog()).not.toBeNull());
+  await confirmDecision();
+
+  await until(() => expect(router.state.location.pathname).toBe("/reviews"));
+  expect(text()).toContain("Page deleted");
+  expect(server.sent).toHaveLength(1);
+});
+
+test("a removal whose answer was lost, with the page still there, says we don't know if it was deleted", async () => {
+  const { server, router } = await renderRemoval("review");
+  await shown();
+  server.pageRead(() => Response.json(publishedPage));
+  server.answer(() => {
+    throw new TypeError("Lost answer");
+  });
+
+  await press("Approve and delete page");
+  await until(() => expect(dialog()).not.toBeNull());
+  await confirmDecision();
+
+  await until(() =>
+    expect(dialog()?.textContent).toContain("we don't know if the page was deleted"),
+  );
+  expect(router.state.location.pathname).toBe(`/reviews/${PAGE}`);
+});
+
+test("a page that can't be removed yet because it has sub-pages says why, and stays under review", async () => {
+  const { server, router } = await renderRemoval("review");
+  await shown();
+  const why = "This page has sub-pages. Move or delete them before deleting it.";
+  server.answer(() =>
+    Response.json(
+      { error: "validation_failed", errors: [{ field: "id", message: why }] },
+      { status: 422 },
+    ),
+  );
+
+  await press("Approve and delete page");
+  await until(() => expect(dialog()).not.toBeNull());
+  await confirmDecision();
+
+  await until(() => expect(dialog()?.textContent).toContain(why));
+  expect(router.state.location.pathname).toBe(`/reviews/${PAGE}`);
+});
+
+test("rejecting a removal keeps the page, and doesn't promise its comment to an editor", async () => {
+  const { server, router } = await renderRemoval("review");
+  await shown();
+  server.answer(() => {
+    const kept: ApiRevision = { ...rejected, ...removal, version: 2, status: "rejected" };
+    server.replace(kept);
+
+    return Response.json(kept);
+  });
+
+  await press("Reject");
+  await until(() => expect(dialog()?.textContent).toContain("The page stays as it is."));
+  expect(dialog()?.textContent).not.toContain("editor");
+  await enterComment("Still needed.");
+  await confirmDecision();
+
+  await until(() => expect(router.state.location.pathname).toBe("/reviews"));
+  expect(text()).toContain("Request rejected");
+  expect(text()).not.toContain("The editor sees your comment");
 });

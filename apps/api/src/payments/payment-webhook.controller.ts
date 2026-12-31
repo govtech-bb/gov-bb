@@ -12,19 +12,22 @@ import {
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { ApiTags } from "@nestjs/swagger";
-import { SkipThrottle } from "@nestjs/throttler";
+import { Throttle } from "@nestjs/throttler";
 import type { Request } from "express";
+import { sanitizeForLog } from "@/common/log-sanitize";
 import { verifyEzpaySignature } from "../forms/submissions/processors/payment/ezpay/ezpay-signature";
+import { EZPAY_ROUTE_THROTTLE } from "./ezpay-throttle";
 import {
   PaymentWebhookService,
   EzpayCallbackBody,
 } from "./payment-webhook.service";
 
 // Auth for this endpoint is the HMAC signature, not IP-based limiting.
-// Throttling EzPay's retries would cause legitimate callbacks to be dropped.
+// The limit is well above the global default, so that EzPay's retries aren't
+// dropped.
 @ApiTags("Payments")
 @Controller("payments/ezpay")
-@SkipThrottle()
+@Throttle(EZPAY_ROUTE_THROTTLE)
 export class PaymentWebhookController {
   private readonly logger = new Logger(PaymentWebhookController.name);
 
@@ -56,7 +59,7 @@ export class PaymentWebhookController {
       }
     } else {
       this.logger.warn(
-        `EzPay webhook signature verification is DISABLED (reference=${body._reference ?? "unknown"})`,
+        `EzPay webhook signature verification is DISABLED (reference=${sanitizeForLog(body._reference ?? "unknown")})`,
       );
     }
 

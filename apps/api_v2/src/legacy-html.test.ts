@@ -185,6 +185,18 @@ describe("listLegacyHtml", () => {
     }
   });
 
+  it("skips the deploy import's request, which publishes no body", async () => {
+    const { db, close } = await createTestDb();
+    try {
+      await db.execute(page(1, "public", CLEAN));
+      await db.execute(revision(1, "submitted", "Copied<br>body"));
+      await db.execute(sql`update page_revisions set kind = 'removal'`);
+      expect(await listLegacyHtml(db)).toEqual({ bodies: 1, found: [] });
+    } finally {
+      await close();
+    }
+  });
+
   it("finds nothing in a clean database", async () => {
     const { db, close } = await createTestDb();
     try {

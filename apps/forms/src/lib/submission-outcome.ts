@@ -1,5 +1,4 @@
 import type { FormSubmissionResponse, SubmissionState } from "@forms/types";
-import type { SummarySection } from "@govtech-bb/submission-summary";
 
 type SubmissionEvent =
   | { name: "form-submit-success" }
@@ -21,7 +20,7 @@ export interface SubmissionOutcome {
 export function resolveSubmissionOutcome(
   response: FormSubmissionResponse,
   resolvedMarkdown?: string,
-  sections?: SummarySection[],
+  sections?: SubmissionState["sections"],
 ): SubmissionOutcome {
   const base = {
     // Prefer the human-readable referenceCode (e.g. "JPP-20260604-130732-9JZRZC")

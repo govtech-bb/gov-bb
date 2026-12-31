@@ -151,7 +151,7 @@ test.describe("Journey 4 — a submission reaches case management and back", () 
       // the API returned (and CaMS receives) — the #3861 "reference match" AC.
       await submitAndConfirm(page, {
         heading: /submitted/i,
-        referenceLabel: "Submission ID",
+        referenceLabel: "Reference number",
       });
       const code = await codeFromPost;
       expect(

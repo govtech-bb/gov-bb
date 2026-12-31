@@ -31,11 +31,11 @@ fields, then flipped to No saw the de-selected answers on check-your-answers
 Any consumer that needs to know which fields are visible — review display,
 payload stripping, and future surfaces such as exports, recipient emails, or
 validation summaries — derives it by **evaluating the field's behaviours
-against current form state**, via `getVisibleFields(step, formApi, steps)` in
-`apps/forms/src/lib/form-builder/helpers/behavior-helper.ts` (which reuses
-the same shared `@govtech-bb/form-conditions` evaluator the API uses). The
-`conditionallyHidden` flag remains a render-time optimisation private to
-`field-renderer.tsx`; no data decision reads it.
+against current form state**. `evaluateFormView(steps, values)` in
+`apps/forms/src/lib/form-builder/helpers/behavior-helper.ts` runs the same
+`@govtech-bb/form-conditions` evaluator as the API. Consumers read
+`view.visibleFields(step)` from that result rather than tracking which
+fields rendered.
 
 Corollary — **keep-but-hide**: de-selected conditional answers are hidden
 from display and stripped from the payload, but never erased from form
@@ -50,8 +50,8 @@ follow-up work.
 
 ## Consequences
 
-- New visibility consumers call `getVisibleFields`; reading
-  `conditionallyHidden` outside `field-renderer.tsx` is a code smell.
+- New visibility consumers reuse `view.visibleFields(step)` for the current
+  answers. Do not evaluate the whole form again for each step.
 - Hidden-field stripping on submit is the complement of the evaluated
   visible set, so client payloads agree with the server-side evaluator's
   verdict for the same values.

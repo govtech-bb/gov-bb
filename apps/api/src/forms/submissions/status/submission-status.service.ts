@@ -63,14 +63,21 @@ export class SubmissionStatusService {
   ) {}
 
   async lookup(raw: string): Promise<SubmissionStatusAnswer> {
-    const reference = raw.trim().toUpperCase();
+    const typed = raw.trim().toUpperCase();
 
     // No format check: a malformed reference takes the same path as an unknown
     // one and gets the same answer, so a guess learns nothing extra. A
     // submission with no `submittedAt` is still waiting on payment and has not
-    // reached the department.
-    const submission = await this.submissions.findByReference(reference);
-    if (!submission?.submittedAt) return { kind: "not_found", reference };
+    // reached the department. Both answer with the reference as typed: the
+    // stored one would say that an unpaid application exists.
+    const submission = await this.submissions.findByReference(typed);
+    if (!submission?.submittedAt) {
+      return { kind: "not_found", reference: typed };
+    }
+
+    // As issued, not as typed (#3601): the tracker matches exactly, and the
+    // answer gives the person their real reference back.
+    const reference = submission.referenceCode;
     const submittedAt = submission.submittedAt.toISOString();
 
     const untracked: SubmissionStatusAnswer = {

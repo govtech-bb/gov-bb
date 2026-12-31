@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { DataSource } from "typeorm";
 import { migrations } from "@govtech-bb/database";
-import { Mission6Service } from "./mission6.service";
+import { Mission6Service, type Mission6SurveyRow } from "./mission6.service";
 
 // The Mission 6 counting rules live in the SQL, which the unit spec mocks.
 // This runs the real queries against Postgres: set DB_HOST etc. to a database
@@ -32,13 +32,21 @@ const HAS_DB = !!process.env.DB_HOST;
       status: string,
       createdAtUtc: string,
       values: unknown,
+      meta: unknown = null,
     ): Promise<string> => {
       const id = randomUUID();
       await dataSource.query(
         `INSERT INTO "form_submissions"
-           ("id", "form_id", "status", "values", "created_at", "idempotency_key", "reference_code")
-         VALUES ($1::uuid, $2, $3, $4, $5, $1::text, $1::text)`,
-        [id, formId, status, JSON.stringify(values), createdAtUtc],
+           ("id", "form_id", "status", "values", "created_at", "idempotency_key", "reference_code", "meta")
+         VALUES ($1::uuid, $2, $3, $4, $5, $1::text, $1::text, $6)`,
+        [
+          id,
+          formId,
+          status,
+          JSON.stringify(values),
+          createdAtUtc,
+          meta && JSON.stringify(meta),
+        ],
       );
       return id;
     };
@@ -210,7 +218,7 @@ const HAS_DB = !!process.env.DB_HOST;
           settled: "2026-11-03 09:00",
         },
       ]);
-    });
+    }, 60_000);
 
     // Feedback survey responses (6.6, 6.8), as the recipe stores them: each
     // answer under its step id. 03:30 UTC on 1 Nov is still October in Barbados.
@@ -282,8 +290,61 @@ const HAS_DB = !!process.env.DB_HOST;
         "2026-11-03 05:00",
         answer("jane-doe-2468123456", "easy", "clear", "no"),
       );
-      // Left out: feedback about our own e2e form, and not a response that
-      // reached us.
+      // The questions asked since #4459. A first answer waits as a draft
+      // (ADR 0148) until the rest completes the same row.
+      const first = (about: string, satisfaction: string) => ({
+        "difficulty-rating": {
+          "referring-service": about,
+          "satisfaction-rating": satisfaction,
+        },
+      });
+      const rest = {
+        "able-to-complete": { "able-to-complete": "partly" },
+        "alternative-channel": { "alternative-channel": "phone" },
+        "technical-problems": { "technical-problems": "no" },
+      };
+      const started = { completionTokenHash: "never read" };
+      const tool = "tool:severance-calculator";
+      const respond = (
+        status: string,
+        values: unknown,
+        meta: unknown = started,
+        createdAtUtc = "2026-12-03 05:00",
+      ) => submission(survey, status, createdAtUtc, values, meta);
+
+      await respond("draft", first(svcA, "satisfied"));
+      await respond("draft", first(svcA, "satisfied"));
+      // Finished in January, but still a December response.
+      const finishedLater = await respond("processing", {
+        ...first(svcA, "satisfied"),
+        ...rest,
+      });
+      await dataSource.query(
+        `UPDATE "form_submissions" SET "submitted_at" = '2027-01-05' WHERE "id" = $1`,
+        [finishedLater],
+      );
+      await respond("submitted", {
+        ...first(svcA, "satisfied"),
+        ...rest,
+        "able-to-complete": { "able-to-complete": "no" },
+        "alternative-channel": { "alternative-channel": "paper-form" },
+      });
+      await respond("draft", first(tool, "dissatisfied"));
+      await respond("complete", { ...first(tool, "satisfied"), ...rest });
+      // Answered at 23:30 on 31 December in Barbados: a December response.
+      await respond("draft", first(svcB, "neither"), null, "2027-01-01 03:30");
+      // A tool we don't have, and a tool's ID without its prefix.
+      await respond("submitted", first("tool:jane-doe", "neither"));
+      await respond("submitted", first("severance-calculator", "neither"));
+      // The team's own tests, started and completed.
+      const test = { ...started, test: true };
+      await respond("draft", first(svcA, "satisfied"), test);
+      await respond(
+        "submitted",
+        { ...first(tool, "satisfied"), ...rest },
+        test,
+      );
+      // Left out: feedback about our own e2e form, and a survey that failed.
       await submission(
         survey,
         "submitted",
@@ -292,7 +353,7 @@ const HAS_DB = !!process.env.DB_HOST;
       );
       await submission(
         survey,
-        "draft",
+        "error",
         "2026-11-03 05:00",
         answer(svcA, "very-easy", "very-clear", "no"),
       );
@@ -364,60 +425,144 @@ const HAS_DB = !!process.env.DB_HOST;
       expect(keys.filter((k) => !/(email|name)/i.test(k))).toEqual([]);
     });
 
-    it("counts survey responses by month, service and combination of answers, reading only the answers", async () => {
-      const r = await service.surveyCounts(survey, new Set([svcA, svcB]));
-      expect(r.leftOutAsE2e).toBe(1);
-      expect(r.rows).toEqual([
-        {
-          month: "2026-10",
-          service: svcA,
-          ease: "easy",
-          clarity: "very-unclear",
-          technicalProblem: "yes",
-          responses: 1,
-        },
-        {
-          month: "2026-11",
-          service: svcB,
-          ease: "difficult",
-          clarity: "unclear",
-          technicalProblem: "no",
-          responses: 1,
-        },
-        {
-          month: "2026-11",
-          service: svcA,
-          ease: "very-easy",
-          clarity: "clear",
-          technicalProblem: "no",
-          responses: 2,
-        },
-        {
-          month: "2026-11",
-          service: null,
-          ease: "easy",
-          clarity: "clear",
-          technicalProblem: "no",
-          responses: 1,
-        },
-        {
-          month: "2026-11",
-          service: null,
-          ease: "neither",
-          clarity: "neither",
-          technicalProblem: "no",
-          responses: 1,
-        },
-        {
-          month: "2026-11",
-          service: null,
-          ease: null,
-          clarity: "clear",
-          technicalProblem: "no",
-          responses: 1,
-        },
-      ]);
-      expect(JSON.stringify(r)).not.toMatch(/free text|Jane|jane-doe/);
+    describe("survey responses", () => {
+      const counts = () => service.surveyCounts(survey, new Set([svcA, svcB]));
+      const from = async (month: string) =>
+        (await counts()).rows.filter((r) => r.month === month);
+      const old = (o: Partial<Mission6SurveyRow>) => ({
+        month: "2026-11",
+        service: svcA,
+        serviceType: "form",
+        satisfaction: null,
+        ableToComplete: null,
+        alternativeChannel: null,
+        ease: null,
+        clarity: null,
+        technicalProblem: "no",
+        responses: 1,
+        completed: 1,
+        ...o,
+      });
+      const firstOnly = (o: Partial<Mission6SurveyRow>) =>
+        old({
+          month: "2026-12",
+          technicalProblem: null,
+          completed: 0,
+          ...o,
+        });
+      const full = (o: Partial<Mission6SurveyRow>) =>
+        old({
+          month: "2026-12",
+          satisfaction: "satisfied",
+          ableToComplete: "partly",
+          alternativeChannel: "phone",
+          ...o,
+        });
+
+      it("still counts the earlier questions by combination of answers", async () => {
+        expect(await from("2026-10")).toEqual([
+          old({
+            month: "2026-10",
+            ease: "easy",
+            clarity: "very-unclear",
+            technicalProblem: "yes",
+          }),
+        ]);
+        const noService = { service: null, serviceType: null };
+        expect(await from("2026-11")).toEqual([
+          old({ service: svcB, ease: "difficult", clarity: "unclear" }),
+          old({
+            ease: "very-easy",
+            clarity: "clear",
+            responses: 2,
+            completed: 2,
+          }),
+          old({ ...noService, ease: "easy", clarity: "clear" }),
+          old({ ...noService, ease: "neither", clarity: "neither" }),
+          old({ ...noService, clarity: "clear" }),
+        ]);
+      });
+
+      it("counts a first answer on its own, by the month it was given, and apart from full responses", async () => {
+        const rows = await from("2026-12");
+        expect(rows.filter((r) => r.serviceType === "form")).toEqual([
+          firstOnly({ service: svcB, satisfaction: "neither" }),
+          full({ ableToComplete: "no", alternativeChannel: "paper-form" }),
+          full({}),
+          firstOnly({ satisfaction: "satisfied", responses: 2 }),
+        ]);
+        expect(await from("2027-01")).toEqual([]);
+      });
+
+      it("counts a tool under its own ID, and never passes on one we don't have", async () => {
+        const rows = await from("2026-12");
+        const tool = {
+          service: "severance-calculator",
+          serviceType: "tool",
+        } as const;
+        expect(rows.filter((r) => r.serviceType !== "form")).toEqual([
+          firstOnly({ ...tool, satisfaction: "dissatisfied" }),
+          full(tool),
+          firstOnly({
+            service: null,
+            serviceType: null,
+            satisfaction: "neither",
+            responses: 2,
+            completed: 2,
+          }),
+        ]);
+      });
+
+      it("leaves out the team's tests and our e2e forms, and only counts them", async () => {
+        const r = await counts();
+        expect(r.leftOutAsTests).toBe(2);
+        expect(r.leftOutAsE2e).toBe(1);
+      });
+
+      it("leaves a completed test out of the survey's own application count too", async () => {
+        const { applications } = await service.report();
+        expect(
+          applications.filter(
+            (r) => r.formId === survey && r.month === "2026-12",
+          ),
+        ).toEqual([
+          {
+            formId: survey,
+            month: "2026-12",
+            applications: 5,
+            leftOutAsTests: 1,
+          },
+        ]);
+      });
+
+      it("takes only the counted answers out of the database, and never returns a made-up service", async () => {
+        const seen: object[] = [];
+        const recording = new Mission6Service(
+          {
+            query: async (sql: string, params?: unknown[]) => {
+              const rows = await dataSource.query(sql, params);
+              seen.push(...rows);
+              return rows;
+            },
+          } as never,
+          { findAll: async () => [] } as never,
+        );
+        const r = await recording.surveyCounts(survey, new Set([svcA]));
+        expect(Object.keys(seen[0]).sort()).toEqual([
+          "ableToComplete",
+          "alternativeChannel",
+          "clarity",
+          "completed",
+          "ease",
+          "isTest",
+          "month",
+          "satisfaction",
+          "service",
+          "technicalProblem",
+        ]);
+        expect(JSON.stringify(seen)).not.toMatch(/free text|never read/);
+        expect(JSON.stringify(r)).not.toMatch(/Jane|jane-doe/);
+      });
     });
   },
 );

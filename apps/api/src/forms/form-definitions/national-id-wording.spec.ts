@@ -105,10 +105,17 @@ export function checkNationalIdWording(
         `(delete the label override to inherit it) or "${CHILD_LABEL}"`,
     );
   }
+  // The error may go on to say how to recover, such as pointing to the passport
+  // toggle. The loop below still checks that sentence for other names.
   const required = validations?.required;
-  if (required?.value === true && required.error !== `${label} is required`) {
+  const requiredError = `${label} is required`;
+  if (
+    required?.value === true &&
+    required.error !== requiredError &&
+    !required.error?.startsWith(`${requiredError}. `)
+  ) {
     problems.push(
-      `${where}: required error "${required.error}" should be "${label} is required"`,
+      `${where}: required error "${required.error}" should be "${requiredError}"`,
     );
   }
   if (
@@ -307,6 +314,30 @@ describe("checkNationalIdWording", () => {
           required: { value: true, error: "ID Number is required" },
         },
       })[0],
+    ).toContain("required error");
+  });
+
+  it("lets a required error go on to say how to recover, in the one name", () => {
+    const withRecovery = (error: string) =>
+      check({
+        ...ok,
+        validations: {
+          ...ok.validations,
+          required: { value: true, error },
+        },
+      });
+    expect(
+      withRecovery(
+        `${NATIONAL_ID_LABEL} is required. If you do not have one, select 'Use passport number instead'`,
+      ),
+    ).toEqual([]);
+    expect(
+      withRecovery(
+        `${NATIONAL_ID_LABEL} is required. If you do not have an NRN, use your passport`,
+      )[0],
+    ).toContain("names the ID another way");
+    expect(
+      withRecovery(`${NATIONAL_ID_LABEL} is required, or use your passport`)[0],
     ).toContain("required error");
   });
 

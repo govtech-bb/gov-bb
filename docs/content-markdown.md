@@ -149,13 +149,13 @@ Invalid or unsupported content stays in source mode without being discarded. Dra
 
 - Leaf actions such as `::action[Continue]{href="/next"}` remain readable.
 - `:::details{summary="Help"}` remains readable. Do not combine it with a bracketed summary.
-- Existing `<a data-start-link>` markers retain their resolution, availability and analytics behaviour.
+- On static pages, existing `<a data-start-link>` markers retain their resolution, availability and analytics behaviour.
 - Existing `notice` blocks retain the local notice renderer. They are not mapped to `StatusBanner`.
-- Static legacy HTML and contact tiles are retained. Old `<highlights>` and `<muted>` HTML still renders, and the editor writes it back as the directives above (#4151), except muted text as a quotation's own line, which is saved as an ordinary paragraph without its grey (#4443). StormReady's contacts are converted to record-backed blocks in the v2 import snapshot (#3261), not in the static page. See [the import decision](../apps/editor_v2/docs/MARKDOWN.md#contact-details-and-the-stormready-import-3185-3261).
+- Static legacy HTML and contact tiles are retained. The editor still reads old `<highlights>` and `<muted>` HTML and writes it back as the directives above (#4151), except muted text as a quotation's own line, which is saved as an ordinary paragraph without its grey (#4443). StormReady's contacts are converted to record-backed blocks in the v2 import snapshot (#3261), not in the static page. See [the import decision](../apps/editor_v2/docs/MARKDOWN.md#contact-details-and-the-stormready-import-3185-3261).
 
-`compileContentMarkdown` escapes raw HTML by default. Landing explicitly selects the deprecated `{ html: "legacy" }` policy for existing trusted pages. The visual editor uses that policy only after its supported-node checks pass. Forms are outside this integration and retain their existing React Markdown renderer and URL policy.
+`compileContentMarkdown` escapes raw HTML by default. Landing uses that default for api_v2 page bodies and their review comparison, and editor_v2 for its previews (#3609), so `<strong>ID</strong>` shows as text: write `**ID**`. Only landing's static pages and the form builder's page preview select the deprecated `{ html: "legacy" }` policy. Forms are outside this integration and retain their existing React Markdown renderer and URL policy.
 
-Legacy mode sanitises raw HTML (#4296) with `rehype-sanitize`'s default schema, extended with the elements and attributes the components compile to and the legacy tags above. It removes `<script>`, `<style>`, `<iframe>`, `on*` and `style` attributes. As before, the URL check blanks a `javascript:` `href` or `src`. It keeps authored ids as they are, so it does not guard against DOM clobbering, and it does not stop links to other sites. It is a stopgap: escaping raw HTML (#3609) is the fix. Do not use legacy mode for untrusted input.
+Legacy mode sanitises raw HTML (#4296) with `rehype-sanitize`'s default schema, extended with the elements and attributes the components compile to and the legacy tags above. It removes `<script>`, `<style>`, `<iframe>`, `on*` and `style` attributes. As before, the URL check blanks a `javascript:` `href` or `src`. It keeps authored ids as they are, so it does not guard against DOM clobbering, and it does not stop links to other sites. It goes when the static pages do (#3220). Do not use legacy mode for untrusted input.
 
 ## Compiler ownership
 

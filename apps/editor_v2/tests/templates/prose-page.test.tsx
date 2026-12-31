@@ -73,7 +73,7 @@ describe("design-system prose page template", () => {
     const input = {
       ...document,
       frontmatter: { form_id: "example" },
-      body: "<a data-start-link>Start now</a>",
+      body: ':::action{target="form"}\nStart now\n:::',
     };
 
     expect(render(input)).toContain("Untitled page");
@@ -89,17 +89,17 @@ describe("design-system prose page template", () => {
     const html = render({
       ...document,
       frontmatter: { form_id: "example" },
-      body: "There are two ways to apply.\n\n1. Online\n\n   <a data-start-link>Start now</a>\n\n2. In person\n",
+      body: 'There are two ways to apply.\n\n1. Online\n\n   :::action{target="form"}\n   Start now\n   :::\n\n2. In person\n',
     });
 
     expect(html).toContain("There is 1 way to apply.");
     expect(html).not.toContain("Start now");
   });
 
-  it("supports existing legacy blocks through the shared Markdown renderer", () => {
+  it("renders muted text and highlights through the shared Markdown renderer", () => {
     const html = render({
       ...document,
-      body: '<muted caption>Small print</muted>\n\n<highlights><highlight title="Important">Bring ID.</highlight></highlights>',
+      body: ':::muted{caption}\nSmall print\n:::\n\n::::highlights\n:::highlight{title="Important"}\nBring ID.\n:::\n::::',
     });
 
     expect(html).toContain("govbb-text-body-sm");
@@ -124,14 +124,15 @@ describe("design-system prose page template", () => {
     expect(html).not.toContain("Bring");
   });
 
-  // govbbmarkd's legacy sanitiser drops these before the preview's check sees them (#4296)
   it.each([
     "<script>alert(1)</script>",
     '<svg><set attributeName="href" to="javascript:alert(1)" /></svg>',
     '<img src="x" onerror="alert(1)">',
     "<style>body { display: none }</style>",
     '<iframe src="https://example.com"></iframe>',
-  ])("drops executable or embedded HTML: %s", (body) => {
+    '<form><input name="password"></form>',
+    "<strong>Important</strong>",
+  ])("shows authored HTML as text, as landing does (#3609): %s", (body) => {
     const { hast } = prepareProsePage({ ...document, body });
 
     type Node = (typeof hast.children)[number];
@@ -144,15 +145,18 @@ describe("design-system prose page template", () => {
       );
 
     expect(names(hast.children)).not.toEqual(
-      expect.arrayContaining([expect.stringMatching(/^(script|style|svg|set|iframe|on.*)$/i)]),
+      expect.arrayContaining([
+        expect.stringMatching(/^(script|style|svg|set|img|iframe|form|input|strong|on.*)$/i),
+      ]),
     );
-    expect(JSON.stringify(hast)).not.toContain("alert(1)");
+    const html = render({ ...document, body });
+    expect(html).toContain(renderToStaticMarkup(<>{body}</>));
+    expect(html).not.toContain(body);
   });
 
+  // Authored HTML is text now, so a task list's checkbox is what still reaches the check
   it("still refuses a form input", () => {
-    expect(() =>
-      prepareProsePage({ ...document, body: '<form><input name="password"></form>' }),
-    ).toThrow("Site preview");
+    expect(() => prepareProsePage({ ...document, body: "- [x] Bring ID" })).toThrow("Site preview");
   });
 
   it("refuses unsafe source URLs and malformed display metadata", () => {

@@ -2,6 +2,7 @@ import { HttpModule, HttpService } from "@nestjs/axios";
 import { Module } from "@nestjs/common";
 import { CatchmentModule } from "@/catchment/catchment.module";
 import { GeocodeController } from "./geocode.controller";
+import { GeocodeTokenGuard, GeocodeTokenService } from "./geocode-token";
 import {
   buildProviders,
   GEOCODE_PROVIDERS,
@@ -20,6 +21,8 @@ import {
       inject: [HttpService],
     },
     GeocodeService,
+    GeocodeTokenService,
+    GeocodeTokenGuard,
   ],
 })
 export class GeocodeModule {}

@@ -3,7 +3,7 @@
   "title": "Apply for the Get Hired programme",
   "description": "Application form for Get Hired, a King’s Trust International programme run by the Division of Youth Affairs Employability Unit.",
   "createdAt": "2026-12-16T00:00:00.000Z",
-  "updatedAt": "2026-12-17T23:57:43.000Z",
+  "updatedAt": "2026-12-23T09:18:14.000Z",
   "steps": [
     {
       "stepId": "demographic-information",
@@ -1103,6 +1103,7 @@
           "ref": "components/telephone",
           "overrides": {
             "fieldId": "emergency-telephone",
+            "hint": "Make sure this number can receive phone calls. For example, 421-1234 for a Barbados number or +1 876 210 1234 for a number outside Barbados.",
             "label": "Telephone number",
             "ui": {
               "width": "medium"

@@ -408,6 +408,8 @@ const MOCK_GEOCODE_PLACES: Record<
  * - `/geocode/place/:id` — a picked place's coordinate. The mock suggestions
  *   carry their coordinate, so this is never needed; answer 404 so a stray
  *   call fails visibly rather than reaching Google.
+ * - `/geocode/token` — the token the three above need (#3091). Answered with a
+ *   stand-in, since the mocks above take any token.
  *
  * `/geocode/polyclinic` is left live: it is our own catchment lookup, not a
  * provider call, and worth exercising.
@@ -452,6 +454,10 @@ export async function mockGeocoder(page: Page): Promise<void> {
   await page.route(
     (url) => url.pathname.includes("/geocode/place/"),
     (route) => route.fulfill({ status: 404, json: {} }),
+  );
+  await page.route(
+    (url) => url.pathname.endsWith("/geocode/token"),
+    (route) => route.fulfill({ status: 201, json: { token: "smoke-token" } }),
   );
 }
 
@@ -707,7 +713,7 @@ export async function uploadMany(
  * Assert the confirmation page shows the reference label and its value.
  *
  * Read from the on-screen reference list (`.form-page__reference`), not the
- * whole page. The printed copy of the answers repeats the Submission ID
+ * whole page. The printed copy of the answers repeats the reference number
  * (#2805, #3041) and is hidden on screen, but it is still in the DOM, so a
  * page-wide text match finds two of each and fails strict mode (#3861).
  */
