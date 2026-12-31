@@ -828,11 +828,14 @@ export function createEditorApi(apiOrigin: string, landingOrigin?: string) {
         isPage,
       ),
     /** Publishes exactly the version the approver reviewed. */
-    publishRevision: async (id: string, expectedVersion: number) =>
-      checkedReply(
-        await send("POST", `/pages/${id}/revision/publish`, { expected_version: expectedVersion }),
-        isPage,
-      ),
+    publishRevision: async (id: string, expectedVersion: number) => {
+      const response = await send("POST", `/pages/${id}/revision/publish`, {
+        expected_version: expectedVersion,
+      });
+
+      // Approving a removal deletes the page, so there is none to answer with
+      return response.status === 204 ? undefined : checkedReply(response, isPage);
+    },
     /** Rejects the displayed change with the submitted comment. */
     rejectRevision: async (id: string, comment: string, expectedVersion: number) =>
       checkedReply(

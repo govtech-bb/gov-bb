@@ -713,7 +713,7 @@ export async function uploadMany(
  * Assert the confirmation page shows the reference label and its value.
  *
  * Read from the on-screen reference list (`.form-page__reference`), not the
- * whole page. The printed copy of the answers repeats the Submission ID
+ * whole page. The printed copy of the answers repeats the reference number
  * (#2805, #3041) and is hidden on screen, but it is still in the DOM, so a
  * page-wide text match finds two of each and fails strict mode (#3861).
  */

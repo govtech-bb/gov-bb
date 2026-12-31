@@ -1,8 +1,14 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 import { axe } from "jest-axe";
 import SubmissionConfirmation from "./submission-confirmation";
-import type { SubmissionState } from "@forms/types";
+import { evaluateFormView } from "@forms/lib";
+import type {
+  ClientFormStep,
+  ClientPrimitive,
+  SubmissionState,
+} from "@forms/types";
 import { LANDING_URL } from "../config/landing";
+import { buildApplicantAnswers } from "../lib/applicant-answers";
 
 const baseState: SubmissionState = {
   hasPayment: false,
@@ -45,8 +51,33 @@ describe("SubmissionConfirmation — printed answers (#2587)", () => {
     );
     expect(screen.getByText("First name")).toBeInTheDocument();
     expect(screen.getByText("Addie")).toBeInTheDocument();
-    // The email renders the same date this way — the page must not drift.
+    // A receipt saved by an older version already contains formatted text.
     expect(screen.getByText("5 June 1994")).toBeInTheDocument();
+  });
+
+  it("does not repeat a question already used as the heading on review", () => {
+    render(
+      <SubmissionConfirmation
+        serviceTitle="Passport"
+        stepTitle="Submitted"
+        submissionState={{
+          ...baseState,
+          sections: [
+            {
+              stepId: "where",
+              title: "Which parish?",
+              titleIsQuestion: true,
+              fields: [
+                { fieldId: "parish", label: "Parish", value: "St Michael" },
+              ],
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByText("Which parish?")).toBeInTheDocument();
+    expect(screen.getByText("St Michael")).toBeInTheDocument();
+    expect(screen.queryByText("Parish")).not.toBeInTheDocument();
   });
 
   it("heads each section with the step title the applicant saw", () => {
@@ -121,7 +152,7 @@ describe("SubmissionConfirmation — printed answers (#2587)", () => {
     },
   );
 
-  it("names the service and submission ID above the answers, so a separated page still makes sense", () => {
+  it("names the service and reference number above the answers, so a separated page still makes sense", () => {
     const { container } = render(
       <SubmissionConfirmation
         serviceTitle="Passport"
@@ -136,7 +167,7 @@ describe("SubmissionConfirmation — printed answers (#2587)", () => {
     expect(answers).toHaveTextContent("REF-001");
   });
 
-  it("leaves the submission ID off the answers page when the form hides it", () => {
+  it("leaves the reference number off the answers page when the form hides it", () => {
     const { container } = render(
       <SubmissionConfirmation
         serviceTitle="Passport"
@@ -162,6 +193,121 @@ describe("SubmissionConfirmation — printed answers (#2587)", () => {
       container.querySelector(".form-page__printed-answers"),
     ).not.toBeInTheDocument();
   });
+});
+
+// The printed copy must match Check your answers in the same edge cases (#4583).
+describe("SubmissionConfirmation — printed one-question steps keep their row label (#4583)", () => {
+  const field = (
+    overrides: Partial<ClientPrimitive> &
+      Pick<ClientPrimitive, "id" | "fieldId">,
+  ): ClientPrimitive => ({
+    stepId: "step-1",
+    name: overrides.fieldId,
+    label: "Full name",
+    htmlType: "text",
+    disabled: false,
+    hidden: false,
+    behaviours: [],
+    ui: { hideLabel: true },
+    ...overrides,
+  });
+  const fullName = field({ id: "step-1_name", fieldId: "name" });
+  const nameStep = (
+    overrides: Partial<ClientFormStep> = {},
+  ): ClientFormStep => ({
+    stepId: "step-1",
+    title: "",
+    fields: [fullName],
+    ...overrides,
+  });
+  const documentsStep: ClientFormStep = {
+    stepId: "step-1",
+    title: "Documents",
+    fields: [
+      field({
+        id: "step-1_proof",
+        fieldId: "proof",
+        label: "Proof of address",
+        htmlType: "file",
+      }),
+    ],
+  };
+  const renderPrinted = (
+    steps: ClientFormStep[],
+    values: Record<string, unknown>,
+  ) =>
+    render(
+      <SubmissionConfirmation
+        serviceTitle="Passport"
+        stepTitle="Submitted"
+        submissionState={{
+          ...baseState,
+          sections: buildApplicantAnswers(evaluateFormView(steps, values)),
+        }}
+      />,
+    );
+
+  it.each([
+    ["the step title is empty", [nameStep()], { "step-1_name": "Alex" }],
+    [
+      "the step title is only spaces",
+      [nameStep({ title: "   " })],
+      { "step-1_name": "Alex" },
+    ],
+    [
+      "an earlier answer switches on an empty conditional title",
+      [
+        {
+          stepId: "who",
+          title: "Who is it for?",
+          fields: [
+            field({
+              id: "who_for-self",
+              fieldId: "for-self",
+              stepId: "who",
+              label: "For yourself?",
+              ui: undefined,
+            }),
+          ],
+        },
+        nameStep({
+          title: "Your name",
+          conditionalTitle: [
+            {
+              targetStepId: "who",
+              targetFieldId: "for-self",
+              operator: "equal",
+              value: "yes",
+              title: "",
+            },
+          ],
+        }),
+      ],
+      { "who_for-self": "yes", "step-1_name": "Alex" },
+    ],
+  ])("keeps the question label when %s", (_, steps, values) => {
+    renderPrinted(steps, values);
+
+    expect(screen.getByText("Full name")).toBeInTheDocument();
+    expect(screen.getByText("Alex")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["no file was uploaded", {}, "No file selected"],
+    [
+      "a file was uploaded",
+      { "step-1_proof": [{ name: "bill.pdf" }] },
+      "bill.pdf",
+    ],
+  ])(
+    "keeps a file upload's label when %s",
+    (_, values: Record<string, unknown>, answer) => {
+      renderPrinted([documentsStep], values);
+
+      expect(screen.getByText("Proof of address")).toBeInTheDocument();
+      expect(screen.getByText(answer)).toBeInTheDocument();
+    },
+  );
 });
 
 describe("SubmissionConfirmation", () => {
@@ -560,7 +706,7 @@ describe("SubmissionConfirmation — no-payment success branch", () => {
     expect(screen.getByText("DL-REF-001")).toBeInTheDocument();
   });
 
-  it("hides the Submission ID when hideReferenceNumber is set (anonymous form, #2133)", () => {
+  it("hides the reference number when hideReferenceNumber is set (anonymous form, #2133)", () => {
     render(
       <SubmissionConfirmation
         serviceTitle="Help us improve this service"
@@ -575,7 +721,6 @@ describe("SubmissionConfirmation — no-payment success branch", () => {
       />,
     );
     expect(screen.getByText("Thank you for your feedback")).toBeInTheDocument();
-    expect(screen.queryByText("Submission ID")).not.toBeInTheDocument();
     expect(screen.queryByText("EXIT-REF-001")).not.toBeInTheDocument();
   });
 });
@@ -773,69 +918,12 @@ describe("SubmissionConfirmation — contactDetails address branches", () => {
   });
 });
 
-describe("SubmissionConfirmation — Submission ID label", () => {
-  it("renders 'Submission ID' label in the no-payment success block", () => {
-    render(
-      <SubmissionConfirmation
-        serviceTitle="Passport"
-        stepTitle="Submitted"
-        submissionState={{
-          hasPayment: false,
-          serviceName: "Passport Renewal",
-          submissionSuccess: true,
-          paymentSuccess: false,
-          referenceNumber: "JPP-20260604-130732-9JZRZC",
-          date: "2026-05-19T15:00:00Z",
-        }}
-      />,
-    );
-    expect(screen.getByText("Submission ID")).toBeInTheDocument();
-    expect(screen.getByText("JPP-20260604-130732-9JZRZC")).toBeInTheDocument();
-  });
-
-  it("does not render the old 'Reference number' label in the no-payment block", () => {
-    render(
-      <SubmissionConfirmation
-        serviceTitle="Passport"
-        stepTitle="Submitted"
-        submissionState={{
-          hasPayment: false,
-          serviceName: "Passport Renewal",
-          submissionSuccess: true,
-          paymentSuccess: false,
-          referenceNumber: "JPP-20260604-130732-9JZRZC",
-          date: "2026-05-19T15:00:00Z",
-        }}
-      />,
-    );
-    expect(screen.queryByText("Reference number")).not.toBeInTheDocument();
-  });
-
-  it("renders the 'Submission ID' box in the payment success block", () => {
-    render(
-      <SubmissionConfirmation
-        serviceTitle="Vehicles"
-        stepTitle="Payment Complete"
-        submissionState={{
-          hasPayment: true,
-          serviceName: "Vehicle Registration",
-          amount: "$50.00",
-          submissionSuccess: true,
-          paymentSuccess: true,
-          referenceNumber: "JPP-20260604-130732-9JZRZC",
-          date: "2026-05-19T15:00:00Z",
-        }}
-      />,
-    );
-    expect(screen.getByText("Submission ID")).toBeInTheDocument();
-    expect(screen.getByText("JPP-20260604-130732-9JZRZC")).toBeInTheDocument();
-  });
-
+describe("SubmissionConfirmation — reference number", () => {
   // Reference parity (F-39): payment forms (e.g. the birth/death/marriage
-  // certificates) must show the Submission ID on the pre-payment "Complete your
+  // certificates) must show the reference number on the pre-payment "Complete your
   // payment" card — not only after payment succeeds — so the citizen can quote
   // it before being sent to EZ Pay.
-  it("renders the 'Submission ID' box on the pre-payment card", () => {
+  it("shows the reference number on the pre-payment card", () => {
     render(
       <SubmissionConfirmation
         serviceTitle="Birth certificate"
@@ -853,13 +941,12 @@ describe("SubmissionConfirmation — Submission ID label", () => {
         }}
       />,
     );
-    // The "Complete your payment" card and the Submission ID box coexist.
+    // The "Complete your payment" card and the reference number box coexist.
     expect(screen.getByText("Complete your payment")).toBeInTheDocument();
-    expect(screen.getByText("Submission ID")).toBeInTheDocument();
     expect(screen.getByText("GBC-20260611-104328-SX5YJY")).toBeInTheDocument();
   });
 
-  it("does not render the 'Submission ID' box in the payment-failed block", () => {
+  it("leaves the reference number out of the payment-failed block", () => {
     // The box is gated on (paymentSuccess || isSafePaymentUrl), mirroring the
     // trailingSections gate: when payment init failed and there is no safe URL,
     // we show only the focused error panel, not the reference.
@@ -880,29 +967,9 @@ describe("SubmissionConfirmation — Submission ID label", () => {
       />,
     );
     expect(screen.getByText(/payment was unsuccessful/i)).toBeInTheDocument();
-    expect(screen.queryByText("Submission ID")).not.toBeInTheDocument();
     expect(
       screen.queryByText("GBC-20260611-104328-SX5YJY"),
     ).not.toBeInTheDocument();
-  });
-
-  it("does not render the old 'Reference number:' label in the payment block", () => {
-    render(
-      <SubmissionConfirmation
-        serviceTitle="Vehicles"
-        stepTitle="Payment Complete"
-        submissionState={{
-          hasPayment: true,
-          serviceName: "Vehicle Registration",
-          amount: "$50.00",
-          submissionSuccess: true,
-          paymentSuccess: true,
-          referenceNumber: "JPP-20260604-130732-9JZRZC",
-          date: "2026-05-19T15:00:00Z",
-        }}
-      />,
-    );
-    expect(screen.queryByText("Reference number:")).not.toBeInTheDocument();
   });
 });
 

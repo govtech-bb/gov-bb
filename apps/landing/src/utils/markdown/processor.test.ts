@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { renderMarkdownNodes } from '@govtech-bb/govbbmarkd/react'
 import type { Element, Root } from 'hast'
 import { processMarkdown } from './processor'
 
@@ -45,21 +47,17 @@ describe('processMarkdown', () => {
   })
 
   it('keeps clock times as prose instead of treating them as components', async () => {
-    const { hast } = await processMarkdown('Open from 8:30am to 4:30pm.')
-    expect(hast).toMatchObject({
-      children: [
-        {
-          type: 'element',
-          tagName: 'p',
-          children: [{ type: 'text', value: 'Open from 8:30am to 4:30pm.' }],
-        },
-      ],
-    })
+    const hours = 'Open from 8:30am to 4:30pm.'
+    const { hast } = await processMarkdown(hours)
+    expect(renderToStaticMarkup(renderMarkdownNodes(hast.children))).toBe(
+      `<p>${hours}</p>`,
+    )
   })
 
-  it('compiles GFM tables and raw HTML', async () => {
+  it('compiles GFM tables and, for static pages, legacy HTML', async () => {
     const { hast } = await processMarkdown(
       '| A | B |\n| - | - |\n| 1 | 2 |\n\n<a data-start-link>Start</a>',
+      { html: 'legacy' },
     )
     expect(elements(hast, 'table')).toHaveLength(1)
     const startAnchor = elements(hast, 'a').find(

@@ -170,12 +170,13 @@ export class WebhookProcessor implements ISubmissionProcessor {
     if (mapping) {
       // Mapped payloads carry applicant PII (name/email/phone in the body), so
       // we log only non-PII routing metadata — never the body. sanitizeForLog
-      // strips control chars (log injection, CWE-117) from the env-sourced URL
-      // and the reference code.
+      // strips control chars (log injection, CWE-117) from the env-sourced URL.
+      // The submission ID, not the reference: a reference is all it takes to
+      // look the application up (#3594).
       this.logger.log(
-        `[webhook] POST ${sanitizeForLog(url)} code=${sanitizeForLog(
-          payload.referenceCode,
-        )} programme=${
+        `[webhook] POST ${sanitizeForLog(url)} submission=${
+          payload.submissionId
+        } programme=${
           payload.resolvedCatchment?.programmeCode ?? mapping.programmeCode
         } bytes=${body.length}`,
       );

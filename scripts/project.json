@@ -5,7 +5,12 @@
   "targets": {
     "test": {
       "executor": "nx:run-commands",
-      "inputs": ["default", "{workspaceRoot}/.oxlintrc.json"],
+      "inputs": [
+        "default",
+        "{workspaceRoot}/.oxlintrc.json",
+        "{workspaceRoot}/.github/scripts/import-pages.sh",
+        "{workspaceRoot}/.github/scripts/api-v2-needs-deploy.sh"
+      ],
       "options": {
         "command": "vitest run",
         "cwd": "scripts"

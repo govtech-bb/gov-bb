@@ -1,6 +1,9 @@
 import type { Mock, Mocked } from "vitest";
 import { NotFoundException } from "@nestjs/common";
-import type { PublicFormSummary } from "@govtech-bb/form-types";
+import type {
+  PublicFormSummary,
+  ServiceContractRecipe,
+} from "@govtech-bb/form-types";
 import { ServiceStatus } from "@/database/entities/service-status.entity";
 import { RegistryService } from "@/registry/registry.service";
 import { RecipeFileLoaderService } from "./recipe-file-loader.service";
@@ -41,12 +44,12 @@ const MOCK_RECIPE = {
   title: "Passport Renewal",
   description: "Renew your passport",
   version: "1.0.0",
-  createdAt: new Date("2026-01-01"),
-  updatedAt: new Date("2026-01-01"),
+  createdAt: "2026-01-01T00:00:00Z",
+  updatedAt: "2026-01-01T00:00:00Z",
   steps: [],
   processors: [],
   meta: { visibility: "public" },
-};
+} satisfies ServiceContractRecipe;
 
 const MOCK_HYDRATED = {
   ...MOCK_RECIPE,
@@ -875,6 +878,29 @@ describe("FormDefinitionsService — a form api_v2 flags as under maintenance (#
       ).toEqual([]);
     },
   );
+
+  it("keeps a form under maintenance out of the public list if a refresh removes it during the status query", async () => {
+    const { registry, formConfig, serviceStatus } = makeMocks();
+    const loader = new RecipeFileLoaderService();
+    const service = new FormDefinitionsService(
+      registry,
+      loader,
+      formConfig,
+      serviceStatus,
+    );
+    const kept = { ...MOCK_RECIPE, formId: "drivers-licence" };
+    const recipes = new Map([
+      [MOCK_RECIPE.formId, MOCK_RECIPE],
+      [kept.formId, kept],
+    ]);
+    loader.replaceAll(recipes, new Set([MOCK_RECIPE.formId]));
+
+    const pending = service.findAll();
+    recipes.delete(MOCK_RECIPE.formId);
+    loader.replaceAll(recipes, new Set());
+
+    expect((await pending).map((form) => form.formId)).toEqual([kept.formId]);
+  });
 
   it.each(ROWS)(
     "404s the public single-form read, with a %s row",

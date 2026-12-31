@@ -35,8 +35,7 @@ export function PagePreview({
   const root = parsePageMarkdown(source);
   const frontmatter = root.children[0];
   const metadata = pageMetadataFromYaml(frontmatter?.type === "yaml" ? frontmatter.value : "");
-  // The editor has already checked every HTML node against its visual-editing allowlist.
-  const compiled = compileContentMarkdown(source, { html: "legacy" });
+  const compiled = compileContentMarkdown(source);
 
   if (!compiled.ok) throw compiled.errors[0];
 

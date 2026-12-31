@@ -148,8 +148,20 @@ export const textAreaPrimitiveSchema = basePrimitiveSchema.extend({
 });
 export type TextAreaPrimitive = z.infer<typeof textAreaPrimitiveSchema>;
 
+export const DATE_PARTS = ["day", "month", "year"] as const;
+export type DatePart = (typeof DATE_PARTS)[number];
+
+// A date always includes a year. Shorter dates omit the finer parts entirely.
+const datePartsSchema = z.union([
+  z.tuple([z.literal("day"), z.literal("month"), z.literal("year")]),
+  z.tuple([z.literal("month"), z.literal("year")]),
+  z.tuple([z.literal("year")]),
+]);
+export type DateInputParts = z.infer<typeof datePartsSchema>;
+
 export const datePrimitiveSchema = basePrimitiveSchema.extend({
   htmlType: z.literal("date"),
+  dateParts: datePartsSchema.optional(),
 });
 export type DatePrimitive = z.infer<typeof datePrimitiveSchema>;
 
@@ -299,6 +311,7 @@ export const fieldOverridesSchema = basePrimitiveSchema
   })
   .partial()
   .extend({
+    dateParts: datePartsSchema.optional(),
     // Not a field property: it tells `applyFieldOverrides` to add
     // { label: "Other", value: "other" } after the field's options, so a
     // recipe can offer "Other" on a shared list such as

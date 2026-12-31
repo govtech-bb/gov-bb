@@ -2,8 +2,14 @@ import type { JSX } from "react";
 import { Fieldset, Hint, Input, Label } from "@govtech-bb/react";
 import ErrorMessage from "../error-message";
 import { parseDatePart } from "@forms/lib";
-import type { DateValue } from "@govtech-bb/form-types";
+import {
+  DATE_PARTS,
+  pickDateParts,
+  type DateValueInput,
+} from "@govtech-bb/form-types";
 import type { FieldRenderContext } from "./render-context";
+
+const labels = { day: "Day", month: "Month", year: "Year" };
 
 export function renderDateField(ctx: FieldRenderContext): JSX.Element {
   const {
@@ -21,7 +27,8 @@ export function renderDateField(ctx: FieldRenderContext): JSX.Element {
     commitChange,
   } = ctx;
 
-  const value = f.state.value as DateValue | undefined;
+  const value = f.state.value as DateValueInput | undefined;
+  const parts = field.dateParts ?? DATE_PARTS;
   // The fieldset id is the ErrorSummary anchor target; the error is
   // described at the group level per the GOV.UK date input markup.
   return (
@@ -33,15 +40,9 @@ export function renderDateField(ctx: FieldRenderContext): JSX.Element {
       {field.hint && <Hint id={hintId}>{field.hint}</Hint>}
       <ErrorMessage id={errorId} message={errorMessage} />
       <div className="govbb-date-input">
-        {(
-          [
-            ["day", "Day"],
-            ["month", "Month"],
-            ["year", "Year"],
-          ] as const
-        ).map(([part, label]) => (
+        {parts.map((part) => (
           <div className="govbb-date-input__part" key={part}>
-            <Label htmlFor={`${field.id}-${part}`}>{label}</Label>
+            <Label htmlFor={`${field.id}-${part}`}>{labels[part]}</Label>
             <Input
               {...sharedProps}
               {...requiredProps}
@@ -59,7 +60,9 @@ export function renderDateField(ctx: FieldRenderContext): JSX.Element {
               aria-invalid={partInvalid(part)}
               onChange={(e) =>
                 commitChange({
-                  ...value,
+                  ...(value && field.dateParts
+                    ? pickDateParts(value, field.dateParts)
+                    : value),
                   [part]: parseDatePart(e.target.value),
                 })
               }

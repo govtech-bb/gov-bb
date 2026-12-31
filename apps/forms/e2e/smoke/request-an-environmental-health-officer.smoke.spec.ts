@@ -368,7 +368,7 @@ test.describe("Request an Environmental Health Officer — Live Smoke", () => {
 
     await submitAndConfirm(page, {
       heading: "Request submitted",
-      referenceLabel: "Submission ID",
+      referenceLabel: "Reference number",
     });
 
     if (process.env.SMOKE_HOLD) await page.pause();
@@ -444,7 +444,7 @@ test.describe("Request an Environmental Health Officer — Live Smoke", () => {
 
     await submitAndConfirm(page, {
       heading: "Request submitted",
-      referenceLabel: "Submission ID",
+      referenceLabel: "Reference number",
     });
 
     if (process.env.SMOKE_HOLD) await page.pause();

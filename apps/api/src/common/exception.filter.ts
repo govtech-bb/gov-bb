@@ -8,6 +8,7 @@ import {
 } from "@nestjs/common";
 import { Request, Response } from "express";
 import { trace, SpanStatusCode } from "@opentelemetry/api";
+import { redactReferences } from "./log-sanitize";
 import { ApiResponse } from "./response";
 import { MetricsService } from "../telemetry/metrics.service";
 
@@ -105,7 +106,10 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     if (errorInfo) metaParts.error = errorInfo;
     const meta = Object.keys(metaParts).length > 0 ? metaParts : undefined;
 
-    this.logger.error(`${req.method} ${req.url} ${statusCode} — ${message}`);
+    // The message too: Nest's 404 repeats the address.
+    this.logger.error(
+      redactReferences(`${req.method} ${req.url} ${statusCode} — ${message}`),
+    );
     if (errors) {
       this.logger.error(`Validation errors: ${JSON.stringify(errors)}`);
     }

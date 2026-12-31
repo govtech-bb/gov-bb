@@ -36,7 +36,7 @@ export const formStepSchema = z.object({
   // body. Resolved by `resolveConditionalMarkdown` in form-conditions, which
   // both confirmation surfaces (page and applicant email) call.
   conditionalMarkdown: z.array(conditionalMarkdownSchema).optional(),
-  // Suppress the "Submission ID" line on the submission-confirmation page. For
+  // Suppress the "Reference number" line on the submission-confirmation page. For
   // an anonymous form (e.g. the exit survey) that issues no meaningful
   // reference, the design shows no ID. Omitted ⇒ the ID is shown as before.
   hideReferenceNumber: z.boolean().optional(),

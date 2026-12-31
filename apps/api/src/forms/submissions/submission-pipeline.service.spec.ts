@@ -103,6 +103,59 @@ describe("SubmissionPipelineService", () => {
     if (module) await module.close();
   });
 
+  it("validates and stores only the date parts requested in a recipe", async () => {
+    const recipe = serviceContractRecipeSchema.parse({
+      formId: "passport-renewal",
+      title: "Dates",
+      createdAt: "2026-01-01T00:00:00Z",
+      updatedAt: "2026-01-01T00:00:00Z",
+      steps: [
+        {
+          stepId: "dates",
+          title: "Dates",
+          elements: [
+            {
+              ref: "components/generic-date",
+              overrides: {
+                fieldId: "start",
+                label: "Start date",
+                dateParts: ["month", "year"],
+              },
+            },
+            {
+              ref: "components/generic-date",
+              overrides: {
+                fieldId: "end",
+                label: "End year",
+                dateParts: ["year"],
+              },
+            },
+          ],
+        },
+      ],
+      processors: [],
+    });
+    definitionsService.findByFormId.mockResolvedValue(hydrateForm(recipe));
+    const dates = {
+      start: { month: "09", year: "2024" },
+      end: { year: "2025" },
+    };
+    const submit = (start: Record<string, string>) =>
+      service.run({
+        ...baseDto(),
+        values: { dates: { ...dates, start } },
+      });
+    expect((await submit(dates.start)).normalizedValues).toEqual({ dates });
+    await expect(submit({ year: "2024" })).rejects.toMatchObject({
+      response: {
+        errors: { dates: { start: ["Start date must include a month"] } },
+      },
+    });
+    await expect(submit({ ...dates.start, day: "15" })).rejects.toBeInstanceOf(
+      UnprocessableEntityException,
+    );
+  });
+
   // A located address's parish is read-only on the form; when the lookup that
   // writes it failed, the coordinate supplies it rather than a 422 on a field
   // the applicant cannot change.

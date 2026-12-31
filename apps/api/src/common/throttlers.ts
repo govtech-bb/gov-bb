@@ -9,3 +9,12 @@ export const THROTTLERS = [
 ] as const;
 
 export type ThrottlerName = (typeof THROTTLERS)[number]["name"];
+
+// For a route no limit applies to: `@SkipThrottle(ALL_THROTTLERS)`. A bare
+// `@SkipThrottle()` skips only a throttler called "default", and there isn't
+// one here, so the route would still be limited (#3024).
+export const ALL_THROTTLERS = {
+  short: true,
+  medium: true,
+  long: true,
+} satisfies Record<ThrottlerName, true>;

@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import FieldRenderer from ".";
-import { buildFieldValidationProperties } from "@forms/lib";
+import { buildFieldValidationProperties, evaluateFormView } from "@forms/lib";
 import type { ClientPrimitive } from "@forms/types";
 
 const fileField: ClientPrimitive = {
@@ -53,7 +53,7 @@ it("keeps the server's refusal on the file field when its step shows again", asy
         field={fileField}
         validationProperties={buildFieldValidationProperties(
           fileField,
-          () => [],
+          (values) => evaluateFormView([], values),
         )}
       />
     ) : null;

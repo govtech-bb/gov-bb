@@ -265,15 +265,16 @@ export const writes = {
       page: await readPage(api, reviewed.page_id),
     }),
     landed: (found, reviewed) =>
-      !!found?.page &&
-      !found.revision &&
-      found.page.id === reviewed.page_id &&
-      found.page.version > reviewed.version &&
-      found.page.pending_revision === null &&
-      found.page.visibility === "public" &&
-      // A discarded/no-op revision can leave the already-matching live page unchanged.
-      found.page.updated_at !== reviewed.live_updated_at &&
-      reviewedFieldsMatch(found.page, reviewed),
+      reviewed.kind === "removal"
+        ? !!found && !found.page && !found.revision
+        : !!found?.page &&
+          !found.revision &&
+          found.page.id === reviewed.page_id &&
+          found.page.version > reviewed.version &&
+          found.page.pending_revision === null &&
+          // A discarded/no-op revision can leave the already-matching live page unchanged.
+          found.page.updated_at !== reviewed.live_updated_at &&
+          reviewedFieldsMatch(found.page, reviewed),
   }),
   rejectRevision: (api: EditorApi): Write<RevisionRejection, ApiRevision> => ({
     send: async (sent) => {

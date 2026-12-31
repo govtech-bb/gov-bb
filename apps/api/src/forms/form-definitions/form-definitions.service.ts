@@ -54,9 +54,11 @@ export class FormDefinitionsService {
    * whatever its own row says (#4037).
    */
   private async getStatusMap(): Promise<Map<string, ServiceStatus>> {
+    // A refresh can replace both the recipes and their flags during the query.
+    const maintenance = this.recipeFileLoader.underMaintenance();
     const rows = await this.serviceStatusService.list();
     const statuses = new Map(rows.map((row) => [row.slug, row.status]));
-    for (const formId of this.recipeFileLoader.underMaintenance()) {
+    for (const formId of maintenance) {
       statuses.set(formId, ServiceStatus.FORM_DISABLED);
     }
     return statuses;

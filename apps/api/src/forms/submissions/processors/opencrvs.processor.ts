@@ -52,6 +52,16 @@ export class OpencrvsProcessor implements ISubmissionProcessor {
       // X-Idempotency-Key lets the OpenCRVS server deduplicate retried POSTs.
       // The index suffix distinguishes multiple opencrvs entries on the same
       // submission so each entry can retry without colliding with the others.
+      //
+      // This is also the SQS-redelivery guard (#4479): at-least-once delivery can
+      // rerun this entry (a failed queue-delete, a visibility-timeout lapse, or
+      // an operator redrive), which re-POSTs — but the key is stable per
+      // (submissionId, index), so the receiver can dedup it rather than create a
+      // duplicate record. No local skip is needed, unlike email, which has no
+      // server-side idempotency (#4433); this mirrors the webhook processor,
+      // whose receiver keys by idempotency too (see webhook.processor.ts).
+      // Harmlessness depends on the OpenCRVS receiver honouring the key — that we
+      // send a stable key is tested; that the receiver dedups is not confirmed.
       "X-Idempotency-Key": idempotencyKey(payload.submissionId, index),
     };
 

@@ -1,13 +1,17 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { serviceContractRecipeSchema } from "@govtech-bb/form-types";
-import { SATISFACTION } from "@/monitoring/mission6.service";
+import { hydrateForm } from "@/registry/hydrate-form";
+import {
+  ABLE_TO_COMPLETE,
+  ALTERNATIVE_CHANNEL,
+  SATISFACTION,
+} from "@/monitoring/mission6.service";
 import type { FilesService } from "@/files/files.service";
 import type { FormDraftsService } from "../form-drafts/form-drafts.service";
 import { SubmissionPipelineService } from "../submissions/submission-pipeline.service";
 import type { SubmissionValues } from "../submissions/submissions.types";
 import type { FormDefinitionsService } from "./form-definitions.service";
-import { hydrateForm } from "@/registry/hydrate-form";
 
 // The exit survey is asked after tools as well as forms (#4013), so nothing a
 // citizen sees may call what they used a "form" or an "application" (#4021).
@@ -91,16 +95,11 @@ describe("exit survey", () => {
       },
       {
         stepId: "able-to-complete",
-        fields: [["able-to-complete", ["yes", "partly", "no"]]],
+        fields: [["able-to-complete", [...ABLE_TO_COMPLETE]]],
       },
       {
         stepId: "alternative-channel",
-        fields: [
-          [
-            "alternative-channel",
-            ["government-office", "phone", "paper-form", "would-not-have"],
-          ],
-        ],
+        fields: [["alternative-channel", [...ALTERNATIVE_CHANNEL]]],
       },
       {
         stepId: "technical-problems",

@@ -412,6 +412,7 @@ const formChange = (
 ): ApiRevision => ({
   id: "revision-1",
   page_id: PAGE_ID,
+  kind: "edit",
   version: 2,
   status,
   comment: null,

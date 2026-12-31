@@ -1,17 +1,20 @@
-import type { AnyFormApi } from "@tanstack/react-form";
-import type { ClientFormStep, ClientPrimitive } from "@forms/types";
-import type { SubmissionValues } from "@govtech-bb/form-types";
+import type {
+  ClientFormStep,
+  ClientPrimitive,
+  RepeatableStepSettings,
+} from "@forms/types";
 import {
   evaluateFormConditions,
-  type ConditionResult,
+  resolveFieldHint,
+  resolveFieldLabel,
+  resolveStepTitle,
   type ConditionStep,
 } from "@govtech-bb/form-conditions";
+import { pickDateParts, type DateInputParts } from "@govtech-bb/form-types";
 import { buildStepScopedValues } from "./value-tree";
 
-// The client's steps in the shape the shared walk reads. A field condition
-// with no target step reads the field's own step, as the client always has.
-// Repeat instances are already steps of their own (`step~N`) whose conditions
-// point at that instance, so none is walked as repeatable.
+// The browser has already expanded repeats into separate pages (`step~N`).
+// An unqualified condition reads from the field's own page.
 const toConditionSteps = (steps: ClientFormStep[]): ConditionStep[] =>
   steps.map((step) => ({
     stepId: step.stepId,
@@ -28,68 +31,77 @@ const toConditionSteps = (steps: ClientFormStep[]): ConditionStep[] =>
     })),
   }));
 
-// #737, #3948: visibility is evaluated from the current answers by the same
-// walk the API runs, so the screen, check-your-answers and the payload agree
-// with the server. An answer on a hidden step or field counts as empty for
-// everything after it, but form state is never cleared, so showing it again
-// restores what the user typed (keep-but-hide).
-const evaluateConditions = (
+/** One condition walk for a snapshot of the live steps and answers (ADRs 0067 and 0141). */
+export function evaluateFormView(
   steps: ClientFormStep[],
-  formValues: Record<string, unknown>,
-): ConditionResult =>
-  evaluateFormConditions(
-    { steps: toConditionSteps(steps) },
-    buildStepScopedValues(formValues),
-  );
+  values: Record<string, unknown>,
+) {
+  const answersByStep = buildStepScopedValues(values);
+  // Old drafts may contain finer date parts. References must see the same
+  // parts as the submission, without changing the original answers.
+  for (const { stepId, fields } of steps) {
+    const answers = answersByStep[stepId];
+    if (!answers) continue;
+    for (const { fieldId, dateParts } of fields) {
+      if (!dateParts) continue;
+      const value = answers[fieldId];
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        answers[fieldId] = pickDateParts(value, dateParts);
+      }
+    }
+  }
+  const {
+    hiddenStepIds,
+    activeFieldsByInstance,
+    optionalFieldsByInstance,
+    visibleValues,
+  } = evaluateFormConditions({ steps: toConditionSteps(steps) }, answersByStep);
+  const isFieldVisible = (field: ClientPrimitive) =>
+    activeFieldsByInstance.get(field.stepId)?.[0]?.has(field.fieldId) ?? false;
 
-const formValuesOf = (formApi: AnyFormApi) =>
-  (formApi.state?.values ?? {}) as Record<string, unknown>;
+  return {
+    steps,
+    values,
+    answersByStep,
+    visibleValues,
+    visibleSteps: hiddenStepIds.size
+      ? steps.filter((step) => !hiddenStepIds.has(step.stepId))
+      : steps,
+    visibleFields: (step: ClientFormStep) => step.fields.filter(isFieldVisible),
+    // A hidden repeat must not contribute even an empty entry.
+    submissionFields(repeats: RepeatableStepSettings) {
+      const hiddenFields: ClientPrimitive[] = [];
+      const datePartsById: Record<string, DateInputParts> = {};
+      const visibleRepeats: RepeatableStepSettings = {};
+      for (const step of steps) {
+        const id = step.stepId;
+        const active = activeFieldsByInstance.get(id)?.[0];
+        if (active && repeats[id]) visibleRepeats[id] = repeats[id];
+        for (const field of step.fields) {
+          if (!active?.has(field.fieldId)) hiddenFields.push(field);
+          else if (field.dateParts) datePartsById[field.id] = field.dateParts;
+        }
+      }
+      return { hiddenFields, visibleRepeats, datePartsById };
+    },
+    // optionalIf is judged at the field's turn, not against the final visible values.
+    isFieldOptional: (field: ClientPrimitive) =>
+      optionalFieldsByInstance.get(field.stepId)?.[0]?.has(field.fieldId) ??
+      false,
+    title: (step: ClientFormStep) => resolveStepTitle(step, visibleValues),
+    // Keep the full field list for grouping nested reveals. Only the display
+    // copy changes; a hidden answer remains in the form if its field returns.
+    displayField(field: ClientPrimitive): ClientPrimitive {
+      if (!isFieldVisible(field)) return { ...field, hidden: true };
+      if (!field.conditionalLabel?.length && !field.conditionalHint?.length)
+        return field;
+      return {
+        ...field,
+        label: resolveFieldLabel(field, visibleValues),
+        hint: resolveFieldHint(field, visibleValues),
+      };
+    },
+  };
+}
 
-const visibleIn = (result: ConditionResult, field: ClientPrimitive) =>
-  result.activeFieldsByInstance.get(field.stepId)?.[0]?.has(field.fieldId) ??
-  false;
-
-// Read from the walk rather than judged on `getVisibleValues`: the API judges
-// each optionalIf at its field's turn, before later answers are dropped (#3999).
-export const isFieldOptional = (
-  field: ClientPrimitive,
-  formValues: Record<string, unknown>,
-  steps: ClientFormStep[],
-): boolean =>
-  evaluateConditions(steps, formValues)
-    .optionalFieldsByInstance.get(field.stepId)?.[0]
-    ?.has(field.fieldId) ?? false;
-
-export const isFieldVisible = (
-  field: ClientPrimitive,
-  formApi: AnyFormApi,
-  steps: ClientFormStep[],
-): boolean =>
-  visibleIn(evaluateConditions(steps, formValuesOf(formApi)), field);
-
-export const getVisibleFields = (
-  step: ClientFormStep,
-  formApi: AnyFormApi,
-  steps: ClientFormStep[],
-): ClientPrimitive[] => {
-  const result = evaluateConditions(steps, formValuesOf(formApi));
-  return step.fields.filter((field) => visibleIn(result, field));
-};
-
-export const getVisibleSteps = (
-  formSteps: ClientFormStep[],
-  formApi: AnyFormApi,
-): ClientFormStep[] => {
-  const { hiddenStepIds } = evaluateConditions(
-    formSteps,
-    formValuesOf(formApi),
-  );
-  return formSteps.filter((step) => !hiddenStepIds.has(step.stepId));
-};
-
-// The answers without any the applicant can't see: what per-answer titles,
-// labels, hints and passages resolve from, as the API's do from the payload.
-export const getVisibleValues = (
-  steps: ClientFormStep[],
-  formValues: Record<string, unknown>,
-): SubmissionValues => evaluateConditions(steps, formValues).visibleValues;
+export type EvaluatedFormView = ReturnType<typeof evaluateFormView>;

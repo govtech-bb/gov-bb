@@ -629,6 +629,13 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
     visibility: "public",
   },
   {
+    slug: "youth/apply-to-project-dawn",
+    title: "Apply for Project Dawn",
+    category: "youth",
+    formId: "project-dawn-application",
+    visibility: "preview",
+  },
+  {
     slug: "youth/apply-to-the-barbados-youthadvance-corps",
     title: "Apply to the Barbados YouthADVANCE Corps (BYAC)",
     category: "youth",

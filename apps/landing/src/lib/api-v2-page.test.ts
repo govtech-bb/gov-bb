@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { renderMarkdownNodes } from '@govtech-bb/govbbmarkd/react'
 import type { Element, RootContent } from 'hast'
 import { createApiV2Cache } from './api-v2-cache'
 import {
@@ -1222,10 +1224,25 @@ describe('fromApiV2', () => {
     expect(heading?.properties.id).toBe('who-can-register')
   })
 
+  it('renders authored HTML as text but keeps Markdown inside GovBB blocks (#3609)', async () => {
+    const page = await fromApiV2(
+      pageBody({
+        body_markdown:
+          '<script>alert(1)</script>\n\n:::notice\nBring <strong>ID</strong> by **Friday**.\n:::',
+      }),
+    )
+    const html = renderToStaticMarkup(renderMarkdownNodes(page.hast.children))
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+    expect(html).not.toContain('<script')
+    expect(html).toContain(
+      'Bring &lt;strong&gt;ID&lt;/strong&gt; by <strong>Friday</strong>.',
+    )
+  })
+
   it('bakes the form id onto an href-less Start link', async () => {
     const page = await fromApiV2(
       pageBody({
-        body_markdown: '<a data-start-link>Start now</a>',
+        body_markdown: ':::action{target="form"}\nStart now\n:::',
         form_id: 'register-birth',
       }),
     )

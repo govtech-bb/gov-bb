@@ -1,11 +1,12 @@
 import type { ServiceContract } from "@govtech-bb/form-types";
 import {
   assembleStepKeyedValues,
-  isSubmittableValue,
   serviceContractSchema,
+  type DateInputParts,
   type StepFieldEntry,
 } from "@govtech-bb/form-types";
-import { stepFieldIdConcactenator } from "../form-builder/field-mapper";
+import { getFullFieldId } from "../form-builder/field-mapper";
+import { splitCompositeId } from "../form-builder/helpers/value-tree";
 import { getJourneyId } from "../analytics";
 import type {
   ApiResponse,
@@ -321,111 +322,44 @@ export const formatDataForSubmission = (
   values: FormValues,
   repeatableSettings: RepeatableStepSettings,
   hiddenFields: ClientPrimitive[],
+  datePartsById: Record<string, DateInputParts> = {},
 ): FormValuesByStep => {
-  //  The values of any fields that are conditionally invisible, should be removed
-  for (const field of hiddenFields) delete values[field.id];
-
-  // Any field values that are undefined or empty, should be stripped out.
-  // `isSubmittableValue` keeps an explicit `false` (an unchecked optional
-  // checkbox is a real answer) while dropping empties — the same policy the
-  // shared reshaper applies (#1398).
-  values = Object.fromEntries(
-    Object.entries(values).filter(([, value]) => isSubmittableValue(value)),
-  );
-
-  // The values for repeatable steps should be collapsed under the step id of the source step, becoming an array.
-
-  const collapsedRepeatables: FormValuesByStep = {};
-  const toDelete: string[] = [];
-
-  for (const stepId of Object.keys(repeatableSettings)) {
-    const currentRepeatSettings = repeatableSettings[stepId];
-    collapsedRepeatables[stepId] = [];
-
-    const sharedData = currentRepeatSettings.sharedData;
-    // sharedData is populated (one key per shared fieldId) exactly when the
-    // step has a sharedFields behaviour. In that case the base step is a
-    // separate "shared values" page, NOT an instance — see setupRepeatSteps.
-    const hasSharedFields = Object.keys(sharedData ?? {}).length > 0;
-    // A shared answer can outlive its field's visibility: the restore after
-    // a reload refills it from storage (#3901). Send only the shared answers
-    // that the base step still shows. `sharedData` itself keeps them all.
-    const hiddenFieldIds = new Set(hiddenFields.map((field) => field.id));
-    const visibleSharedData = Object.fromEntries(
-      Object.entries(sharedData ?? {}).filter(
-        ([fieldId]) =>
-          !hiddenFieldIds.has(`${stepId}${stepFieldIdConcactenator}${fieldId}`),
-      ),
-    );
-
-    for (const orderedStepId of currentRepeatSettings.orderedStepIds) {
-      // Don't fold the base step as an instance for a shared-fields step: its
-      // only fields are the shared ones (folded into each ~N instance via
-      // `sharedData` below). Including it would emit an incomplete instance
-      // missing the per-instance required fields → POST /submissions 422 (#1257).
-      if (hasSharedFields && orderedStepId === stepId) continue;
-
-      if (orderedStepId !== stepId) {
-        const hasVisibleValues = Object.keys(values).filter((stepFieldID) =>
-          stepFieldID.startsWith(orderedStepId),
-        );
-        // If this step isn't valid, then the subsequent ones aren't either
-        if (hasVisibleValues.length === 0) break;
-      }
-
-      // If it's valid, then we just grab their data.
-      // Fall back to extracting from flat form values if stepData wasn't populated
-      // (e.g. useEffect race condition on fast navigation).
-      const data = currentRepeatSettings.stepData[orderedStepId];
-
-      const currentRepeatable: FormValues = {};
-
-      if (data && Object.keys(data).length > 0) {
-        for (const [stepFieldId, value] of Object.entries(data)) {
-          const fieldId = stepFieldId.split(stepFieldIdConcactenator)[1];
-          currentRepeatable[fieldId] = value;
-        }
-      } else {
-        // Derive from flat values as fallback
-        for (const [key, value] of Object.entries(values)) {
-          if (key.startsWith(`${orderedStepId}${stepFieldIdConcactenator}`)) {
-            const fieldId = key.split(stepFieldIdConcactenator)[1];
-            currentRepeatable[fieldId] = value;
-          }
-        }
-      }
-
-      // Similarly, the values for shared fields shall be put in each array instance.
-      collapsedRepeatables[stepId].push({
-        ...currentRepeatable,
-        ...visibleSharedData,
-      });
-    }
-    toDelete.push(...currentRepeatSettings.orderedStepIds.slice(1));
-  }
-
-  // Strip UI-only control fields from repeatable instances.
-  // The "addAnother" radio is a navigation control injected by the renderer —
-  // it is not form data and the backend rejects it as an unknown field.
-  for (const stepId of Object.keys(collapsedRepeatables)) {
-    const instances = collapsedRepeatables[stepId] as Record<string, unknown>[];
-    for (const instance of instances) {
-      delete instance.addAnother;
-    }
-  }
-
-  // The structure of values should be changed from Record <stepAndFieldID, fieldValue> to Record<stepId, Record<fieldId, fieldValue>>,
-  // where stepAndFieldID is the identifier of the form stepId_fieldId.
-  // The flat→step-keyed bucketing (+ empty/false-keep filtering) is the shared
-  // core both this form and the chat assistant build POST /submissions with
-  // (#1398); repeatable instances are handled above and merged in below.
+  // Filter the submission, not the form: hidden answers can become visible again.
+  const hiddenIds = new Set(hiddenFields.map((field) => field.id));
   const entries: StepFieldEntry[] = [];
-  for (const [stepFieldId, value] of Object.entries(values)) {
-    const [stepId, fieldId] = stepFieldId.split(stepFieldIdConcactenator);
-    if (toDelete.includes(stepId)) continue;
-    entries.push({ stepId, fieldId, value });
+  for (const [id, value] of Object.entries(values)) {
+    if (!hiddenIds.has(id))
+      entries.push({
+        ...splitCompositeId(id),
+        value,
+        dateParts: datePartsById[id],
+      });
   }
+  const byStep = assembleStepKeyedValues(entries);
 
-  // Apply the collapsedRepeatables
-  return { ...assembleStepKeyedValues(entries), ...collapsedRepeatables };
+  for (const [stepId, config] of Object.entries(repeatableSettings)) {
+    const shared: Record<string, unknown> = {};
+    const base = byStep[stepId];
+    for (const fieldId of config.sharedFieldIds) {
+      const id = getFullFieldId(stepId, fieldId);
+      if (hiddenIds.has(id)) continue;
+      if (datePartsById[id]) {
+        if (base && !Array.isArray(base) && fieldId in base)
+          shared[fieldId] = base[fieldId];
+      } else shared[fieldId] = values[id] ?? "";
+    }
+
+    const instances = [];
+    for (const entryId of config.orderedStepIds) {
+      const answers = byStep[entryId];
+      // Keep the original entry, but stop at the first unanswered extra page.
+      if (!answers && entryId !== stepId) break;
+      const instance: Record<string, unknown> = { ...answers, ...shared };
+      delete instance.addAnother;
+      instances.push(instance);
+    }
+    for (const entryId of config.orderedStepIds) delete byStep[entryId];
+    byStep[stepId] = instances;
+  }
+  return byStep;
 };

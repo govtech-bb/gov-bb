@@ -1,12 +1,16 @@
 import { compileContentMarkdown } from '@govtech-bb/govbbmarkd'
-import type { CompiledContentMarkdown } from '@govtech-bb/govbbmarkd'
+import type {
+  CompiledContentMarkdown,
+  LegacyMarkdownHtml,
+} from '@govtech-bb/govbbmarkd'
 
-/** The landing adapter retains its async rejection contract and trusted legacy HTML policy. */
+/** Only the static page build opts into legacy HTML. */
 export async function processMarkdown(
   markdown: string,
+  legacy?: LegacyMarkdownHtml,
 ): Promise<CompiledContentMarkdown> {
   const result = compileContentMarkdown(markdown, {
-    html: 'legacy',
+    ...legacy,
     frontmatter: false,
   })
   if (!result.ok) throw result.errors[0]
