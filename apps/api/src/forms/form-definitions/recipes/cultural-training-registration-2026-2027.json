@@ -3,7 +3,7 @@
   "title": "Register for the National Community Cultural Training Programme",
   "description": "Register to learn a cultural art, such as dance, drama or drumming, in the 2026 to 2027 programme.",
   "createdAt": "2026-12-09T00:00:00.000Z",
-  "updatedAt": "2026-12-15T10:59:31.000Z",
+  "updatedAt": "2026-12-30T07:27:56.291Z",
   "steps": [
     {
       "stepId": "who-are-you-registering",
@@ -130,7 +130,46 @@
         {
           "ref": "components/telephone",
           "overrides": {
-            "fieldId": "guardian-telephone"
+            "fieldId": "guardian-telephone",
+            "hint": "Make sure this number can receive phone calls. For example, 421-1234 for a Barbados number or +1 876 210 1234 for a number outside Barbados."
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "guardian-telephone-can-call",
+            "label": "Can we call this number?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No, WhatsApp only",
+                "value": "whatsapp-only"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": false
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/content",
+          "overrides": {
+            "fieldId": "guardian-telephone-can-call-notice",
+            "variant": "text",
+            "content": "If you have another number that can receive phone calls, enter that number instead and choose \"Yes\". If not, you can continue with this number.",
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "guardian-telephone-can-call",
+                "operator": "equal",
+                "value": "whatsapp-only"
+              }
+            ]
           }
         },
         {
@@ -471,6 +510,62 @@
                 "operator": "gte",
                 "value": 17
               }
+            ],
+            "hint": "Make sure this number can receive phone calls. For example, 421-1234 for a Barbados number or +1 876 210 1234 for a number outside Barbados."
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "applicant-telephone-can-call",
+            "label": "Can we call this number?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No, WhatsApp only",
+                "value": "whatsapp-only"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": false
+              }
+            },
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "who-are-you-registering",
+                "targetFieldId": "who-are-you-registering",
+                "operator": "equal",
+                "value": "myself"
+              },
+              {
+                "type": "fieldConditionalOn",
+                "targetStepId": "applicant-details",
+                "targetFieldId": "date-of-birth",
+                "transform": "yearsSince",
+                "operator": "gte",
+                "value": 17
+              }
+            ]
+          }
+        },
+        {
+          "ref": "components/content",
+          "overrides": {
+            "fieldId": "applicant-telephone-can-call-notice",
+            "variant": "text",
+            "content": "If you have another number that can receive phone calls, enter that number instead and choose \"Yes\". If not, you can continue with this number.",
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "applicant-telephone-can-call",
+                "operator": "equal",
+                "value": "whatsapp-only"
+              }
             ]
           }
         },
@@ -792,7 +887,46 @@
         {
           "ref": "components/telephone",
           "overrides": {
-            "fieldId": "parent-telephone"
+            "fieldId": "parent-telephone",
+            "hint": "Make sure this number can receive phone calls. For example, 421-1234 for a Barbados number or +1 876 210 1234 for a number outside Barbados."
+          }
+        },
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "parent-telephone-can-call",
+            "label": "Can we call this number?",
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No, WhatsApp only",
+                "value": "whatsapp-only"
+              }
+            ],
+            "validations": {
+              "required": {
+                "value": false
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/content",
+          "overrides": {
+            "fieldId": "parent-telephone-can-call-notice",
+            "variant": "text",
+            "content": "If you have another number that can receive phone calls, enter that number instead and choose \"Yes\". If not, you can continue with this number.",
+            "behaviours": [
+              {
+                "type": "fieldConditionalOn",
+                "targetFieldId": "parent-telephone-can-call",
+                "operator": "equal",
+                "value": "whatsapp-only"
+              }
+            ]
           }
         },
         {

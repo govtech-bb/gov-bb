@@ -45,7 +45,7 @@ function isoYearsAgo(years: number): string {
 function answers(
   who: "myself" | "someone-else",
   age: number,
-  extra: Record<string, Record<string, string>> = {},
+  extra: Record<string, Record<string, string | undefined>> = {},
 ): SubmissionValues {
   return {
     "who-are-you-registering": { "who-are-you-registering": who },
@@ -337,6 +337,77 @@ describe("cultural-training-registration-2026-2027 email and telephone", () => {
     );
     expect(shown).toEqual(expected);
   });
+});
+
+describe("cultural-training-registration-2026-2027 can we call this number", () => {
+  // Asked once, about whoever the programme contacts first (#4525). Every
+  // question is answered "WhatsApp only", so an answer left behind on another
+  // route must bring back neither its question nor its notice.
+  const whatsappOnly = {
+    "guardian-contact-details": {
+      "guardian-telephone-can-call": "whatsapp-only",
+    },
+    "applicant-contact-details": {
+      "applicant-telephone-can-call": "whatsapp-only",
+    },
+    "parent-contact-details": { "parent-telephone-can-call": "whatsapp-only" },
+  };
+
+  it.each([
+    ["a 16-year-old", answers("myself", 16, whatsappOnly), "parent-telephone"],
+    [
+      "a 17-year-old",
+      answers("myself", 17, whatsappOnly),
+      "applicant-telephone",
+    ],
+    [
+      "a parent registering a 12-year-old",
+      answers("someone-else", 12, whatsappOnly),
+      "guardian-telephone",
+    ],
+    [
+      "a guardian registering an 18-year-old",
+      answers("someone-else", 18, whatsappOnly),
+      "guardian-telephone",
+    ],
+  ])("asks %s about the main contact only", async (_, values, telephone) => {
+    const { activeFieldsByInstance } = evaluateFormConditions(
+      await contract(),
+      values,
+    );
+    const shown = [...activeFieldsByInstance.values()]
+      .flatMap(([fields]) => [...(fields ?? [])])
+      .filter((id) => id.includes("can-call"));
+    expect(shown).toEqual([
+      `${telephone}-can-call`,
+      `${telephone}-can-call-notice`,
+    ]);
+  });
+
+  it.each([
+    ["myself", 16, "parent", "yes"],
+    ["myself", 16, "parent", undefined],
+    ["myself", 17, "applicant", "yes"],
+    ["myself", 17, "applicant", undefined],
+    ["someone-else", 12, "guardian", "yes"],
+    ["someone-else", 12, "guardian", undefined],
+  ] as const)(
+    "registering %s at %i shows the %s no notice when the answer is %s",
+    async (who, age, contact, answer) => {
+      const { activeFieldsByInstance } = evaluateFormConditions(
+        await contract(),
+        answers(who, age, {
+          [`${contact}-contact-details`]: {
+            [`${contact}-telephone-can-call`]: answer,
+          },
+        }),
+      );
+      const shown = [...activeFieldsByInstance.values()]
+        .flatMap(([fields]) => [...(fields ?? [])])
+        .filter((id) => id.includes("can-call"));
+      expect(shown).toEqual([`${contact}-telephone-can-call`]);
+    },
+  );
 });
 
 describe("cultural-training-registration-2026-2027 which school", () => {
