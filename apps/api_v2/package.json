@@ -17,6 +17,7 @@
     "check-collections": "tsx scripts/check-collections.ts",
     "check-legacy-html": "tsx --env-file-if-exists=.env src/check-legacy-html.ts",
     "import-forms": "tsx --env-file-if-exists=.env src/import-forms.ts",
+    "import-form-maintenance": "tsx --env-file-if-exists=.env src/import-form-maintenance.ts",
     "export-content": "tsx --env-file-if-exists=.env src/export-content.ts",
     "import-content": "tsx --env-file-if-exists=.env src/import-content.ts",
     "import-pages": "tsx --env-file-if-exists=.env src/import-pages.ts",
