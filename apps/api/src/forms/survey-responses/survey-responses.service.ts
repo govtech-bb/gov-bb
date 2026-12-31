@@ -10,7 +10,7 @@ import {
   type FormSubmissionEntity,
   FormSubmissionStatus,
 } from "@/database/entities/form-submission.entity";
-import { SURVEY_FORM_ID } from "@/monitoring/mission6.service";
+import { SURVEY_FORM_ID, TOOL_PREFIX } from "@/monitoring/mission6.service";
 import { FormDefinitionsService } from "../form-definitions/form-definitions.service";
 import { FormSubmissionRepository } from "../submissions/form-submission.repository";
 import { smokeAllowedProcessors } from "../submissions/processors/webhook-mapping";
@@ -27,9 +27,6 @@ import {
 const FIRST_STEP = "difficulty-rating";
 const SERVICE_FIELD = "referring-service";
 const ANSWER_FIELD = "satisfaction-rating";
-
-// A form ID can't contain ":", so a tool can never be mistaken for a form.
-const TOOL_PREFIX = "tool:";
 
 const MAX_INSERT_ATTEMPTS = 5;
 

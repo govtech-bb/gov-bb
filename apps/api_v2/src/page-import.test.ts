@@ -126,6 +126,16 @@ const revisions = (db: Database) =>
           join content_pages p on p.id = r.page_id order by p.url, r.status`,
   );
 
+/** The page revisions with what each asks for, as an approver's queue has them. */
+const requests = (db: Database) =>
+  rows<Record<string, string>>(
+    db,
+    sql`select p.url, r.kind, r.status, r.submitted_by,
+               r.fields->>'visibility' as visibility
+          from page_revisions r
+          join content_pages p on p.id = r.page_id order by p.url, r.created_at`,
+  );
+
 describe("importPages", () => {
   it("creates a new page, its category and its sub-page, and indexes them", async () => {
     const db = await database();
@@ -389,6 +399,245 @@ describe("importPages", () => {
       "/money/pay-tax/start",
     ]);
     expect(await stored(db, "/money/pay-tax/start")).toBeDefined();
+  });
+
+  it("asks for nothing on the first run, whatever differs", async () => {
+    const db = await database();
+    const report = await importPages(db, {
+      dryRun: false,
+      estate: {
+        categories: [MONEY],
+        pages: [page("/money/pay-tax", { visibility: "preview" })],
+      },
+    });
+    expect(report.submitted_for_review).toEqual({
+      visibility: [],
+      removals: [],
+    });
+    expect(await requests(db)).toEqual([]);
+  });
+
+  it("submits a merged visibility change once, and leaves the live page alone", async () => {
+    const db = await database();
+    await importPages(db, { dryRun: false, estate: ESTATE });
+    const estate = edited("/money/pay-tax", { visibility: "preview" });
+
+    const dry = await importPages(db, { dryRun: true, estate });
+    expect(await requests(db)).toEqual([]);
+    const report = await importPages(db, { dryRun: false, estate });
+
+    expect({ ...dry, dry_run: false }).toEqual(report);
+    expect(report.submitted_for_review).toEqual({
+      visibility: ["/money/pay-tax"],
+      removals: [],
+    });
+    const waiting = {
+      url: "/money/pay-tax",
+      kind: "visibility",
+      status: "submitted",
+      submitted_by: "system",
+      visibility: "preview",
+    };
+    expect(await requests(db)).toEqual([waiting]);
+    expect((await stored(db, "/money/pay-tax"))!.visibility).toBe("public");
+
+    const again = await importPages(db, { dryRun: false, estate });
+    expect(again.submitted_for_review.visibility).toEqual([]);
+    expect(again.requests_withdrawn).toEqual([]);
+    expect(await requests(db)).toEqual([waiting]);
+  });
+
+  it("submits a merged removal, but not of a page made here", async () => {
+    const db = await database();
+    await importPages(db, { dryRun: false, estate: ESTATE });
+    await asEditor(
+      db,
+      sql`insert into content_pages (url, slug, title, visibility, body_markdown)
+          values ('/made-here', 'made-here', 'Made here', 'public', 'Hello')`,
+    );
+    const estate = {
+      ...ESTATE,
+      pages: ESTATE.pages.filter((p) => p.url !== "/money/get-a-refund"),
+    };
+    const report = await importPages(db, { dryRun: false, estate });
+    expect(report.submitted_for_review.removals).toEqual([
+      "/money/get-a-refund",
+    ]);
+    expect(report.only_here.pages.toSorted()).toEqual([
+      "/made-here",
+      "/money/get-a-refund",
+    ]);
+    expect(await requests(db)).toMatchObject([
+      { url: "/money/get-a-refund", kind: "removal", status: "submitted" },
+    ]);
+    expect(await stored(db, "/money/get-a-refund")).toBeDefined();
+  });
+
+  it("does not ask again after a rejection until the markdown changes again", async () => {
+    const db = await database();
+    await importPages(db, { dryRun: false, estate: ESTATE });
+    const hidden = edited("/money/pay-tax", { visibility: "preview" });
+    await importPages(db, { dryRun: false, estate: hidden });
+    await db.execute(sql`update page_revisions set status = 'rejected'`);
+
+    const after = await importPages(db, { dryRun: false, estate: hidden });
+    expect(after.submitted_for_review.visibility).toEqual([]);
+    expect(after.visibility_kept).toHaveLength(1);
+
+    await importPages(db, { dryRun: false, estate: ESTATE });
+    const later = await importPages(db, { dryRun: false, estate: hidden });
+    expect(later.submitted_for_review.visibility).toEqual(["/money/pay-tax"]);
+  });
+
+  it("keeps a waiting request when it updates the page's content", async () => {
+    const db = await database();
+    await importPages(db, { dryRun: false, estate: ESTATE });
+    await importPages(db, {
+      dryRun: false,
+      estate: edited("/money/pay-tax", { visibility: "preview" }),
+    });
+    const report = await importPages(db, {
+      dryRun: false,
+      estate: edited("/money/pay-tax", {
+        visibility: "preview",
+        title: "New title",
+      }),
+    });
+    expect(report.pages.updated).toEqual(["/money/pay-tax"]);
+    expect(report.pending_changes_removed).toEqual([]);
+    expect(await requests(db)).toMatchObject([
+      { url: "/money/pay-tax", status: "submitted" },
+    ]);
+  });
+
+  it("withdraws a request the markdown no longer makes", async () => {
+    const db = await database();
+    await importPages(db, { dryRun: false, estate: ESTATE });
+    await importPages(db, {
+      dryRun: false,
+      estate: {
+        ...ESTATE,
+        pages: ESTATE.pages
+          .filter((p) => p.url !== "/money/get-a-refund")
+          .map((p) =>
+            p.url === "/money/pay-tax" ? { ...p, visibility: "preview" } : p,
+          ),
+      },
+    });
+    const report = await importPages(db, { dryRun: false, estate: ESTATE });
+    expect(report.requests_withdrawn).toEqual([
+      "/money/get-a-refund",
+      "/money/pay-tax",
+    ]);
+    expect(await requests(db)).toMatchObject([
+      { url: "/money/get-a-refund", status: "discarded" },
+      { url: "/money/pay-tax", status: "discarded" },
+    ]);
+  });
+
+  it("replaces a waiting request when the markdown asks for another visibility", async () => {
+    const db = await database();
+    await importPages(db, { dryRun: false, estate: ESTATE });
+    for (const visibility of ["preview", "draft"] as const)
+      await importPages(db, {
+        dryRun: false,
+        estate: edited("/money/pay-tax", { visibility }),
+      });
+    expect(await requests(db)).toMatchObject([
+      { kind: "visibility", status: "discarded", visibility: "preview" },
+      { kind: "visibility", status: "submitted", visibility: "draft" },
+    ]);
+  });
+
+  it.each(["waiting", "rejected"])(
+    "asks for the visibility of a page that comes back while its removal is %s",
+    async (removal) => {
+      const db = await database();
+      await importPages(db, { dryRun: false, estate: ESTATE });
+      const without = {
+        ...ESTATE,
+        pages: ESTATE.pages.filter((p) => p.url !== "/money/pay-tax/start"),
+      };
+      await importPages(db, { dryRun: false, estate: without });
+      if (removal === "rejected") {
+        await db.execute(sql`update page_revisions set status = 'rejected'`);
+        const again = await importPages(db, { dryRun: false, estate: without });
+        expect(again.submitted_for_review.removals).toEqual([]);
+      }
+
+      await importPages(db, {
+        dryRun: false,
+        estate: edited("/money/pay-tax/start", { visibility: "preview" }),
+      });
+      expect(await requests(db)).toMatchObject([
+        {
+          kind: "removal",
+          status: removal === "rejected" ? "rejected" : "discarded",
+        },
+        { kind: "visibility", status: "submitted", visibility: "preview" },
+      ]);
+    },
+  );
+
+  it("never asks to remove a page made here at the address of one it wrote", async () => {
+    const db = await database();
+    await importPages(db, { dryRun: false, estate: ESTATE });
+    await asEditor(
+      db,
+      sql`delete from content_pages where url = '/money/get-a-refund'`,
+    );
+    await asEditor(
+      db,
+      sql`insert into content_pages (url, slug, title, visibility, body_markdown)
+          values ('/money/get-a-refund', 'get-a-refund', 'Made here', 'draft', 'Hello')`,
+    );
+    const report = await importPages(db, {
+      dryRun: false,
+      estate: {
+        ...ESTATE,
+        pages: ESTATE.pages.filter((p) => p.url !== "/money/get-a-refund"),
+      },
+    });
+    expect(report.submitted_for_review.removals).toEqual([]);
+    expect(report.only_here.pages).toEqual(["/money/get-a-refund"]);
+    expect(await requests(db)).toEqual([]);
+  });
+
+  it("withdraws a removal when its address comes back, though the page was moved", async () => {
+    const db = await database();
+    await importPages(db, { dryRun: false, estate: ESTATE });
+    const without = {
+      ...ESTATE,
+      pages: ESTATE.pages.filter((p) => p.url !== "/money/get-a-refund"),
+    };
+    await importPages(db, { dryRun: false, estate: without });
+    await asEditor(
+      db,
+      sql`update content_pages set url = '/money/refunds', slug = 'refunds'
+           where url = '/money/get-a-refund'`,
+    );
+    // Moving the page does not settle the removal while the markdown lacks it.
+    const moved = await importPages(db, { dryRun: false, estate: without });
+    expect(moved.requests_withdrawn).toEqual([]);
+
+    const report = await importPages(db, { dryRun: false, estate: ESTATE });
+    expect(report.pages.created).toEqual(["/money/get-a-refund"]);
+    expect(report.requests_withdrawn).toEqual(["/money/refunds"]);
+    expect(await requests(db)).toMatchObject([
+      { url: "/money/refunds", kind: "removal", status: "discarded" },
+    ]);
+  });
+
+  it("replaces an editor's open change with its request, and names the page", async () => {
+    const db = await database();
+    await importPages(db, { dryRun: false, estate: ESTATE });
+    await revise(db, "/money/pay-tax", "draft");
+    const report = await importPages(db, {
+      dryRun: false,
+      estate: edited("/money/pay-tax", { visibility: "preview" }),
+    });
+    expect(report.pending_changes_removed).toEqual(["/money/pay-tax"]);
+    expect(await requests(db)).toMatchObject([{ kind: "visibility" }]);
   });
 
   it("writes nothing on a second run", async () => {

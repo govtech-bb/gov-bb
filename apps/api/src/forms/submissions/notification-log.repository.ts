@@ -1,4 +1,4 @@
-import { DataSource } from "typeorm";
+import { DataSource, In } from "typeorm";
 import { Injectable, Logger } from "@nestjs/common";
 import { BaseRepository } from "@/database/base.repository";
 import {
@@ -20,6 +20,9 @@ export interface NotificationOutcomeInput {
   error?: string | null;
   /** SES MessageId of an accepted send — the SES-event reconciliation key. */
   providerMessageId?: string | null;
+  /** The `processors[]` index this send is for — so a redelivered message can be
+   *  deduped per entry via `hasSuccessfulSend` (#4433). */
+  processorIndex?: number | null;
 }
 
 @Injectable()
@@ -32,9 +35,14 @@ export class NotificationLogRepository extends BaseRepository<NotificationLogEnt
 
   /**
    * Record the outcome of one notification-send attempt. **Best-effort: never
-   * throws.** The log is an observability aid, so a failure to write it must
-   * not break an otherwise-successful send, nor mask the real error on a
-   * failing one — it degrades to a warning.
+   * throws.** A failure to write it must not break an otherwise-successful
+   * send, nor mask the real error on a failing one — it degrades to a warning.
+   *
+   * A SENT or DEFAULTED row is also what stops a redelivered message sending
+   * again (`hasSuccessfulSend`, #4433). So if SES accepts an email and this
+   * insert then fails, that entry has no dedup: a redelivery sends it again.
+   * Swallowing the error is still right, because throwing after an accepted
+   * send would cause that resend directly.
    */
   async record(input: NotificationOutcomeInput): Promise<void> {
     try {
@@ -47,6 +55,7 @@ export class NotificationLogRepository extends BaseRepository<NotificationLogEnt
         outcome: input.outcome,
         error: input.error ?? null,
         providerMessageId: input.providerMessageId ?? null,
+        processorIndex: input.processorIndex ?? null,
       });
     } catch (err) {
       this.logger.warn(
@@ -54,6 +63,26 @@ export class NotificationLogRepository extends BaseRepository<NotificationLogEnt
         err,
       );
     }
+  }
+
+  /**
+   * True when this exact entry (submissionId + processorIndex) already recorded a
+   * terminal successful send (SENT or DEFAULTED). The email processor checks this
+   * before sending so a redelivered SQS message doesn't resend (#4433). NOT a
+   * FAILED/NO_RECIPIENT match — those must still retry.
+   */
+  async hasSuccessfulSend(
+    submissionId: string,
+    processorIndex: number,
+  ): Promise<boolean> {
+    const count = await this.count({
+      where: {
+        submissionId,
+        processorIndex,
+        outcome: In([NotificationOutcome.SENT, NotificationOutcome.DEFAULTED]),
+      },
+    });
+    return count > 0;
   }
 
   /**

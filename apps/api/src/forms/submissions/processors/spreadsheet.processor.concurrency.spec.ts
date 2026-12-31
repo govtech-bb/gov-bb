@@ -78,4 +78,26 @@ describe("SpreadsheetProcessor — concurrent appends (real ExcelJS)", () => {
     expect(refs).toContain("sub-B:0");
     expect(refs).toHaveLength(2);
   });
+
+  it("writes one row when the same entry is processed twice — SQS redelivery/redrive (#4479)", async () => {
+    // At-least-once delivery can rerun the same (submissionId, index). The second
+    // run must find its own token already in the file and skip, so exactly one
+    // row lands. This proves the token the processor WRITES is the one it FINDS
+    // on the rerun — which the mocked-sheet unit test can't show.
+    await processor.process(makePayload("sub-A"));
+    await processor.process(makePayload("sub-A"));
+
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.readFile(join(exportDir, "shared.xlsx"));
+    const sheet = workbook.getWorksheet("Submissions");
+    expect(sheet).toBeDefined();
+
+    const refs: unknown[] = [];
+    sheet!.eachRow((row, rowNumber) => {
+      if (rowNumber === 1) return; // header
+      refs.push(row.getCell(1).value);
+    });
+
+    expect(refs).toEqual(["sub-A:0"]);
+  });
 });

@@ -94,7 +94,7 @@ export class PageResolution {
     if (hiddenFrom(viewer, live, liveAncestors.value)) return ok(NOT_FOUND);
 
     // A reviewer sees the page as its open change would make it (#4332).
-    // Only a public page has one.
+    // Only a public page has an edit open; an import's request is not shown.
     const revision =
       viewer === "preview" && live.visibility === "public"
         ? await this.reads.openRevisionOf(live.id)

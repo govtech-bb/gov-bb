@@ -320,7 +320,7 @@
 
 /* ---- Print: a clean paper copy of the confirmation (#2132) --------------- */
 /* Goal: both confirmation variants (payment and non-payment) print as one
-   consistent, plain black-on-white document — the submission ID, what-happens-
+   consistent, plain black-on-white document — the reference number, what-happens-
    next and contact details — with no page chrome, no action controls, an even
    vertical rhythm, and no block split across a page break. */
 @media print {

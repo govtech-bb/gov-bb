@@ -3,7 +3,7 @@
  * tells the submitter, after the step commits and without failing it.
  */
 
-import { sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import type { FastifyInstance, InjectOptions } from "fastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mailerFor } from "./adapters/mail";
@@ -13,7 +13,8 @@ import type { Database } from "./db";
 import { UserId, type Employee } from "./modules/auth";
 import { ContentStoreUnavailable, withDefaults } from "./modules/page";
 import { err, ok } from "./modules/result";
-import { categories } from "./schema";
+import { importPages } from "./page-import";
+import { categories, contentPages } from "./schema";
 import {
   ReviewNotifications,
   reviewEmail,
@@ -301,6 +302,41 @@ describe("who hears of a review step", () => {
 
     expect(own.statusCode).toBe(403);
     expect(sent).toEqual([]);
+  });
+
+  it("tells nobody of a decision on the deploy import's requests", async () => {
+    const urls = ["/approved", "/turned-down"];
+    for (const visibility of ["public", "preview"] as const)
+      await importPages(db, {
+        dryRun: false,
+        estate: {
+          categories: [],
+          pages: urls.map((url) => ({
+            url,
+            category: null,
+            parent: null,
+            title: "Pay tax",
+            description: null,
+            visibility,
+            form_id: null,
+            content_slug: url.slice(1),
+            published_at: null,
+            body_markdown: "How to pay.",
+            frontmatter: {},
+          })),
+        },
+      });
+    const pages = await db
+      .select({ id: contentPages.id })
+      .from(contentPages)
+      .where(inArray(contentPages.url, urls))
+      .orderBy(contentPages.url);
+
+    expect((await decide(pages[0]!.id, "publish")).statusCode).toBe(200);
+    expect((await decide(pages[1]!.id, "reject")).statusCode).toBe(200);
+    expect(sent).toEqual([]);
+    // Nor is one tried and failed.
+    expect(log.error).not.toHaveBeenCalled();
   });
 
   it("carries the title and a link, never the page's content", async () => {
