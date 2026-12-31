@@ -1,4 +1,5 @@
 import React from "react";
+import { flushSync } from "react-dom";
 import { Button, FileUpload as GovFileUpload } from "@govtech-bb/react";
 import type { FileUploadProps, UploadedFile } from "@forms/types";
 import ErrorMessage from "./error-message";
@@ -128,8 +129,33 @@ export default function FileUpload({
   // that a message with the same words as the last is still written to the page
   // again: screen readers only speak a live region when it changes (#4428).
   const [status, setStatus] = React.useState({ message: "", number: 0 });
-  const setStatusMessage = (message: string) =>
+  // A message read as the start of the input's name instead; see below.
+  const [inputMessage, setInputMessage] = React.useState("");
+  const setStatusMessage = (message: string) => {
+    setInputMessage("");
     setStatus((prev) => ({ message, number: prev.number + 1 }));
+  };
+
+  /**
+   * Move focus to the input, as the button just pressed is going away, and
+   * have `message` read first. A screen reader reads what focus lands on over
+   * a live region message, so the message goes in the input's name, before the
+   * field's own (#4428). It has to be on the page before focus moves.
+   */
+  const sayThenFocusInput = (message: string) => {
+    const input = inputRef.current;
+    if (!input || input === document.activeElement) {
+      // Focus doesn't move, so nothing would be read: Safari doesn't focus a
+      // button on click.
+      setStatusMessage(message);
+      return;
+    }
+    flushSync(() => {
+      setStatusMessage("");
+      setInputMessage(message);
+    });
+    input.focus();
+  };
 
   // presign's stepId is slug-validated, so strip any repeatable suffix
   // ("qualifications~1" → "qualifications") — the base step carries the policy.
@@ -178,13 +204,12 @@ export default function FileUpload({
   };
 
   const removeFile = (key: string) => {
-    inputRef.current?.focus();
     const removed = confirmedRef.current.find((f) => f.key === key);
+    if (removed) sayThenFocusInput(`${removed.name} removed.`);
     const next = confirmedRef.current.filter((f) => f.key !== key);
     confirmedRef.current = next;
     onFileChange(next.length ? next : null);
     if (!removed) return;
-    setStatusMessage(`${removed.name} removed.`);
     trackEvent("form-file-remove", {
       form: formId ?? "",
       category: formCategory(formId ?? ""),
@@ -214,17 +239,17 @@ export default function FileUpload({
   }, []);
 
   const dismissPending = (id: number) => {
-    inputRef.current?.focus();
     runsRef.current.get(id)?.abort();
     runsRef.current.delete(id);
     const removed = pending.find((p) => p.id === id);
+    if (removed) {
+      sayThenFocusInput(
+        isInProgress(removed)
+          ? `Upload of ${removed.name} cancelled.`
+          : `${removed.name} removed.`,
+      );
+    }
     setPending((prev) => prev.filter((p) => p.id !== id));
-    if (!removed) return;
-    setStatusMessage(
-      isInProgress(removed)
-        ? `Upload of ${removed.name} cancelled.`
-        : `${removed.name} removed.`,
-    );
   };
 
   const updatePending = (id: number, patch: Partial<PendingUpload>) =>
@@ -484,8 +509,19 @@ export default function FileUpload({
         multiple={field.multiple ?? false}
         aria-invalid={errorMessage ? true : undefined}
         onChange={handleInputChange}
+        onBlur={(event) => {
+          setInputMessage("");
+          sharedProps.onBlur?.(event);
+        }}
         title={
           <>
+            {inputMessage && (
+              <>
+                <span className="govbb-visually-hidden">
+                  {inputMessage}
+                </span>{" "}
+              </>
+            )}
             {field.label ?? "Upload a file"}
             {optionalSuffix(field)}
           </>

@@ -1,6 +1,12 @@
 import type { Mock } from "vitest";
 import React from "react";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import FileUpload from "./file-upload";
@@ -807,17 +813,51 @@ describe("FileUpload", () => {
     ).toBeInTheDocument();
   });
 
-  it("announces when a file is removed", async () => {
+  // Focus moves to the input as the row goes away, and a screen reader reads
+  // the input over a message in the live region. So the message is the start of
+  // the input's own name, and is read before the field (#4428).
+  it("reads out that a file is removed, before the field it moves focus to", async () => {
     const user = userEvent.setup();
-    renderComponent({ value: [makeUploaded("alpha.pdf")] });
+    const { fileInput } = renderComponent({
+      value: [makeUploaded("alpha.pdf")],
+    });
 
     await user.click(screen.getByRole("button", { name: /remove/i }));
 
-    expect(
-      screen.getByText(/alpha\.pdf removed\./i, {
-        selector: '[role="status"]',
-      }),
-    ).toBeInTheDocument();
+    expect(fileInput).toHaveFocus();
+    expect(fileInput).toHaveAccessibleName(
+      /^alpha\.pdf removed\. Upload document/,
+    );
+    expect(liveRegion()).toBeEmptyDOMElement();
+  });
+
+  it("goes back to the field's own name once focus leaves the input (#4428)", async () => {
+    const user = userEvent.setup();
+    const onBlur = vi.fn();
+    const { fileInput } = renderComponent({
+      value: [makeUploaded("alpha.pdf")],
+      sharedProps: { ...baseSharedProps, onBlur },
+    });
+    await user.click(screen.getByRole("button", { name: /remove/i }));
+
+    await user.tab();
+
+    expect(fileInput).toHaveAccessibleName(/^Upload document/);
+    expect(onBlur).toHaveBeenCalled();
+  });
+
+  // Safari doesn't focus a button on click, so focus can already be on the
+  // input. Nothing would be read on a focus that doesn't move.
+  it("uses the live region when the input already has focus (#4428)", async () => {
+    const { fileInput } = renderComponent({
+      value: [makeUploaded("alpha.pdf")],
+    });
+    fileInput.focus();
+
+    fireEvent.click(screen.getByRole("button", { name: /remove/i }));
+
+    expect(liveRegion()).toHaveTextContent(/^alpha\.pdf removed\.$/);
+    expect(fileInput).toHaveAccessibleName(/^Upload document/);
   });
 
   it("announces when a file that failed to upload is removed (#4428)", async () => {
@@ -832,7 +872,9 @@ describe("FileUpload", () => {
       await screen.findByRole("button", { name: "Remove bad.pdf" }),
     );
 
-    expect(liveRegion()).toHaveTextContent(/^bad\.pdf removed\.$/);
+    expect(fileInput).toHaveAccessibleName(
+      /^bad\.pdf removed\. Upload document/,
+    );
   });
 
   it("announces when a refused file is dismissed (#4428)", async () => {
@@ -844,7 +886,9 @@ describe("FileUpload", () => {
       await screen.findByRole("button", { name: "Dismiss notes.txt" }),
     );
 
-    expect(liveRegion()).toHaveTextContent(/^notes\.txt removed\.$/);
+    expect(fileInput).toHaveAccessibleName(
+      /^notes\.txt removed\. Upload document/,
+    );
   });
 
   // Screen readers speak a live region only when it changes, so the same words
@@ -1219,8 +1263,8 @@ describe("FileUpload", () => {
       expect(mockCheckFile).not.toHaveBeenCalled();
       expect(harnessOnFileChange).not.toHaveBeenCalled();
       // The late finish doesn't talk over the cancellation (#4428).
-      expect(liveRegion()).toHaveTextContent(
-        /^Upload of doc\.pdf cancelled\.$/,
+      expect(fileInput).toHaveAccessibleName(
+        /^Upload of doc\.pdf cancelled\. Upload document/,
       );
     });
 
@@ -1232,13 +1276,14 @@ describe("FileUpload", () => {
       await user.click(
         await screen.findByRole("button", { name: "Cancel doc.pdf" }),
       );
-      expect(liveRegion()).toHaveTextContent(
-        /^Upload of doc\.pdf cancelled\.$/,
+      expect(fileInput).toHaveAccessibleName(
+        /^Upload of doc\.pdf cancelled\. Upload document/,
       );
 
       await user.upload(fileInput, pdf());
 
       expect(liveRegion()).toHaveTextContent(/^Uploading doc\.pdf$/);
+      expect(fileInput).toHaveAccessibleName(/^Upload document/);
     });
 
     it("Cancel on a checking row cancels the check", async () => {
@@ -1256,8 +1301,8 @@ describe("FileUpload", () => {
 
       expect(signal?.aborted).toBe(true);
       expect(screen.queryByText(/checking your file/i)).toBeNull();
-      expect(liveRegion()).toHaveTextContent(
-        /^Upload of doc\.pdf cancelled\.$/,
+      expect(fileInput).toHaveAccessibleName(
+        /^Upload of doc\.pdf cancelled\. Upload document/,
       );
     });
 
