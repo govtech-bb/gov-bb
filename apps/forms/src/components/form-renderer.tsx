@@ -36,13 +36,7 @@ import {
 import { reviewDwellSeconds } from "./review-dwell";
 import { buildValidationErrorPayload } from "./validation-error-event";
 import { stepCompleteEventName } from "./step-events";
-import {
-  Button,
-  ButtonGroup,
-  Hint,
-  ServiceHeading,
-  StatusBanner,
-} from "@govtech-bb/react";
+import { Button, ButtonGroup, ServiceHeading } from "@govtech-bb/react";
 import { resolveConditionalMarkdown } from "@govtech-bb/form-conditions";
 
 // The first step of the feedback form (EXIT_SURVEY_FORM_ID) citizens are sent
@@ -215,9 +209,7 @@ export default function FormRenderer({
   view,
   onRepeatChange,
   submissionState,
-  isDraft = false,
   previewToken,
-  draftToken,
   returnToReview,
 }: FormRendererProps) {
   const { visibleSteps } = view;
@@ -322,9 +314,7 @@ export default function FormRenderer({
       view={view}
       onRepeatChange={onRepeatChange}
       submissionState={submissionState}
-      isDraft={isDraft}
       previewToken={previewToken}
-      draftToken={draftToken}
       navigateToStep={navigateToStep}
       completeAndContinue={completeAndContinue}
     />
@@ -356,9 +346,7 @@ function ActiveStep({
   view,
   onRepeatChange,
   submissionState,
-  isDraft = false,
   previewToken,
-  draftToken,
   navigateToStep,
   completeAndContinue,
 }: ActiveStepProps) {
@@ -555,7 +543,6 @@ function ActiveStep({
         renderInset={renderInset}
         formId={formMeta.formId}
         previewToken={previewToken}
-        draftToken={draftToken}
       >
         {group.type === "show-hide" && group.controlled.map(renderGroup)}
       </FieldRenderer>
@@ -625,16 +612,6 @@ function ActiveStep({
   return (
     <div className="govbb-width-container govbb-main-wrapper govbb-grid-row">
       <div className="form-page govbb-grid-column-two-thirds-from-desktop">
-        {isDraft && (
-          <StatusBanner
-            variant="service"
-            data-testid="draft-banner"
-            className="mb-8"
-            rounded
-          >
-            Draft mode — this is an unpublished draft and cannot be submitted.
-          </StatusBanner>
-        )}
         {isContentStep ? (
           <div className="govbb-service-heading mb-8">
             <p className="govbb-service-heading__service">
@@ -688,7 +665,6 @@ function ActiveStep({
               formId={formMeta.formId}
               view={view}
               previewToken={previewToken}
-              draftToken={draftToken}
             />
           )}
 
@@ -710,31 +686,17 @@ function ActiveStep({
                 </Button>
               )}
               <Button
-                disabled={
-                  (isLastFormStep && isSubmitting) ||
-                  (isLastFormStep && isDraft)
-                }
+                disabled={isLastFormStep && isSubmitting}
                 onClick={isLastFormStep ? handleSubmit : handleContinue}
               >
                 {isLastFormStep && isSubmitting
                   ? "Submitting…"
-                  : isLastFormStep && isDraft
-                    ? "Submit (draft)"
-                    : isLastFormStep
-                      ? "Submit"
-                      : "Continue"}
+                  : isLastFormStep
+                    ? "Submit"
+                    : "Continue"}
               </Button>
             </ButtonGroup>
           )}
-          {currentStep.stepId !== "submission-confirmation" &&
-            isLastFormStep &&
-            isDraft && (
-              <Hint data-testid="draft-submit-hint">
-                Submitting is disabled for an unpublished draft. Set the
-                form&apos;s visibility to Preview or Public and publish it to
-                enable submission.
-              </Hint>
-            )}
         </div>
       </div>
     </div>

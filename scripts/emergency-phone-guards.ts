@@ -18,10 +18,9 @@
  * Returns human-readable error strings (empty when clean).
  */
 import {
-  getCatalog,
   getRegistryItem,
   hydrateForm,
-} from "@govtech-bb/form-builder";
+} from "../apps/api/src/registry/hydrate-form";
 import type { ServiceContractRecipe } from "@govtech-bb/form-types";
 import { BUILTIN_REGISTRY } from "@govtech-bb/registry";
 
@@ -36,25 +35,19 @@ export function checkEmergencyPhoneShowsExample(
   recipe: ServiceContractRecipe,
   relative: string,
 ): string[] {
-  const catalog = getCatalog();
-  const { steps } = hydrateForm(
-    {
-      ...recipe,
-      steps: recipe.steps
-        .filter(
-          (step) =>
-            step.stepId.startsWith("emergency") ||
-            step.elements.some((el) => el.ref === EMERGENCY_BLOCK),
-        )
-        .map((step) => ({
-          ...step,
-          elements: step.elements.filter((el) =>
-            getRegistryItem(el.ref, catalog),
-          ),
-        })),
-    },
-    catalog,
-  );
+  const { steps } = hydrateForm({
+    ...recipe,
+    steps: recipe.steps
+      .filter(
+        (step) =>
+          step.stepId.startsWith("emergency") ||
+          step.elements.some((el) => el.ref === EMERGENCY_BLOCK),
+      )
+      .map((step) => ({
+        ...step,
+        elements: step.elements.filter((el) => getRegistryItem(el.ref, [])),
+      })),
+  });
 
   const errors: string[] = [];
   for (const step of steps) {

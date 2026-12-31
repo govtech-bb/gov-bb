@@ -6,8 +6,8 @@ import {
   type ServiceContract,
   type SubmissionValues,
 } from "@govtech-bb/form-types";
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
 import { validateField } from "@govtech-bb/form-validation";
+import { hydrateForm } from "@/registry/hydrate-form";
 
 // The rules the Block Transformation Unit gave at the 12 December co-design
 // session (#4309): ranked choices that each name an institution, and age
@@ -22,7 +22,7 @@ const AGE_NOTICES = ["age-under-16-notice", "age-over-35-notice"];
 async function contract(): Promise<ServiceContract> {
   const raw = JSON.parse(await fs.readFile(RECIPE_PATH, "utf8"));
   const recipe = serviceContractRecipeSchema.parse(raw);
-  return hydrateForm(recipe, getCatalog()) as unknown as ServiceContract;
+  return hydrateForm(recipe);
 }
 
 async function visible(stepId: string, values: object) {

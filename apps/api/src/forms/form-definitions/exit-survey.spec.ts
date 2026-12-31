@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { serviceContractRecipeSchema } from "@govtech-bb/form-types";
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { hydrateForm } from "@/registry/hydrate-form";
 import {
   ABLE_TO_COMPLETE,
   ALTERNATIVE_CHANNEL,
@@ -29,7 +29,7 @@ const raw = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, "recipes/exit-survey.json"), "utf8"),
 );
 const recipe = serviceContractRecipeSchema.parse(raw);
-const hydrated = hydrateForm(recipe, getCatalog());
+const hydrated = hydrateForm(recipe);
 
 // Keys whose text a citizen can see, after registry defaults are merged in.
 const VISIBLE = new Set([

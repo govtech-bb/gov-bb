@@ -181,13 +181,11 @@ const baseSchema = z
     FORM_RECIPES_URL: urlOrEmpty().default(""),
     FORM_RECIPES_SECRET: z.string().default(""),
 
-    // Comma-separated form IDs whose non-public *published file* recipe may be
+    // Comma-separated form IDs whose non-public recipe may be
     // submitted without a per-request X-Recipe-Preview token, so a
     // feature-flagged form can be tested end-to-end on sandbox/staging. Empty
     // (the default) disables the bypass entirely — leave unset in production.
-    // A free string, not an enum: valid form IDs aren't known at boot (recipes
-    // resolve from files at runtime) and an unknown ID simply never matches.
-    // DB-only builder drafts stay unsubmittable regardless (ADR 0075 / #145).
+    // Valid form IDs aren't known at boot. An unknown ID never matches.
     // Replaces the blanket ALLOW_PREVIEW_SUBMISSIONS boolean — see ADR 0114.
     PREVIEW_SUBMISSION_FORM_IDS: z.string().default(""),
 
@@ -213,7 +211,7 @@ const baseSchema = z
     CHAT_CALLER_TOKEN: z.string().default(""),
 
     // Bearer token the AdminTokenGuard validates on the /admin/* endpoints
-    // (kill switch + draft archive). OPTIONAL on purpose: the guard reads it
+    // (the kill switch's fallback credential). OPTIONAL on purpose: the guard reads it
     // per-request, so an unset value only disables auth outside production (it
     // fails closed in prod). Never make this `.required()` — a boot-time
     // required var would crash-loop ECS on a missing value (ADR 0106).

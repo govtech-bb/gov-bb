@@ -18,10 +18,9 @@
  * Returns human-readable error strings (empty when clean).
  */
 import {
-  getCatalog,
   getRegistryItem,
   hydrateForm,
-} from "@govtech-bb/form-builder";
+} from "../apps/api/src/registry/hydrate-form";
 import type { ServiceContractRecipe } from "@govtech-bb/form-types";
 import { NATIONAL_ID_FORMAT, NATIONAL_ID_LABEL } from "@govtech-bb/registry";
 
@@ -158,19 +157,13 @@ export function checkNationalIdWording(
 }
 
 function hydratedSteps(recipe: ServiceContractRecipe): HydratedStep[] {
-  const catalog = getCatalog();
-  const { steps } = hydrateForm(
-    {
-      ...recipe,
-      steps: recipe.steps.map((step) => ({
-        ...step,
-        elements: step.elements.filter((el) =>
-          getRegistryItem(el.ref, catalog),
-        ),
-      })),
-    },
-    catalog,
-  );
+  const { steps } = hydrateForm({
+    ...recipe,
+    steps: recipe.steps.map((step) => ({
+      ...step,
+      elements: step.elements.filter((el) => getRegistryItem(el.ref, [])),
+    })),
+  });
   return steps as unknown as HydratedStep[];
 }
 

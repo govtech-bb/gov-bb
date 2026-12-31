@@ -4,7 +4,7 @@ import type {
   LegacyMarkdownHtml,
 } from '@govtech-bb/govbbmarkd'
 
-/** Only the static page build and its form-builder preview opt into legacy HTML. */
+/** Only the static page build opts into legacy HTML. */
 export async function processMarkdown(
   markdown: string,
   legacy?: LegacyMarkdownHtml,

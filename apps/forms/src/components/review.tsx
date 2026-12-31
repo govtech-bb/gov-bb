@@ -11,25 +11,22 @@ export default function Review({
   formId,
   view,
   previewToken,
-  draftToken,
 }: {
   formId: string;
   view: EvaluatedFormView;
   previewToken?: string;
-  draftToken?: string;
 }) {
   const navigate = useNavigate({ from: "/forms/$formId/" });
 
   // The href a new tab, middle-click or copied link uses. The click handler
-  // keeps the whole current search; this has to carry the version tokens
-  // itself, or the step opens the published form instead.
+  // keeps the whole current search; this has to carry the preview token itself,
+  // or the step opens the published form instead.
   const changeHref = (stepId: string) => {
     const params = new URLSearchParams({
       step: stepId,
       returnTo: "check-your-answers",
     });
     if (previewToken) params.set("preview", previewToken);
-    if (draftToken) params.set("draft", draftToken);
     return `/forms/${formId}?${params}`;
   };
 

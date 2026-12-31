@@ -12,7 +12,7 @@ import {
   type ServiceContract,
   type SubmissionValues,
 } from "@govtech-bb/form-types";
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { hydrateForm } from "@/registry/hydrate-form";
 import { validateField } from "@govtech-bb/form-validation";
 import { ExpressionsModule } from "@/expressions/expressions.module";
 import { ExpressionsService } from "@/expressions/expressions.service";
@@ -32,7 +32,7 @@ const APPLICANT = "applicant-contact-details.applicant-email";
 async function contract(): Promise<ServiceContract> {
   const raw = JSON.parse(await fs.readFile(RECIPE_PATH, "utf8"));
   const recipe = serviceContractRecipeSchema.parse(raw);
-  return hydrateForm(recipe, getCatalog()) as unknown as ServiceContract;
+  return hydrateForm(recipe) as unknown as ServiceContract;
 }
 
 function isoYearsAgo(years: number): string {

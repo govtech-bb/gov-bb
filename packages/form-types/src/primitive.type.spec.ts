@@ -3,6 +3,7 @@ import {
   primitiveSchema,
   fieldOverridesSchema,
   contentVariantSchema,
+  primitiveUISchema,
 } from "./primitive.type";
 
 describe("date parts", () => {
@@ -110,5 +111,15 @@ describe("ui.prefix", () => {
   it("keeps ui.prefix through field overrides", () => {
     const o = fieldOverridesSchema.parse({ ui: { prefix: "BDS $" } });
     expect(o).toEqual({ ui: { prefix: "BDS $" } });
+  });
+});
+
+describe("primitiveUISchema", () => {
+  it("accepts a valid width", () => {
+    expect(primitiveUISchema.safeParse({ width: "short" }).success).toBe(true);
+  });
+
+  it("rejects an invalid width value", () => {
+    expect(primitiveUISchema.safeParse({ width: "wide" }).success).toBe(false);
   });
 });

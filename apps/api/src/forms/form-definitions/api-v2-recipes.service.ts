@@ -22,12 +22,11 @@ const RECIPES_REQUEST_TIMEOUT_MS = 5_000;
 /**
  * Where api v1's served recipes come from (#3214), by `RECIPE_SOURCE`:
  * `files` reads nothing from api_v2, `shadow` serves the files and compares
- * them with api_v2's stored recipes, `api_v2` serves api_v2's. The
- * development-only `db` and `both` are `files` here.
+ * them with api_v2's stored recipes, `api_v2` serves api_v2's.
  */
 export type ApiV2RecipesMode = "files" | "shadow" | "api_v2";
 
-const RECIPE_SOURCES = new Set(["files", "db", "both", "shadow", "api_v2"]);
+const RECIPE_SOURCES = new Set(["files", "shadow", "api_v2"]);
 
 // api_v2's `GET /form-recipes`. `sha256` is the hash of the recipe's text as
 // api_v2 stores it, which is the file's text. `under_maintenance` (#4035) is
@@ -134,7 +133,7 @@ export class ApiV2RecipesService
     // Warn, not refuse: a stale value must not stop an API that can serve.
     if (!RECIPE_SOURCES.has(source)) {
       this.logger.warn(
-        `RECIPE_SOURCE=${source} is not files, shadow, api_v2, db or both; falling back to "files".`,
+        `Unknown RECIPE_SOURCE=${source}. Expected one of ${[...RECIPE_SOURCES].join(", ")}; falling back to "files".`,
       );
     }
     this.mode = source === "shadow" || source === "api_v2" ? source : "files";

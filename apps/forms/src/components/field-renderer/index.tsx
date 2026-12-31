@@ -26,7 +26,6 @@ export default function FieldRenderer({
   renderInset,
   formId,
   previewToken,
-  draftToken,
   children,
 }: {
   // Needs the React `.Field` component from useForm()'s ReactFormExtendedApi,
@@ -43,9 +42,6 @@ export default function FieldRenderer({
   /** `?preview=` token, forwarded to FileUpload so non-public published file
    *  fields resolve. */
   previewToken?: string;
-  /** `?draft=` token, forwarded to FileUpload so DB-scratch file fields resolve
-   *  during draft review (#1682). */
-  draftToken?: string;
   /** Fields inside a show/hide disclosure. */
   children?: ReactNode;
 }) {
@@ -119,7 +115,6 @@ export default function FieldRenderer({
                   errorId={ctx.errorId}
                   formId={formId}
                   previewToken={previewToken}
-                  draftToken={draftToken}
                 />
               );
             case "show-hide":
