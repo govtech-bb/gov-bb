@@ -200,6 +200,73 @@ describe('the old address of a moved page, in api_v2 mode (#4010)', () => {
     })
   })
 
+  // An editor can move the step away from its page, to an address that isn't a
+  // `/start` step. The page there opens whatever its form's state.
+  describe('whose step an editor moved elsewhere', () => {
+    const GUIDE = '/business-trade/before-you-apply'
+    const toGuide = [`${OLD}/start`, GUIDE, '200']
+
+    it('goes to where the step went, though its form is closed', async () => {
+      apiV2({
+        [OLD]: redirectTo(NEW),
+        [NEW]: served(NEW, 'closed-form'),
+        [`${NEW}/start`]: redirectTo(GUIDE),
+        [GUIDE]: served(GUIDE, 'closed-form'),
+      })
+      expect(await visit(`${OLD}/start`)).toEqual(toGuide)
+    })
+
+    it('goes there after the page is withdrawn', async () => {
+      apiV2({
+        [OLD]: redirectTo(NEW),
+        [`${NEW}/start`]: redirectTo(GUIDE),
+        [GUIDE]: served(GUIDE),
+      })
+      expect(await visit(`${OLD}/start`)).toEqual(toGuide)
+      expect(await visit(OLD)).toEqual([OLD, NEW, '404'])
+    })
+
+    it('goes to the page the step was moved under, once the step is gone', async () => {
+      apiV2({
+        [OLD]: redirectTo(NEW),
+        [NEW]: served(NEW, 'closed-form'),
+        [`${NEW}/start`]: redirectTo(`${LATER}/start`),
+        [LATER]: served(LATER),
+      })
+      expect(await visit(`${OLD}/start`)).toEqual([
+        `${OLD}/start`,
+        LATER,
+        '200',
+      ])
+    })
+
+    // The bare address of a page deleted there and made again in a category.
+    it('goes on from a bare address api_v2 resolves', async () => {
+      apiV2({
+        [OLD]: redirectTo(NEW),
+        [NEW]: served(NEW, 'licence-form'),
+        [`${NEW}/start`]: redirectTo('/before-you-apply'),
+        '/before-you-apply': redirectTo(GUIDE),
+        [GUIDE]: served(GUIDE, 'closed-form'),
+      })
+      expect((await visit(`${OLD}/start`)).slice(-2)).toEqual([GUIDE, '200'])
+    })
+  })
+
+  // Moving a page in the editor leaves its step's address as it was.
+  it('goes to the step left behind when an editor moved only its page', async () => {
+    apiV2({
+      [NEW]: redirectTo(LATER),
+      [LATER]: served(LATER, 'licence-form'),
+      [`${NEW}/start`]: served(`${NEW}/start`, 'licence-form'),
+    })
+    expect(await visit(`${OLD}/start`)).toEqual([
+      `${OLD}/start`,
+      `${NEW}/start`,
+      '200',
+    ])
+  })
+
   // The same, after an editor has moved the page, so api_v2 has the rule.
   it('goes to the page when api_v2 has moved the page one way and its step the other', async () => {
     apiV2({
@@ -226,6 +293,17 @@ describe('the old address of a moved page, in api_v2 mode (#4010)', () => {
     apiV2({ [NEW]: redirectTo(LATER), [LATER]: served(LATER) })
     expect(await visit(OLD)).toEqual([OLD, LATER, '200'])
     expect(await visit(`${OLD}/start`)).toEqual([`${OLD}/start`, LATER, '200'])
+
+    apiV2({
+      [NEW]: redirectTo(LATER),
+      [LATER]: served(LATER, 'licence-form'),
+      [`${LATER}/start`]: served(`${LATER}/start`, 'licence-form'),
+    })
+    expect(await visit(`${OLD}/start`)).toEqual([
+      `${OLD}/start`,
+      `${LATER}/start`,
+      '200',
+    ])
 
     apiV2({ [NEW]: redirectTo(LATER) })
     expect(await visit(OLD)).toEqual([OLD, '404'])

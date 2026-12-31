@@ -34,6 +34,7 @@ import { checkFormAccessible } from '../lib/preview-form-access'
 import { contentSource, getApiV2Page } from '../lib/api-v2-page'
 import type {
   ApiV2Page,
+  ApiV2Result,
   ContentSource,
   PageRevision,
   SerializedContentPage,
@@ -114,9 +115,11 @@ async function stepFormOpens(
  * Where to send a moved page's old address (#4010) when api_v2 is the source:
  * only to an address api_v2 serves this viewer, following a later move an
  * editor published. So a page or step that was withdrawn, or moved back to
- * the old address, is never the target, and no redirect can loop. An old
- * `/start` step goes to the new step when the viewer can open its form, or
- * else to its page, if that has no form.
+ * the old address, is never the target, and no redirect can loop.
+ * An old `/start` step goes to wherever the new step is, if the viewer can
+ * open it. An editor can move or withdraw the page without its step, so the
+ * step is asked for first, and the page is only what is left: the target when
+ * it has no form.
  * `movedTo` stands as it is when api_v2 was not asked or `rejected` the
  * address, as for any page.
  */
@@ -125,31 +128,44 @@ async function servedMove(
   level: ViewLevel,
   serviceStatuses: ServiceStatusEntry[],
 ): Promise<string | undefined> {
-  const ask = async (path: string) => {
+  // Two redirects at most: a stored one, then a bare slug's to its page.
+  const follow = async (
+    path: string,
+    redirects = 2,
+  ): Promise<{ path: string; answer: ApiV2Result }> => {
     const answer = await getApiV2Page({ data: path })
     if (answer.kind === 'miss') throwIfApiV2Failed(answer.reason, path)
-    return { path, answer }
+    return answer.kind === 'redirect' && redirects > 0
+      ? follow(answer.to, redirects - 1)
+      : { path, answer }
   }
-  const follow = async (path: string) => {
-    const first = await ask(path)
-    return first.answer.kind === 'redirect' ? ask(first.answer.to) : first
+  const opens = async ({ answer }: Awaited<ReturnType<typeof follow>>) => {
+    if (answer.kind !== 'page') return false
+    // As in the loader, a form gates only a `/start` page.
+    const { slug, frontmatter } = answer.page
+    return (
+      !slug.endsWith('/start') ||
+      stepFormOpens(frontmatter.form_id, level, serviceStatuses)
+    )
   }
+  const pageOf = (path: string) => path.replace(/\/start$/, '')
   const isStep = movedTo.endsWith('/start')
-  const { path, answer } = await follow(movedTo.replace(/\/start$/, ''))
-  if (answer.kind === 'miss' && answer.reason !== 'not_found') return movedTo
-  if (answer.kind !== 'page') return undefined
-  if (!isStep) return path
-  const step = await follow(`${path}/start`)
-  if (
-    step.answer.kind === 'page' &&
-    (await stepFormOpens(
-      step.answer.page.frontmatter.form_id,
-      level,
-      serviceStatuses,
-    ))
-  )
-    return step.path
-  return answer.page.frontmatter.form_id ? undefined : path
+  const first = await follow(movedTo)
+  if (await opens(first)) return first.path
+  if (first.answer.kind === 'miss' && first.answer.reason !== 'not_found')
+    return movedTo
+  if (!isStep) return undefined
+  // The page the step went to, then the one it left.
+  for (const pagePath of new Set([pageOf(first.path), pageOf(movedTo)])) {
+    const { path, answer } = await follow(pagePath)
+    if (answer.kind !== 'page') continue
+    if (path !== pagePath) {
+      const step = await follow(`${path}/start`)
+      if (await opens(step)) return step.path
+    }
+    if (!answer.page.frontmatter.form_id) return path
+  }
+  return undefined
 }
 
 /** A `<meta name="description">`, or none for an empty description. */
