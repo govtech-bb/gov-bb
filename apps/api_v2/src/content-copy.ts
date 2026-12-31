@@ -117,13 +117,15 @@ export const ContentSnapshot = z.object({
     }),
   ),
   /**
-   * `goneKey()` of every page url and record the source's history shows and
-   * the snapshot does not hold: deleted, moved, or held back. Hashed, so a
-   * held-back page's content and a list of names do not travel. The hash
-   * is unsalted, because the target computes the same key from its own
-   * seed, so someone who can read the snapshot can confirm a url they
-   * guess. The target keeps a seed page or record only when it is absent
-   * from here.
+   * `goneKey()` of each page url and record in the source build's seed that
+   * the source's history shows and the snapshot does not hold: deleted,
+   * moved, or held back. A target only ever asks about a name in its own
+   * seed, so nothing written in the source's editor is named here. Hashed,
+   * so a held-back page's content and a list of names do not travel. The
+   * hash is unsalted, because the target computes the same key from its own
+   * seed, so someone who can read the snapshot can confirm that a seed url
+   * they guess is gone. The target keeps a seed page or record only when it
+   * is absent from here.
    */
   gone: z.array(z.string()),
 });
@@ -313,7 +315,16 @@ const HELD_BACK: Record<LeaveOut, readonly string[]> = {
 
 export async function exportContent(
   db: Database,
-  { name, leaveOut }: { name: string; leaveOut?: LeaveOut },
+  {
+    name,
+    leaveOut,
+    seed = buildSeed(),
+  }: {
+    name: string;
+    leaveOut?: LeaveOut;
+    /** What this build's seed data holds. Tests pass their own. */
+    seed?: SeedNames;
+  },
 ): Promise<ContentSnapshot> {
   return db.transaction(
     async (tx) => {
@@ -358,7 +369,9 @@ export async function exportContent(
         })
         .from(dataCollections);
       // Every url and record the history has seen. Whatever of those the
-      // snapshot does not hold is gone from the source, or held back.
+      // snapshot does not hold is gone from the source, or held back. Only
+      // the ones in this build's seed are named: a target looks up nothing
+      // else, and a name an editor here made up stays here.
       const { rows: seenPages } = await tx.execute<{ url: string | null }>(
         sql`select distinct snapshot->>'url' as url from change_events
              where entity_kind = 'content_page'`,
@@ -408,11 +421,12 @@ export async function exportContent(
           ...seenPages
             .map((row) => row.url)
             .filter((url): url is string => !!url && !exported.has(url))
+            .filter((url) => seed.pages.has(url))
             .map((url) => goneKey("page", url)),
           ...seenRecords
             .filter((row) => row.collection && row.record_key)
             .map((row) => `${row.collection}/${row.record_key}`)
-            .filter((name) => !stored.has(name))
+            .filter((name) => !stored.has(name) && seed.records.has(name))
             .map((name) => goneKey("record", name)),
         ].sort(),
       };

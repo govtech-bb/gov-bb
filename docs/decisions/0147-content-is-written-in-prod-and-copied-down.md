@@ -6,7 +6,9 @@
 (each database is loaded once, then written only by the editor),
 [ADR 0134](./0134-api-v2-roles-live-in-an-api-v2-table.md) (roles, and no
 self-approval), [ADR 0142](./0142-form-recipes-live-in-the-api-v2-database.md)
-(form recipes, out of scope here)
+(form recipes, out of scope here),
+[ADR 0110](./0110-service-status-overrides-static-visibility.md) (each
+environment's own visibility levels, which a copy replaces)
 
 ## Context
 
@@ -43,7 +45,14 @@ copy replaces.**
    (since #3681 a collection can be made in prod's editor, so no code
    defines it). Rows are matched by what an editor would call them (a page's
    url, a category's slug, a record's key), so a page that did not change
-   keeps its id and writes no history.
+   keeps its id and writes no history. A page's visibility level travels
+   with it: after a copy every page in the target is at prod's level,
+   whatever level the target was loaded with (ADR 0110). A service switched
+   on in staging or sandbox ahead of prod goes back to preview there at the
+   next copy. Staging and sandbox are for testing, so they are to show
+   preview pages as well as public ones without a token, in listings and
+   search too. That is not built: until it is, a preview page there is
+   opened with the preview token.
 4. **What never travels.** People, sessions, roles, the history, and pending
    revisions. A pending revision in prod may be an announcement nobody has
    made yet. The field list of a collection the target already has arrives
@@ -60,13 +69,18 @@ copy replaces.**
    that prod has never had. Code reaches staging before prod, so a new
    tool's page can be on staging while prod has no such page yet; deleting
    it would break the tool in the place it is meant to be tested. The
-   snapshot carries a hashed list of everything prod's history has seen and
-   no longer shows, so a page prod deleted, moved or holds as a draft is
-   still removed. Hashing keeps a held-back page's content, and a plain
-   list of names, out of the snapshot. It does not hide a url that can be
-   guessed: the hash is unsalted, because the target has to compute the
-   same key from its own seed, so anyone who can read the bucket can
-   confirm a guess. The report names what was kept. A copy that would delete
+   snapshot carries a hashed list of the pages and records in prod's own
+   build seed that prod's history has seen and no longer shows, so a seed
+   page prod deleted, moved or holds as a draft is still removed. Only seed
+   names are listed, because a target only ever looks up a name in its own
+   seed: nothing an editor wrote in prod is named, hashed or not. One case
+   is given up: a url an editor made by hand in prod and later removed,
+   which a later build then adds to the seed, is kept in the target.
+   Hashing keeps a held-back page's content, and a plain list of names, out
+   of the snapshot. It does not hide a seed url that can be guessed: the
+   hash is unsalted, because the target has to compute the same key from
+   its own seed, so anyone who can read the bucket can confirm that a seed
+   page they guess is gone from prod. The report names what was kept. A copy that would delete
    more than a tenth of the target's pages refuses unless it is allowed to. Deleting a page takes its
    revision history with it, so a page the copy removes loses that history
    in the target. The history records each
@@ -103,6 +117,10 @@ copy replaces.**
 - Prod's database becomes the only copy of the content that matters. Its
   backups need to reflect that (alpha-infra: longer retention and a copy
   held outside the account).
+- No page is sure to stay public in sandbox. A prod editor who moves or
+  unpublishes a page changes sandbox at the next copy, so a deploy check
+  there cannot name one page. The sandbox deploy's smoke test takes its
+  page from `GET /catalog`.
 - The snapshot is also a readable, dated backup of the live content.
 - "Last updated" on a copied page is the time of the copy when the page's
   content changed, because the database sets that date itself.
