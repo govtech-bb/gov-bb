@@ -164,6 +164,9 @@ function PinMap({ value, onChange, describedBy }: PinMapProps): JSX.Element {
         // Before the pin is drawn, the applicant could not see what they placed.
         if (point && marker.current) place(point.lat, point.lng);
       }}
+      // The vector map draws its place and road names with WebAssembly, which
+      // our CSP blocks. The raster map shows them without it.
+      renderingType="RASTER"
       restriction={{ latLngBounds: VIEWPORT }}
       zoomControl
     >

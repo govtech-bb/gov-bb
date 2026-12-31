@@ -1029,6 +1029,13 @@ describe("AddressLookupField", () => {
       expect(latLngBounds.north - latLngBounds.south).toBeLessThan(0.5);
     });
 
+    // The CSP blocks the WebAssembly that a vector map draws its labels with.
+    it("asks for a raster map, so place and road names show under the CSP", async () => {
+      await openMap();
+
+      expect(mapProps).toMatchObject({ renderingType: "RASTER" });
+    });
+
     it("opens on a placed pin at street level", async () => {
       await openMap();
       await userEvent.click(screen.getByRole("button", { name: "Place pin" }));
