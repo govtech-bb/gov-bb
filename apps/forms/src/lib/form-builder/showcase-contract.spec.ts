@@ -8,6 +8,7 @@ import {
 import contract from "../../../contracts/showcase-contract.json";
 import { buildForm } from "./build-form";
 import { mapContractToLocale } from "./field-mapper";
+import { buildRepeatPages } from "./helpers/repeatable-helper";
 
 describe("showcase contract", () => {
   it("builds every supported field, content variant and behaviour without enabling multiple selects", () => {
@@ -39,12 +40,11 @@ describe("showcase contract", () => {
       );
     }
     const form = buildForm(mapContractToLocale(parsed));
+    const { steps } = buildRepeatPages(form.steps);
     expect(
-      form.steps.filter((step) => step.stepId === "check-your-answers"),
+      steps.filter((step) => step.stepId === "check-your-answers"),
     ).toHaveLength(1);
-    expect(form.steps.some((step) => step.stepId === "volunteers~1")).toBe(
-      true,
-    );
+    expect(steps.some((step) => step.stepId === "volunteers~1")).toBe(true);
     expect(parsed.processors).toEqual([]);
   });
 });

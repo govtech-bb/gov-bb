@@ -563,6 +563,7 @@ test("a submission's answer advances only its submitted baseline", async () => {
   api.submitRevision.mockResolvedValue({
     id: "revision",
     page_id: page.id,
+    kind: "edit",
     fields: { ...fields.value, parent_id: null },
     version: 3,
     status: "submitted",
@@ -584,6 +585,40 @@ test("a submission's answer advances only its submitted baseline", async () => {
   });
   expect(api.submitRevision).toHaveBeenCalledWith(page.id, 2);
   expect(api.page).not.toHaveBeenCalled();
+});
+
+test("a submission keeps the review link's token on the page", async () => {
+  const api = fakeApi();
+  api.submitRevision.mockResolvedValue({
+    id: "revision",
+    page_id: page.id,
+    kind: "edit",
+    fields: { ...fields.value, parent_id: null },
+    version: 3,
+    status: "submitted",
+    comment: null,
+    preview_token: "review-token",
+    updated_at: page.updated_at,
+    contributors: [],
+    changes: [],
+    live_updated_at: page.updated_at,
+    created_at: page.created_at,
+    created_by: "editor",
+    submitted_by: "editor",
+    submitted_at: page.updated_at,
+    decided_by: null,
+    decided_at: null,
+  });
+  expect(await writeAttempt(writes.submitRevision(api)).press(() => submission)).toEqual({
+    kind: "landed",
+    answer: {
+      page: {
+        ...submittedPage,
+        pending_revision: { status: "submitted", comment: null, preview_token: "review-token" },
+      },
+      markdown: edited,
+    },
+  });
 });
 
 test("a lost submission is confirmed automatically as waiting for review", async () => {
@@ -940,6 +975,7 @@ test.each([
 const reviewed: ApiRevision = {
   id: "revision",
   page_id: page.id,
+  kind: "edit",
   version: 7,
   status: "submitted",
   fields: {
@@ -1254,19 +1290,6 @@ test.each([
     expect(api.revision).not.toHaveBeenCalled();
   },
 );
-
-test("matching non-public fields cannot confirm publication", async () => {
-  const api = fakeApi();
-  api.publishRevision.mockRejectedValue(new ApiFailure(0));
-  api.revision.mockRejectedValue(new ApiFailure(404));
-  api.page.mockResolvedValue({ ...publishedPage, visibility: "draft" });
-  expect(
-    await writeAttempt(writes.publishRevision(api)).press(() => ({
-      ...reviewed,
-      fields: { ...reviewed.fields, visibility: "draft" },
-    })),
-  ).toEqual({ kind: "unknown" });
-});
 
 const newPageInput: CreatePageInput = {
   url: "/family/birth",

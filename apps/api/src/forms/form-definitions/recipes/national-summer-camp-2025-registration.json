@@ -727,6 +727,7 @@
           "overrides": {
             "label": "Emergency telephone number",
             "fieldId": "emergency-telephone",
+            "hint": "Make sure this number can receive phone calls. For example, 421-1234 for a Barbados number or +1 876 210 1234 for a number outside Barbados.",
             "validations": {
               "required": {
                 "error": "Emergency telephone number is required",
@@ -943,7 +944,7 @@
   "title": "National Summer Camp Programme 2025: Camper Registration Form",
   "formId": "national-summer-camp-2025-registration",
   "createdAt": "2026-01-01T00:00:00Z",
-  "updatedAt": "2026-11-16T10:40:13.993Z",
+  "updatedAt": "2026-12-23T09:18:14.000Z",
   "processors": [
     {
       "type": "email",

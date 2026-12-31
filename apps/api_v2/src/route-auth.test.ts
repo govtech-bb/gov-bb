@@ -124,6 +124,7 @@ it("finds the editor's writes, so an empty route list cannot pass", () => {
       "PUT /collections/:key/records/:recordKey",
       "DELETE /collections/:key/records/:recordKey",
       "POST /collections",
+      "PUT /forms/:formId/maintenance",
     ]),
   );
 });
@@ -170,6 +171,7 @@ it("refuses a valid request to every write route to an employee who holds only R
                (select json_agg(r order by r.id) from page_revisions r) as revisions,
                (select json_agg(c order by c.id) from data_collections c) as collections,
                (select json_agg(r order by r.id) from collection_records r) as records,
+               (select json_agg(f order by f.id) from forms f) as forms,
                (select count(*)::int from change_events) as events,
                (select json_agg(r order by r.user_id, r.role) from user_roles r) as roles`)
     ).rows;
@@ -205,7 +207,26 @@ async function requestFor(
           ? roleWrite(method, url)
           : url.startsWith("/editor/waiting-roles")
             ? waitingWrite(method, url, n)
-            : pageWrite(method, url, n);
+            : url.startsWith("/forms/")
+              ? formWrite(url, n)
+              : pageWrite(method, url, n);
+}
+
+/** A signed-in request to take down a form of the database's own. */
+async function formWrite(url: string, n: number): Promise<InjectOptions> {
+  const formId = `existing-${n}`;
+  const recipe = JSON.stringify({ formId });
+  await db.execute(
+    sql`insert into forms (form_id, recipe, recipe_sha256)
+        values (${formId}, ${recipe}::json,
+                encode(sha256(convert_to(${recipe}, 'UTF8')), 'hex'))`,
+  );
+  return {
+    method: "PUT",
+    url: url.replace(":formId", formId),
+    headers: TEST_HEADERS,
+    payload: { under_maintenance: true },
+  };
 }
 
 /** A signed-in request to give a role by email, or to take away one of the database's own. */
@@ -473,6 +494,8 @@ const NOT_PAGE_VISIBILITY: Readonly<Record<string, string>> = {
   "DELETE /collections/:key/records/:recordKey":
     "deletes a collection record; pages are untouched",
   "POST /collections": "creates a data collection; pages are untouched",
+  "PUT /forms/:formId/maintenance":
+    "takes a form down or brings it back; pages are untouched",
   "PUT /editor/employees/:id/roles/:role": "grants a role, in user_roles",
   "DELETE /editor/employees/:id/roles/:role": "revokes a role, in user_roles",
   "POST /editor/waiting-roles": "gives a role by email, in waiting_roles",

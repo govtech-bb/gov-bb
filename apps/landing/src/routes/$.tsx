@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import type { RootContent } from 'hast'
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { Heading, StatusBanner, Text } from '@govtech-bb/react'
+import { ChangeReviewBanner } from '../components/ChangeReviewBanner'
 import { HelpfulBox } from '../components/HelpfulBox'
 import { MarkdownContent } from '../components/markdown'
 import {
@@ -29,8 +30,14 @@ import {
 import { shouldHideStartLink } from '../lib/hide-start-link'
 import { checkFormAccessible } from '../lib/preview-form-access'
 import { contentSource, getApiV2Page } from '../lib/api-v2-page'
-import type { ContentSource, SerializedContentPage } from '../lib/api-v2-page'
-import { REASONS } from '../lib/api-v2-log'
+import type {
+  ApiV2Page,
+  ContentSource,
+  PageRevision,
+  SerializedContentPage,
+} from '../lib/api-v2-page'
+import { apiV2Unavailable, throwIfApiV2Failed } from '../lib/api-v2-unavailable'
+import type { PageReview } from '../lib/page-review'
 import { contactRefs, getContactRecords } from '../lib/api-v2-collections'
 import type { ContactRecords } from '../lib/api-v2-collections'
 import {
@@ -94,12 +101,16 @@ type LoaderData =
       // isn't in the registry, so it sends the page itself.
       kind: 'page'
       url: string
-      page?: SerializedContentPage
+      page?: ApiV2Page
       availableForms: string[]
       underMaintenance: boolean
       /** Whether the form's application window has closed (#1936) — for the
        * closed notice and hiding the online application method. */
       applicationClosed: boolean
+      /** Whether the public gets this page, so the review banner's "Stop
+       * previewing" stays on it (#4369): api_v2 gives the public the page,
+       * and for a `/start` step the public can open its live form. */
+      exitToPage: boolean
       /** The page's effective level (with the status overlay), or an api_v2
        * page's own visibility (#3246) — for the review banner and `noindex`. */
       level: ViewLevel
@@ -148,8 +159,8 @@ export const Route = createFileRoute('/$')({
     const splat = (params._splat ?? '').replace(/^\/+|\/+$/g, '')
     const segments = splat.split('/').filter(Boolean)
 
-    // A known category's failed listing is an error. Without a readable tree,
-    // the address may instead be a page; preserve page fallback, never a
+    // A known category's failed listing is an outage (ADR 0146). Without a
+    // readable tree, the address may instead be a page; try it, never a
     // static category listing (ADR 0132).
     const tree = context.categoryTree
     const apiMode = tree.kind !== 'disabled'
@@ -174,8 +185,8 @@ export const Route = createFileRoute('/$')({
       }
 
       if (address.kind !== 'not_category') {
-        categoryFailure = new Error(
-          `Category listing ${address.kind} for /${splat}`,
+        categoryFailure = apiV2Unavailable(
+          `category listing ${address.kind} for /${splat}`,
         )
         if (tree.kind === 'found') throw categoryFailure
       }
@@ -198,8 +209,10 @@ export const Route = createFileRoute('/$')({
     }
 
     // api_v2 first (#2944): it serves public pages, and preview pages to a
-    // reviewer with the grant (#2961), so any miss but its 404 (or no api_v2
-    // configured) falls back to the static registry page. A known
+    // reviewer with the grant (#2961). A failed read is the unavailable page
+    // or the error page, never the static markdown (ADR 0146); its 404 is a
+    // 404 (#4325). Only unset or skipped api_v2, or a url it rejected, falls
+    // back to the static registry page. A known
     // subcategory listing is never an api_v2 page, so it skips the round
     // trip (#2950); `findPage` still runs first, keeping today's precedence.
     // Unset VITE_API_V2_URL skips it too (#3127), so client navigations make
@@ -221,6 +234,7 @@ export const Route = createFileRoute('/$')({
         headers: { 'Cache-Control': 'no-store' },
       })
     }
+    if (v2.kind === 'miss') throwIfApiV2Failed(v2.reason, `/${splat}`)
     const v2Page = v2.kind === 'page' ? v2.page : undefined
     // api_v2's 404 is its answer, not a gap to fill (#4325): it also sends one
     // for a page an approver withdrew, which the markdown would bring back.
@@ -238,6 +252,7 @@ export const Route = createFileRoute('/$')({
       // Only content pages render Start now buttons, so the forms list is
       // resolved here (server-side, cached) and nowhere else.
       let availableForms = await getAvailableForms()
+      const publicForms = availableForms
       // Reviewers may reach linked or explicitly referenced non-public forms.
       // Confirm each missing target under the preview token without mutating
       // the shared public-forms cache (#1646 Phase 3).
@@ -282,6 +297,24 @@ export const Route = createFileRoute('/$')({
       // Only the page’s own form determines its closed notice.
       const closedForms = new Set(await getClosedForms())
       const applicationClosed = formId !== undefined && closedForms.has(formId)
+      // The public gets a 404 for a `/start` step whose live form it can't
+      // open, so a reviewer who stops previewing there goes home (#4369). A
+      // change to the form leaves the live one in its `live` value.
+      const formChange = v2Page?.revision?.changes.find(
+        ({ field }) => field === 'form_id',
+      )
+      const liveFormId = formChange
+        ? typeof formChange.live === 'string'
+          ? formChange.live
+          : undefined
+        : formId
+      const startFormHidden =
+        page.slug.endsWith('/start') &&
+        liveFormId !== undefined &&
+        (!publicForms.includes(liveFormId) ||
+          disabledFormIds.has(liveFormId) ||
+          closedForms.has(liveFormId))
+      const exitToPage = v2Page?.publicSees === true && !startFormHidden
       availableForms = availableForms.filter((id) => !closedForms.has(id))
       // The `/start` sub-page IS the online-application step. When its form is
       // non-public (preview/maintenance/status-disabled) it is hidden the same
@@ -311,6 +344,7 @@ export const Route = createFileRoute('/$')({
         availableForms,
         underMaintenance,
         applicationClosed,
+        exitToPage,
         contactRecords,
         description: await pageDescription(page, v2Page !== undefined),
         level: v2Page
@@ -362,6 +396,8 @@ export const Route = createFileRoute('/$')({
       const v2Parent = import.meta.env.VITE_API_V2_URL
         ? await getApiV2Page({ data: `/${pagePath}` })
         : ({ kind: 'miss', reason: 'skipped' } as const)
+      if (v2Parent.kind === 'miss')
+        throwIfApiV2Failed(v2Parent.reason, `/${pagePath}`)
       let target: string | undefined
       if (v2Parent.kind === 'redirect') {
         // A page api_v2 has moved: try its step at the new address, which
@@ -401,15 +437,10 @@ export const Route = createFileRoute('/$')({
       throw redirect({ href: `/${redirectTo}`, statusCode: 301 })
     }
 
-    // api_v2 failed and nothing else can stand in, so the page may well exist:
-    // the error page (500), not a 404 (#4044).
-    if (v2.kind === 'miss' && REASONS[v2.reason].source === 'static-fallback')
-      throw new Error(`api_v2 ${v2.reason} for /${splat}`)
-
     throw notFound()
   },
   // On the SSR document response, unlike setResponseHeader in a server fn.
-  headers: ({ loaderData }) =>
+  headers: ({ loaderData, match }) =>
     loaderData
       ? {
           'x-content-source':
@@ -418,6 +449,11 @@ export const Route = createFileRoute('/$')({
               : loaderData.kind === 'api-category'
                 ? 'api_v2'
                 : 'static',
+          // A reviewer's render may hold what the public mustn't see, such
+          // as a change not published yet (#4333): no shared cache keeps it.
+          ...(match.context.level !== 'public' && {
+            'Cache-Control': 'private, no-store',
+          }),
         }
       : undefined,
   head: ({ loaderData }) => {
@@ -427,7 +463,9 @@ export const Route = createFileRoute('/$')({
       if (!page) return {}
       const title = page.frontmatter.title
       const { description } = loaderData
-      const isPublic = loaderData.level === 'public'
+      // A reviewer's change isn't published: no canonical, OG or JSON-LD from it.
+      const isPublic =
+        loaderData.level === 'public' && !loaderData.page?.revision
       // Canonical/OG only for indexable pages — a gated page is noindex.
       const seo = isPublic
         ? seoTags(title, description ?? '', `/${page.url}`)
@@ -534,7 +572,10 @@ function ContentRoute() {
         startSubPageVisible={data.startSubPageVisible}
         underMaintenance={data.underMaintenance}
         applicationClosed={data.applicationClosed}
+        exitToPage={data.exitToPage}
         contactRecords={data.contactRecords}
+        revision={data.page?.revision}
+        review={data.page?.review}
       />
     )
   }
@@ -599,7 +640,10 @@ function PageView({
   startSubPageVisible,
   underMaintenance,
   applicationClosed,
+  exitToPage,
   contactRecords,
+  revision,
+  review,
 }: {
   page: ContentPage
   availableForms: string[]
@@ -610,7 +654,12 @@ function PageView({
   startSubPageVisible: boolean
   underMaintenance: boolean
   applicationClosed: boolean
+  exitToPage: boolean
   contactRecords: ContactRecords
+  /** A change not published yet, shown to a reviewer (#4333). */
+  revision?: PageRevision
+  /** What that change highlights (#4334). */
+  review?: PageReview
 }) {
   // A visitor whose level can't see this page's `/start` sub-page (because it's
   // gated above them) sees the online-application method stripped and the
@@ -630,7 +679,17 @@ function PageView({
   })
   return (
     <Shell>
-      {level !== 'public' ? <ReviewBanner level={level} /> : null}
+      {/* One banner: both would disagree about what the public sees. */}
+      {revision ? (
+        <ChangeReviewBanner
+          revision={revision}
+          level={level}
+          exitToPage={exitToPage}
+          review={review}
+        />
+      ) : level !== 'public' ? (
+        <ReviewBanner level={level} />
+      ) : null}
       {underMaintenance ? (
         <StatusBanner variant="service" className="mb-s" rounded>
           <p>
@@ -645,11 +704,14 @@ function PageView({
         </StatusBanner>
       ) : null}
       <MarkdownContent
+        // A new page starts with every highlight's panel closed.
+        key={page.url}
         hast={page.hast}
         frontmatter={page.frontmatter}
         availableForms={new Set(availableForms)}
         hideStartLink={hideStartLink}
         contactRecords={contactRecords}
+        review={review}
       />
     </Shell>
   )

@@ -1,7 +1,11 @@
-import { DataSource, IsNull } from "typeorm";
+import { DataSource, IsNull, Raw } from "typeorm";
 import { Injectable } from "@nestjs/common";
 import { BaseRepository } from "@/database/base.repository";
 import { FormSubmissionEntity } from "@/database/entities/form-submission.entity";
+import {
+  canonicalizeReferenceCode,
+  canonicalReferenceSql,
+} from "./reference-code";
 
 @Injectable()
 export class FormSubmissionRepository extends BaseRepository<FormSubmissionEntity> {
@@ -31,19 +35,31 @@ export class FormSubmissionRepository extends BaseRepository<FormSubmissionEntit
   }
 
   /**
-   * The submission with this exact reference, or null, for the status lookup
-   * (#3419). Reads only what a status answer needs: never `values` or `meta`,
-   * which hold the applicant's answers.
+   * The submission with this reference, or null, for the status lookup (#3419).
+   * Look-alike characters match (`RAEH0-…` finds `RAEHO-…`, #3601), so
+   * `referenceCode` on the row is the reference as issued. Reads only what a
+   * status answer needs: never `values` or `meta`, which hold the applicant's
+   * answers.
    */
   findByReference(
-    referenceCode: string,
+    typed: string,
   ): Promise<Pick<
     FormSubmissionEntity,
-    "formId" | "submittedAt" | "camsDeliveredAt"
+    "referenceCode" | "formId" | "submittedAt" | "camsDeliveredAt"
   > | null> {
     return this.findOne({
-      where: { referenceCode },
-      select: { formId: true, submittedAt: true, camsDeliveredAt: true },
+      where: {
+        referenceCode: Raw(
+          (column) => `${canonicalReferenceSql(column)} = :canonical`,
+          { canonical: canonicalizeReferenceCode(typed) },
+        ),
+      },
+      select: {
+        referenceCode: true,
+        formId: true,
+        submittedAt: true,
+        camsDeliveredAt: true,
+      },
     });
   }
 }

@@ -13,6 +13,10 @@ import Header from '../components/Header'
 import { ErrorPage } from '../components/ErrorPage'
 import { trackEvent, UMAMI_SCRIPT_ATTRIBUTES } from '../lib/analytics'
 import { categoryTreeQuery } from '../lib/api-v2-categories'
+import {
+  isApiV2Unavailable,
+  unavailableHeaders,
+} from '../lib/api-v2-unavailable'
 import { aboutBarbadosListed } from '../lib/listed-categories'
 import { COOKIE_MAX_AGE_SECONDS, resolveViewLevel } from '../lib/preview'
 import {
@@ -147,6 +151,9 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 
     return { level, serviceStatuses, categoryTree: tree }
   },
+  // Any route's api_v2 outage (ADR 0146): never stored, and retried after the
+  // breaker's open window. src/server.ts makes the response a 503.
+  headers: unavailableHeaders,
   head: ({ matches }) => ({
     meta: [
       { charSet: 'utf-8' },
@@ -156,12 +163,15 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
       // itself with the homepage's title (#4020). When the root is the
       // not-found boundary, as it is here, the router marks it `_notFound`
       // and leaves its status 'success'; a deeper boundary gets 'notFound'.
+      // The unavailable page names itself too (ADR 0146).
       {
         title: matches.some(
           (match) => match._notFound || match.status === 'notFound',
         )
           ? 'Page not found | Government of Barbados'
-          : 'Government Services | Government of Barbados',
+          : matches.some((match) => isApiV2Unavailable(match.error))
+            ? 'Page not available | Government of Barbados'
+            : 'Government Services | Government of Barbados',
       },
       { name: 'theme-color', content: '#000000' },
       // Open Graph / Twitter defaults. Per-page routes override the title,

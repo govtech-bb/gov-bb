@@ -1,8 +1,8 @@
 import { NodeSDK } from "@opentelemetry/sdk-node";
 import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentations-node";
-import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
 import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
 import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
+import { RedactingTraceExporter } from "./telemetry/redacting-trace-exporter";
 
 const collectorEndpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
 const serviceName = process.env.OTEL_SERVICE_NAME;
@@ -14,7 +14,7 @@ if (!collectorEndpoint || !serviceName) {
 } else {
   const sdk = new NodeSDK({
     serviceName,
-    traceExporter: new OTLPTraceExporter({
+    traceExporter: new RedactingTraceExporter({
       url: `${collectorEndpoint}/v1/traces`,
     }),
     metricReader: new PeriodicExportingMetricReader({

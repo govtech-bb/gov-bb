@@ -44,6 +44,7 @@ interface StoredRecipe {
   form_id: string;
   sha256: string;
   recipe: unknown;
+  under_maintenance?: boolean;
 }
 
 const answer = (forms: StoredRecipe[], etag = '"one"') =>
@@ -127,10 +128,15 @@ describe("ApiV2RecipesService", () => {
     return loader;
   }
 
-  const stored = (formId: string, text: string): StoredRecipe => ({
+  const stored = (
+    formId: string,
+    text: string,
+    underMaintenance = false,
+  ): StoredRecipe => ({
     form_id: formId,
     sha256: sha256(text),
     recipe: JSON.parse(text),
+    under_maintenance: underMaintenance,
   });
 
   function serviceOver(
@@ -487,6 +493,19 @@ describe("ApiV2RecipesService", () => {
       expect(result.servedAfterGood).toEqual({ permit: "From api_v2" });
     });
 
+    // A form with no flag must not open by default (#4037).
+    it("installs nothing when a form's maintenance flag is missing", async () => {
+      const { under_maintenance: _flag, ...unflagged } = stored(
+        "permit",
+        await recipeText("permit"),
+      );
+
+      const result = await afterRejected(() => answer([unflagged]));
+
+      expect(result.servedAfterRejected).toEqual(FILES);
+      expect(result.statusAfterRejected.lastFailure).not.toBeNull();
+    });
+
     it("keeps what was served after the same form twice", async () => {
       const text = await recipeText("permit");
 
@@ -542,6 +561,34 @@ describe("ApiV2RecipesService", () => {
         lastFailure: null,
         differences: null,
       });
+    });
+
+    it("installs the forms api_v2 flags as under maintenance with the set, and drops a flag api_v2 clears (#4037)", async () => {
+      const permit = await recipeText("permit");
+      const licence = await recipeText("licence");
+      const loader = await loaderOver({ permit, licence });
+      const service = serviceOver(loader, remote("api_v2"));
+      fetchMock
+        .mockResolvedValueOnce(
+          answer([stored("permit", permit, true), stored("licence", licence)]),
+        )
+        .mockResolvedValueOnce(notChanged())
+        .mockResolvedValueOnce(
+          answer(
+            [stored("permit", permit), stored("licence", licence)],
+            '"two"',
+          ),
+        );
+
+      await started(service);
+      const flaggedAtFirst = [...loader.underMaintenance()];
+      await nextRead();
+      const flaggedAfter304 = [...loader.underMaintenance()];
+      await nextRead();
+
+      expect(flaggedAtFirst).toEqual(["permit"]);
+      expect(flaggedAfter304).toEqual(["permit"]);
+      expect([...loader.underMaintenance()]).toEqual([]);
     });
 
     it("keeps the installed set when api_v2 says nothing changed, and when it later fails", async () => {
@@ -728,6 +775,18 @@ describe("ApiV2RecipesService", () => {
       });
       expect(service.status().lastSuccessfulReadAt).not.toBeNull();
       expect(titlesServed(loader)).toEqual(served);
+    });
+
+    it("never applies api_v2's maintenance flags (#4037)", async () => {
+      const permit = await recipeText("permit");
+      const loader = await loaderOver({ permit });
+      const service = serviceOver(loader, remote("shadow"));
+      fetchMock.mockResolvedValueOnce(answer([stored("permit", permit, true)]));
+
+      await started(service);
+
+      expect(service.status().lastFailure).toBeNull();
+      expect([...loader.underMaintenance()]).toEqual([]);
     });
 
     it("keeps the report through a 304 and through a failed read", async () => {

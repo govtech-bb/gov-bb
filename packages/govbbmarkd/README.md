@@ -53,6 +53,9 @@ to parsing, compilation and analysis when metadata is stored separately from the
 body, as in the API and landing adapters. Otherwise leading `---` rules can be
 mistaken for a metadata block and hide body text.
 
+Pass `{ rawHtml: "error" }` to parsing to report each piece of raw HTML as a
+`raw-html` error, as hosts that refuse HTML on writes do.
+
 Raw HTML is **escaped by default**. Existing trusted pages can explicitly use
 `compileContentMarkdown(source, { html: "legacy" })`. That deprecated option
 keeps the HTML and attributes its sanitiser schema allows (#4296) and removes

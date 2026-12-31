@@ -3,6 +3,15 @@
 /* Match landing: application utilities can override component styles. */
 @import "@govtech-bb/frontend/css" layer(components);
 
+/* Landing's header nav gap (apps/landing/src/styles.css), so the header doesn't
+   shift between the two apps. Remove with landing's override once a design
+   system release with govtech-bb/govbb-design-system#283 is out (#3328). */
+@container (width >= 50rem) {
+  .govbb-header__nav-inner {
+    column-gap: var(--govbb-space-m);
+  }
+}
+
 .form-page__step {
   display: flex;
   flex-direction: column;
@@ -311,7 +320,7 @@
 
 /* ---- Print: a clean paper copy of the confirmation (#2132) --------------- */
 /* Goal: both confirmation variants (payment and non-payment) print as one
-   consistent, plain black-on-white document — the submission ID, what-happens-
+   consistent, plain black-on-white document — the reference number, what-happens-
    next and contact details — with no page chrome, no action controls, an even
    vertical rhythm, and no block split across a page break. */
 @media print {

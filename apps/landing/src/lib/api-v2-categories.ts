@@ -16,9 +16,10 @@ import type { ApiV2Read, ApiV2ReadMiss } from './api-v2-reader'
  * set the site lists the categories api_v2 serves, at request time; unset, the
  * static taxonomy in `content/categories.ts` stays in charge.
  *
- * Unlike a page miss, a failed category read never falls back to the static
- * taxonomy: that would bring back categories an editor removed or renamed. So
- * every outcome is explicit and the caller decides what an outage shows.
+ * Like a page miss (ADR 0146), a failed category read never falls back to the
+ * static taxonomy: that would bring back categories an editor removed or
+ * renamed. So every outcome is explicit and the caller decides what an outage
+ * shows.
  *
  * Only the public `/categories` reads: the editor's `/editor/categories`
  * carries private counts and is never called from here. They carry landing's

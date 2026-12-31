@@ -10,7 +10,9 @@ vi.mock("node:dns/promises", () => ({ lookup: vi.fn() }));
 import { lookup } from "node:dns/promises";
 
 import { WebhookProcessor } from "./webhook.processor";
-import { WebhookConfigError } from "./webhook-errors";
+import { SubmissionRefusedError, WebhookConfigError } from "./webhook-errors";
+import { NonRetryableError } from "./non-retryable-error";
+import { HttpPostError } from "./http-post";
 import type { WebhookDestinationsService } from "@/forms/webhook-destinations/webhook-destinations.service";
 import type { SubmissionCreatedEvent } from "../submissions.types";
 import type { FormDefinitionsService } from "../../form-definitions/form-definitions.service";
@@ -342,6 +344,24 @@ describe("WebhookProcessor — mapped mode (per-MDA destination)", () => {
     });
   });
 
+  // Knowing the reference is the access, so it must not reach the logs (#3594).
+  it("logs the hand-off by submission ID, never by reference", async () => {
+    const log = vi.spyOn(Logger.prototype, "log").mockImplementation(() => {});
+    const processor = new WebhookProcessor(
+      http,
+      makeDestinations(DEST),
+      formDefinitions,
+      submissions,
+    );
+
+    await processor.process(makeMappedPayload());
+
+    const lines = log.mock.calls.map(([line]) => String(line)).join("\n");
+    log.mockRestore();
+    expect(lines).toContain("submission=sub-200");
+    expect(lines).not.toContain("PRM-20260604-130732-000200");
+  });
+
   // A tracker record only appears once CaMS has the case, so the status lookup
   // needs to know the hand-off itself succeeded (#3714).
   it("records that CaMS accepted the hand-off, once the POST succeeds", async () => {
@@ -403,6 +423,79 @@ describe("WebhookProcessor — mapped mode (per-MDA destination)", () => {
 
     await expect(processor.process(makeMappedPayload())).rejects.toThrow();
     expect(markCamsDelivered).not.toHaveBeenCalled();
+  });
+
+  // CaMS's malware check at intake (case-management#518). A file tagged
+  // THREATS_FOUND is refused with 409 file_threat_found, and a retry sends the
+  // same file for the same answer, so it must not be retried (#4030).
+  describe("when CaMS refuses a submitted file", () => {
+    const CAMS_409 = {
+      status: 409,
+      data: {
+        error: "file_threat_found",
+        issues: [
+          {
+            path: ["form_data"],
+            message: "a submitted file was flagged by the malware scanner",
+          },
+        ],
+      },
+    };
+
+    function mappedProcessor() {
+      return new WebhookProcessor(
+        http,
+        makeDestinations(DEST),
+        formDefinitions,
+        submissions,
+      );
+    }
+
+    it("throws a refusal that is not retried, naming the file threat", async () => {
+      request.mockReturnValue(of(CAMS_409));
+
+      const err = await mappedProcessor()
+        .process(makeMappedPayload())
+        .catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(SubmissionRefusedError);
+      expect(err).toBeInstanceOf(NonRetryableError);
+      expect((err as SubmissionRefusedError).reason).toBe("file_threat_found");
+      expect(markCamsDelivered).not.toHaveBeenCalled();
+    });
+
+    // 503 file_scan_unavailable is CaMS saying "not scanned yet, try again".
+    it("keeps retrying a 503 file_scan_unavailable, as today", async () => {
+      request.mockReturnValue(
+        of({
+          status: 503,
+          data: { error: "file_scan_unavailable", issues: [] },
+        }),
+      );
+
+      const err = await mappedProcessor()
+        .process(makeMappedPayload())
+        .catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(HttpPostError);
+      expect(err).not.toBeInstanceOf(NonRetryableError);
+    });
+
+    // A 409 that isn't this refusal keeps today's behaviour: other answers
+    // from CaMS are out of scope here (#4030), and another endpoint's 409 can
+    // mean anything.
+    it("keeps retrying a 409 with any other error code", async () => {
+      request.mockReturnValue(
+        of({ status: 409, data: { error: "something_else" } }),
+      );
+
+      const err = await mappedProcessor()
+        .process(makeMappedPayload())
+        .catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(HttpPostError);
+      expect(err).not.toBeInstanceOf(NonRetryableError);
+    });
   });
 
   it("sends the answers as labelled sections, filtered by the audit trail (#2587)", async () => {

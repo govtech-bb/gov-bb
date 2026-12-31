@@ -2,7 +2,7 @@
 
 This page says how to take an environment's landing off api_v2 and back to its static markdown, and what visitors and editors see when you do. It is the written rollback #3164 asks for (#3225). Staging tries it before prod switches (#3227).
 
-Landing already falls back on its own, one request at a time, when api_v2 fails: it serves a kept copy (`x-content-source: api_v2-stale`) or the markdown (`static-fallback`), and its circuit breaker stops asking a failing api_v2 (`apps/landing/src/lib/api-v2-page.ts`). So an api_v2 outage does not need a rollback. Roll back when api_v2 is up but what it serves is wrong, for example pages missing or shown to the wrong people, broken content across many pages, or an editor_v2 fault nobody can fix forward in time.
+When api_v2 fails, landing never serves the markdown on its own (ADR 0146). It serves its kept copy of a page (`x-content-source: api_v2-stale`) when it has one, and otherwise the "temporarily unavailable" page with HTTP 503; its circuit breaker stops asking a failing api_v2 (`apps/landing/src/lib/api-v2-page.ts`). A short outage needs no rollback: pages come back when api_v2 does. A rollback is how to serve the markdown on purpose: during a long api_v2 outage, if the markdown is better than the unavailable page, or when api_v2 is up but what it serves is wrong, for example pages missing or shown to the wrong people, broken content across many pages, or an editor_v2 fault nobody can fix forward in time.
 
 ## What the switch is
 
@@ -74,15 +74,15 @@ Three other switches change at a cutover. Each one can be rolled back on its own
 
 Visitors see the markdown on landing's deployed commit, with page visibility from `service_status`. In sandbox and staging the markdown keeps changing on `main` until the prod import freezes it. In prod it is frozen at the prod import (#3230), so the site goes back to the content of that day plus any PRs merged after the freeze is lifted.
 
-Page edits, new pages, category changes and visibility changes made in editor_v2 since the cutover stop showing, and so do data-collection records such as one-off public holidays (step 2). They are not lost: they stay in api_v2's database and editor_v2 keeps working, so they come back when landing switches back. A visibility change made in editor_v2 is not written back to `service_status` (ADR 0110, "After cutover"), so step 2 is the only way it holds during the rollback.
+Page edits, new pages, category changes and visibility changes made in editor_v2 since the cutover stop showing, and so do data-collection records such as one-off public holidays (step 2). They are not lost: they stay in api_v2's database and editor_v2 keeps working, so they come back when landing switches back. The exception is sandbox or staging with the page import on (#4555): each api_v2 deploy there replaces page and category changes with the markdown, but keeps an existing page's visibility (ADR 0129, 29 Dec amendment). A visibility change made in editor_v2 is not written back to `service_status` (ADR 0110, "After cutover"), so step 2 is the only way it holds during the rollback.
 
 Reviewers' preview links keep working, because the markdown path honours the same `PREVIEW_SECRET`.
 
 ## Switching back
 
-Switching back is the cutover again: set `VITE_API_V2_URL` and rebuild landing, and set `EDITOR_V2_URL` and rebuild feature_flagging if step 4 unset it. Don't import again. After a cutover the database is the source of truth: the import refuses a database that already has content, and forcing it would overwrite editors' work (api_v2 README, "A database that already has content").
+Switching back is the cutover again: set `VITE_API_V2_URL` and rebuild landing, and set `EDITOR_V2_URL` and rebuild feature_flagging if step 4 unset it. Don't import again. The estate import (`import-estate`) is for an empty database: it refuses one that already has content, and forcing it would overwrite editors' work (api_v2 README, "A database that already has content").
 
 Two things can differ on the way back:
 
-- **Markdown PRs merged during the rollback** are not in api_v2. Make the same change in editor_v2, or they disappear from the site when landing switches back. The import check (step 5 under "Per environment" in the api_v2 README) lists the differences. Don't run `sync-estate` to close them: after cutover, any difference is editors' work (api_v2 README, "Drift before cutover").
+- **Markdown PRs merged during the rollback** are not in api_v2, unless this is sandbox or staging with the page import on (#4555). There, the deploy that follows each merge writes new and changed pages and categories to api_v2. A visibility change to an existing page, and the removal of a page or of a moved page's old address, are not written: approve the ones waiting in editor_v2's review queue before switching back, and make any other in editor_v2 (ADR 0129, 29 Dec amendment). Everywhere else, make the same change in editor_v2, or it disappears from the site when landing switches back. The import check (step 5 under "Per environment" in the api_v2 README) lists the differences. Don't run `sync-estate` to close them: it is only for use before an environment's cutover (api_v2 README, "Drift before cutover").
 - **Page rows changed in `service_status` during the rollback** don't reach api_v2. Repeat each one in editor_v2 as a visibility change before switching back.

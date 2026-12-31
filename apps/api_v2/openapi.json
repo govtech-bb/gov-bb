@@ -35,7 +35,7 @@
         "tags": [
           "pages"
         ],
-        "description": "The site's read. A page is served only when it and every page above it (by `parent_id`) are visible: public, or preview too with the preview token. `hide_start_links` is set when the page has `start` sub-pages and none of them is. A stored public redirect takes precedence over a page at its source, including Draft/Preview replacements, and returns 301 with its stored Location and redirect body. Rules persist when the destination is hidden or deleted; following one still applies normal page visibility. With neither a rule nor an exact page, a bare `/<slug>` redirects (301) to the one visible page with that slug.",
+        "description": "The site's read. A page is served only when it and every page above it (by `parent_id`) are visible: public, or preview too with the preview token. `hide_start_links` is set when the page has `start` sub-pages and none of them is. A stored public redirect takes precedence over a page at its source, including Draft/Preview replacements, and returns 301 with its stored Location and redirect body. Rules persist when the destination is hidden or deleted; following one still applies normal page visibility. With neither a rule nor an exact page, a bare `/<slug>` redirects (301) to the one visible page with that slug. With the preview token, a public page with a change that is a draft or waiting for review is served as the change would make it, still at its live url, with `revision` saying what it changes; the public always gets the live page.",
         "parameters": [
           {
             "schema": {
@@ -168,6 +168,62 @@
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                       "description": "The page's last save, visibility changes included."
+                    },
+                    "revision": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "draft",
+                            "submitted"
+                          ]
+                        },
+                        "updated_at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                          "description": "When the change was last saved."
+                        },
+                        "changes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "enum": [
+                                  "url",
+                                  "category_id",
+                                  "parent_id",
+                                  "title",
+                                  "description",
+                                  "visibility",
+                                  "form_id",
+                                  "body_markdown",
+                                  "frontmatter"
+                                ]
+                              },
+                              "live": {},
+                              "proposed": {}
+                            },
+                            "required": [
+                              "field",
+                              "live",
+                              "proposed"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "The fields whose proposed value differs from the live page's, in field order, as the editor's `GET /pages/{id}/revision` lists them."
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "updated_at",
+                        "changes"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Set only for a reviewer, when the page has a change that is a draft or waiting for review. The page's other fields are then the change's, served at the live url even when the change moves the page."
                     }
                   },
                   "required": [
@@ -544,6 +600,10 @@
                         "comment": {
                           "nullable": true,
                           "description": "Why an approver rejected it; null unless rejected.",
+                          "type": "string"
+                        },
+                        "preview_token": {
+                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
                           "type": "string"
                         }
                       },
@@ -2173,6 +2233,10 @@
                           "nullable": true,
                           "description": "Why an approver rejected it; null unless rejected.",
                           "type": "string"
+                        },
+                        "preview_token": {
+                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -2605,6 +2669,10 @@
                         "comment": {
                           "nullable": true,
                           "description": "Why an approver rejected it; null unless rejected.",
+                          "type": "string"
+                        },
+                        "preview_token": {
+                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
                           "type": "string"
                         }
                       },
@@ -3409,6 +3477,15 @@
                         "discarded"
                       ]
                     },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "edit",
+                        "visibility",
+                        "removal"
+                      ],
+                      "description": "What it asks for: an `edit` to a public page, or a request from the deploy import to change only the page's `visibility`, or for its `removal`: publishing that deletes the page."
+                    },
                     "fields": {
                       "type": "object",
                       "properties": {
@@ -3586,12 +3663,17 @@
                         "additionalProperties": false
                       },
                       "description": "The fields whose proposed value differs from the live page's, in field order. Empty when the revision matches the live page."
+                    },
+                    "preview_token": {
+                      "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
+                      "type": "string"
                     }
                   },
                   "required": [
                     "id",
                     "page_id",
                     "status",
+                    "kind",
                     "fields",
                     "live_updated_at",
                     "created_by",
@@ -3795,6 +3877,15 @@
                             "format": "uuid",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                           },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "edit",
+                              "visibility",
+                              "removal"
+                            ],
+                            "description": "What it asks for: an `edit` to a public page, or a request from the deploy import to change only the page's `visibility`, or for its `removal`: publishing that deletes the page."
+                          },
                           "title": {
                             "type": "string",
                             "description": "The page's title as the change would make it."
@@ -3827,6 +3918,7 @@
                         "required": [
                           "id",
                           "page_id",
+                          "kind",
                           "title",
                           "url",
                           "submitted_by",
@@ -4263,7 +4355,7 @@
         "tags": [
           "pages"
         ],
-        "description": "Every stored page path, including drafts, previews and uncategorised pages, plus unambiguous bare-slug redirects. For editor link checks, not a promise that a page is public. Requires an employee session.",
+        "description": "Every stored page path, including drafts, previews and uncategorised pages, plus unambiguous bare-slug redirects, plus each tool route the site serves from code (such as a calculator's /form) whose page is stored. For editor link checks, not a promise that a page is public. Requires an employee session.",
         "security": [
           {
             "editorSession": []
@@ -9146,6 +9238,392 @@
         }
       }
     },
+    "/forms/{formId}": {
+      "get": {
+        "summary": "Whether a form is down for maintenance",
+        "tags": [
+          "forms"
+        ],
+        "description": "Any signed-in employee can read it. 404 for a form api_v2 doesn't have.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "in": "path",
+            "name": "formId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "editorSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "form_id": {
+                      "type": "string"
+                    },
+                    "under_maintenance": {
+                      "type": "boolean",
+                      "description": "Whether the form is down for maintenance. `GET /form-recipes` serves it to api v1, which takes the form down once it reads it (#4037)."
+                    }
+                  },
+                  "required": [
+                    "form_id",
+                    "under_maintenance"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/forms/{formId}/maintenance": {
+      "put": {
+        "summary": "Take a form down for maintenance, or bring it back",
+        "tags": [
+          "forms"
+        ],
+        "description": "Needs the approver role (403 otherwise). A direct change with no review, because maintenance is often urgent. Changes only the flag, not the recipe or its `sha256`; `change_events` records the change against the employee. 404 for a form api_v2 doesn't have.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "under_maintenance": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "under_maintenance"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "in": "path",
+            "name": "formId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "editorSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "form_id": {
+                      "type": "string"
+                    },
+                    "under_maintenance": {
+                      "type": "boolean",
+                      "description": "Whether the form is down for maintenance. `GET /form-recipes` serves it to api v1, which takes the form down once it reads it (#4037)."
+                    }
+                  },
+                  "required": [
+                    "form_id",
+                    "under_maintenance"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/editor/me": {
       "get": {
         "summary": "The signed-in employee, their roles and what those let them do",
@@ -9197,6 +9675,7 @@
                           "collections:edit",
                           "collections:manage",
                           "categories:manage",
+                          "forms:maintain",
                           "people:read",
                           "people:manage"
                         ]
@@ -9209,6 +9688,11 @@
                       "type": "string",
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "contentCopiedFrom": {
+                      "nullable": true,
+                      "description": "The environment this one's content is copied from, such as `prod`, or null where content is written. When set, the next copy replaces whatever is saved here, and the editor says so.",
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -9217,7 +9701,8 @@
                     "name",
                     "roles",
                     "permissions",
-                    "tourCompletedAt"
+                    "tourCompletedAt",
+                    "contentCopiedFrom"
                   ],
                   "additionalProperties": false
                 }
@@ -9889,6 +10374,10 @@
                           "nullable": true,
                           "description": "Why an approver rejected it; null unless rejected.",
                           "type": "string"
+                        },
+                        "preview_token": {
+                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -10230,6 +10719,15 @@
                         "discarded"
                       ]
                     },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "edit",
+                        "visibility",
+                        "removal"
+                      ],
+                      "description": "What it asks for: an `edit` to a public page, or a request from the deploy import to change only the page's `visibility`, or for its `removal`: publishing that deletes the page."
+                    },
                     "fields": {
                       "type": "object",
                       "properties": {
@@ -10407,12 +10905,17 @@
                         "additionalProperties": false
                       },
                       "description": "The fields whose proposed value differs from the live page's, in field order. Empty when the revision matches the live page."
+                    },
+                    "preview_token": {
+                      "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
+                      "type": "string"
                     }
                   },
                   "required": [
                     "id",
                     "page_id",
                     "status",
+                    "kind",
                     "fields",
                     "live_updated_at",
                     "created_by",
@@ -10703,6 +11206,15 @@
                         "discarded"
                       ]
                     },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "edit",
+                        "visibility",
+                        "removal"
+                      ],
+                      "description": "What it asks for: an `edit` to a public page, or a request from the deploy import to change only the page's `visibility`, or for its `removal`: publishing that deletes the page."
+                    },
                     "fields": {
                       "type": "object",
                       "properties": {
@@ -10880,12 +11392,17 @@
                         "additionalProperties": false
                       },
                       "description": "The fields whose proposed value differs from the live page's, in field order. Empty when the revision matches the live page."
+                    },
+                    "preview_token": {
+                      "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
+                      "type": "string"
                     }
                   },
                   "required": [
                     "id",
                     "page_id",
                     "status",
+                    "kind",
                     "fields",
                     "live_updated_at",
                     "created_by",
@@ -11102,7 +11619,7 @@
         "tags": [
           "pages"
         ],
-        "description": "Needs the approver role, and the approver must not have changed or submitted the revision (403 otherwise). Writes the revision to the live page as a save would, re-indexes it and records the approver in `change_events`, all in one transaction. A revision that has gone stale while it waited (its parent or category gone, or its url taken) is refused with a 422 naming the field, and nothing changes. The page `expected_version` is required. 404 when nothing is waiting for review; 409 `not_submitted` for a draft, or `version_conflict` when the page is no longer the version reviewed. Returns the page as it now stands.",
+        "description": "Needs the approver role, and the approver must not have changed or submitted the revision (403 otherwise). Writes the revision to the live page as a save would, re-indexes it and records the approver in `change_events`, all in one transaction. A revision that has gone stale while it waited (its parent or category gone, or its url taken) is refused with a 422 naming the field, and nothing changes. The page `expected_version` is required. 404 when nothing is waiting for review; 409 `not_submitted` for a draft, or `version_conflict` when the page is no longer the version reviewed. Returns the page as it now stands. A `removal` deletes the page and returns 204, or is refused with a 422 while the page has sub-pages. A `visibility` request changes only that, and one that makes the page public is refused (403) to an approver who changed its content since it was last public.",
         "requestBody": {
           "required": true,
           "content": {
@@ -11288,6 +11805,10 @@
                           "nullable": true,
                           "description": "Why an approver rejected it; null unless rejected.",
                           "type": "string"
+                        },
+                        "preview_token": {
+                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -11320,6 +11841,9 @@
                 }
               }
             }
+          },
+          "204": {
+            "description": "Default Response"
           },
           "400": {
             "description": "Default Response",
@@ -11749,6 +12273,10 @@
                           "nullable": true,
                           "description": "Why an approver rejected it; null unless rejected.",
                           "type": "string"
+                        },
+                        "preview_token": {
+                          "description": "The site's preview token, for the page's review link: its live url with `?preview=<token>`. Present only while the change is a draft or waits for review, and the site has a preview token. It is the one token the whole site shares: anyone holding it can see every preview page and form, and every open change. Share it only with the reviewer.",
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -12015,7 +12543,7 @@
     },
     {
       "name": "forms",
-      "description": "Form recipes, as api v1 reads them; not for the site"
+      "description": "Form recipes, as api v1 reads them, and whether each form is down for maintenance; not for the site"
     },
     {
       "name": "meta",

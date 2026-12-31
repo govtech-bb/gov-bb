@@ -19,9 +19,19 @@ const column = createAppColumnHelper<CollectionRecord>();
 // A stable empty list: a new [] each render would make the table recount its rows every render
 const loading: CollectionRecord[] = [];
 
+// The most data columns a row shows, the key's included, so each heading has room to be read
+const maxColumns = 5;
+
+/** A field's label as its heading, wrapping over two lines at most rather than running into the next. */
+const heading = (label: string) => (
+  <span title={label} className="line-clamp-2 text-start whitespace-normal wrap-break-word">
+    {label}
+  </span>
+);
+
 /**
- * A column per field, the record's key first, then Edit and Delete. Values wrap over two lines at most, so a wide
- * collection stays readable; the dialog shows each in full.
+ * A column per field, the record's key first, up to `maxColumns`, then Edit and Delete. Values wrap over two lines at
+ * most, so a wide collection stays readable; the dialog shows every field, each in full.
  */
 const recordColumns = (
   collection: Collection,
@@ -34,6 +44,7 @@ const recordColumns = (
   );
 
   const keyListed = fields[0]?.key === collection.record_key;
+  const shown = fields.slice(0, keyListed ? maxColumns : maxColumns - 1);
 
   return column.columns([
     ...(keyListed
@@ -46,7 +57,7 @@ const recordColumns = (
             cell: ({ getValue }) => <span className="font-mono text-12">{getValue()}</span>,
           }),
         ]),
-    ...fields.map((field, index) =>
+    ...shown.map((field, index) =>
       field.type === "number"
         ? // A number column sorts by value, so 9 comes before 10; a record without one sorts first
           column.accessor(
@@ -57,7 +68,7 @@ const recordColumns = (
             },
             {
               id: `field:${field.key}`,
-              header: field.label,
+              header: () => heading(field.label),
               sortFn: "basic",
               enableHiding: false,
               cell: ({ getValue }) =>
@@ -70,7 +81,7 @@ const recordColumns = (
           )
         : column.accessor((record) => valueText(record.data[field.key]), {
             id: `field:${field.key}`,
-            header: field.label,
+            header: () => heading(field.label),
             sortFn: "text",
             enableHiding: false,
             cell: ({ getValue }) => {

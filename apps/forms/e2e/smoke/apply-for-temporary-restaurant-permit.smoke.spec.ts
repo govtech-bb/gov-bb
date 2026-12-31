@@ -79,7 +79,6 @@ import {
   submitAndConfirm,
   tickCheckbox,
   uploadOne,
-  mockGeocoder,
 } from "../helpers/smoke";
 import { TEST_PNG } from "../helpers/test-data";
 
@@ -290,8 +289,6 @@ async function dateField(
   await afterField(page);
 }
 
-test.beforeEach(({ page }) => mockGeocoder(page));
-
 test.describe("Temporary Restaurant Permit — Live Smoke", () => {
   test("submits the real form end-to-end and reaches the confirmation screen", async ({
     page,
@@ -474,7 +471,7 @@ test.describe("Temporary Restaurant Permit — Live Smoke", () => {
     // ─── Submit + Submission Confirmation ────────────────────────────────────
     await submitAndConfirm(page, {
       heading: "Application submitted",
-      referenceLabel: "Submission ID",
+      referenceLabel: "Reference number",
     });
 
     // Hold the browser open on the confirmation screen for manual inspection

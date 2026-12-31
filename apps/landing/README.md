@@ -196,7 +196,7 @@ Loaders simplify your data fetching logic dramatically. Check out more informati
 
 ## CMS page preview
 
-Editor v2 builds its own prose-page template with `@govtech-bb/react`, `@govtech-bb/frontend` and `govbbmarkd`. Landing serves no renderer bundle to the editor. Both applications use the shared Markdown renderer, including retained legacy blocks and form-link transformations. The older builder preview transport is unchanged. See [the editor preview guide](../editor_v2/docs/SITE-PREVIEW.md).
+Editor v2 builds its own prose-page template with `@govtech-bb/react`, `@govtech-bb/frontend` and `govbbmarkd`. Landing serves no renderer bundle to the editor. Both applications use the shared Markdown renderer and form-link transformations. Editor v2 previews and api_v2 pages show raw HTML as text. The static build and its older form-builder preview still use the legacy HTML sanitiser. See [the editor preview guide](../editor_v2/docs/SITE-PREVIEW.md).
 
 ## Analytics (Umami and journey events)
 
@@ -382,11 +382,28 @@ The `preview` level is unlocked by a token matching a server-only env var
 A wrong token is simply stripped from the URL, leaving any existing grant
 intact.
 
+### Reviewing a change to a live page
+
+With the grant, a live page that has a change not published yet (a draft or
+submitted revision in api_v2) shows the changed page at its live address, under
+a banner that says the change is not published and gives its status (#4333).
+The public still gets the live page. A content page served to a reviewer (the
+document and the page read a client navigation makes) carries
+`Cache-Control: private, no-store`, and landing's api_v2 page cache never holds
+a reviewer's read, so no shared cache can give a reviewer's page to the public.
+
 ### Exiting
 
 Visit `?preview=exit` on any URL. This clears the cookie and
 redirects **home** — not back to the current page, which may be gated and would
 otherwise 404 once the grant is gone.
+
+`?preview=exit-page` clears the cookie too but redirects back to the same page,
+keeping its other query. The review banner on a page with a change links to it
+when the public can see that page (#4369): api_v2 gives the public the page
+(its visibility says, or for a change that moves the page or sets its
+visibility, a public read), and for a `/start` step the public can open its
+live form. Otherwise the banner links to `?preview=exit`.
 
 ### Environment variables
 

@@ -265,15 +265,16 @@ export const writes = {
       page: await readPage(api, reviewed.page_id),
     }),
     landed: (found, reviewed) =>
-      !!found?.page &&
-      !found.revision &&
-      found.page.id === reviewed.page_id &&
-      found.page.version > reviewed.version &&
-      found.page.pending_revision === null &&
-      found.page.visibility === "public" &&
-      // A discarded/no-op revision can leave the already-matching live page unchanged.
-      found.page.updated_at !== reviewed.live_updated_at &&
-      reviewedFieldsMatch(found.page, reviewed),
+      reviewed.kind === "removal"
+        ? !!found && !found.page && !found.revision
+        : !!found?.page &&
+          !found.revision &&
+          found.page.id === reviewed.page_id &&
+          found.page.version > reviewed.version &&
+          found.page.pending_revision === null &&
+          // A discarded/no-op revision can leave the already-matching live page unchanged.
+          found.page.updated_at !== reviewed.live_updated_at &&
+          reviewedFieldsMatch(found.page, reviewed),
   }),
   rejectRevision: (api: EditorApi): Write<RevisionRejection, ApiRevision> => ({
     send: async (sent) => {
@@ -415,7 +416,12 @@ export const writes = {
           ...sent.base.page,
           version: revision.version,
           updated_at: revision.updated_at,
-          pending_revision: { status: revision.status, comment: revision.comment },
+          pending_revision: {
+            status: revision.status,
+            comment: revision.comment,
+            // The review link stays on the page once it's submitted
+            ...(revision.preview_token && { preview_token: revision.preview_token }),
+          },
         },
         markdown: sent.base.markdown,
       };

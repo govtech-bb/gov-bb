@@ -2,12 +2,10 @@ import type { JSX } from "react";
 import { FormGroup, Hint, Label, Select } from "@govtech-bb/react";
 import ErrorMessage from "../error-message";
 import type { FieldRenderContext } from "./render-context";
-import FieldRenderer from "./index";
 
 export function renderSelectField(ctx: FieldRenderContext): JSX.Element {
   const {
     field,
-    form,
     f,
     sharedProps,
     requiredProps,
@@ -17,11 +15,7 @@ export function renderSelectField(ctx: FieldRenderContext): JSX.Element {
     errorMessage,
     labelSuffix,
     commitChange,
-    insetFieldsByOption,
-    steps,
-    formId,
-    previewToken,
-    draftToken,
+    renderInset,
   } = ctx;
 
   const selectValue = f.state.value as string | undefined;
@@ -29,10 +23,8 @@ export function renderSelectField(ctx: FieldRenderContext): JSX.Element {
   // Conditional reveal (#863): inset fields keyed to the selected
   // option. Unlike radio there is no per-option DOM position, so
   // the reveal renders below the whole control.
-  const selectInsetEntries =
-    typeof selectValue === "string"
-      ? insetFieldsByOption?.get(selectValue)
-      : undefined;
+  const inset =
+    typeof selectValue === "string" ? renderInset?.(selectValue) : undefined;
 
   // A parish filled from a located address: the location decides it, so the
   // select is shown but disabled. The value stays in form state, which is what
@@ -65,29 +57,7 @@ export function renderSelectField(ctx: FieldRenderContext): JSX.Element {
           </option>
         ))}
       </Select>
-      {selectInsetEntries && (
-        <div className="govbb-select__conditional">
-          {selectInsetEntries.map(
-            ({
-              field: insetField,
-              validationProperties: insetValidation,
-              insetFieldsByOption: nestedInsets,
-            }) => (
-              <FieldRenderer
-                key={insetField.id}
-                form={form}
-                field={insetField}
-                steps={steps}
-                validationProperties={insetValidation}
-                insetFieldsByOption={nestedInsets}
-                formId={formId}
-                previewToken={previewToken}
-                draftToken={draftToken}
-              />
-            ),
-          )}
-        </div>
-      )}
+      {inset && <div className="govbb-select__conditional">{inset}</div>}
     </FormGroup>
   );
 }

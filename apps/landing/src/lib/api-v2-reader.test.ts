@@ -135,6 +135,8 @@ describe('readPublic', () => {
       })
     })
     expect(await read(fetchImpl)).toEqual({ kind: 'miss', reason: 'network' })
+    // Tried twice (#4337), logged once.
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
     expect(lines(error)).toEqual([
       {
         event: 'api_v2_fallback',
@@ -158,8 +160,10 @@ describe('readPublic', () => {
         ),
     )
     const result = read(fetchImpl)
-    await vi.advanceTimersByTimeAsync(API_V2_TIMEOUT_MS)
+    // Tried twice (#4337), logged once.
+    await vi.advanceTimersByTimeAsync(2 * API_V2_TIMEOUT_MS)
     expect(await result).toEqual({ kind: 'miss', reason: 'timeout' })
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
     expect(lines(error)).toMatchObject([
       {
         event: 'api_v2_fallback',
@@ -238,12 +242,12 @@ describe('readApiV2', () => {
           signal.addEventListener('abort', () => reject(signal.reason)),
         ),
     })
-    await vi.advanceTimersByTimeAsync(API_V2_TIMEOUT_MS)
+    await vi.advanceTimersByTimeAsync(2 * API_V2_TIMEOUT_MS)
     expect(await result).toEqual({ kind: 'miss', reason: 'timeout' })
     expect(lines(error)).toMatchObject([{ reason: 'timeout', url: '/x' }])
   })
 
-  it('gives up after the timeout it is given', async () => {
+  it('gives up after the timeout it is given, for each attempt', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const hanging = vi.fn<typeof fetch>(
@@ -260,8 +264,9 @@ describe('readApiV2', () => {
     }).finally(() => {
       settled = true
     })
-    await vi.advanceTimersByTimeAsync(99)
+    await vi.advanceTimersByTimeAsync(199)
     expect(settled).toBe(false)
+    expect(hanging).toHaveBeenCalledTimes(2)
     await vi.advanceTimersByTimeAsync(1)
     expect(await result).toEqual({ kind: 'miss', reason: 'timeout' })
   })
@@ -296,6 +301,100 @@ describe('readApiV2', () => {
     expect(failing).toHaveBeenCalledTimes(4)
     const fetchImpl = answering(200, '{"ok":true}')
     await read(fetchImpl)
+    expect(fetchImpl).toHaveBeenCalledOnce()
+  })
+})
+
+// #4337: one blip shouldn't show a visitor the unavailable page.
+describe('the retry', () => {
+  const failingOnce = (first: () => Promise<Response>) => {
+    const fetchImpl = vi.fn<typeof fetch>(first)
+    fetchImpl.mockImplementation(async () => new Response('{"ok":true}'))
+    fetchImpl.mockImplementationOnce(first)
+    return fetchImpl
+  }
+
+  it('reads again after a network error, with no line when that answers', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const fetchImpl = failingOnce(async () => {
+      throw new TypeError('fetch failed')
+    })
+    expect(await read(fetchImpl)).toEqual({
+      kind: 'ok',
+      value: { ok: true },
+      cacheControl: null,
+    })
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  it('reads again after a timeout, with no line when that answers', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const fetchImpl = vi.fn<typeof fetch>(
+      async () => new Response('{"ok":true}'),
+    )
+    fetchImpl.mockImplementationOnce(
+      (_url, init) =>
+        new Promise((_resolve, reject) =>
+          init?.signal?.addEventListener('abort', () =>
+            reject(init.signal?.reason),
+          ),
+        ),
+    )
+    const result = read(fetchImpl)
+    await vi.advanceTimersByTimeAsync(API_V2_TIMEOUT_MS)
+    expect(await result).toMatchObject({ kind: 'ok', value: { ok: true } })
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['status', answering(503)],
+    ['status', answering(429)],
+    ['rejected', answering(400)],
+    ['malformed', answering(200, '<html>')],
+    ['not_found', answering(404)],
+  ])('does not read again after a %s miss', async (reason, fetchImpl) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(await read(fetchImpl)).toMatchObject({ kind: 'miss', reason })
+    expect(fetchImpl).toHaveBeenCalledOnce()
+  })
+
+  it('does not read again while the breaker is open', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    for (let i = 0; i < 3; i++) await read(answering(503))
+    const fetchImpl = vi.fn<typeof fetch>(async () => {
+      throw new TypeError('fetch failed')
+    })
+    // Past the breaker, as a reviewer's read is.
+    expect(await readApiV2(BASE, '/x', Body, fetchImpl)).toEqual({
+      kind: 'miss',
+      reason: 'network',
+    })
+    expect(fetchImpl).toHaveBeenCalledOnce()
+  })
+
+  it('does not read a quiet read again', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () => {
+      throw new TypeError('fetch failed')
+    })
+    await readApiV2(BASE, '/x', Body, fetchImpl, { quiet: true })
+    expect(fetchImpl).toHaveBeenCalledOnce()
+  })
+
+  it('counts a read that failed twice as one failure toward the breaker', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failing = vi.fn<typeof fetch>(async () => {
+      throw new TypeError('fetch failed')
+    })
+    await read(failing)
+    await read(failing)
+    expect(failing).toHaveBeenCalledTimes(4)
+    // Two failed reads: still closed, so the third goes out.
+    const fetchImpl = answering(200, '{"ok":true}')
+    expect(await read(fetchImpl)).toMatchObject({ kind: 'ok' })
     expect(fetchImpl).toHaveBeenCalledOnce()
   })
 })

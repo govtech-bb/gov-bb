@@ -11,6 +11,7 @@ import {
   inheritedFrom,
   NotRevisionAuthor,
   placedUnder,
+  proposedFields,
   revisionOf,
   RevisionNotFound,
   RevisionStateConflict,
@@ -73,6 +74,8 @@ export type LivePageWrite =
 
 /** A public page's pending revision as a save writes it. */
 export interface PendingRevisionRecord {
+  /** An `edit` unless named; only `import-pages` starts another kind. */
+  readonly kind?: PendingRevision["kind"];
   readonly fields: PageFields;
   readonly liveUpdatedAt: Date;
   readonly updatedAt: Date;
@@ -295,7 +298,7 @@ export class PageEditing {
    * only its visibility: every other field it sends is ignored and the live
    * content stays, so no unreviewed content reaches the page that way, to be
    * made public again without review. It closes the page's open revision,
-   * keeping #3198's rule that only a public page has one: a draft is
+   * keeping #3198's rule that only a public page has an open edit: a draft is
    * dropped, and one waiting for review is marked `discarded`, which the
    * page's history records (#3203). A rejected revision is retired by the
    * live page moving on.
@@ -392,7 +395,13 @@ export class PageEditing {
       PageRejected | PermissionDenied | SelfApproval | ContentStoreUnavailable
     >
   > {
-    const { live: current, revision: pending } = checked;
+    const { live: current, revision } = checked;
+    // An import's request is not an edit to carry on with (#4570).
+    const pending = revision?.kind === "edit" ? revision : null;
+    const request =
+      revision?.kind !== "edit" && revision?.status === "submitted"
+        ? revision
+        : null;
     if (fields.visibility !== current.visibility) {
       const publishing = authorize(actor, "pages:publish", {
         to: "change who can see a page",
@@ -411,9 +420,18 @@ export class PageEditing {
     const now = new Date(
       Math.max(
         this.clock().getTime(),
-        pending === null ? 0 : Date.parse(pending.updated_at) + 1,
+        revision === null ? 0 : Date.parse(revision.updated_at) + 1,
       ),
     );
+    // An approver who sets the visibility has decided what the import asked.
+    const settleRequest = async () =>
+      request?.kind === "visibility"
+        ? records.markRevision(request.id, {
+            status: "discarded",
+            by: actor.id,
+            at: now,
+          })
+        : ok(null);
     if (current.visibility === "public" && fields.visibility !== "public") {
       // Marked first, so the page's history reads the discard before the
       // unpublish, as it reads an approval before the change it lets live.
@@ -425,6 +443,8 @@ export class PageEditing {
         });
         if (!discarded.ok) return discarded;
       }
+      const settled = await settleRequest();
+      if (!settled.ok) return settled;
       const hidden = await writeLive(
         records,
         current,
@@ -461,6 +481,9 @@ export class PageEditing {
       if (!gated.ok) return gated;
     }
     if (current.visibility === "public" && fields.visibility === "public") {
+      // The page holds one open revision, and an edit must not replace a
+      // request nobody has decided.
+      if (request) return err(new PageRejected([requestWaiting(request)]));
       // Refused now for what publishing it would be refused for today.
       const valid = await records.checkReplace(
         id,
@@ -493,7 +516,11 @@ export class PageEditing {
       if (changers.value.includes(actor.id))
         return err(new SelfApproval(CHANGED_SINCE_PUBLIC));
     }
-    // Only a public page has a revision, so there is none to close here.
+    // Only a public page has an edit waiting, so there is none to close here.
+    if (fields.visibility !== current.visibility) {
+      const settled = await settleRequest();
+      if (!settled.ok) return settled;
+    }
     const saved = await writeLive(records, current, placed.value, now);
     return saved.ok ? savedPage(records, id) : saved;
   }
@@ -537,6 +564,11 @@ export class PageEditing {
         );
         if (!reviewing.ok) return reviewing;
         const { live, revision } = reviewing.value;
+        // Only the import makes its requests, so a rejected one stays so.
+        if (revision.kind !== "edit")
+          return err(
+            new RevisionNotFound("This page has no saved change to submit."),
+          );
         let draft = revision;
         if (revision.status === "rejected") {
           const again = await records.writeRevision(id, {
@@ -618,10 +650,15 @@ export class PageEditing {
           ),
           comment,
         });
-        return marked.ok ? savedRevision(records, id) : marked;
+        return marked.ok ? savedRevision(records, id, marked.value) : marked;
       },
     );
-    if (rejected.ok && rejected.value.submitted_by !== null)
+    // Nobody to tell of an import's request.
+    if (
+      rejected.ok &&
+      rejected.value.kind === "edit" &&
+      rejected.value.submitted_by !== null
+    )
       await this.notifier.notify({
         kind: "rejected",
         pageId: id,
@@ -640,6 +677,11 @@ export class PageEditing {
    * the field to fix, and nothing changes. The approver names the version
    * they reviewed, so a revision changed since is a conflict. Once it
    * commits, the submitter hears it is live: publishing is the approval.
+   *
+   * An import's request (#4570) changes the page's visibility and nothing
+   * else. Making a page public this way is refused to an approver who changed
+   * its content since it was last public, as in `save`. A request to remove
+   * the page goes through `publishRemoval`.
    */
   async publish(
     id: PageId,
@@ -672,7 +714,24 @@ export class PageEditing {
         if (!reviewing.ok) return reviewing;
         const { live, revision } = reviewing.value;
         if (this.isOwn(revision, actor)) return err(new SelfApproval());
-        const url = PageUrl.safeParse(revision.fields.url);
+        // Asked for since the caller read the page.
+        if (revision.kind === "removal") return err(new PageConflict(id));
+        // Past the revision's version, which can run ahead of the clock.
+        const now = new Date(
+          Math.max(this.clock().getTime(), Date.parse(revision.updated_at) + 1),
+        );
+        const fields = proposedFields(live, revision);
+        if (
+          revision.kind === "visibility" &&
+          fields.visibility === "public" &&
+          !this.review.allowSelfApproval
+        ) {
+          const changers = await records.changedSincePublic(id);
+          if (!changers.ok) return changers;
+          if (changers.value.includes(actor.id))
+            return err(new SelfApproval(CHANGED_SINCE_PUBLIC));
+        }
+        const url = PageUrl.safeParse(fields.url);
         if (!url.success)
           return err(
             new PageRejected(
@@ -682,18 +741,14 @@ export class PageEditing {
               })),
             ),
           );
-        const invalidContent = markdownRejection(revision.fields);
+        const invalidContent = markdownRejection(fields);
         if (invalidContent) return err(invalidContent);
-        if (revision.fields.url !== live.url) {
-          const available = await records.checkPageUrl(revision.fields.url);
+        if (fields.url !== live.url) {
+          const available = await records.checkPageUrl(fields.url);
           if (!available.ok) return available;
         }
-        const placed = await place(records, id, revision.fields);
+        const placed = await place(records, id, fields);
         if (!placed.ok) return placed;
-        // Past the revision's version, which can run ahead of the clock.
-        const now = new Date(
-          Math.max(this.clock().getTime(), Date.parse(revision.updated_at) + 1),
-        );
         // Marked first, so the page's history reads the approval before the
         // change it lets live.
         const marked = await records.markRevision(revision.id, {
@@ -706,7 +761,12 @@ export class PageEditing {
         if (!saved.ok) return saved;
         const page = await savedPage(records, id);
         return page.ok
-          ? ok({ page: page.value, submittedBy: marked.value.submitted_by })
+          ? ok({
+              page: page.value,
+              // Nobody to tell of an import's request.
+              submittedBy:
+                revision.kind === "edit" ? marked.value.submitted_by : null,
+            })
           : page;
       },
     );
@@ -720,6 +780,52 @@ export class PageEditing {
         submittedBy,
       });
     return ok(page);
+  }
+
+  /**
+   * Approve an import's request to remove a page (#4570), and delete it. The
+   * approver names the version they reviewed, as in `publish`. A page with
+   * sub-pages is refused until they are gone, and nothing changes.
+   */
+  async publishRemoval(
+    id: PageId,
+    expectedVersion: EditVersion,
+    actor: Employee,
+  ): Promise<
+    Result<
+      void,
+      | PageNotFound
+      | RevisionNotFound
+      | PageConflict
+      | RevisionStateConflict
+      | PermissionDenied
+      | PageRejected
+      | ContentStoreUnavailable
+    >
+  > {
+    const grant = authorize(actor, "pages:publish");
+    if (!grant.ok) return grant;
+    return this.records.atomically(grant.value, async (records) => {
+      const reviewing = await underReview(
+        records,
+        id,
+        expectedVersion,
+        "decide",
+      );
+      if (!reviewing.ok) return reviewing;
+      const { revision } = reviewing.value;
+      // The request was withdrawn since the caller read the page.
+      if (revision.kind !== "removal") return err(new PageConflict(id));
+      // Marked first, so the page's history reads the approval, then the delete.
+      const marked = await records.markRevision(revision.id, {
+        status: "published",
+        by: actor.id,
+        at: this.clock(),
+      });
+      if (!marked.ok) return marked;
+      const removed = await records.remove(id);
+      return removed.ok ? ok(undefined) : removed;
+    });
   }
 
   /**
@@ -877,6 +983,7 @@ function markdownRejection(fields: SaveFields): PageRejected | null {
   if (fields.visibility === "draft") return null;
   const { errors } = parseContentMarkdown(fields.body_markdown, {
     frontmatter: false,
+    rawHtml: "error",
   });
   return errors.length
     ? new PageRejected(
@@ -896,6 +1003,14 @@ const CREATED_PUBLIC =
 const CHANGED_SINCE_PUBLIC =
   "You changed this page since it was last public, so another approver needs to make it public.";
 
+/** Why a public page can't take an edit while an import's request waits (#4570). */
+const requestWaiting = ({ kind }: PendingRevision) => ({
+  field: "visibility",
+  message:
+    `A merged content change asks to ${kind === "removal" ? "remove this page" : "change who can see this page"}. ` +
+    "An approver needs to approve or reject that in the review queue before you can save.",
+});
+
 function editorPageOf(snapshot: PageEditorSnapshot): EditorPage {
   return {
     ...workingCopy(snapshot.live, snapshot.revision),
@@ -905,13 +1020,14 @@ function editorPageOf(snapshot: PageEditorSnapshot): EditorPage {
 }
 
 function revisionViewOf(snapshot: PageEditorSnapshot): RevisionView | null {
-  return (
-    snapshot.revision && {
-      ...snapshot.revision,
-      version: snapshot.version,
-      changes: changesOf(snapshot.live, snapshot.revision.fields),
-    }
-  );
+  if (!snapshot.revision) return null;
+  const fields = proposedFields(snapshot.live, snapshot.revision);
+  return {
+    ...snapshot.revision,
+    fields,
+    version: snapshot.version,
+    changes: changesOf(snapshot.live, fields),
+  };
 }
 
 /** Read final persisted versions after every write in the locked transaction. */
@@ -926,13 +1042,23 @@ async function savedPage(
   return ok(editorPageOf(snapshot.value));
 }
 
+/**
+ * The revision as the editor now shows it, or `decided`: a snapshot leaves
+ * out a rejection made over older live content, as an import's request is
+ * once a later import updates the page.
+ */
 async function savedRevision(
   records: PageRecords,
   id: PageId,
+  decided?: PendingRevision,
 ): Promise<Result<RevisionView, ContentStoreUnavailable>> {
   const snapshot = await records.editorSnapshot(id);
   if (!snapshot.ok) return snapshot;
-  const revision = snapshot.value && revisionViewOf(snapshot.value);
+  const revision =
+    snapshot.value &&
+    revisionViewOf(
+      decided ? { ...snapshot.value, revision: decided } : snapshot.value,
+    );
   if (!revision)
     throw new Error("Saved revision missing inside its write transaction");
   return ok(revision);

@@ -23,10 +23,6 @@ export type {
   RepeatableConfig,
 } from "./repeatable.type.ts";
 export type {
-  AddRepeatableStepParams,
-  RemoveRepeatableStepParams,
-} from "./behavior-helper.type.ts";
-export type {
   ApiResponse,
   FormDraft,
   FormDraftResponseBody,

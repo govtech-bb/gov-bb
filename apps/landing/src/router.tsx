@@ -2,7 +2,7 @@ import { createRouter as createTanStackRouter } from '@tanstack/react-router'
 import { QueryClient } from '@tanstack/react-query'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
 import { routeTree } from './routeTree.gen'
-import { ServerErrorPage } from './components/ErrorPage'
+import { RouteErrorPage } from './components/ErrorPage'
 import {
   configureJourney,
   installClickListener,
@@ -27,8 +27,9 @@ export function getRouter() {
     defaultPreloadStaleTime: 30_000,
     // On the server a route's error renders its own errorComponent or this,
     // never the root's, so without it a failed loader shows the router's bare
-    // "Something went wrong!" (#4044).
-    defaultErrorComponent: ServerErrorPage,
+    // "Something went wrong!" (#4044). An api_v2 outage gets the unavailable
+    // page (ADR 0146).
+    defaultErrorComponent: RouteErrorPage,
   })
 
   setupRouterSsrQueryIntegration({ router, queryClient })

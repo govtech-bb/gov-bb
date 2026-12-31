@@ -38,6 +38,7 @@ These are set on the ECS task definition and parsed by `apps/api_v2/src/config.t
 | `SES_FROM_ADDRESS`, `SES_REGION` | when `ses` | The same sender as `apps/api`. The region falls back to `AWS_DEFAULT_REGION`, then `us-east-1` |
 | `API_V2_EMAIL_MOVES` | sandbox only | The one-off GitHub to Workspace account move (#3418). Staging and prod have no users to move. Remove it once everyone has moved |
 | `SEED` | **must be unset** | Production refuses it |
+| `CONTENT_COPIED_FROM` | staging and sandbox only | The environment whose content this one copies, `prod`. `import-content` and `import-pages` refuse to run without it, `import-content` refuses a snapshot from anywhere else, and the editor shows that saves here are replaced by the next copy. **Never set it in prod** |
 
 ## editor_v2
 
@@ -46,7 +47,7 @@ These are set on the Amplify app and read at build time, so a change needs a REL
 | Variable | Required | Value / notes |
 |---|---|---|
 | `VITE_API_ORIGIN` | yes | The api_v2 base URL, **with `/v2`**. `amplify.yml` fails the build when it is unset |
-| `VITE_LANDING_ORIGIN` | optional | The site origin, so each service in the Services list links to its page |
+| `VITE_LANDING_ORIGIN` | optional | The site origin, so each service in the Services list links to its page, and an editor can copy a page's review link. Unset, there is no "Copy review link" button |
 
 ## landing
 
@@ -74,6 +75,7 @@ These belong to other apps but change at a v2 cutover.
 | GitHub secret | `MONITORING_API_TOKEN_STAGING` | Equal to staging api v1's `MONITORING_API_TOKEN`. Deploy Staging's import job and `check-form-recipes.yml` send it to `GET /monitoring/recipes` |
 | GitHub repository variable | `FORM_RECIPES_IMPORT_SANDBOX` | `true` turns on Deploy Sandbox's form recipes import and the check after it (#4322). Set `MONITORING_API_TOKEN_SANDBOX` first, and have alpha-infra let `api-v2-github-actions-sandbox` call `ecs:RunTask` on the `api-v2-sandbox` task definition: the job fails without either |
 | GitHub secret | `MONITORING_API_TOKEN_SANDBOX` | Equal to sandbox api v1's `MONITORING_API_TOKEN`. Deploy Sandbox's import job and `check-form-recipes.yml` (with `sandbox`) send it to `GET /monitoring/recipes` |
+| GitHub repository variable | `PAGES_IMPORT_SANDBOX`, `PAGES_IMPORT_STAGING` | `true` turns on that environment's `import-pages` job (#4555): each deploy then writes the merged markdown pages over the ones in api_v2, replacing editor changes. Before turning one on, run `node dist/src/import-pages.js --dry-run` in the running container (ECS Exec, as in the api_v2 README's import step), pass its report line through `jq '.only_here \|= map_values(length)'` and attach the result to #4576, and check the pages in `edited_here` with the people who edit there. Never post the raw report: #4576 is public, and `only_here` names pages that exist only in the database, which may be unpublished. On sandbox the job also needs `api-v2-github-actions-sandbox` to have `ecs:RunTask` on the `api-v2-sandbox` task definition, and fails without it (alpha-infra#973). For the report to show in the run summary, each deploy role needs `logs:GetLogEvents` on `/ecs/api-v2-<environment>`; without it the summary only says where the log is. Never set one for prod |
 | GitHub repository variable | `CONTENT_FREEZE` | `true` at step 0 of the prod import. CI then refuses landing markdown edits (`content-freeze.yml`) |
 
 ## Values that must match

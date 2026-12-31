@@ -28,8 +28,13 @@ import { createApiV2Breaker } from './api-v2-reader'
  * fails if the timeout goes back to 5 s.
  */
 
-/** The 750 ms timeout plus 300 ms (#3148's budget). */
-const BUDGET_MS = 1_050
+/**
+ * The 750 ms timeout plus 300 ms (#3148's budget), for a read and its one
+ * retry after a timeout (#4337): two attempts.
+ */
+const BUDGET_MS = 2 * 750 + 300
+/** A read that times out is sent twice (#4337). */
+const ATTEMPTS = 2
 /** Concurrent requests per scenario: all start before the breaker opens. */
 const SAMPLES = 10
 const FAILURES_TO_OPEN = 3
@@ -144,7 +149,7 @@ describe('landing with a slow or unavailable api_v2', () => {
           pageTime(cache, slowBase, `/trip-${i}`),
         ),
       )
-      expect(slowRequests).toBe(FAILURES_TO_OPEN)
+      expect(slowRequests).toBe(FAILURES_TO_OPEN * ATTEMPTS)
 
       const open: Array<number> = []
       const unset: Array<number> = []
@@ -162,7 +167,7 @@ describe('landing with a slow or unavailable api_v2', () => {
           trippedAt + OPEN_MS - 1,
         ),
       ).toEqual({ kind: 'miss', reason: 'circuit_open' })
-      expect(slowRequests).toBe(FAILURES_TO_OPEN)
+      expect(slowRequests).toBe(FAILURES_TO_OPEN * ATTEMPTS)
 
       // Within 10% of unset, with a 5 ms floor: both are sub-millisecond, where
       // 10% is scheduler noise. The no-calls asserts above are the real guard.
@@ -174,7 +179,7 @@ describe('landing with a slow or unavailable api_v2', () => {
         Math.max(unsetP95 * 1.1, unsetP95 + 5),
       )
 
-      // Just after the window, api_v2 is called again (the 4th request reaches
+      // Just after the window, api_v2 is called again (the next request reaches
       // the stub). The window opened when the trip requests started, within a
       // few ms of trippedAt.
       const reopened = cache.get(
@@ -182,7 +187,9 @@ describe('landing with a slow or unavailable api_v2', () => {
         () => resolveApiV2Page(slowBase, '/after'),
         trippedAt + OPEN_MS + 100,
       )
-      await vi.waitFor(() => expect(slowRequests).toBe(FAILURES_TO_OPEN + 1))
+      await vi.waitFor(() =>
+        expect(slowRequests).toBe(FAILURES_TO_OPEN * ATTEMPTS + 1),
+      )
       expect(await reopened).toEqual({ kind: 'miss', reason: 'timeout' })
     },
     TEST_TIMEOUT_MS,

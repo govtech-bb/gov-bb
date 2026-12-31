@@ -49,6 +49,7 @@ import {
 import { PageHistoryEntry } from "../modules/page-history";
 import { PublicPage } from "../modules/page-visibility";
 import { EstateVersion } from "../services/editor-index";
+import { FORM_ID_MAX_LENGTH } from "../form-recipes";
 import {
   expectedVersionFields,
   ExpectedVersionQuery,
@@ -134,6 +135,19 @@ const recordErrors = {
   ...authErrors,
 };
 
+const formParams = z.object({
+  formId: z.string().min(1).max(FORM_ID_MAX_LENGTH),
+});
+const formStatus = z.object({
+  form_id: z.string(),
+  under_maintenance: z
+    .boolean()
+    .describe(
+      "Whether the form is down for maintenance. `GET /form-recipes` " +
+        "serves it to api v1, which takes the form down once it reads it (#4037).",
+    ),
+});
+
 /** Request and response contracts shared by serving and documentation. */
 export const SCHEMAS = {
   getPageByUrl: {
@@ -147,7 +161,11 @@ export const SCHEMAS = {
       "with its stored Location and redirect body. Rules persist when the " +
       "destination is hidden or deleted; following one still applies normal " +
       "page visibility. With neither a rule nor an exact page, a bare " +
-      "`/<slug>` redirects (301) to the one visible page with that slug.",
+      "`/<slug>` redirects (301) to the one visible page with that slug. " +
+      "With the preview token, a public page with a change that is a draft " +
+      "or waiting for review is served as the change would make it, still " +
+      "at its live url, with `revision` saying what it changes; the public " +
+      "always gets the live page.",
     tags: ["pages"],
     ...siteRead,
     // A url no page could have is a 400, not a lookup: some (a NUL) would
@@ -543,13 +561,18 @@ export const SCHEMAS = {
       "The page `expected_version` is required. 404 when nothing is " +
       "waiting for review; 409 `not_submitted` for a draft, or `version_conflict` " +
       "when the page is no longer the version reviewed. " +
-      "Returns the page as it now stands.",
+      "Returns the page as it now stands. A `removal` deletes the page and " +
+      "returns 204, or is refused with a 422 while the page has sub-pages. A " +
+      "`visibility` request changes only that, and one that makes the page " +
+      "public is refused (403) to an approver who changed its content since " +
+      "it was last public.",
     tags: ["pages"],
     params: idParams,
     body: VersionCommandBody,
     security: editorSecurity,
     response: {
       200: EditorPage,
+      204: z.undefined(),
       400: error,
       404: error,
       409: z.union([conflict, revisionState]),
@@ -616,7 +639,8 @@ export const SCHEMAS = {
     summary: "List internal page link targets",
     description:
       "Every stored page path, including drafts, previews and uncategorised pages, " +
-      "plus unambiguous bare-slug redirects. For editor link checks, not a promise " +
+      "plus unambiguous bare-slug redirects, plus each tool route the site serves " +
+      "from code (such as a calculator's /form) whose page is stored. For editor link checks, not a promise " +
       "that a page is public. Requires an employee session.",
     tags: ["pages"],
     security: editorSecurity,
@@ -648,6 +672,40 @@ export const SCHEMAS = {
       200: z.object({
         forms: z.array(z.object({ form_id: z.string(), title: z.string() })),
       }),
+      500: error,
+      ...authErrors,
+    },
+  },
+  getForm: {
+    summary: "Whether a form is down for maintenance",
+    description:
+      "Any signed-in employee can read it. 404 for a form api_v2 doesn't have.",
+    tags: ["forms"],
+    params: formParams,
+    security: editorSecurity,
+    response: {
+      200: formStatus,
+      400: error,
+      404: error,
+      500: error,
+      ...authErrors,
+    },
+  },
+  setFormMaintenance: {
+    summary: "Take a form down for maintenance, or bring it back",
+    description:
+      "Needs the approver role (403 otherwise). A direct change with no " +
+      "review, because maintenance is often urgent. Changes only the flag, " +
+      "not the recipe or its `sha256`; `change_events` records the change " +
+      "against the employee. 404 for a form api_v2 doesn't have.",
+    tags: ["forms"],
+    params: formParams,
+    body: z.object({ under_maintenance: z.boolean() }),
+    security: editorSecurity,
+    response: {
+      200: formStatus,
+      400: error,
+      404: error,
       500: error,
       ...authErrors,
     },
@@ -895,6 +953,15 @@ export const SCHEMAS = {
             "When the employee finished the editor's guided tour, or null " +
               "when they haven't, so the editor starts it on their first " +
               "visit. `POST /editor/me/tour` sets it.",
+          ),
+        contentCopiedFrom: z
+          .string()
+          .nullable()
+          .describe(
+            "The environment this one's content is copied from, such as " +
+              "`prod`, or null where content is written. When set, the " +
+              "next copy replaces whatever is saved here, and the editor " +
+              "says so.",
           ),
       }),
       500: error,

@@ -255,7 +255,7 @@ describe('isSubPage', () => {
   })
 
   it('does not flag a page nested only under a subcategory directory', () => {
-    const page = PAGES.find((p) => p.url.endsWith('/community-canvas'))
+    const page = PAGES.find((p) => p.url.endsWith('/coat-of-arms'))
     expect(page).toBeDefined()
     expect(isSubPage(page!)).toBe(false)
   })
@@ -411,14 +411,14 @@ describe('isCategoryVisible', () => {
     expect(isCategoryVisible(family, 'draft')).toBe(true)
   })
 
-  it('hides youth-and-community for the public (all its services are preview)', () => {
-    const youth = CATEGORY_BY_SLUG['youth-and-community']
-    expect(isCategoryVisible(youth, 'public')).toBe(false)
+  it('hides about-barbados for the public (all its pages are preview)', () => {
+    const about = CATEGORY_BY_SLUG['about-barbados']
+    expect(isCategoryVisible(about, 'public')).toBe(false)
   })
 
-  it('shows the sub-categorised youth-and-community to a reviewer at preview level', () => {
-    const youth = CATEGORY_BY_SLUG['youth-and-community']
-    expect(isCategoryVisible(youth, 'preview')).toBe(true)
+  it('shows the sub-categorised about-barbados to a reviewer at preview level', () => {
+    const about = CATEGORY_BY_SLUG['about-barbados']
+    expect(isCategoryVisible(about, 'preview')).toBe(true)
   })
 })
 

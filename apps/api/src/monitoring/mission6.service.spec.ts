@@ -112,18 +112,28 @@ describe("Mission6Service.surveyCounts (satisfaction, 6.6 and 6.8)", () => {
   const resp = (o: Record<string, unknown>) => ({
     month: "2026-11",
     service: "form-a",
+    satisfaction: null,
+    ableToComplete: null,
+    alternativeChannel: null,
     ease: "very-easy",
     clarity: "clear",
     technicalProblem: "no",
+    completed: true,
+    isTest: false,
     ...o,
   });
   const row = (o: Record<string, unknown>) => ({
     month: "2026-11",
     service: "form-a",
+    serviceType: "form",
+    satisfaction: null,
+    ableToComplete: null,
+    alternativeChannel: null,
     ease: "very-easy",
     clarity: "clear",
     technicalProblem: "no",
     responses: 1,
+    completed: 1,
     ...o,
   });
 
@@ -141,12 +151,34 @@ describe("Mission6Service.surveyCounts (satisfaction, 6.6 and 6.8)", () => {
     );
     expect(r).toEqual({
       leftOutAsE2e: 0,
+      leftOutAsTests: 0,
       rows: [
         row({ ease: "easy", clarity: "neither" }),
-        row({ responses: 2 }),
+        row({ responses: 2, completed: 2 }),
         row({ month: "2026-12", technicalProblem: "yes" }),
       ],
     });
+  });
+
+  it("counts each satisfaction answer apart, and answers from before the question as null", async () => {
+    const asked = { ease: null, clarity: null };
+    query.mockResolvedValueOnce([
+      resp({ ...asked, satisfaction: "very-satisfied" }),
+      resp({ ...asked, satisfaction: "dissatisfied" }),
+      resp({ ...asked, satisfaction: "very-satisfied" }),
+      resp({}),
+    ]);
+    const r = await service().surveyCounts("exit-survey", ours);
+    expect(r.rows).toEqual([
+      row({ ...asked, satisfaction: "dissatisfied" }),
+      row({
+        ...asked,
+        satisfaction: "very-satisfied",
+        responses: 2,
+        completed: 2,
+      }),
+      row({}),
+    ]);
   });
 
   it("reads no identity answers: the survey asks for none", async () => {
@@ -157,6 +189,9 @@ describe("Mission6Service.surveyCounts (satisfaction, 6.6 and 6.8)", () => {
   it("passes on only our own forms and known answers, never anything a citizen put in the link", async () => {
     query.mockResolvedValueOnce([
       resp({
+        satisfaction: "Very satisfied",
+        ableToComplete: "mostly",
+        alternativeChannel: "Asked Jane Doe",
         ease: "VERY EASY",
         clarity: "<script>",
         technicalProblem: "maybe",
@@ -168,7 +203,7 @@ describe("Mission6Service.surveyCounts (satisfaction, 6.6 and 6.8)", () => {
     const r = await service().surveyCounts("exit-survey", ours);
     expect(r.rows).toEqual([
       row({ ease: null, clarity: null, technicalProblem: null }),
-      row({ service: null, responses: 3 }),
+      row({ service: null, serviceType: null, responses: 3, completed: 3 }),
     ]);
   });
 
@@ -181,7 +216,10 @@ describe("Mission6Service.surveyCounts (satisfaction, 6.6 and 6.8)", () => {
     ]);
     const r = await service().surveyCounts("exit-survey", ours);
     expect(r.leftOutAsE2e).toBe(2);
-    expect(r.rows).toEqual([row({}), row({ service: null })]);
+    expect(r.rows).toEqual([
+      row({}),
+      row({ service: null, serviceType: null }),
+    ]);
   });
 
   it("is part of the report: our forms are the listed ones plus any with applications, and nothing else gets a title", async () => {
@@ -194,15 +232,21 @@ describe("Mission6Service.surveyCounts (satisfaction, 6.6 and 6.8)", () => {
         resp({}),
         resp({ service: "retired-form" }),
         resp({ service: "jane-doe" }),
+        resp({ service: "tool:bank-holidays" }),
+        resp({ isTest: true }),
       ]);
     const r = await service().report();
     expect(r.survey).toEqual([
+      row({ service: "bank-holidays", serviceType: "tool" }),
       row({}),
       row({ service: "retired-form" }),
-      row({ service: null }),
+      row({ service: null, serviceType: null }),
     ]);
     expect(r.surveyLeftOutAsE2e).toBe(0);
+    expect(r.surveyLeftOutAsTests).toBe(1);
     expect(r.services["form-a"]).toBe("Apply for A");
     expect(r.services).not.toHaveProperty("jane-doe");
+    // `services` titles forms only.
+    expect(r.services).not.toHaveProperty("bank-holidays");
   });
 });

@@ -33,7 +33,10 @@ titles, labels, hints and confirmation markdown are resolved from
 - A recipe no longer has to repeat every condition above a field: hiding a
   step or field is enough to stop its answer driving anything later.
 - A condition that targets a later step or field still reads that answer as it
-  stands, because the walk has not judged it yet. No recipe does this today.
-  [#4003](https://github.com/govtech-bb/gov-bb/issues/4003) would make
-  validate-recipes reject it.
+  stands, because the walk has not judged it yet. validate-recipes rejects one
+  ([#4003](https://github.com/govtech-bb/gov-bb/issues/4003)), except an
+  `optionalIf` on a later field in its own step, such as the "use your passport
+  instead" show-hide below the ID field it makes optional. That is allowed only
+  when the later field can't be hidden while the field it relaxes shows, so the
+  answer read is never a hidden one.
 - Stripping hidden answers from the submission is unchanged.

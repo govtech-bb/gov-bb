@@ -1,3 +1,4 @@
+import { Logger } from "@nestjs/common";
 import { PaymentReturnController } from "./payment-return.controller";
 
 describe("PaymentReturnController", () => {
@@ -54,6 +55,28 @@ describe("PaymentReturnController", () => {
     expect(result.url).toBe(
       "https://forms.example.gov/forms/get-birth-certificate/?step=submission-confirmation",
     );
+  });
+
+  it("keeps the caller's values on one bounded log line", async () => {
+    const lines: string[] = [];
+    const record = (line: unknown) => void lines.push(String(line));
+    const error = vi
+      .spyOn(Logger.prototype, "error")
+      .mockImplementation(record);
+    const log = vi.spyOn(Logger.prototype, "log").mockImplementation(record);
+    service.confirmReturn.mockRejectedValue(new Error("EzPay unreachable"));
+    const ctl = makeController({ FORMS_BASE_URL: "https://forms.example.gov" });
+    const hostile = `a\nforged line ${"x".repeat(10_000)}`;
+
+    await ctl.ezpayReturn(hostile, undefined, hostile);
+    error.mockRestore();
+    log.mockRestore();
+
+    expect(lines).toHaveLength(2);
+    for (const line of lines) {
+      expect(line).not.toContain("\n");
+      expect(line.length).toBeLessThan(600);
+    }
   });
 
   it("falls back to the first CORS_ORIGIN when FORMS_BASE_URL is unset", async () => {

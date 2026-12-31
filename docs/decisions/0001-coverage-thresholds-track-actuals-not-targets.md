@@ -1,7 +1,7 @@
 # 0001 — Coverage thresholds track actuals, not targets
 
 **Date:** 2026-05-19  
-**Status:** Accepted
+**Status:** Superseded by [ADR 0144](./0144-tests-check-behaviour-at-the-cheapest-layer-that-can-see-it.md) (2026-12-15)
 
 ## Context
 

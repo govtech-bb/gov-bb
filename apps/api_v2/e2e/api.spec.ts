@@ -128,9 +128,9 @@ describe.skipIf(!HAS_DATABASE)("api_v2 over HTTP", () => {
   it.each([
     { url: "/terms-conditions", category: null, subcategory: null },
     {
-      url: "/youth-and-community/arts-culture/community-canvas",
-      category: "youth-and-community",
-      subcategory: "arts-culture",
+      url: "/about-barbados/national-symbols/coat-of-arms",
+      category: "about-barbados",
+      subcategory: "national-symbols",
     },
   ])(
     "serves the stored taxonomy for $url over HTTP",

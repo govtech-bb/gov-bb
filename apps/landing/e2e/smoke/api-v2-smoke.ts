@@ -299,8 +299,9 @@ export async function fetchPage(
 /**
  * Why a landing response does not prove the page came from api_v2, or null
  * when it does. Only a fresh `api_v2` passes: `api_v2-stale` means api_v2
- * failed and landing served a kept copy, and `static`/`static-fallback` (or no
- * header) mean api_v2 wasn't used at all (contract in src/lib/api-v2-page.ts).
+ * failed and landing served a kept copy, a 503 that it failed with none kept
+ * (ADR 0146), and `static` (or no header) that api_v2 wasn't used at all
+ * (contract in src/lib/api-v2-page.ts). Only a tool sends `static-fallback`.
  */
 export function contentSourceProblem(
   status: number,
@@ -319,16 +320,11 @@ interface StartLink {
 }
 
 /**
- * The Start links landing renders from a body, whether written as
- * `:::action{target="form" …}` or as an `<a data-start-link …>` marker:
- * compiled as landing compiles it (utils/markdown/processor.ts), so comments
- * and code are skipped. A body that doesn't compile has none.
+ * The Start links landing renders from an api_v2 body. Raw HTML markers
+ * are text, not links. A body that doesn't compile has none.
  */
 export function startLinks(markdown: string): StartLink[] {
-  const result = compileContentMarkdown(markdown, {
-    html: 'legacy',
-    frontmatter: false,
-  })
+  const result = compileContentMarkdown(markdown, { frontmatter: false })
   if (!result.ok) return []
   const links: StartLink[] = []
   const visit = (node: ElementContent) => {

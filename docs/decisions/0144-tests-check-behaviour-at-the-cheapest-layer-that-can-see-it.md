@@ -1,7 +1,7 @@
 # 0144. Tests check behaviour at the cheapest layer that can see it
 
 **Date:** 2026-12-15
-**Status:** Proposed
+**Status:** Accepted
 **Related:** [#4278](https://github.com/govtech-bb/gov-bb/issues/4278) (this
 decision), [#4277](https://github.com/govtech-bb/gov-bb/issues/4277) (the
 story), [#4295](https://github.com/govtech-bb/gov-bb/issues/4295) (msw in
@@ -9,7 +9,7 @@ editor_v2), [ADR 0047](./0047-live-smoke-tests-run-post-deploy-not-per-pr.md),
 [ADR 0050](./0050-per-pr-preview-smoke-tests-gate-the-frontend.md),
 [ADR 0086](./0086-red-deploy-smoke-is-triage-not-a-spec-update.md),
 [ADR 0142](./0142-form-recipes-live-in-the-api-v2-database.md)
-**Will supersede**, when it is accepted and #4279 changes the coverage gates:
+**Supersedes:**
 [0001](./0001-coverage-thresholds-track-actuals-not-targets.md),
 [0004](./0004-90pct-coverage-target-and-exemptions.md)
 

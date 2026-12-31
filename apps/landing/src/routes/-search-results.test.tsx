@@ -19,6 +19,7 @@ import type { CategoryTreeResult } from '../lib/api-v2-categories'
 import type { ViewLevel } from '../lib/frontmatter'
 import type { ServiceStatusEntry } from '../lib/service-status'
 import { categoryServices } from '../content/registry'
+import { isApiV2Unavailable } from '../lib/api-v2-unavailable'
 import type { Route as SearchResultsRoute } from './search-results'
 
 vi.mock('../lib/analytics', async (importOriginal) => ({
@@ -27,6 +28,10 @@ vi.mock('../lib/analytics', async (importOriginal) => ({
 }))
 // The search box needs a router; these tests are about the results list.
 vi.mock('../components/ServiceSearch', () => ({ ServiceSearch: () => null }))
+const siteMocks = vi.hoisted(() => ({
+  loadApiV2SearchDocuments: vi.fn(),
+}))
+vi.mock('../lib/api-v2-site', () => siteMocks)
 
 let Page: ComponentType
 let Route: typeof SearchResultsRoute
@@ -178,5 +183,21 @@ describe('search results: search events (#3844)', () => {
     expect(sentEvents()).toEqual([
       ['search', { query: 'work and employment', results: 1 }],
     ])
+  })
+})
+
+// #4337: no answer from the static pages alone while api_v2 is down.
+describe('search results loader', () => {
+  const load = () =>
+    (Route.options.loader as (a: unknown) => Promise<unknown>)({})
+
+  it("gives the page api_v2's documents", async () => {
+    siteMocks.loadApiV2SearchDocuments.mockResolvedValue([])
+    expect(await load()).toEqual([])
+  })
+
+  it('shows the unavailable page when api_v2 has no documents to give', async () => {
+    siteMocks.loadApiV2SearchDocuments.mockResolvedValue(null)
+    expect(isApiV2Unavailable(await load().catch((e: unknown) => e))).toBe(true)
   })
 })

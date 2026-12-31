@@ -32,6 +32,8 @@ type PageHost = {
   /** Before the title in the page's bar, such as what shows the host's list of pages while it's hidden. */
   nav?: ReactNode;
   settings?: PageSettingsOptions;
+  /** The page's form and whether citizens can start it: its own section, outside the page's fields and their undo. */
+  form?: ReactNode;
   /** Where the page stands against the host's last server save. */
   server?: SaveStateProps;
   /** Sends the changes on: Publish changes, or Save. */
@@ -62,6 +64,7 @@ function PageDraft({
   active,
   nav,
   settings,
+  form,
   server,
   publish,
   notice,
@@ -189,6 +192,7 @@ function PageDraft({
           {active && !preview && (
             <SidePanel.Root panel={panel} label="Page settings" inert={paused}>
               <PageSettings {...settings} />
+              {form && <SidePanel.Section title="Form">{form}</SidePanel.Section>}
             </SidePanel.Root>
           )}
         </div>

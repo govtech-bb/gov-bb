@@ -7,7 +7,7 @@ import {
   RouterContextProvider,
 } from "@tanstack/react-router";
 import { act } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { createEditorApi, type ApiPage, type SavePageInput } from "../../src/api/client";
 import { categoriesQuery, pageQuery, revisionQuery } from "../../src/api/queries";
 import { govbbPageCodec } from "../../src/presets/govbb-page";
@@ -37,6 +37,9 @@ const page: ApiPage = {
   pending_revision: null,
   last_edited_by: null,
 };
+
+/** The public site the editor links to. */
+const SITE = "https://site.example.test";
 
 const router = createRouter({
   routeTree: createRootRoute(),
@@ -87,7 +90,7 @@ async function mountPage(
       return request(url, init);
     }),
   );
-  const api = createEditorApi("http://localhost:3020");
+  const api = createEditorApi("http://localhost:3020", SITE);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   let session: PageSession | undefined;
   await renderInPage(
@@ -2125,24 +2128,118 @@ test.each([
 );
 
 test.each([
-  { name: "no change open", opened: live },
+  { name: "no change open", opened: live, revisionRead: false },
   {
     name: "a rejected change",
     opened: { ...live, pending_revision: { status: "rejected" as const, comment: "No." } },
+    // Only for the form citizens use, which the change says (#4038)
+    revisionRead: true,
   },
-])(
-  "a page with $name offers no discard, and its revision isn't read for it",
-  async ({ opened }) => {
-    const reads: string[] = [];
+])("a page with $name offers no discard", async ({ opened, revisionRead }) => {
+  const reads: string[] = [];
 
-    await mountPage(async (url) => {
-      reads.push(url);
+  await mountPage(async (url) => {
+    reads.push(url);
 
-      return Response.json(opened);
+    return Response.json(opened);
+  });
+  await act(async () => {
+    await vi.waitFor(() =>
+      expect(reads.some((url) => url.endsWith("/revision"))).toBe(revisionRead),
+    );
+  });
+  expect(button(DISCARD)).toBeUndefined();
+});
+
+const COPY_LINK = "Copy review link";
+
+/** Opens a page with a change open on it that moves the page; `token` is the review link's, as the API gives it. */
+async function mountMovedChange(
+  status: "draft" | "submitted",
+  token?: string,
+  roles: readonly string[] = ["editor"],
+) {
+  const moved = "/family/birth-certificate/costs";
+
+  const h = await mountPage(
+    async (url) =>
+      url.endsWith("/revision")
+        ? Response.json({
+            ...openChange(status, { contributors: ["other"] }),
+            fields: { ...proposed, url: moved, parent_id: live.parent_id },
+            changes: [{ field: "url", live: live.url, proposed: moved }],
+            ...(token && { preview_token: token }),
+          })
+        : Response.json({
+            ...proposed,
+            url: moved,
+            pending_revision: { status, comment: null, ...(token && { preview_token: token }) },
+          }),
+    roles,
+  );
+
+  await act(async () => {
+    await vi.waitFor(() =>
+      expect(h.client.getQueryData(revisionQuery(h.api, live.id).queryKey)).toBeDefined(),
+    );
+  });
+
+  return h;
+}
+
+test.each([
+  ["draft", ["editor"]],
+  ["submitted", ["editor"]],
+  ["submitted", ["approver"]],
+] as const)(
+  "a %s change copies a review link to the page's live address, saying who it lets see the change (%j)",
+  async (status, roles) => {
+    await mountMovedChange(status, "review token/1", roles);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    onTestFinished(() => void vi.unstubAllGlobals());
+
+    await act(async () => {
+      await vi.waitFor(() => expect(button(COPY_LINK)).toBeDefined());
     });
-    await act(async () => {});
-    expect(button(DISCARD)).toBeUndefined();
-    expect(reads.some((url) => url.endsWith("/revision"))).toBe(false);
+    await act(async () => button(COPY_LINK)!.click());
+
+    expect(writeText).toHaveBeenCalledWith(`${SITE}${live.url}?preview=review%20token%2F1`);
+    await act(async () => {
+      await vi.waitFor(() => expect(document.body.textContent).toContain("Review link copied"));
+    });
+    expect(document.body.textContent).toContain(
+      "Anyone with the link can see changes that aren't published yet, without signing in.",
+    );
+  },
+);
+
+test("a review link that can't be copied says so", async () => {
+  await mountMovedChange("draft", "review-token");
+  vi.stubGlobal("navigator", {
+    ...navigator,
+    clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
+  });
+  onTestFinished(() => void vi.unstubAllGlobals());
+
+  await act(async () => {
+    await vi.waitFor(() => expect(button(COPY_LINK)).toBeDefined());
+  });
+  await act(async () => button(COPY_LINK)!.click());
+  await act(async () => {
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain("The review link couldn't be copied"),
+    );
+  });
+});
+
+test.each(["draft", "submitted"] as const)(
+  "a %s change without a token offers no review link",
+  async (status) => {
+    await mountMovedChange(status);
+
+    expect(document.body.textContent).toContain(status === "submitted" ? WAITING : PENDING);
+    expect(button(COPY_LINK)).toBeUndefined();
   },
 );
 

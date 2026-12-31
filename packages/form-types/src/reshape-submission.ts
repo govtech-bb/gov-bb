@@ -1,12 +1,22 @@
-import type { FieldValue } from "./validation.type";
+import type { DateInputParts } from "./primitive.type";
+import type { DateValueInput, FieldValue } from "./validation.type";
 import type { SubmissionValues } from "./submission.type";
-import { valueIsEmpty } from "./value-empty";
+import { isDateComplete, valueIsEmpty } from "./value-empty";
+
+/** A draft can contain finer parts than the current date question asks for. */
+export function pickDateParts(
+  value: DateValueInput,
+  parts: DateInputParts,
+): DateValueInput {
+  return Object.fromEntries(parts.map((part) => [part, value[part]]));
+}
 
 /** A collected value with its resolved step and field, ready to bucket. */
 export interface StepFieldEntry {
   stepId: string;
   fieldId: string;
   value: unknown;
+  dateParts?: DateInputParts;
 }
 
 /**
@@ -36,10 +46,14 @@ export function assembleStepKeyedValues(
   entries: Iterable<StepFieldEntry>,
 ): SubmissionValues {
   const out: SubmissionValues = {};
-  for (const { stepId, fieldId, value } of entries) {
-    if (!isSubmittableValue(value)) continue;
+  for (const { stepId, fieldId, value, dateParts } of entries) {
+    let answer = value;
+    if (dateParts) {
+      if (!isDateComplete(value, dateParts)) continue;
+      answer = pickDateParts(value, dateParts);
+    } else if (!isSubmittableValue(value)) continue;
     const bucket = (out[stepId] ??= {}) as Record<string, unknown>;
-    bucket[fieldId] = value;
+    bucket[fieldId] = answer;
   }
   return out;
 }

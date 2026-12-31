@@ -57,10 +57,26 @@ export class FormDefinitionsService {
     private readonly serviceStatusService: ServiceStatusService,
   ) {}
 
-  /** `slug → status` for every service, fetched once per request (#1896). */
+  /**
+   * `slug → status` for every service, fetched once per request (#1896). A
+   * form api_v2 flags as under maintenance counts as a `form_disabled` row,
+   * whatever its own row says (#4037).
+   */
   private async getStatusMap(): Promise<Map<string, ServiceStatus>> {
     const rows = await this.serviceStatusService.list();
-    return new Map(rows.map((row) => [row.slug, row.status]));
+    const statuses = new Map(rows.map((row) => [row.slug, row.status]));
+    for (const formId of this.recipeFileLoader.underMaintenance()) {
+      statuses.set(formId, ServiceStatus.FORM_DISABLED);
+    }
+    return statuses;
+  }
+
+  /** One form's status, as {@link getStatusMap} gives it. */
+  private async getStatus(formId: string): Promise<ServiceStatus | null> {
+    if (this.recipeFileLoader.underMaintenance().has(formId)) {
+      return ServiceStatus.FORM_DISABLED;
+    }
+    return this.serviceStatusService.getStatus(formId);
   }
 
   private source(): RecipeSource {
@@ -365,7 +381,7 @@ export class FormDefinitionsService {
     // draft token bypasses the gate so reviewers can resolve non-public
     // recipes.
     if (recipe && !bypassVisibility && !draft) {
-      const status = await this.serviceStatusService.getStatus(formId);
+      const status = await this.getStatus(formId);
       if (
         effectiveVisibility(getRecipeVisibility(recipe), status) !== "public"
       ) {

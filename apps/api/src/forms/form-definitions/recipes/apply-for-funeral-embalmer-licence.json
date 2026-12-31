@@ -425,7 +425,7 @@
           "overrides": {
             "fieldId": "embalmer-evidence",
             "label": "Upload letter of embalmer work experience",
-            "hint": "If you have been engaged in the practice of embalming, prior to the regulations coming into effect in 1984, you will need to evidence you have been practicing for a period of more than five (5) years, or have worked under the direct supervision of an approved embalmer for more than three (3) years.",
+            "hint": "If you have been engaged in the practice of embalming, prior to the regulations coming into effect in 1984, you will need to evidence you have been practising for a period of more than five (5) years, or have worked under the direct supervision of an approved embalmer for more than three (3) years.",
             "validations": {
               "required": {
                 "error": "Upload your letter of embalmer work experience",
@@ -541,7 +541,7 @@
     }
   ],
   "createdAt": "2026-08-25T14:05:29.888Z",
-  "updatedAt": "2026-12-01T17:40:40.000Z",
+  "updatedAt": "2026-12-23T15:06:33.000Z",
   "meta": {
     "visibility": "preview"
   },

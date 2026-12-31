@@ -10,7 +10,9 @@ every signed-in user holds a Reader role, implied and not stored;
 [#3697](https://github.com/govtech-bb/gov-bb/issues/3697). Amended 2026-12-10:
 local development signs in with a real session from `pnpm dev-session`, under
 the same rules as everywhere else;
-[#3342](https://github.com/govtech-bb/gov-bb/issues/3342))
+[#3342](https://github.com/govtech-bb/gov-bb/issues/3342). Amended 2026-12-17:
+an approver takes a form down for maintenance and brings it back, with no
+review; [#4036](https://github.com/govtech-bb/gov-bb/issues/4036))
 
 ## Context
 
@@ -47,6 +49,12 @@ can hold any of three roles:
   > so adding, moving, renaming or deleting a hidden one changes the public
   > page. Only an approver does that. An editor can still edit one where it
   > stands.
+
+  > **Amended 2026-12-17 ([#4036](https://github.com/govtech-bb/gov-bb/issues/4036)).**
+  > An approver also takes a form down for maintenance and brings it back,
+  > because citizens see whether a form is open. It is a direct change with
+  > no review, because maintenance is often urgent. `change_events` records
+  > who made it.
 
 - `admin` can grant and revoke roles.
 

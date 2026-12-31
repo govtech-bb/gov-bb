@@ -76,11 +76,22 @@ export function generateReferenceCode(
  * canonical forms makes a mistyped code resolve anyway.
  *
  * Safe to apply to the whole string: the tail alphabet contains no I/L/O/U and
- * YYMM is digits, so this can only ever rewrite the prefix. Never store the
- * result — it is a comparison key, not a reference code.
+ * YYMM is digits, so in a stored code this only rewrites the prefix. The first
+ * codes (`PREFIX-YYYYMMDD-HHMMSS-RANDOM6`) could have an L in the tail, but
+ * never the 1, I, O or 0 it could be confused with. Never store the result —
+ * it is a comparison key, not a reference code.
  */
 export function canonicalizeReferenceCode(code: string): string {
   return code.toUpperCase().replace(/O/g, "0").replace(/[IL]/g, "1");
+}
+
+/**
+ * The same rule in SQL, for a stored code (always uppercase). Must stay exactly
+ * the expression that `UQ_form_submissions_reference_code_canonical` indexes,
+ * or lookups stop using the index.
+ */
+export function canonicalReferenceSql(column: string): string {
+  return `translate(${column}, 'OIL', '011')`;
 }
 
 /**

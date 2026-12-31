@@ -181,6 +181,24 @@ export function lexicalToPageMarkdown(
   }
 }
 
+/**
+ * The page as a save after a real edit writes it: every block encoded again, so legacy HTML the editor reads, such as
+ * `<br>` and Start markers, comes back as Markdown. Unlike the draft codec it never keeps the original source for an
+ * unchanged body. Null when the page opens only as Markdown source.
+ */
+export function rewritePageMarkdown(source: string, definition: PageEditorDefinition) {
+  const prepared = pageMarkdownToLexical(source, definition);
+
+  if (prepared.mode !== "visual") return null;
+  const editor = createHeadlessEditor(definition, prepared.state);
+
+  try {
+    return editor.getEditorState().read(() => $encode(definition).canonical, { editor });
+  } finally {
+    editor.dispose();
+  }
+}
+
 export function createPageDraftCodec(definition: PageEditorDefinition): DraftCodec {
   return {
     prepare: (source) => pageMarkdownToLexical(source, definition),

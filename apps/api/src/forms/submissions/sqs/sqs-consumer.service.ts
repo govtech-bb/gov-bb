@@ -23,6 +23,7 @@ import { classifyRecipientField } from "@govtech-bb/form-types";
 import type { Processor, RecipientKind } from "@govtech-bb/form-types";
 import { ProcessorFactory } from "../processors/processor-factory.service";
 import { NonRetryableError } from "../processors/non-retryable-error";
+import { SubmissionRefusedError } from "../processors/webhook-errors";
 import type { SubmissionCreatedEvent } from "../submissions.types";
 import type { SubmissionSqsMessage } from "./submission-sqs-message.interface";
 
@@ -235,14 +236,12 @@ export class SqsConsumerService
     }
 
     // --- 3. Execute ---
+    // The delete is deliberately OUTSIDE this try: a DeleteMessage failure after
+    // a successful process is a queue-ack problem, not a delivery failure.
+    // Wrapping them together misreported an accepted send as a delivery failure
+    // and advised a DLQ redrive — i.e. resend an accepted email (#4429).
     try {
       await processor.process(this.toEvent(payload));
-
-      // Success — remove from queue.
-      await this.deleteMessage(queueUrl, message.ReceiptHandle!);
-      this.logger.log(
-        `Completed processor="${processorType}" index=${processorIndex} submissionId="${submissionId}"`,
-      );
     } catch (err) {
       // A NonRetryableError is a permanent config error: retrying it
       // would only churn into the DLQ. Surface it loudly, then delete the
@@ -254,9 +253,16 @@ export class SqsConsumerService
             `dropping message (no retry)`,
           err,
         );
-        // Permanent config failure: the submission never reaches its
-        // destination and isn't retried — alert an operator (#2168).
-        await this.alertTerminalFailure(payload, receiveCount, "config", err);
+        // Permanent failure: the submission never reaches its destination and
+        // isn't retried — alert an operator (#2168). A refusal of the
+        // submission's own content (a file flagged by CaMS's malware check,
+        // #4030) is told apart from a config error, as its fix differs.
+        await this.alertTerminalFailure(
+          payload,
+          receiveCount,
+          err instanceof SubmissionRefusedError ? "refused" : "config",
+          err,
+        );
         await this.deleteMessage(queueUrl, message.ReceiptHandle!);
         return;
       }
@@ -272,6 +278,43 @@ export class SqsConsumerService
       if (receiveCount >= this.config.maxReceiveCount) {
         await this.alertTerminalFailure(payload, receiveCount, "delivery", err);
       }
+      return;
+    }
+
+    // Processing succeeded — acknowledge by deleting the message. A failure here
+    // means the dispatch already happened but the queue ack didn't. That is NOT a
+    // delivery failure, so never alert "delivery failed / redrive the DLQ" (#4429)
+    // — log it as a queue-ack failure. The consequence depends on the attempt:
+    // below maxReceiveCount SQS redelivers the un-deleted message and the
+    // processor reruns; ON the terminal attempt the un-deleted message instead
+    // dead-letters even though it was already processed — so redriving it reruns
+    // an already-completed dispatch. Per-entry idempotency normally covers every
+    // processor (#4479): email skips an entry it already sent (#4433);
+    // spreadsheet skips a row whose `${submissionId}:${index}` token is already
+    // in the export file; opencrvs and webhook re-POST but carry a per-entry
+    // X-Idempotency-Key the receiver can dedup on (the CaMS hand-off relies on
+    // this — see webhook.processor.ts). So a rerun or redrive is normally
+    // harmless, but can still DUPLICATE in three cases: email, if the SENT row
+    // was never recorded (see record() in notification-log.repository.ts);
+    // spreadsheet, under a per-task local export dir where a cross-task
+    // redelivery can't see the prior token (see spreadsheet.processor.ts); and
+    // opencrvs/webhook, if the receiver ignores the key.
+    try {
+      await this.deleteMessage(queueUrl, message.ReceiptHandle!);
+      this.logger.log(
+        `Completed processor="${processorType}" index=${processorIndex} submissionId="${submissionId}"`,
+      );
+    } catch (deleteErr) {
+      const outcome =
+        receiveCount >= this.config.maxReceiveCount
+          ? "it will now dead-letter although it was already processed — no redrive is needed. A redrive is normally deduped per entry (#4479), but can still duplicate if the email's SENT row was not recorded, the spreadsheet file is not visible to the task, or the receiver ignores X-Idempotency-Key"
+          : "SQS will redeliver it and the processor will rerun";
+      this.logger.error(
+        `Processor="${processorType}" succeeded but DeleteMessage failed for ` +
+          `submissionId="${submissionId}" index=${processorIndex} — queue ` +
+          `acknowledgement failure (not a delivery failure); ${outcome}`,
+        deleteErr,
+      );
     }
   }
 
@@ -292,7 +335,7 @@ export class SqsConsumerService
   private async alertTerminalFailure(
     payload: SubmissionSqsMessage,
     receiveCount: number,
-    kind: "config" | "delivery",
+    kind: "config" | "refused" | "delivery",
     err: unknown,
   ): Promise<void> {
     // A smoke/E2E submission must produce zero operator-facing side-effects
@@ -315,14 +358,20 @@ export class SqsConsumerService
     const reason =
       kind === "config"
         ? "permanent config error — not retried (dropped)"
-        : `delivery failed after ${receiveCount} attempts — routed to the DLQ`;
-    // Remediation differs by kind: a config failure DELETES the message, so
+        : kind === "refused"
+          ? "refused by the destination: a submitted file was flagged by the malware scanner — not retried (dropped)"
+          : `delivery failed after ${receiveCount} attempts — routed to the DLQ`;
+    // Remediation differs by kind: a config failure or refusal DELETES the message, so
     // there is nothing in the DLQ to redrive — telling the operator to redrive
     // would send them to an empty queue and teach them to distrust the alert.
+    // A refusal is the submission's own file, so re-sending it gets the same
+    // answer: find the submission by its reference and contact the applicant.
     const action =
       kind === "config"
         ? "The message was dropped — nothing to redrive. Fix the config, then re-submit."
-        : "Fix the cause, then redrive the DLQ.";
+        : kind === "refused"
+          ? "The message was dropped — nothing to redrive, as a re-send gets the same answer. Find the submission by its reference and contact the applicant."
+          : "Fix the cause, then redrive the DLQ.";
     const errName = err instanceof Error ? err.name : "UnknownError";
     // Sanitize the user-influenced fields individually (control-char / length
     // bound, CWE-117) rather than the whole message — the fixed scaffolding and

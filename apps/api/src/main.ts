@@ -70,6 +70,7 @@ async function bootstrap() {
       "X-Recipe-Draft",
       "X-Smoke-Submission",
       "X-Journey-Id",
+      "X-Geocode-Token",
     ],
     credentials: true,
   });

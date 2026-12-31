@@ -79,7 +79,9 @@ describe('contentSourceProblem', () => {
   it.each([
     // api_v2 failed and landing served a kept copy.
     [200, 'api_v2-stale', 'x-content-source: api_v2-stale'],
-    // api_v2 failed or sent bad content: static markdown instead.
+    // api_v2 failed with no kept copy: the unavailable page (ADR 0146).
+    [503, undefined, 'HTTP 503'],
+    // A tool's in-code data because its read failed (ADR 0140).
     [200, 'static-fallback', 'x-content-source: static-fallback'],
     // api_v2 unset or emptied: it answered "no page", so static served it.
     [200, 'static', 'x-content-source: static'],
@@ -447,7 +449,7 @@ describe('startChain', () => {
     url: '/a',
     form_id: 'form-a',
     hide_start_links: false,
-    body_markdown: '<a data-start-link>Start now</a>',
+    body_markdown: ':::action{target="form"}\nStart now\n:::',
     ...over,
   })
 
@@ -456,12 +458,9 @@ describe('startChain', () => {
     expect(startChain('/a', pages)).toBeNull()
   })
 
-  it('prefers an authored data-form-id over the page form_id', () => {
+  it('prefers an explicit form over the page form_id', () => {
     const pages = new Map([
-      [
-        '/a',
-        page({ body_markdown: "<a data-start-link data-form-id='b'>Go</a>" }),
-      ],
+      ['/a', page({ body_markdown: ':::action{form="b"}\nGo\n:::' })],
     ])
     expect(startChain('/a', pages)).toEqual({
       path: ['/a'],
@@ -470,13 +469,12 @@ describe('startChain', () => {
     })
   })
 
-  it('lets an authored href win over data-form-id, as StartLink does', () => {
+  it('follows a Start action to its start page before opening the form', () => {
     const pages = new Map([
       [
         '/a',
         page({
-          body_markdown:
-            '<a data-start-link href="/a/start" data-form-id="b">Go</a>',
+          body_markdown: ':::action{target="form" href="/a/start"}\nGo\n:::',
         }),
       ],
       ['/a/start', page({ url: '/a/start' })],
@@ -494,7 +492,9 @@ describe('startChain', () => {
       '```html',
       '<a data-start-link href="/example">Start now</a>',
       '```',
-      '<a data-start-link data-href="/x">Start now</a>',
+      '<a data-start-link href="/old">Start now</a>',
+      '',
+      ':::action{target="form"}\nStart now\n:::',
     ].join('\n')
     expect(startLinks(body)).toEqual([{}])
   })
@@ -512,7 +512,8 @@ describe('startChain', () => {
       [
         '/a',
         page({
-          body_markdown: '<a data-start-link href="https://x.test">Go</a>',
+          body_markdown:
+            ':::action{target="form" href="https://x.test"}\nGo\n:::',
         }),
       ],
     ])
@@ -521,12 +522,15 @@ describe('startChain', () => {
 
   it('fails a loop of start links', () => {
     const pages = new Map([
-      ['/a', page({ body_markdown: '<a data-start-link href="/b">Go</a>' })],
+      [
+        '/a',
+        page({ body_markdown: ':::action{target="form" href="/b"}\nGo\n:::' }),
+      ],
       [
         '/b',
         page({
           url: '/b',
-          body_markdown: '<a data-start-link href="/a">Go</a>',
+          body_markdown: ':::action{target="form" href="/a"}\nGo\n:::',
         }),
       ],
     ])

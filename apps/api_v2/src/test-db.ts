@@ -24,6 +24,7 @@ import { inject } from "vitest";
 import { PostgresCollections } from "./adapters/postgres-collections";
 import { PostgresPages } from "./adapters/postgres-pages";
 import { PostgresRoles } from "./adapters/postgres-roles";
+import { PostgresFormMaintenance } from "./adapters/postgres-form-maintenance";
 import { PostgresTour } from "./adapters/postgres-tour";
 import { buildApp, type AppOptions } from "./app";
 import { ping, type Database } from "./db";
@@ -42,6 +43,7 @@ import { EditorAccess, type SessionReader } from "./services/editor-access";
 import { EditorIndex } from "./services/editor-index";
 import { CategoryEditing } from "./services/category-editing";
 import { CollectionEditing } from "./services/collection-editing";
+import { FormMaintenance } from "./services/form-maintenance";
 import { PageEditing } from "./services/page-editing";
 import { PageResolution } from "./services/page-resolution";
 import type { ReviewNotifier } from "./services/review-notifications";
@@ -152,6 +154,7 @@ export function createTestServices(
     collections: new CollectionEditing(new PostgresCollections(db)),
     formRecipes: () => storedFormRecipes(db),
     forms: () => storedForms(db),
+    formMaintenance: new FormMaintenance(new PostgresFormMaintenance(db)),
   };
 }
 

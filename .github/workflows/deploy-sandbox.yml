@@ -98,6 +98,7 @@ jobs:
     permissions:
       contents: read
       actions: read # list this workflow's past runs to find the affected base
+      id-token: write # read the running api_v2 image from ECS
     outputs:
       api: ${{ steps.affected.outputs.api }}
       fb-api: ${{ steps.affected.outputs.fb-api }}
@@ -165,8 +166,17 @@ jobs:
           echo "NX_BASE=$BASE" >> "$GITHUB_ENV"
           echo "Affected window: $BASE..$GITHUB_SHA ($(git rev-list --count "${BASE}..${GITHUB_SHA}") commits)"
 
+      # To read which api_v2 image is running (.github/scripts/api-v2-needs-deploy.sh).
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@254c19bd240aabef8777f48595e9d2d7b972184b # v6.2.1
+        with:
+          role-to-assume: arn:aws:iam::672203047922:role/api-v2-github-actions-sandbox
+          aws-region: ${{ env.AWS_REGION }}
+
       - name: Compute affected deploy targets
         id: affected
+        env:
+          ECS_SERVICE: api-v2-sandbox
         run: |
           AFFECTED=$(pnpm exec nx show projects \
             --affected --base="$NX_BASE" --head="$NX_HEAD" --type app --json)
@@ -180,7 +190,15 @@ jobs:
           echo "fb-app=$(has form-builder-app)" >> "$GITHUB_OUTPUT"
           echo "ff-app=$(has feature-flagging-app)" >> "$GITHUB_OUTPUT"
           echo "analytics=$(has analytics-app)" >> "$GITHUB_OUTPUT"
-          echo "api-v2=$(has api_v2)" >> "$GITHUB_OUTPUT"
+          # Also deploy api_v2 when the image it is running differs from this
+          # commit: a red run can leave its image serving, and a revert of it
+          # shows no change since the last green run.
+          API_V2_NEEDS_DEPLOY=$(bash .github/scripts/api-v2-needs-deploy.sh)
+          if [ "$(has api_v2)" = true ] || [ "$API_V2_NEEDS_DEPLOY" = true ]; then
+            echo "api-v2=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "api-v2=false" >> "$GITHUB_OUTPUT"
+          fi
           echo "editor-v2=$(has editor_v2)" >> "$GITHUB_OUTPUT"
 
           # Migrations: precise path-grep (from PR #216) on the unified base. The
@@ -689,7 +707,8 @@ jobs:
     # deploy-api-v2 have finished; its skip is not a failure, so they still run.
     # A successful import also runs them when neither app was built, so a
     # re-run after a RECIPE_SOURCE switch tests the forms (#4293).
-    needs: [amplify-forms, amplify-landing, import-form-recipes]
+    # import-pages: so they open the start pages this release brings.
+    needs: [amplify-forms, amplify-landing, import-form-recipes, import-pages]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.amplify-forms.result == 'success' || needs.amplify-landing.result == 'success' || needs.import-form-recipes.result == 'success') }}
     strategy:
       fail-fast: false
@@ -756,7 +775,7 @@ jobs:
   # staging (by design — a gate must not pass blind).
   journey-feature-flag:
     name: Journey 3 — feature-flag reaches landing + forms
-    needs: [deploy-api, amplify-forms, amplify-landing]
+    needs: [deploy-api, amplify-forms, amplify-landing, import-pages]
     if: ${{ github.event_name == 'push' && always() && !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     # The E2E_SERVICE_STATUS_TOKEN lives in this GitHub Environment (#3363), not a
@@ -1161,6 +1180,7 @@ jobs:
           node-version-file: ".nvmrc"
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
+
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@254c19bd240aabef8777f48595e9d2d7b972184b # v6.2.1
         with:
@@ -1232,6 +1252,52 @@ jobs:
           echo "::add-mask::$MONITORING_API_TOKEN"
           pnpm tsx scripts/check-form-recipes-status.ts
 
+  # Write this release's merged markdown pages into api_v2's database (#4555),
+  # so a merged content PR shows on sandbox's landing. The markdown wins
+  # over edits made in sandbox's editor (ADR 0129). A dry run, then the import;
+  # with nothing to change it writes nothing. Steps:
+  # .github/scripts/import-pages.sh. It goes once prod's content is in api_v2
+  # (#4556).
+  #
+  # promote-to-staging needs it, so a failed import stops the promotion. The
+  # smoke tests that open landing pages wait for it.
+  #
+  # Off until the repository variable PAGES_IMPORT_SANDBOX is `true`: see
+  # docs/v2-environment-variables.md for what to do first.
+  # The role's OIDC trust matches this workflow's `ref:refs/heads/main`
+  # subject, so the job must not set `environment:`.
+  import-pages:
+    name: Import merged pages into api_v2
+    needs: [setup, deploy-api-v2]
+    if: always() && vars.PAGES_IMPORT_SANDBOX == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      ECS_SERVICE: api-v2-sandbox
+    steps:
+      # Fail, not skip: a skipped import would let this release be promoted
+      # with the last release's pages. When advance-sandbox fails, setup and
+      # deploy-api-v2 are skipped, not failed, so check setup too.
+      - name: Stop if api_v2 did not deploy
+        if: needs.setup.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: |
+          echo "::error::api_v2 did not deploy, so this release's pages were not imported."
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@254c19bd240aabef8777f48595e9d2d7b972184b # v6.2.1
+        with:
+          role-to-assume: arn:aws:iam::672203047922:role/api-v2-github-actions-sandbox
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Run import-pages (dry run, then import)
+        run: bash .github/scripts/import-pages.sh
+
   # Fails the deploy when a recipe sends a CaMS programme code that its
   # ministry's sandbox CaMS does not have, or has as the wrong test flag or
   # under an archived team (#3987). api v1 audits the codes (#3986) after boot,
@@ -1302,6 +1368,7 @@ jobs:
         deploy-editor-v2,
         check-cams-programmes,
         import-form-recipes,
+        import-pages,
       ]
     if: always()
     runs-on: ubuntu-latest
@@ -1321,6 +1388,7 @@ jobs:
           EDITOR_V2_RESULT: ${{ needs.deploy-editor-v2.result }}
           CAMS_PROGRAMMES_RESULT: ${{ needs.check-cams-programmes.result }}
           FORM_RECIPES_RESULT: ${{ needs.import-form-recipes.result }}
+          PAGES_RESULT: ${{ needs.import-pages.result }}
           MIGRATIONS_GATE: ${{ needs.setup.outputs.migrations }}
         run: |
           # Report each target's ACTUAL job result, not just the
@@ -1368,6 +1436,7 @@ jobs:
             echo "| Amplify editor_v2 | $(outcome "$EDITOR_V2_RESULT") |"
             echo "| CaMS programme codes | $(outcome "$CAMS_PROGRAMMES_RESULT" | sed 's/deployed/passed/') |"
             echo "| Form recipes import | $(outcome "$FORM_RECIPES_RESULT" | sed 's/deployed/imported/') |"
+            echo "| Merged pages import | $(outcome "$PAGES_RESULT" | sed 's/deployed/imported/') |"
             echo ""
             echo "**API URL:** https://forms.api.sandbox.alpha.gov.bb"
             echo "**Landing URL:** https://sandbox.alpha.gov.bb"
@@ -1397,6 +1466,7 @@ jobs:
         deploy-editor-v2,
         check-cams-programmes,
         import-form-recipes,
+        import-pages,
       ]
     if: always() && contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
@@ -1417,8 +1487,8 @@ jobs:
   # but any failure or cancellation stops the chain, so staging never receives
   # code sandbox couldn't ship. That includes the live forms smoke and the
   # analytics build (#2756), api_v2 and editor_v2 (#3130), the preview
-  # token check (#3781), the form recipes import (#4322) and the CaMS
-  # programme codes check (#3987).
+  # token check (#3781), the form recipes import (#4322), the merged pages
+  # import (#4555) and the CaMS programme codes check (#3987).
   #
   # Staging deploys the exact commit sandbox proved: this job fast-forwards the
   # `staging` branch to it and dispatches deploy-staging ON `staging`, so every
@@ -1442,6 +1512,7 @@ jobs:
         deploy-api-v2,
         deploy-editor-v2,
         import-form-recipes,
+        import-pages,
         smoke-test-forms,
         journey-feature-flag,
         preview-token,

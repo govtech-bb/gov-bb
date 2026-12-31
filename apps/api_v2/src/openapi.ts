@@ -32,7 +32,8 @@ export const OPENAPI_DOCUMENT = {
     { name: "search", description: "The text search indexes" },
     {
       name: "forms",
-      description: "Form recipes, as api v1 reads them; not for the site",
+      description:
+        "Form recipes, as api v1 reads them, and whether each form is down for maintenance; not for the site",
     },
     { name: "meta", description: "Freshness" },
     {

@@ -1,5 +1,5 @@
 {
-  "recorded": "2026-10-30 from https://api-v2.sandbox.alpha.gov.bb, bodies trimmed to their start links",
+  "recorded": "2026-10-30 from https://api-v2.sandbox.alpha.gov.bb, bodies trimmed to their start links and converted to Markdown actions (#3609)",
   "catalog": {
     "pages": [
       {
@@ -37,25 +37,25 @@
       "url": "/money-financial-support/calculate-severance-pay",
       "form_id": null,
       "hide_start_links": false,
-      "body_markdown": "## How to apply\n\n<a data-start-link href=\"/money-financial-support/calculate-severance-pay/start\">Start your estimate now</a>"
+      "body_markdown": "## How to apply\n\n:::action{target=\"form\" href=\"/money-financial-support/calculate-severance-pay/start\"}\nStart your estimate now\n:::"
     },
     "/money-financial-support/calculate-severance-pay/start": {
       "url": "/money-financial-support/calculate-severance-pay/start",
       "form_id": null,
       "hide_start_links": false,
-      "body_markdown": "## How to apply\n\n<a data-start-link href=\"/money-financial-support/calculate-severance-pay/form\">Start your estimate now</a>"
+      "body_markdown": "## How to apply\n\n:::action{target=\"form\" href=\"/money-financial-support/calculate-severance-pay/form\"}\nStart your estimate now\n:::"
     },
     "/family-birth-relationships/get-birth-certificate": {
       "url": "/family-birth-relationships/get-birth-certificate",
       "form_id": "get-birth-certificate",
       "hide_start_links": false,
-      "body_markdown": "## How to apply\n\n<a data-start-link href=\"/family-birth-relationships/get-birth-certificate/start\">Complete the online form</a>"
+      "body_markdown": "## How to apply\n\n:::action{target=\"form\" href=\"/family-birth-relationships/get-birth-certificate/start\"}\nComplete the online form\n:::"
     },
     "/family-birth-relationships/get-birth-certificate/start": {
       "url": "/family-birth-relationships/get-birth-certificate/start",
       "form_id": "get-birth-certificate",
       "hide_start_links": false,
-      "body_markdown": "## How to apply\n\n<a data-start-link>Start</a>"
+      "body_markdown": "## How to apply\n\n:::action{target=\"form\"}\nStart\n:::"
     },
     "/family-birth-relationships/register-a-birth": {
       "url": "/family-birth-relationships/register-a-birth",
@@ -67,7 +67,7 @@
       "url": "/work-employment/register-summer-camp",
       "form_id": "national-summer-camp-2025-registration",
       "hide_start_links": false,
-      "body_markdown": "## How to apply\n\n<a data-start-link>Start now</a>"
+      "body_markdown": "## How to apply\n\n:::action{target=\"form\"}\nStart now\n:::"
     }
   }
 }

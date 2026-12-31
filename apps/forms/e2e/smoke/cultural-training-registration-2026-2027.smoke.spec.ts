@@ -62,7 +62,6 @@ import {
   expectStep,
   fillDate,
   fillField,
-  mockGeocoder,
   openSmokeForm,
   selectDropdown,
   selectRadio,
@@ -117,10 +116,6 @@ async function fillApplicantDetails(page: Page, age: number) {
 }
 
 test.describe("Cultural Training Registration 2026-2027 — Live Smoke", () => {
-  test.beforeEach(async ({ page }) => {
-    await mockGeocoder(page);
-  });
-
   test("a parent registers a 12-year-old, revealing the experience, medical and club fields", async ({
     page,
   }) => {

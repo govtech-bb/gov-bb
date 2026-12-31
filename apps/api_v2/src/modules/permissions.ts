@@ -19,6 +19,7 @@ export const PERMISSIONS = {
   "collections:edit": "add, change and delete collection records",
   "collections:manage": "create a collection",
   "categories:manage": "add, change, move and delete categories",
+  "forms:maintain": "take a form down for maintenance and bring it back",
   "people:read": "see who has signed in and what roles they have",
   "people:manage": "give and take away roles",
 } as const;
@@ -34,7 +35,12 @@ export type Permission = keyof typeof PERMISSIONS;
 const ROLE_PERMISSIONS = {
   reader: ["content:read"],
   editor: ["pages:edit", "collections:edit"],
-  approver: ["pages:publish", "categories:manage", "collections:manage"],
+  approver: [
+    "pages:publish",
+    "categories:manage",
+    "collections:manage",
+    "forms:maintain",
+  ],
   admin: ["people:read", "people:manage", "collections:manage"],
 } as const satisfies Record<string, readonly Permission[]>;
 

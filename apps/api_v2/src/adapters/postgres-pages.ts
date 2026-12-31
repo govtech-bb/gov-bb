@@ -58,7 +58,11 @@ import {
   type Visibility,
 } from "../modules/page";
 import type { PageChangeEvent, PageEvent } from "../modules/page-history";
-import { visibleTo, type Ancestor } from "../modules/page-visibility";
+import {
+  visibleTo,
+  type Ancestor,
+  type OpenRevision,
+} from "../modules/page-visibility";
 import {
   PAGE_REDIRECT_LIVE_ACTIONS,
   PageRedirectHistory,
@@ -136,6 +140,7 @@ const toRevision = (row: RevisionRow): PendingRevision => ({
   id: row.id,
   page_id: row.pageId,
   status: row.status,
+  kind: row.kind,
   fields: row.fields,
   live_updated_at: row.liveUpdatedAt.toISOString(),
   created_by: row.createdBy,
@@ -151,6 +156,7 @@ const toRevision = (row: RevisionRow): PendingRevision => ({
 
 /** A page's one open revision, as the partial unique index defines it. */
 const isOpen = inArray(pageRevisions.status, OPEN_REVISION_STATUSES);
+const OpenRevisionStatus = z.enum(OPEN_REVISION_STATUSES);
 
 /** The constraints a write can break, as the field an editor can fix. */
 const REFUSALS: Readonly<Record<string, FieldError>> = {
@@ -335,6 +341,34 @@ export class PostgresPages
           where not is_cycle order by depth desc`),
     );
     return rows.ok ? ok(rows.value.rows) : rows;
+  }
+
+  /** The page's open revision; the partial unique index allows at most one. */
+  async openRevisionOf(
+    pageId: PageId,
+  ): Promise<Result<OpenRevision | null, ContentStoreUnavailable>> {
+    const rows = await attempt("openRevisionOf", () =>
+      this.db
+        .select({
+          status: pageRevisions.status,
+          fields: pageRevisions.fields,
+          updatedAt: pageRevisions.updatedAt,
+        })
+        .from(pageRevisions)
+        .where(
+          and(
+            eq(pageRevisions.pageId, pageId),
+            isOpen,
+            // An import's request changes nothing a preview shows.
+            eq(pageRevisions.kind, "edit"),
+          ),
+        ),
+    );
+    if (!rows.ok) return rows;
+    const [row] = rows.value;
+    return ok(
+      row ? { ...row, status: OpenRevisionStatus.parse(row.status) } : null,
+    );
   }
 
   /** The visibility of each of a page's `start` sub-pages; none when it has none. */
@@ -1008,7 +1042,7 @@ export class PostgresPages
    * category, but the composite key skips a row whose category is null, so a
    * parent that gains its first category would otherwise leave them behind.
    */
-  private async fileUncategorisedBelow(
+  async fileUncategorisedBelow(
     id: PageId,
     categoryId: string,
   ): Promise<Result<void, ContentStoreUnavailable>> {
@@ -1078,6 +1112,7 @@ export class PostgresPages
             pageId: revision.pageId,
             fields: revision.fields,
             status: revision.status,
+            kind: revision.kind,
             liveUpdatedAt: revision.liveUpdatedAt,
             createdBy: revision.createdBy,
             contributors: revision.contributors,
@@ -1117,6 +1152,7 @@ export class PostgresPages
         .insert(pageRevisions)
         .values({
           pageId,
+          kind: revision.kind ?? "edit",
           fields: revision.fields,
           liveUpdatedAt: revision.liveUpdatedAt,
           createdBy: revision.createdBy,
@@ -1379,19 +1415,26 @@ export class PostgresPages
   > {
     const rows = await attempt("submittedRevisions", () =>
       this.db
-        .select({ revision: pageRevisions, name: authUser.name })
+        .select({
+          revision: pageRevisions,
+          name: authUser.name,
+          live: { title: contentPages.title, url: contentPages.url },
+        })
         .from(pageRevisions)
+        .innerJoin(contentPages, eq(contentPages.id, pageRevisions.pageId))
         .leftJoin(authUser, eq(authUser.id, pageRevisions.submittedBy))
         .where(eq(pageRevisions.status, "submitted"))
         .orderBy(pageRevisions.submittedAt, pageRevisions.id),
     );
     if (!rows.ok) return rows;
     return ok(
-      rows.value.map(({ revision, name }) => ({
+      rows.value.map(({ revision, name, live }) => ({
         id: revision.id,
         page_id: revision.pageId,
-        title: revision.fields.title,
-        url: revision.fields.url,
+        kind: revision.kind,
+        // An import's request leaves both as the page has them now.
+        title: (revision.kind === "edit" ? revision.fields : live).title,
+        url: (revision.kind === "edit" ? revision.fields : live).url,
         // A submitted revision always records who submitted it, and when.
         submitted_by: revision.submittedBy ?? "",
         submitted_by_name: name,

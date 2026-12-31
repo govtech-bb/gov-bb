@@ -15,9 +15,10 @@ import type { ServiceStatusEntry } from './service-status'
  *
  * With api_v2 configured, the page is api_v2's (#4045): read through
  * `getApiV2Page`, so api_v2 enforces the viewer's level and the preview grant,
- * and an editor_v2 visibility change reaches the tool. A miss is classified as
- * the catch-all classifies it (#4044): a `static-fallback` reason throws, so
- * the visitor gets the error page; any other miss, or a redirect, is a 404.
+ * and an editor_v2 visibility change reaches the tool. A miss with a
+ * `static-fallback` reason throws, so the visitor gets the error page (500,
+ * #4044; tools keep it until #4079, not the catch-all's 503, ADR 0146); any
+ * other miss, or a redirect, is a 404.
  * That includes `compile`: without the page's level the tool can't set its
  * `noindex`, so a markdown error on the parent page takes the tool down until
  * it is fixed. Unset, it is the registry's level with the runtime

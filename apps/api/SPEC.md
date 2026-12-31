@@ -59,7 +59,7 @@ Drafts have a **7-day inactivity TTL**. A daily cron job (`@Cron(EVERY_DAY_AT_MI
 
 Submission semantics:
 
-- **Idempotency.** The `Idempotency-Key` header is mandatory and stored uniquely. A retry with the same key returns the original submission (`200`) or `202` if it is still being processed.
+- **Idempotency.** The `Idempotency-Key` header is mandatory and stored uniquely. A key starting with `survey:` is refused with `400`: those belong to survey responses (ADR 0148). A retry with the same key returns the original submission (`200`) or `202` if it is still being processed.
 - **Optimistic concurrency.** The insert is protected by a `SELECT … FOR UPDATE` transaction so two in-flight retries cannot create duplicate rows.
 - **Validation.** The submission pipeline runs in this order:
   1. **Shape expansion** — `expandSubmission` walks the contract and the payload to produce instance lists for repeatable steps, surfacing shape errors (e.g. instance count > step `max`).
@@ -67,24 +67,33 @@ Submission semantics:
   3. **Field validation** — only active fields on visible steps are validated against the contract's validation rules; repeatable steps additionally enforce the `min` count.
   4. **Normalisation** — `normalizeForStorage` strips values that belong to hidden steps/fields so persisted data matches what the user actually saw.
 - **Audit trail.** Each row stores a `meta` object (`SubmissionAuditTrailV2`) recording pinned form version, draft id, visible/hidden step and field ids (per-instance for repeatables), visited pages, and the submission timestamp. V1 trails remain readable for backward compatibility.
-- **Status lifecycle.** `submitted` (no payment) or `pending_payment` → `submitted` (after a successful EzPay callback). The schema also defines `draft`, `processing`, `complete`, `error` states; the latter three are not all written today but exist on the enum.
+- **Status lifecycle.** `submitted` (no payment) or `pending_payment` → `submitted` (after a successful EzPay callback). `draft` is a started survey response (ADR 0148), so anything reading the table must filter by status. The schema also defines `processing`, `complete` and `error`, which are not all written today but exist on the enum.
 - **Deferred response.** If the form contract contains a `payment` processor, the response includes a `meta.deferred` block with the hosted EzPay URL, payment id, amount, and description so the client can redirect the user.
 - **Trackable.** `meta.trackable` says whether the form sends to CaMS (`sendsToCams`), for the chat's receipt. Always true or false on a new submission. A replay works it out again from the recipe, and leaves it out if the recipe no longer resolves.
 
 Status lookup semantics:
 
-- **Reference.** Trimmed and uppercased, then matched exactly. Unknown, malformed and payment-pending (no `submitted_at`) all answer `not_found`, so a guess learns nothing extra.
+- **Reference.** Trimmed and uppercased, then matched with look-alike characters treated as the same (#3601): `O` as `0`, `I` and `L` as `1`. So `RAEH0-2608-37ZP3BQ` finds `RAEHO-2608-37ZP3BQ`. `UQ_form_submissions_reference_code_canonical`, a unique index on that form of `reference_code`, keeps it one indexed read and stops two applications sharing a look-alike reference; a clash at submit mints a new reference. `found`, `untracked` and `sending` answer with the reference as issued, which is also what the tracker is asked for, because the tracker matches exactly. `not_found` answers with the reference as typed. Unknown, malformed and payment-pending (no `submitted_at`) all answer `not_found`, so a guess learns nothing extra.
 - **Not CaMS.** A form whose recipe doesn't send to CaMS answers `untracked`.
 - **CaMS.** The status comes from the application tracker's `GET /status/{reference}`, passed through unmapped (`received`, `in_progress`, `approved`, `rejected`, `closed`). With no tracker record, `cams_delivered_at` decides (#3714). The mapped webhook stamps it the first time CaMS accepts the hand-off (a 2xx). Stamped: `found` + `received` as of that moment, because the department has the application; a tracker record can be missing for a case CaMS has, since each ministry's cases from before it published statuses were never backfilled and the outbox takes a moment. Not stamped: `sending`, with `receivedAt` = `submitted_at`, because the hand-off is still under way, failed (operators are alerted) or was refused for good (`unknown_programme`, `file_threat_found`). It never says `received` until CaMS has accepted the application. Submissions from before the column existed were stamped with their `submitted_at`, so they keep the `received` they had. A smoke submission runs no webhook on a real programme, so on a CaMS form it answers `sending`; only one whose mapped webhook sends a reserved `E2E_` test programme code (`smokeAllowedProcessors`, #3533) is handed off and stamped. Whether a form goes to CaMS is read from its recipe as it is now, not as it was at submit time, so when a form moves from email to CaMS, its email-era submissions from after #3714 have no stamp and, with no tracker record, answer `sending` although the department has them by email. When moving a form, stamp them once, bounded to before the move so hand-offs that fail afterwards stay unstamped: `UPDATE "form_submissions" SET "cams_delivered_at" = "submitted_at" WHERE "form_id" = '<form>' AND "cams_delivered_at" IS NULL AND "submitted_at" IS NOT NULL AND "submitted_at" < '<time of the move, in UTC>'`. `submitted_at` has no time zone and is written from the API's clock, which is UTC, so a time given in Barbados time would end the bound 4 hours early.
 - **Deleted recipe.** The tracker decides: a record answers `found`, none answers `untracked`.
 - **Tracker failures.** Not configured, an address with no AWS region in its hostname, unreachable, slower than 5 s, a non-2xx or an unreadable body all answer `503`. The log line gives the reason, never the reference.
 
+#### Survey responses  *(tag: `Survey responses`)*
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/survey-responses` | Save the satisfaction survey's first answer: `{ service, answer, test? }`, with an `Idempotency-Key` header that must be a random (v4) UUID. `service` is a form ID, or a tool as `tool:<id>`. Returns `201` with `id` and `completionToken`. Sends no email. `404` while the survey is switched off. |
+| `POST` | `/survey-responses/:id/complete` | Send the rest: `{ completionToken, values }`. Completes the same row, once, and sends the survey's email. `400` if the answers are malformed or the survey is switched off, `404` for an unknown ID or a wrong token, `409` if already complete (so a retry after a lost reply can take it as sent), `422` if an answer is missing. |
+
+A started response is an `exit-survey` row with the status `draft` (ADR 0148). The first answer can't be changed afterwards. A retry with the same `Idempotency-Key` answers `200` with the same `id` and a **new** token, and the earlier token stops working; if `/complete` refuses a token with `404`, send the first answer again with the same key and use the token that returns. `test: true`, or a valid `X-Smoke-Submission` token, stores `meta.test`; the smoke token, sent on `/complete`, also stops the email. `POST /submissions` still takes the whole survey at once.
+
 ### 2.5 Payments  *(tag: `Payments`)*
 
 | Method | Path | Description |
 |---|---|---|
-| `POST` | `/payments/ezpay/webhook` | EzPay server-to-server callback. Verified by HMAC signature (`X-EzPay-Signature` header, over the raw request body) when `EZPAY_WEBHOOK_VERIFY_SIGNATURE=true`: a missing or wrong signature is refused with `403` and never reaches payment confirmation. Otherwise always returns `200 { acknowledged: true }` to avoid EzPay retry storms; failure modes are logged. The route is exempt from rate limiting because throttling EzPay's retries would drop legitimate callbacks. |
-| `GET` | `/payments/ezpay/redirect` | EzPay post-payment **return redirect** (browser GET, configured merchant-side as the return URL). EzPay appends `rid` (our payment reference), `tx` (transaction number) and `payment_status`. Confirms the payment via the same verify-and-finalise core as the webhook — so a return alone is enough to finalise and send emails even if the webhook isn't configured — then `302`-redirects the citizen to the form's confirmation page (`${FORMS_BASE_URL}/forms/<formId>/?step=submission-confirmation&payment=success\|failed`). Confirmation is idempotent with the webhook; errors never block the citizen (logged, redirect proceeds). Exempt from rate limiting. |
+| `POST` | `/payments/ezpay/webhook` | EzPay server-to-server callback. Verified by HMAC signature (`X-EzPay-Signature` header, over the raw request body) when `EZPAY_WEBHOOK_VERIFY_SIGNATURE=true`: a missing or wrong signature is refused with `403` and never reaches payment confirmation. Otherwise always returns `200 { acknowledged: true }` to avoid EzPay retry storms; failure modes are logged. A callback whose `_reference` is missing or not a UUID is acknowledged and changes nothing. The route has its own rate limit (§6.2), well above the default so that EzPay's retries aren't dropped. |
+| `GET` | `/payments/ezpay/redirect` | EzPay post-payment **return redirect** (browser GET, configured merchant-side as the return URL). EzPay appends `rid` (our payment reference), `tx` (transaction number) and `payment_status`. Confirms the payment via the same verify-and-finalise core as the webhook — so a return alone is enough to finalise and send emails even if the webhook isn't configured — then `302`-redirects the citizen to the form's confirmation page (`${FORMS_BASE_URL}/forms/<formId>/?step=submission-confirmation&payment=success\|failed`). Confirmation is idempotent with the webhook, and a payment already marked paid is not checked with EzPay again unless its submission is still waiting for payment, or the call carries a transaction we haven't recorded or have only seen as initiated; errors never block the citizen (logged, redirect proceeds). Has its own rate limit (§6.2). |
 
 ---
 
@@ -167,7 +176,7 @@ PostgreSQL via TypeORM. Migrations live under `src/database/migrations/` and run
 | `form_components` | Generic versioned component records (`key`, `version`, `schema`). |
 | `custom_components` | DB-backed registry entries surfaced by `RegistryService` (cached in-process for 60 s). |
 | `form_drafts` | Client-managed `draft_id`, pinned `form_version`, merged values, last active page, status, `last_active_at`. |
-| `form_submissions` | Final submissions. Unique on `idempotency_key`; carries `values`, `meta` audit trail, status, `submitted_at`. |
+| `form_submissions` | Submissions, and started survey responses (status `draft`, ADR 0148). Unique on `idempotency_key`; carries `values`, `meta` audit trail, status, `submitted_at`. |
 | `payments` | One row per gated submission (unique on `submission_id`). Tracks provider, department, payment code, expected amount, provider token/URL, status. |
 | `payment_transactions` | Append-only transactions reported by EzPay (unique on `transaction_number`); preserves the raw provider response. |
 
@@ -193,18 +202,24 @@ Three tiers configured globally (`short`/`medium`/`long`) and tuned per controll
 | `/form-definitions/*` | 20 / 10 s | 120 / 60 s | (default) |
 | `/form-drafts/*` | 5 / 10 s | 30 / 60 s | (default) |
 | `POST /submissions` | 3 / 10 s | 10 / 60 s | 50 / 1 h |
+| `POST /survey-responses` | 5 / 10 s | 20 / 60 s | 200 / 1 h |
+| `POST /survey-responses/:id/complete` | 3 / 10 s | 10 / 60 s | 50 / 1 h |
 | `GET /submissions/:reference/status` | (default) | (default) | (default) |
 | `GET /submissions/:reference/status` with a valid `X-Chat-Caller-Token` | 50 / 10 s | 300 / 60 s | 3000 / 1 h |
-| `/health`, `/payments/ezpay/webhook`, `/payments/ezpay/redirect` | bypassed | bypassed | bypassed |
+| `/payments/ezpay/webhook`, `/payments/ezpay/redirect` (each) | 20 / 10 s | 120 / 60 s | (default) |
+| `/health`, `POST /journey` | bypassed | bypassed | bypassed |
 
 The status lookup is on the global default per IP, except for the chat (#3623). Every chat lookup comes from the chat's server, so per IP the whole chat would share one client's limit. A lookup carrying `X-Chat-Caller-Token` equal to `CHAT_CALLER_TOKEN` is counted on one counter for the whole chat, whatever address it comes from, with the higher limits above. A missing or wrong token is limited per IP, on the same counter as before. The chat limits each of its own users itself (govtech-bb/govbb-chatbot#173). The rule is on this route only (`chat-caller-throttle.ts`), so the token raises no other limit. Unset `CHAT_CALLER_TOKEN` ⇒ nobody gets the chat limit.
 
-The counters are per-process and in-memory — multi-task deployments rely on AWS WAF as the authoritative rate limiter.
+A route that bypasses the throttle uses `@SkipThrottle(ALL_THROTTLERS)` (`common/throttlers.ts`). A bare `@SkipThrottle()` skips only a bucket called `default`, which the API doesn't have, so the route is still limited (#3024). `/health/ready` is on the default: it queries the database.
+
+The counters are per-process and in-memory, so with N tasks a client can get up to N× these limits. The AWS WAF limits per IP across tasks, but its rate rules (alpha-infra) cover only named paths: `POST /journey`, the status lookup and, in sandbox, the draft-archive admin route. Every other route has only this throttle, except `/health`, which has no rate limit.
 
 ### 6.3 Observability
 - OpenTelemetry SDK boots in `tracing.ts` (must be imported first in `main.ts`).
 - Filesystem and DNS auto-instrumentations are disabled to reduce noise.
 - A `TracingInterceptor` decorates every request span; the exception filter records errors on the active span.
+- An application reference in a URL is replaced with `:reference` in the exception filter's log line and in every exported span (`RedactingTraceExporter`), because the reference is all it takes to look an application up (#3594). Load balancer and WAF logs are outside the API and still record the path.
 - Metrics flush every 30 s over OTLP HTTP.
 
 ### 6.4 Configuration & env validation

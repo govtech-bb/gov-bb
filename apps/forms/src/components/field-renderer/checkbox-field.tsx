@@ -4,12 +4,10 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import ErrorMessage from "../error-message";
 import type { FieldRenderContext } from "./render-context";
-import FieldRenderer from "./index";
 
 export function renderCheckboxField(ctx: FieldRenderContext): JSX.Element {
   const {
     field,
-    form,
     f,
     sharedProps,
     requiredProps,
@@ -20,11 +18,7 @@ export function renderCheckboxField(ctx: FieldRenderContext): JSX.Element {
     labelClass,
     labelSuffix,
     commitChange,
-    insetFieldsByOption,
-    steps,
-    formId,
-    previewToken,
-    draftToken,
+    renderInset,
   } = ctx;
 
   // Keep the field ID on the fieldset; let the package generate option IDs.
@@ -65,13 +59,18 @@ export function renderCheckboxField(ctx: FieldRenderContext): JSX.Element {
     );
   }
 
-  const checkboxValues: string[] =
-    (f.state.value as string[] | undefined) ?? [];
+  // A one-option checkbox saves a string; a draft keeps it if the field
+  // later gains options, so read either shape as a list.
+  const checkboxValues = [f.state.value ?? []].flat() as string[];
 
+  // A draft saved before an option was removed can hold a value with no box
+  // to untick, which keeps the field invalid (#3666), so a tick drops it.
+  const listed = new Set(field.options?.map((option) => option.value));
   const toggle = (item: string) => {
-    const next = checkboxValues.includes(item)
-      ? checkboxValues.filter((cv) => cv !== item)
-      : [...checkboxValues, item];
+    const kept = checkboxValues.filter((cv) => listed.has(cv));
+    const next = kept.includes(item)
+      ? kept.filter((cv) => cv !== item)
+      : [...kept, item];
     commitChange(next);
   };
 
@@ -84,7 +83,6 @@ export function renderCheckboxField(ctx: FieldRenderContext): JSX.Element {
       {field.hint && <Hint id={hintId}>{field.hint}</Hint>}
       <ErrorMessage id={errorId} message={errorMessage} />
       {field.options?.map((option) => {
-        const insetEntries = insetFieldsByOption?.get(option.value);
         const isChecked = checkboxValues.includes(option.value);
         return (
           <Checkbox
@@ -95,29 +93,7 @@ export function renderCheckboxField(ctx: FieldRenderContext): JSX.Element {
             checked={isChecked}
             aria-invalid={invalid}
             onChange={() => toggle(option.value)}
-            conditional={
-              insetEntries && isChecked
-                ? insetEntries.map(
-                    ({
-                      field: insetField,
-                      validationProperties: insetValidation,
-                      insetFieldsByOption: nestedInsets,
-                    }) => (
-                      <FieldRenderer
-                        key={insetField.id}
-                        form={form}
-                        field={insetField}
-                        steps={steps}
-                        validationProperties={insetValidation}
-                        insetFieldsByOption={nestedInsets}
-                        formId={formId}
-                        previewToken={previewToken}
-                        draftToken={draftToken}
-                      />
-                    ),
-                  )
-                : undefined
-            }
+            conditional={isChecked ? renderInset?.(option.value) : undefined}
           />
         );
       })}
