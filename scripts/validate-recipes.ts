@@ -6,6 +6,7 @@ import {
   checkOverrideKeys,
   serializeRecipe,
   serviceContractRecipeSchema,
+  type ServiceContractRecipe,
 } from "@govtech-bb/form-types";
 import {
   collectMissingDeclarantNameFields,
@@ -25,6 +26,10 @@ import { checkRequiredErrorsAreSpecific } from "./required-error-guards";
 import { checkChoiceValuesAreOptions } from "./choice-value-guards";
 import { checkConditionsTargetEarlier } from "./condition-order-guards";
 import { checkEmergencyPhoneShowsExample } from "./emergency-phone-guards";
+import {
+  checkNationalIdNaming,
+  checkPinnedIdFieldsExist,
+} from "./national-id-guards";
 
 // Recipes live colocated with the API's form-definitions module — the same
 // path the API file loader, the dump script, the Dockerfile, and the form
@@ -74,6 +79,7 @@ async function main(): Promise<void> {
   const nonCanonical: string[] = [];
   const rewritten: string[] = [];
   const allRefs: RefLocation[] = [];
+  const recipes: ServiceContractRecipe[] = [];
   const parishValues = (
     JSON.parse(await fs.readFile(PARISH_BOUNDARIES, "utf8")) as {
       features: { properties: { parish: string } }[];
@@ -145,12 +151,14 @@ async function main(): Promise<void> {
     errors.push(...checkChoiceValuesAreOptions(recipe, relative, parishValues));
     errors.push(...checkConditionsTargetEarlier(recipe, relative));
     errors.push(...checkEmergencyPhoneShowsExample(recipe, relative));
+    errors.push(...checkNationalIdNaming(recipe, relative));
     errors.push(
       ...collectMissingDeclarantNameFields(recipe, getCatalog()).map(
         ({ message }) => `${relative}: ${message}`,
       ),
     );
     allRefs.push(...refsOf(recipe, file));
+    recipes.push(recipe);
   }
 
   // Every flat file is the canonical (served) recipe, so the orphan-ref guard —
@@ -158,6 +166,7 @@ async function main(): Promise<void> {
   errors.push(...checkRegistryRefsResolve(allRefs, BUILTIN_REGISTRY));
   errors.push(...checkNoMigratedSlashRefs(allRefs));
   errors.push(...checkNoOrphanRefsInLatest(allRefs));
+  errors.push(...checkPinnedIdFieldsExist(recipes));
 
   if (errors.length > 0) {
     console.error(`Found ${errors.length} recipe validation error(s):`);
