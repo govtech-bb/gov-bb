@@ -37,7 +37,7 @@ once.**
 
    | Reader | Why |
    | --- | --- |
-   | Mission 6 counts | Read only `submitted`, `processing` and `complete`, until #4023 adds first answers |
+   | Mission 6 counts | Applications read only `submitted`, `processing` and `complete`. The survey counts also read `draft`, on purpose (#4023) |
    | Status lookup | A row with no `submitted_at` answers `not_found` |
    | Payments | Find a row by its payment, and a survey has none |
    | Upload clean-up | Looks for upload keys, and a survey has none |
@@ -92,8 +92,9 @@ once.**
 
 - Anything new that reads `form_submissions` (an export, an admin list) has to
   decide what to do with `draft`. The enum says so where it is defined.
-- Until #4023 ships, the counts don't read `meta.test` or `tool:` IDs. So a
-  completed test answer is still counted, and a completed response about a tool
-  is counted with no service.
+- `GET /monitoring/mission6` counts a `draft` as a response that isn't
+  completed, leaves out `meta.test`, and gives a tool under its plain ID with
+  `serviceType: "tool"` (#4023). A tool later removed from `TOOLS` is counted
+  with no service.
 - Reversing this means removing the two routes. The `draft` rows can stay:
   the counts are the only reader that will want them.

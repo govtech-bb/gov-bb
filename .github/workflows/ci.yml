@@ -680,8 +680,9 @@ jobs:
       # lookup's look-alike matching (#3601, a SQL expression on a unique index),
       # the survey responses' completed-once check (#4022), and the email
       # redelivery guard's query `hasSuccessfulSend` (#4433), which the
-      # processor's unit tests stub. DB-gated, so the unit run above (no DB_HOST)
-      # skips them and only this step runs them for real.
+      # processor's unit tests stub, and the Mission 6 feed's counts (#4023), which
+      # are up to its SQL. DB-gated, so the unit run above (no DB_HOST) skips them
+      # and only this step runs them for real.
       - name: Run api database integration specs
         id: upload-cleanup-itest
         # Skip only when the unit tests never started (install / set-shas failed).
@@ -708,6 +709,7 @@ jobs:
             src/forms/submissions/status/submission-status.integration.spec.ts \
             src/forms/survey-responses/survey-responses.integration.spec.ts \
             src/forms/submissions/notification-log.integration.spec.ts \
+            src/monitoring/mission6.service.smoke.spec.ts \
             --coverage.enabled=false
 
       # The form recipes chain (#3216): api v1's spec against a built api_v2
