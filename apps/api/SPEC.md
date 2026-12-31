@@ -200,6 +200,7 @@ Three tiers configured globally (`short`/`medium`/`long`) and tuned per controll
 |---|---|---|---|
 | Default (`@nestjs/throttler` global) | 5 / 10 s | 60 / 60 s | 1000 / 1 h |
 | `/form-definitions/*` | 20 / 10 s | 120 / 60 s | (default) |
+| `/form-definitions/*` with a valid `X-Chat-Caller-Token` | 50 / 10 s | 300 / 60 s | 3000 / 1 h |
 | `/form-drafts/*` | 5 / 10 s | 30 / 60 s | (default) |
 | `POST /submissions` | 3 / 10 s | 10 / 60 s | 50 / 1 h |
 | `POST /survey-responses` | 5 / 10 s | 20 / 60 s | 200 / 1 h |
@@ -209,7 +210,7 @@ Three tiers configured globally (`short`/`medium`/`long`) and tuned per controll
 | `/payments/ezpay/webhook`, `/payments/ezpay/redirect` (each) | 20 / 10 s | 120 / 60 s | (default) |
 | `/health`, `POST /journey` | bypassed | bypassed | bypassed |
 
-The status lookup is on the global default per IP, except for the chat (#3623). Every chat lookup comes from the chat's server, so per IP the whole chat would share one client's limit. A lookup carrying `X-Chat-Caller-Token` equal to `CHAT_CALLER_TOKEN` is counted on one counter for the whole chat, whatever address it comes from, with the higher limits above. A missing or wrong token is limited per IP, on the same counter as before. The chat limits each of its own users itself (govtech-bb/govbb-chatbot#173). The rule is on this route only (`chat-caller-throttle.ts`), so the token raises no other limit. Unset `CHAT_CALLER_TOKEN` ⇒ nobody gets the chat limit.
+The status lookup is on the global default per IP, except for the chat (#3623). Every chat lookup comes from the chat's server, so per IP the whole chat would share one client's limit. A lookup carrying `X-Chat-Caller-Token` equal to `CHAT_CALLER_TOKEN` is counted on one counter for the whole chat, whatever address it comes from, with the higher limits above. A missing or wrong token is limited per IP, on the same counter as before. The chat limits each of its own users itself (govtech-bb/govbb-chatbot#173). The same rule covers `/form-definitions/*`, where the chat lists forms by reading every form's contract at once; a caller without the token keeps that route's own per-IP limits. The rule is on these routes only (`chat-caller-throttle.ts`), so the token raises no other limit. Unset `CHAT_CALLER_TOKEN` ⇒ nobody gets the chat limit.
 
 A route that bypasses the throttle uses `@SkipThrottle(ALL_THROTTLERS)` (`common/throttlers.ts`). A bare `@SkipThrottle()` skips only a bucket called `default`, which the API doesn't have, so the route is still limited (#3024). `/health/ready` is on the default: it queries the database.
 

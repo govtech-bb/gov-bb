@@ -48,24 +48,34 @@ function requestOf(context: ExecutionContext): HeaderedRequest {
 }
 
 /**
- * The status lookup's throttle (#3623): for each global bucket, the chat's
- * limit and counter for the chat, and the global per-IP ones for anyone else.
- * On this route only, so the token raises no limit anywhere else. The window
- * (`ttl`) stays the global one. Both read the request through the context, so
- * there is one way in. `String(ip)` matches the library's own tracker, so a
- * direct caller keeps the counter it has today.
+ * A route's throttle with the chat rule (#3623): for each global bucket, the
+ * chat's limit and counter for the chat, and for anyone else the route's own
+ * per-IP limit (`perIp`, else the global one). Only on the routes that use it,
+ * so the token raises no limit anywhere else. The window (`ttl`) stays the
+ * global one. Both read the request through the context, so there is one way
+ * in. `String(ip)` matches the library's own tracker, so a direct caller keeps
+ * the counter it has today.
  */
-export const STATUS_LOOKUP_THROTTLE = Object.fromEntries(
-  THROTTLERS.map(({ name, limit }) => [
-    name,
-    {
-      limit: (context: ExecutionContext) =>
-        isChatCaller(requestOf(context)) ? CHAT_LIMITS[name] : limit,
-      getTracker: (_req: unknown, context: ExecutionContext) => {
-        const req = requestOf(context);
+export function chatCallerThrottle(
+  perIp: Partial<Record<ThrottlerName, number>> = {},
+) {
+  return Object.fromEntries(
+    THROTTLERS.map(({ name, limit }) => [
+      name,
+      {
+        limit: (context: ExecutionContext) =>
+          isChatCaller(requestOf(context))
+            ? CHAT_LIMITS[name]
+            : (perIp[name] ?? limit),
+        getTracker: (_req: unknown, context: ExecutionContext) => {
+          const req = requestOf(context);
 
-        return isChatCaller(req) ? CHAT_TRACKER : String(req.ip);
+          return isChatCaller(req) ? CHAT_TRACKER : String(req.ip);
+        },
       },
-    },
-  ]),
-);
+    ]),
+  );
+}
+
+/** The status lookup's throttle (#3623): the global per-IP limits for anyone else. */
+export const STATUS_LOOKUP_THROTTLE = chatCallerThrottle();
