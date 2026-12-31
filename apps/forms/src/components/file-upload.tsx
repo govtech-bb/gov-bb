@@ -50,14 +50,15 @@ interface PendingUpload {
 
 const CHECKING_MESSAGE = "Checking your file";
 
+const isInProgress = (p: PendingUpload) =>
+  p.status === "uploading" || p.status === "checking";
+
 /**
  * Why Continue has to wait for this field, or undefined. A file refused before
  * upload (`rejected`) doesn't block: it never started, so nothing is lost.
  */
 function continueBlock(pending: PendingUpload[]): UploadBlockCode | undefined {
-  if (
-    pending.some((p) => p.status === "uploading" || p.status === "checking")
-  ) {
+  if (pending.some(isInProgress)) {
     return "uploadInProgress";
   }
   // Only offer Retry in the message when a row actually has a Retry button.
@@ -123,8 +124,12 @@ export default function FileUpload({
   React.useEffect(() => () => setUploadBlock(field.id, undefined), [field.id]);
 
   // Single live region announcing every terminal change to screen readers —
-  // added, removed, rejected, or failed (WCAG 4.1.3).
-  const [statusMessage, setStatusMessage] = React.useState("");
+  // added, removed, cancelled, rejected, or failed (WCAG 4.1.3). Numbered so
+  // that a message with the same words as the last is still written to the page
+  // again: screen readers only speak a live region when it changes (#4428).
+  const [status, setStatus] = React.useState({ message: "", number: 0 });
+  const setStatusMessage = (message: string) =>
+    setStatus((prev) => ({ message, number: prev.number + 1 }));
 
   // presign's stepId is slug-validated, so strip any repeatable suffix
   // ("qualifications~1" → "qualifications") — the base step carries the policy.
@@ -212,7 +217,14 @@ export default function FileUpload({
     inputRef.current?.focus();
     runsRef.current.get(id)?.abort();
     runsRef.current.delete(id);
+    const removed = pending.find((p) => p.id === id);
     setPending((prev) => prev.filter((p) => p.id !== id));
+    if (!removed) return;
+    setStatusMessage(
+      isInProgress(removed)
+        ? `Upload of ${removed.name} cancelled.`
+        : `${removed.name} removed.`,
+    );
   };
 
   const updatePending = (id: number, patch: Partial<PendingUpload>) =>
@@ -491,7 +503,7 @@ export default function FileUpload({
       />
 
       <div role="status" aria-live="polite" className="govbb-visually-hidden">
-        {statusMessage}
+        <React.Fragment key={status.number}>{status.message}</React.Fragment>
       </div>
 
       {(files.length > 0 || pending.length > 0) && (
@@ -551,7 +563,7 @@ function PendingStatusView({
   // Every row has a way out, including one still in progress: a stalled
   // upload must never trap the person behind a blocked Continue. Mid-run that
   // is a neutral Cancel, not the red Remove of a settled row.
-  const inProgress = p.status === "uploading" || p.status === "checking";
+  const inProgress = isInProgress(p);
   const removeLabel = inProgress
     ? "Cancel"
     : p.status === "rejected"

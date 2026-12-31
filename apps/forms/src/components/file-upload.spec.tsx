@@ -820,6 +820,57 @@ describe("FileUpload", () => {
     ).toBeInTheDocument();
   });
 
+  it("announces when a file that failed to upload is removed (#4428)", async () => {
+    const user = userEvent.setup();
+    mockSendFile.mockRejectedValue(
+      new FileUploadError(UPLOAD_PROBLEM_MESSAGE, "put"),
+    );
+    const { fileInput } = renderComponent();
+
+    await user.upload(fileInput, makeFile("bad.pdf", "application/pdf", 64));
+    await user.click(
+      await screen.findByRole("button", { name: "Remove bad.pdf" }),
+    );
+
+    expect(liveRegion()).toHaveTextContent(/^bad\.pdf removed\.$/);
+  });
+
+  it("announces when a refused file is dismissed (#4428)", async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    const { fileInput } = renderComponent();
+
+    await user.upload(fileInput, makeFile("notes.txt", "text/plain", 10));
+    await user.click(
+      await screen.findByRole("button", { name: "Dismiss notes.txt" }),
+    );
+
+    expect(liveRegion()).toHaveTextContent(/^notes\.txt removed\.$/);
+  });
+
+  // Screen readers speak a live region only when it changes, so the same words
+  // have to be written again, not left in place.
+  it("announces a refusal again when the same file is picked twice (#4428)", async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    const { fileInput } = renderComponent();
+    const notes = () => makeFile("notes.txt", "text/plain", 10);
+    await user.upload(fileInput, notes());
+    const refusal = liveRegion()?.textContent;
+    expect(refusal).toMatch(/^notes\.txt: /);
+    const onChange = vi.fn();
+    const observer = new MutationObserver(onChange);
+    observer.observe(liveRegion()!, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+
+    await user.upload(fileInput, notes());
+
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    observer.disconnect();
+    expect(liveRegion()?.textContent).toBe(refusal);
+  });
+
   // -------------------------------------------------------------------------
   // 9. Max-size display
   // -------------------------------------------------------------------------
@@ -1167,6 +1218,27 @@ describe("FileUpload", () => {
       await act(async () => finishSend("uploads/k"));
       expect(mockCheckFile).not.toHaveBeenCalled();
       expect(harnessOnFileChange).not.toHaveBeenCalled();
+      // The late finish doesn't talk over the cancellation (#4428).
+      expect(liveRegion()).toHaveTextContent(
+        /^Upload of doc\.pdf cancelled\.$/,
+      );
+    });
+
+    it("announces the upload again when the same file is picked after Cancel (#4428)", async () => {
+      const user = userEvent.setup();
+      mockSendFile.mockImplementation(() => new Promise(() => {}));
+      const fileInput = renderHarness();
+      await user.upload(fileInput, pdf());
+      await user.click(
+        await screen.findByRole("button", { name: "Cancel doc.pdf" }),
+      );
+      expect(liveRegion()).toHaveTextContent(
+        /^Upload of doc\.pdf cancelled\.$/,
+      );
+
+      await user.upload(fileInput, pdf());
+
+      expect(liveRegion()).toHaveTextContent(/^Uploading doc\.pdf$/);
     });
 
     it("Cancel on a checking row cancels the check", async () => {
@@ -1184,6 +1256,9 @@ describe("FileUpload", () => {
 
       expect(signal?.aborted).toBe(true);
       expect(screen.queryByText(/checking your file/i)).toBeNull();
+      expect(liveRegion()).toHaveTextContent(
+        /^Upload of doc\.pdf cancelled\.$/,
+      );
     });
 
     it("cancels its runs when the field leaves the page, and never writes the value after", async () => {
