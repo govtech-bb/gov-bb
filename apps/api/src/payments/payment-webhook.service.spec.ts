@@ -92,6 +92,25 @@ describe("PaymentWebhookService", () => {
     save: vi.fn(),
     create: vi.fn().mockImplementation((d) => d),
   };
+  // Tests set what a lookup by number finds. Any other lookup asks for a charge
+  // that pays for the payment, so answer it from what has been recorded.
+  const chargesInDb = {
+    ...txRepo,
+    findOne: async (query: { where: Partial<PaymentTransactionEntity> }) => {
+      if (query.where.transactionNumber) return txRepo.findOne(query);
+      const { paymentId, status, amount } = query.where;
+      const pays = (charge: PaymentTransactionEntity) =>
+        charge.status === status && Number(charge.amount) === Number(amount);
+      return (
+        earlierCharges.find(pays) ??
+        txRepo.save.mock.calls
+          .map(([charge]) => charge)
+          .find((c) => c.paymentId === paymentId && pays(c)) ??
+        null
+      );
+    },
+  };
+  let earlierCharges: PaymentTransactionEntity[] = [];
   const payments = {
     findOneOrFail: vi.fn(),
     save: paymentRepo.save,
@@ -108,7 +127,9 @@ describe("PaymentWebhookService", () => {
         getRepository: (entity: unknown) =>
           entity === PaymentEntity
             ? payments
-            : dataSource.getRepository(entity),
+            : entity === PaymentTransactionEntity
+              ? chargesInDb
+              : dataSource.getRepository(entity),
       });
       committed();
       return result;
@@ -118,6 +139,7 @@ describe("PaymentWebhookService", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     committed.mockReset();
+    earlierCharges = [];
     payments.findOneOrFail.mockImplementation(() =>
       paymentRepo.findByReference(),
     );
@@ -470,6 +492,13 @@ describe("PaymentWebhookService", () => {
     const verifiedSecond = makeVerified({ transactionNumber: "TXN-2" });
 
     beforeEach(() => {
+      earlierCharges = [
+        Object.assign(new PaymentTransactionEntity(), {
+          transactionNumber: "TXN-1",
+          status: PaymentTransactionStatus.SUCCESS,
+          amount: "50.00",
+        }),
+      ];
       paymentRepo.findByReference.mockResolvedValue(
         makePayment({ status: PaymentStatus.SUCCESS }),
       );
@@ -622,7 +651,7 @@ describe("PaymentWebhookService", () => {
           transactionNumber: "TXN-2",
         });
 
-        expect(outcome).toBe("failed");
+        expect(outcome).toBe("success");
         expect(payment.status).toBe(PaymentStatus.SUCCESS);
         expect(txRepo.save).toHaveBeenCalledWith(
           expect.objectContaining({ transactionNumber: "TXN-2" }),

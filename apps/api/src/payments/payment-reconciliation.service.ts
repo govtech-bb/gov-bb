@@ -98,12 +98,12 @@ export class PaymentReconciliationService {
     let finished = 0;
     try {
       const paid = await this.paymentRepo.findPaidAwaitingSubmission();
-      for (const { payment, transactionNumber } of paid) {
+      for (const payment of paid) {
         try {
           this.logger.warn(
             `Reconciliation: finishing the submission left waiting by paid payment ${payment.id}`,
           );
-          await this.webhook.fireDownstream(payment.id, transactionNumber);
+          await this.webhook.fireDownstream(payment.id);
           finished++;
         } catch (err) {
           this.logger.error(

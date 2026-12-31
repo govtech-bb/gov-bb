@@ -5,10 +5,6 @@ import {
   PaymentStatus,
 } from "../database/entities/payment.entity";
 import {
-  PaymentTransactionEntity,
-  PaymentTransactionStatus,
-} from "../database/entities/payment-transaction.entity";
-import {
   FormSubmissionEntity,
   FormSubmissionStatus,
 } from "../database/entities/form-submission.entity";
@@ -29,12 +25,6 @@ import {
  * change this with it.
  */
 export const RECONCILIATION_MAX_AGE_HOURS = 72;
-
-export interface PaidAwaitingSubmission {
-  payment: PaymentEntity;
-  /** The first successful charge recorded, or null if EzPay gave no number. */
-  transactionNumber: string | null;
-}
 
 @Injectable()
 export class PaymentRepository {
@@ -64,15 +54,14 @@ export class PaymentRepository {
    * finishing it failed after the payment was saved (#4413). Oldest first.
    *
    * Not bounded by age: the citizen has paid, so the submission is owed however
-   * long the fault lasted, and each one leaves this set once finished. After a
-   * second charge, it reports the first one recorded.
+   * long the fault lasted, and each one leaves this set once finished.
    *
    * We are not told about a refund made at EzPay, so whoever refunds a payment
    * whose submission is still waiting must also set it to REFUNDED, or this
    * finds it and the submission goes to the department as paid.
    */
-  async findPaidAwaitingSubmission(): Promise<PaidAwaitingSubmission[]> {
-    const { entities, raw } = await this.repo
+  async findPaidAwaitingSubmission(): Promise<PaymentEntity[]> {
+    return this.repo
       .createQueryBuilder("payment")
       .innerJoin(
         FormSubmissionEntity,
@@ -80,30 +69,10 @@ export class PaymentRepository {
         "submission.id = payment.submissionId AND submission.status = :waiting",
         { waiting: FormSubmissionStatus.PENDING_PAYMENT },
       )
-      .addSelect(
-        (charge) =>
-          charge
-            .select("charge.transactionNumber")
-            .from(PaymentTransactionEntity, "charge")
-            .where("charge.paymentId = payment.id")
-            .andWhere("charge.status = :charged", {
-              charged: PaymentTransactionStatus.SUCCESS,
-            })
-            .andWhere("charge.amount = payment.expectedAmount")
-            .orderBy("charge.createdAt")
-            .addOrderBy("charge.id")
-            .limit(1),
-        "transaction_number",
-      )
       .where("payment.status = :paid", { paid: PaymentStatus.SUCCESS })
       .orderBy("payment.createdAt")
       .addOrderBy("payment.id")
-      .getRawAndEntities<{ transaction_number: string | null }>();
-
-    return entities.map((payment, i) => ({
-      payment,
-      transactionNumber: raw[i].transaction_number,
-    }));
+      .getMany();
   }
 
   /**

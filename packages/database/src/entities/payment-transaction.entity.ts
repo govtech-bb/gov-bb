@@ -35,6 +35,11 @@ export class PaymentTransactionEntity extends TimestampedEntity {
   @Column({ name: "date_settled", type: "timestamp", nullable: true })
   dateSettled!: Date | null;
 
+  // When we learned this charge was refunded; it no longer pays for anything.
+  // EzPay does not report refunds, so `status` stays "success" (#4413).
+  @Column({ name: "refunded_at", type: "timestamp", nullable: true })
+  refundedAt!: Date | null;
+
   @Column({ name: "raw_response", type: "jsonb", nullable: true })
   rawResponse!: Record<string, unknown> | null;
 }

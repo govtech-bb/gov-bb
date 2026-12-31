@@ -37,7 +37,9 @@ import {
   PaymentStatus,
 } from "@/database/entities/payment.entity";
 import type { SubmissionCreatedEvent } from "@/forms/submissions/submissions.types";
+import { SlackNotifierService } from "@/notifications/slack-notifier.service";
 import { PaymentReconciliationService } from "./payment-reconciliation.service";
+import { PaymentReturnController } from "./payment-return.controller";
 import { PaymentWebhookService } from "./payment-webhook.service";
 import { PaymentsModule } from "./payments.module";
 
@@ -56,6 +58,7 @@ const NO_SUCH_FORM = "no-such-form";
 // Transaction numbers the EzPay stand-in treats differently from a paid one.
 const DECLINED = "TXN-DECLINED";
 const WRONG_AMOUNT = "TXN-WRONG-AMOUNT";
+const UNFINISHED = "TXN-UNFINISHED";
 
 (HAS_DB ? describe : describe.skip)(
   "payment reconciliation (integration, real Postgres #4413)",
@@ -80,7 +83,11 @@ const WRONG_AMOUNT = "TXN-WRONG-AMOUNT";
           JSON.stringify(
             transaction
               ? {
-                  _status: declined.has(transaction) ? "Failed" : "Success",
+                  _status: declined.has(transaction)
+                    ? "Failed"
+                    : transaction === UNFINISHED
+                      ? "Initiated"
+                      : "Success",
                   _transaction_number: transaction,
                   _amount: transaction === WRONG_AMOUNT ? "10.00" : "50.00",
                   _processor: "Visa",
@@ -157,7 +164,10 @@ const WRONG_AMOUNT = "TXN-WRONG-AMOUNT";
       );
     });
 
-    afterEach(() => savesWork());
+    afterEach(async () => {
+      vi.restoreAllMocks();
+      await savesWork();
+    });
 
     /** A submission waiting for payment, and its payment. */
     async function waiting(overrides: Partial<PaymentEntity> = {}) {
@@ -191,6 +201,14 @@ const WRONG_AMOUNT = "TXN-WRONG-AMOUNT";
         reference: payment.referenceNumber,
         transactionNumber,
       });
+
+    /** What the citizen's browser is told when they come back from EzPay. */
+    const paymentShown = async (payment: PaymentEntity, tx: string) => {
+      const { url } = await app
+        .get(PaymentReturnController)
+        .ezpayReturn(payment.referenceNumber, tx);
+      return new URL(url).searchParams.get("payment");
+    };
 
     /** Makes Postgres refuse every change to a submission. */
     const savesFail = async () => {
@@ -377,6 +395,7 @@ const WRONG_AMOUNT = "TXN-WRONG-AMOUNT";
     it("accepts a new charge after a refund", async () => {
       const { submission, payment } = await stuck("TXN-1");
       await statusIs(payment, PaymentStatus.REFUNDED);
+      const alert = vi.spyOn(app.get(SlackNotifierService), "notify");
 
       await confirm(payment, "TXN-2");
 
@@ -384,14 +403,54 @@ const WRONG_AMOUNT = "TXN-WRONG-AMOUNT";
       expect(events.map((event) => event.payment?.transactionId)).toEqual([
         "TXN-2",
       ]);
+      // Paying again after a refund is not a duplicate charge.
+      expect(alert).not.toHaveBeenCalled();
     });
 
-    it.each([DECLINED, WRONG_AMOUNT])(
-      "still finishes a paid submission after a later charge: %s",
+    /** TXN-1 was refunded, then TXN-2 paid but was left waiting too. */
+    async function paidAgainAfterRefund() {
+      const records = await stuck("TXN-1");
+      await statusIs(records.payment, PaymentStatus.REFUNDED);
+      await savesFail();
+      await expect(confirm(records.payment, "TXN-2")).rejects.toThrow(
+        "save refused",
+      );
+      await savesWork();
+      return records;
+    }
+
+    it("reports the new charge, not the refunded one", async () => {
+      const { submission, payment } = await paidAgainAfterRefund();
+
+      await reconciliation.runOnce();
+
+      expect(await stored(submission, payment)).toEqual(FINISHED);
+      expect(events.map((event) => event.payment?.transactionId)).toEqual([
+        "TXN-2",
+      ]);
+    });
+
+    it("does not fall back to a refunded charge when the new one is withdrawn", async () => {
+      const { submission, payment } = await paidAgainAfterRefund();
+      declined.add("TXN-2");
+
+      expect(await paymentShown(payment, "TXN-2")).toBe("failed");
+      expect(await paymentShown(payment, "TXN-1")).toBe("failed");
+      await reconciliation.runOnce();
+
+      expect(await stored(submission, payment)).toEqual({
+        ...STUCK,
+        payment: "failed",
+      });
+      expect(events).toHaveLength(0);
+    });
+
+    it.each([DECLINED, WRONG_AMOUNT, UNFINISHED])(
+      "finishes with the charge that paid when a later one is %s",
       async (laterCharge) => {
         const { submission, payment } = await stuck("TXN-1");
-        await confirm(payment, laterCharge);
 
+        expect(await paymentShown(payment, laterCharge)).toBe("success");
         await reconciliation.runOnce();
 
         expect(await stored(submission, payment)).toEqual(FINISHED);
@@ -400,6 +459,67 @@ const WRONG_AMOUNT = "TXN-WRONG-AMOUNT";
         ]);
       },
     );
+
+    it("does not tell the citizen they paid when a refund lands first", async () => {
+      const { submission, payment } = await waiting();
+      const finish = confirmations.fireDownstream.bind(confirmations);
+      vi.spyOn(confirmations, "fireDownstream").mockImplementationOnce(
+        async (...args) => {
+          await statusIs(payment, PaymentStatus.REFUNDED);
+          return finish(...args);
+        },
+      );
+
+      expect(await paymentShown(payment, "TXN-1")).toBe("failed");
+
+      expect(await stored(submission, payment)).toEqual(REFUNDED);
+      expect(events).toHaveLength(0);
+    });
+
+    it("finishes with the new charge when the refund lands during the run", async () => {
+      const { payment } = await stuck("TXN-1");
+      const finish = confirmations.fireDownstream.bind(confirmations);
+      vi.spyOn(confirmations, "fireDownstream").mockImplementationOnce(
+        async (...args) => {
+          await statusIs(payment, PaymentStatus.REFUNDED);
+          await savesFail();
+          await expect(confirm(payment, "TXN-2")).rejects.toThrow(
+            "save refused",
+          );
+          await savesWork();
+          return finish(...args);
+        },
+      );
+
+      await reconciliation.runOnce();
+
+      expect(events.map((event) => event.payment?.transactionId)).toEqual([
+        "TXN-2",
+      ]);
+    });
+
+    it("still tells the citizen they paid when they come back twice", async () => {
+      const { payment } = await waiting();
+
+      expect(await paymentShown(payment, "TXN-1")).toBe("success");
+      expect(await paymentShown(payment, "TXN-1")).toBe("success");
+      expect(await paymentShown(payment, DECLINED)).toBe("success");
+      expect(events).toHaveLength(1);
+    });
+
+    it("does not count a charge for the wrong amount", async () => {
+      const { submission, payment } = await waiting();
+
+      expect(await paymentShown(payment, WRONG_AMOUNT)).toBe("failed");
+      expect(await paymentShown(payment, UNFINISHED)).toBeNull();
+      await reconciliation.runOnce();
+
+      expect(await stored(submission, payment)).toEqual({
+        ...STUCK,
+        payment: "mismatched",
+      });
+      expect(events).toHaveLength(0);
+    });
 
     it("fails a payment when EzPay withdraws its only charge", async () => {
       const { submission, payment } = await stuck("TXN-1");
