@@ -26,15 +26,30 @@ vi.mock("../../lib/api/geocode", () => ({
 // jsdom cannot draw a Google map, so the Maps SDK is faked at its edge: the
 // map is a button that clicks it at a point (13.1, -59.6 unless a test sets
 // `clickAt`), and the pin is a plain element that takes keys and drags.
-// `mapStatus` stands in for the script loading, or failing to.
+// `mapStatus` stands in for the script loading, or failing to. The provider
+// also fails when a library it was asked for does (`failedLibrary`), and a pin
+// whose library has not loaded is not drawn (`pinDrawn`).
 let mapStatus = "LOADED";
+let failedLibrary: string | null = null;
+let pinDrawn = true;
 let clickAt: [number, number] = [13.1, -59.6];
 let mapProps: Record<string, unknown> = {};
 let dragPinTo: (lat: number, lng: number) => void = () => {};
 let startDrag: (lat: number, lng: number) => void = () => {};
 vi.mock("@vis.gl/react-google-maps", () => ({
   APILoadingStatus: { LOADED: "LOADED", FAILED: "FAILED" },
-  APIProvider: ({ children }: { children: React.ReactNode }) => children,
+  APIProvider: ({
+    children,
+    libraries = [],
+  }: {
+    children: React.ReactNode;
+    libraries?: string[];
+  }) => {
+    if (failedLibrary && libraries.includes(failedLibrary)) {
+      mapStatus = "FAILED";
+    }
+    return children;
+  },
   useApiLoadingStatus: () => mapStatus,
   Map: ({
     children,
@@ -76,6 +91,7 @@ vi.mock("@vis.gl/react-google-maps", () => ({
       onDragStart({ latLng: { lat: () => lat, lng: () => lng } });
     dragPinTo = (lat, lng) =>
       onDragEnd({ latLng: { lat: () => lat, lng: () => lng } });
+    if (!pinDrawn) return null;
     return (
       <div
         data-testid="pin"
@@ -172,6 +188,8 @@ describe("AddressLookupField", () => {
     vi.clearAllMocks();
     formValues = {};
     mapStatus = "LOADED";
+    failedLibrary = null;
+    pinDrawn = true;
     clickAt = [13.1, -59.6];
     mockReverse.mockRejectedValue(new Error("reverse lookup failed: 503"));
     mockPolyclinic.mockRejectedValue(
@@ -881,6 +899,34 @@ describe("AddressLookupField", () => {
       } finally {
         consoleError.mockRestore();
       }
+    });
+
+    it("shows the fallback, not a map with no pin, when only the pin cannot load", async () => {
+      failedLibrary = "marker";
+      pinDrawn = false;
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      try {
+        mockSearch.mockRejectedValue(new Error("geocode request failed: 503"));
+        renderField();
+        await userEvent.type(screen.getByRole("combobox"), "Bridgetown");
+
+        expect(
+          await screen.findByText(/We cannot show the map at the moment/),
+        ).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Place pin" })).toBeNull();
+      } finally {
+        consoleError.mockRestore();
+      }
+    });
+
+    it("stores no location from a click before the pin is drawn", async () => {
+      pinDrawn = false;
+      await userEvent.click(await failLookup());
+
+      expect(formValues["step-1.event-address-coordinates"]).toBeFalsy();
+      expect(mockPolyclinic).not.toHaveBeenCalled();
     });
 
     it("leaves the address alone when there is no address at the pin", async () => {

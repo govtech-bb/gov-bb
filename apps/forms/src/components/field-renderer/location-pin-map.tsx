@@ -65,6 +65,10 @@ const subscribeToKeyRefused = (listener: () => void) => {
   };
 };
 
+// Loaded with the map, so a pin that cannot load fails the map. Otherwise the
+// map would show without its pin. One array: the provider compares it.
+const LIBRARIES = ["marker"];
+
 type PinMapProps = {
   /** The placed pin, or null before the applicant has moved it. */
   value: [number, number] | null;
@@ -86,7 +90,7 @@ export default function LocationPinMap(props: PinMapProps): JSX.Element {
   }
 
   return (
-    <APIProvider apiKey={GOOGLE_MAPS_API_KEY}>
+    <APIProvider apiKey={GOOGLE_MAPS_API_KEY} libraries={LIBRARIES}>
       <PinMap {...props} />
     </APIProvider>
   );
@@ -157,7 +161,8 @@ function PinMap({ value, onChange, describedBy }: PinMapProps): JSX.Element {
       minZoom={10}
       onClick={(event: MapMouseEvent) => {
         const point = event.detail.latLng;
-        if (point) place(point.lat, point.lng);
+        // Before the pin is drawn, the applicant could not see what they placed.
+        if (point && marker.current) place(point.lat, point.lng);
       }}
       restriction={{ latLngBounds: VIEWPORT }}
       zoomControl
