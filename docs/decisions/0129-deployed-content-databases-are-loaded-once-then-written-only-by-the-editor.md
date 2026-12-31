@@ -191,8 +191,7 @@ Until then the markdown is their source of truth in sandbox and staging:
   reject is not sent again unless the markdown changes again. The first
   import only records what the markdown says. Differences older than it,
   pages made in that environment's editor, and categories are only reported,
-  and a person settles them in the editor. Until #4570 is built, that is so
-  for every visibility change and removal. What people do in the editor
+  and a person settles them in the editor. What people do in the editor
   keeps ADR 0134's rules: an approver's visibility change or deletion takes
   effect at once.
 - **It leaves the rest of the database alone.** Collection records and form

@@ -11,8 +11,9 @@ import type { Database } from "./db";
 import { PostgresPages } from "./adapters/postgres-pages";
 import { withDefaults, type EditorPage } from "./modules/page";
 import { Redacted } from "./modules/redacted";
+import { importPages } from "./page-import";
 import { EDITOR_READ, PUBLIC_READ } from "./routes/responses";
-import { categories } from "./schema";
+import { categories, pageRevisions } from "./schema";
 import {
   aPage,
   createTestApp,
@@ -144,6 +145,41 @@ describe("a reviewer's read of a public page with an open change", () => {
       expect(response.json().revision.changes).toEqual(editorView?.changes);
     },
   );
+
+  it("serves the live page while only the deploy import's request waits (#4570)", async () => {
+    const imported = (title: string, visibility: "public" | "preview") =>
+      importPages(db, {
+        dryRun: false,
+        estate: {
+          categories: [],
+          pages: [
+            {
+              url: LIVE,
+              category: null,
+              parent: null,
+              title,
+              description: null,
+              visibility,
+              form_id: null,
+              content_slug: "severance",
+              published_at: null,
+              body_markdown: "Intro",
+              frontmatter: {},
+            },
+          ],
+        },
+      });
+    await imported("Severance pay", "public");
+    await imported("Severance pay", "preview");
+    await imported("Severance pay you are owed", "preview");
+    expect(await db.select().from(pageRevisions)).toMatchObject([
+      { kind: "visibility", status: "submitted" },
+    ]);
+
+    const response = (await reviewerRead()).json();
+    expect(response.frontmatter.title).toBe("Severance pay you are owed");
+    expect(response).not.toHaveProperty("revision");
+  });
 
   it("leaves the public's read byte for byte as it was, headers and ETag included", async () => {
     const live = await livePage();

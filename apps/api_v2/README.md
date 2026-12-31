@@ -287,6 +287,11 @@ erDiagram
     timestamptz(3) updated_at
     bool under_maintenance
   }
+  markdown_pages {
+    text url PK
+    uuid page_id
+    page_visibility visibility
+  }
   page_redirects {
     uuid id PK
     varchar(512) source_url UK
@@ -307,6 +312,7 @@ erDiagram
     text comment "nullable"
     timestamptz(3) created_at
     timestamptz(3) updated_at
+    text kind
   }
   search_chunks {
     uuid id PK
@@ -781,8 +787,9 @@ node dist/src/import-pages.js [--dry-run]
 ```
 
 - **The markdown wins.** A page or category that differs is replaced, even one an editor changed, and the page's draft, submitted or rejected change is removed. `pending_changes_removed` names the pages that lost one. `edited_here` names each page it wrote where a person made the last change: an edit it replaced, or a page it created again because they had deleted or moved it. After a move, the page at the new address stays too, so remove one of them. A page is named once: the next import sees its own write, not the edit.
-- **A page already there keeps its visibility.** The estate import applied `service_status` to it, so a page can be `preview` in the markdown and public in the database. `visibility_kept` lists each difference; change one in editor_v2.
-- **Nothing is deleted.** `only_here` lists what the markdown does not have, such as the old address of a page a PR moved. Remove it in editor_v2.
+- **A page already there keeps its visibility.** The estate import applied `service_status` to it, so a page can be `preview` in the markdown and public in the database. `visibility_kept` lists each difference. One older than the first import is only listed: change it in editor_v2.
+- **Nothing is deleted.** `only_here` lists what the markdown does not have. A page that was already missing from the markdown at the first import, one made here, and a category are only listed: remove one in editor_v2.
+- **A merged visibility change or removal waits for an approver** (#4570). `markdown_pages` keeps what the markdown said at the last import, and the page it was written to. Where a PR has since changed a page's visibility, or removed or moved the page, the import submits a `page_revisions` row of kind `visibility` or `removal`, by `system`, and `submitted_for_review` names the page. It shows in the review queue; no review email is sent. Approving a `visibility` request changes only that, on the page as it then stands. Approving a `removal` deletes the page, and is refused while it has sub-pages. A rejected request is not made again until the markdown changes again, and one the markdown no longer makes is withdrawn (`requests_withdrawn`). A page that a PR brings back is asked about again if its visibility differs. A page made in the editor at the address of one that was deleted is never asked to go. A request replaces an open edit to the page. Until it is decided, a public page can't take a new edit (422), but an approver can still change its visibility or delete it directly.
 - **Collection records, redirects and form recipes are not touched.** It does remove a redirect at the address of a public page it creates or moves out from under a hidden one, because the redirect would hide that page.
 
 It runs in one transaction, records history as `system`, and prints one JSON line. A second run writes nothing. It refuses where `CONTENT_COPIED_FROM` is not set, which is how prod is kept out, and on a database that is behind the build's migrations.

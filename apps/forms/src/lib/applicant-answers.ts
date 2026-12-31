@@ -101,7 +101,12 @@ export function buildApplicantAnswers(
         stepId: step.stepId,
         title: marker ? `${title} — ${marker.text}` : title,
         // Count questions, not answered rows. A blank follow-up still counts (#4368).
-        titleIsQuestion: questions.length === 1 && questions[0].ui?.hideLabel,
+        titleIsQuestion:
+          questions.length === 1 &&
+          questions[0].ui?.hideLabel &&
+          // The upload renderer shows its label even with hideLabel.
+          questions[0].htmlType !== "file" &&
+          title.trim() !== "",
         fields,
       };
     });
