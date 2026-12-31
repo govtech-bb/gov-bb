@@ -13,6 +13,7 @@ import {
   isVisible,
   pageLevel,
   resolveBareSlugRedirect,
+  resolveMovedPageRedirect,
 } from '../content/registry'
 import type { ContentPage } from '../content/registry'
 import type { ViewLevel } from '../lib/frontmatter'
@@ -27,11 +28,13 @@ import {
   deriveFormDisabledSlugs,
   deriveVisibilityOverlay,
 } from '../lib/service-status'
+import type { ServiceStatusEntry } from '../lib/service-status'
 import { shouldHideStartLink } from '../lib/hide-start-link'
 import { checkFormAccessible } from '../lib/preview-form-access'
 import { contentSource, getApiV2Page } from '../lib/api-v2-page'
 import type {
   ApiV2Page,
+  ApiV2Result,
   ContentSource,
   PageRevision,
   SerializedContentPage,
@@ -86,6 +89,83 @@ async function pageDescription(
   return service.kind === 'page'
     ? service.page.frontmatter.description
     : undefined
+}
+
+/** Whether the viewer can open a `/start` step with this form: the loader's
+ * own gate for a step, so a redirect never leads to its 404. */
+async function stepFormOpens(
+  formId: string | undefined,
+  level: ViewLevel,
+  serviceStatuses: ServiceStatusEntry[],
+): Promise<boolean> {
+  if (!formId) return true
+  if ((await getClosedForms()).includes(formId)) return false
+  if (level !== 'public')
+    return (
+      (await getAvailableForms()).includes(formId) ||
+      (await checkFormAccessible({ data: formId }))
+    )
+  return (
+    !deriveFormDisabledSlugs(serviceStatuses).has(formId) &&
+    (await getAvailableForms()).includes(formId)
+  )
+}
+
+/**
+ * Where to send a moved page's old address (#4010) when api_v2 is the source:
+ * only to an address api_v2 serves this viewer, following a later move an
+ * editor published. So a page or step that was withdrawn, or moved back to
+ * the old address, is never the target, and no redirect can loop.
+ * An old `/start` step goes to wherever the new step is, if the viewer can
+ * open it. An editor can move or withdraw the page without its step, so the
+ * step is asked for first, and the page is only what is left: the target when
+ * it has no form.
+ * `movedTo` stands as it is when api_v2 was not asked or `rejected` the
+ * address, as for any page.
+ */
+async function servedMove(
+  movedTo: string,
+  level: ViewLevel,
+  serviceStatuses: ServiceStatusEntry[],
+): Promise<string | undefined> {
+  // Two redirects at most: a stored one, then a bare slug's to its page.
+  const follow = async (
+    path: string,
+    redirects = 2,
+  ): Promise<{ path: string; answer: ApiV2Result }> => {
+    const answer = await getApiV2Page({ data: path })
+    if (answer.kind === 'miss') throwIfApiV2Failed(answer.reason, path)
+    return answer.kind === 'redirect' && redirects > 0
+      ? follow(answer.to, redirects - 1)
+      : { path, answer }
+  }
+  const opens = async ({ answer }: Awaited<ReturnType<typeof follow>>) => {
+    if (answer.kind !== 'page') return false
+    // As in the loader, a form gates only a `/start` page.
+    const { slug, frontmatter } = answer.page
+    return (
+      !slug.endsWith('/start') ||
+      stepFormOpens(frontmatter.form_id, level, serviceStatuses)
+    )
+  }
+  const pageOf = (path: string) => path.replace(/\/start$/, '')
+  const isStep = movedTo.endsWith('/start')
+  const first = await follow(movedTo)
+  if (await opens(first)) return first.path
+  if (first.answer.kind === 'miss' && first.answer.reason !== 'not_found')
+    return movedTo
+  if (!isStep) return undefined
+  // The page the step went to, then the one it left.
+  for (const pagePath of new Set([pageOf(first.path), pageOf(movedTo)])) {
+    const { path, answer } = await follow(pagePath)
+    if (answer.kind !== 'page') continue
+    if (path !== pagePath) {
+      const step = await follow(`${path}/start`)
+      if (await opens(step)) return step.path
+    }
+    if (!answer.page.frontmatter.form_id) return path
+  }
+  return undefined
 }
 
 /** A `<meta name="description">`, or none for an empty description. */
@@ -400,13 +480,15 @@ export const Route = createFileRoute('/$')({
         throwIfApiV2Failed(v2Parent.reason, `/${pagePath}`)
       let target: string | undefined
       if (v2Parent.kind === 'redirect') {
-        // A page api_v2 has moved: try its step at the new address, which
-        // comes back here if that step is gone too. A page moved to the
-        // homepage, or to an address with a query or fragment, has no step
-        // to try there (`//start` would name another site), so it goes to
-        // that address.
+        // A page api_v2 has moved: its step at the new address, or the page
+        // if it has no step or form. A page moved to the homepage, or to an address
+        // with a query or fragment, has no step to try there (`//start` would
+        // name another site), so it goes to that address.
         const to = v2Parent.to
-        target = to !== '/' && !/[?#]/.test(to) ? `${to}/start` : to
+        target =
+          to !== '/' && !/[?#]/.test(to)
+            ? await servedMove(`${to}/start`, level, serviceStatuses)
+            : to
       } else {
         // As for any page: api_v2 first, which has already checked
         // visibility, then the registry.
@@ -435,6 +517,23 @@ export const Route = createFileRoute('/$')({
     const redirectTo = resolveBareSlugRedirect(splat, level, overlay)
     if (redirectTo) {
       throw redirect({ href: `/${redirectTo}`, statusCode: 301 })
+    }
+
+    // A page moved to another category (#4010): its old address, from a
+    // bookmark or a search result, goes to the new one. No-store, as for
+    // api_v2's moves, so undoing a move does not leave browsers sending
+    // people to an address with no page.
+    const movedTo = resolveMovedPageRedirect(splat, level, overlay)
+    const moveTarget =
+      movedTo && import.meta.env.VITE_API_V2_URL
+        ? await servedMove(`/${movedTo}`, level, serviceStatuses)
+        : movedTo && `/${movedTo}`
+    if (moveTarget) {
+      throw redirect({
+        href: moveTarget,
+        statusCode: 301,
+        headers: { 'Cache-Control': 'no-store' },
+      })
     }
 
     throw notFound()

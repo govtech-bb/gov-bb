@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chromium } from "./playwright.mjs";
 
 // Opt-in, against a real api_v2 and its database: nothing here is intercepted. Set up as for categories-live.mjs,
-// but start api_v2 with SEED=true over a fresh disposable database, so it holds the estate's two site pages as
+// but start api_v2 with SEED=true over a fresh disposable database, so it holds the estate's three site pages as
 // seeded. Every run leaves a pending revision on each of them, so run it once per database. An editor's session
 // will do: `pnpm dev-session` in api_v2.
 //
@@ -33,6 +33,7 @@ const sitePath = (url) => `/pages?url=${encodeURIComponent(url)}`;
 const { pages: listed } = await read("/editor/site-pages");
 
 assert.deepEqual(listed.map((page) => page.url).sort(), [
+  "/bank-holiday-calendar",
   "/terms-conditions",
   "/what-we-mean-by-alpha",
 ]);
@@ -90,7 +91,10 @@ const saved = () =>
 const fitsWidth = () =>
   page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
-/** Types at the very end of the page's last text, wherever its last line wraps, whatever the platform's keys. */
+/**
+ * Types at the very end of the page's last text, wherever its last line wraps, whatever the platform's keys. A page
+ * with no text yet, as the bank holiday calendar's (its tool is the page), takes it at the end of its empty body.
+ */
 const typeAtEnd = async (text) => {
   await body.focus();
   await body.evaluate((element) => {
@@ -98,7 +102,12 @@ const typeAtEnd = async (text) => {
     let last = null;
 
     while (walker.nextNode()) last = walker.currentNode;
-    getSelection().collapse(last, last.length);
+
+    if (last) getSelection().collapse(last, last.length);
+    else {
+      getSelection().selectAllChildren(element);
+      getSelection().collapseToEnd();
+    }
   });
   // The editor takes up the selection from selectionchange, a task after this one
   await page.evaluate(() => new Promise(requestAnimationFrame));
@@ -146,11 +155,11 @@ try {
 
     // A body change typed into the page joins the same revision
     const added = `Live check ${run} for ${original.url}.`;
-    await typeAtEnd(` ${added}`);
+    await typeAtEnd(original.body_markdown ? ` ${added}` : added);
     await button("Save").click();
     await saved();
     const edited = await read(`/pages/${original.id}`);
-    assert.equal(edited.body_markdown.endsWith(` ${added}`), true);
+    assert.equal(edited.body_markdown.endsWith(original.body_markdown ? ` ${added}` : added), true);
     assert.equal(edited.version > detailed.version, true);
     unchanged(original, edited, ["description", "body_markdown"]);
     const updated = await read(`/pages/${original.id}/revision`);
@@ -207,7 +216,7 @@ try {
   await page.screenshot({ path: `${shots}-page-390.png` });
   assert.deepEqual(errors, []);
   console.log(
-    `PASS site pages live: both seeded pages edited, saved into revisions and reopened; screenshots at ${shots}-*.png`,
+    `PASS site pages live: all three seeded pages edited, saved into revisions and reopened; screenshots at ${shots}-*.png`,
   );
 } finally {
   await browser.close();

@@ -8,7 +8,7 @@ const RETIRED = [
   'travel-id-citizenship/post-office-redirection-individual',
   'travel-id-citizenship/post-office-redirection-business',
   'travel-id-citizenship/post-office-redirection-deceased',
-  'work-employment/apply-for-conductor-licence',
+  'business-trade/apply-for-conductor-licence',
   'work-employment/register-summer-camp',
 ]
 

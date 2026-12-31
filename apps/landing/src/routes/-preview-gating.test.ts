@@ -37,6 +37,7 @@ const mocks = vi.hoisted(() => ({
   isUrlVisible: vi.fn(() => true),
   urlLevel: vi.fn(() => 'public' as const),
   resolveBareSlugRedirect: vi.fn(() => undefined as string | undefined),
+  resolveMovedPageRedirect: vi.fn(() => undefined as string | undefined),
   // The breadcrumb JSON-LD's title lookups; undefined falls back to the slug.
   getCategoryTitle: vi.fn(),
   getSubcategoryTitle: vi.fn(),
@@ -114,6 +115,7 @@ beforeEach(() => {
   mocks.isUrlVisible.mockReturnValue(true)
   mocks.urlLevel.mockReturnValue('public')
   mocks.resolveBareSlugRedirect.mockReturnValue(undefined)
+  mocks.resolveMovedPageRedirect.mockReturnValue(undefined)
   v2Mocks.getApiV2Page.mockResolvedValue({
     kind: 'miss',
     reason: 'unconfigured',
@@ -242,6 +244,66 @@ describe('$ route loader gating', () => {
       'public',
       new Map(),
     )
+  })
+
+  // Uncached, as for api_v2's moves: if the move is undone, a browser that
+  // kept the redirect would send people on to an address with no page.
+  it("301-redirects a moved page's old address to its new one (#4010)", async () => {
+    mocks.findPage.mockReturnValue(undefined)
+    mocks.resolveMovedPageRedirect.mockReturnValue(
+      'business-trade/apply-for-conductor-licence',
+    )
+
+    const loader = Route.options.loader as (a: unknown) => Promise<unknown>
+    const err = await loader({
+      params: { _splat: 'work-employment/apply-for-conductor-licence' },
+      context: { level: 'public', serviceStatuses: [], categoryTree: STATIC },
+    }).catch((e: unknown) => e)
+
+    assert(isRedirect(err))
+    expect(err.status).toBe(301)
+    expect(err.headers.get('Location')).toBe(
+      '/business-trade/apply-for-conductor-licence',
+    )
+    expect(err.headers.get('Cache-Control')).toBe('no-store')
+    expect(mocks.resolveMovedPageRedirect).toHaveBeenCalledWith(
+      'work-employment/apply-for-conductor-licence',
+      'public',
+      new Map(),
+    )
+  })
+
+  it('serves a page at the address rather than a move away from it (#4010)', async () => {
+    mocks.findPage.mockReturnValue(fakePage)
+    mocks.isVisible.mockReturnValue(true)
+    mocks.resolveMovedPageRedirect.mockReturnValue('business-trade/elsewhere')
+
+    const loader = Route.options.loader as (a: unknown) => Promise<unknown>
+    await loader({
+      params: { _splat: fakePage.url },
+      context: { level: 'public', serviceStatuses: [], categoryTree: STATIC },
+    }).catch((e: unknown) => e)
+
+    expect(mocks.resolveMovedPageRedirect).not.toHaveBeenCalled()
+  })
+
+  // With api_v2 down, the old address shows the unavailable page, as any
+  // address does (ADR 0146), not a move to a page api_v2 cannot serve either.
+  it('shows the unavailable page, not the move, when api_v2 is down (#4010)', async () => {
+    v2Mocks.getApiV2Page.mockResolvedValue({ kind: 'miss', reason: 'timeout' })
+    mocks.resolveMovedPageRedirect.mockReturnValue(
+      'business-trade/apply-for-conductor-licence',
+    )
+
+    const loader = Route.options.loader as (a: unknown) => Promise<unknown>
+    const err = await loader({
+      params: { _splat: 'work-employment/apply-for-conductor-licence' },
+      context: { level: 'public', serviceStatuses: [], categoryTree: STATIC },
+    }).catch((e: unknown) => e)
+
+    assert(err instanceof Error)
+    expect(isApiV2Unavailable(err)).toBe(true)
+    expect(mocks.resolveMovedPageRedirect).not.toHaveBeenCalled()
   })
 
   it('falls through to notFound when a bare slug does not resolve (#2145)', async () => {

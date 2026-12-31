@@ -27,6 +27,18 @@ describe("featureRoutePage", () => {
     });
   });
 
+  // The bank holiday calendar is in no category (#4010). The snapshot's
+  // schema needs the key, so it is null rather than left out.
+  it("files a page with no category at the root, as null", () => {
+    expect(
+      featureRoutePage({
+        url: "tool",
+        title: "Tool",
+        description: "Does something.",
+      }).category,
+    ).toBeNull();
+  });
+
   // Landing lists a feature in /services as an alpha digital service
   // (#4016), so its snapshot page says the same, keywords alongside.
   it("marks a feature an alpha digital service and keeps its keywords", () => {
