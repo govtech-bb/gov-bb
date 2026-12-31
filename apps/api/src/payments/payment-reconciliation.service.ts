@@ -103,7 +103,7 @@ export class PaymentReconciliationService {
           this.logger.warn(
             `Reconciliation: finishing the submission left waiting by paid payment ${payment.id}`,
           );
-          await this.webhook.fireDownstream(payment, transactionNumber);
+          await this.webhook.fireDownstream(payment.id, transactionNumber);
           finished++;
         } catch (err) {
           this.logger.error(

@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { isUUID } from "class-validator";
-import { DataSource, Repository } from "typeorm";
+import { DataSource, Not, Repository } from "typeorm";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { PaymentRepository } from "./payment.repository";
 import { SlackNotifierService } from "@/notifications/slack-notifier.service";
@@ -144,13 +144,26 @@ export class PaymentWebhookService {
           where: { id: payment.id },
           lock: { mode: "pessimistic_write" },
         });
+        const transactions = manager.getRepository(PaymentTransactionEntity);
+        const before = current.status;
         const outcome = this.applyStatus(current, verified);
+        const keep = await this.keepsStatus(
+          transactions,
+          current,
+          before,
+          verified,
+          outcome,
+        );
         const duplicate = await this.upsertTransaction(
-          manager.getRepository(PaymentTransactionEntity),
+          transactions,
           current,
           verified,
           outcome,
         );
+        if (keep) {
+          current.status = before;
+          return { current, outcome: "failed" as const, duplicate };
+        }
         if (outcome !== "pending") await payments.save(current);
         return { current, outcome, duplicate };
       },
@@ -158,7 +171,7 @@ export class PaymentWebhookService {
 
     if (duplicate) await this.alertDuplicateCharge(current.id);
     if (outcome === "success") {
-      await this.fireDownstream(current, verified.transactionNumber);
+      await this.fireDownstream(current.id, verified.transactionNumber);
     }
     return { payment: current, outcome };
   }
@@ -193,6 +206,43 @@ export class PaymentWebhookService {
 
     payment.status = PaymentStatus.SUCCESS;
     return "success";
+  }
+
+  /**
+   * Whether the payment keeps the status it had before this result. A payment
+   * can have several charges, so one result does not always decide it:
+   * - REFUNDED changes only for a new charge, not for the one refunded.
+   * - SUCCESS survives a failed charge while another one still pays for it.
+   * Call it before the result is recorded.
+   */
+  private async keepsStatus(
+    repo: Repository<PaymentTransactionEntity>,
+    payment: PaymentEntity,
+    before: PaymentStatus,
+    verified: VerifyPaymentResult,
+    outcome: PaymentConfirmationOutcome,
+  ): Promise<boolean> {
+    if (outcome === "pending") return false;
+    const paid = {
+      paymentId: payment.id,
+      status: PaymentTransactionStatus.SUCCESS,
+      amount: payment.expectedAmount,
+    };
+    const { transactionNumber } = verified;
+    if (before === PaymentStatus.REFUNDED) {
+      return (
+        outcome === "failed" ||
+        (await repo.existsBy({ ...paid, transactionNumber }))
+      );
+    }
+    return (
+      before === PaymentStatus.SUCCESS &&
+      outcome === "failed" &&
+      (await repo.existsBy({
+        ...paid,
+        transactionNumber: Not(transactionNumber ?? ""),
+      }))
+    );
   }
 
   /**
@@ -304,11 +354,12 @@ export class PaymentWebhookService {
   /**
    * Finish the submission a confirmed payment paid for: mark it submitted and
    * emit `submission.created`. Does nothing if it is already finished, so a
-   * confirmation and reconciliation can both call it. It does not check the
-   * payment: only call it for one EzPay has confirmed (SUCCESS).
+   * confirmation and reconciliation can both call it, or if the payment is no
+   * longer SUCCESS. It reads the payment again under a lock, because a refund
+   * can land after the caller read it.
    */
   async fireDownstream(
-    payment: PaymentEntity,
+    paymentId: string,
     transactionNumber: string | null,
   ): Promise<void> {
     // Emit AFTER the transaction commits, never inside it. EventEmitter2
@@ -320,6 +371,19 @@ export class PaymentWebhookService {
     // mirroring the normal submission flow (submissions.service.ts).
     const event = await this.dataSource.transaction(
       async (manager): Promise<SubmissionCreatedEvent | null> => {
+        const payment = await manager
+          .getRepository(PaymentEntity)
+          .findOneOrFail({
+            where: { id: paymentId },
+            lock: { mode: "pessimistic_write" },
+          });
+        if (payment.status !== PaymentStatus.SUCCESS) {
+          this.logger.warn(
+            `Payment ${payment.id} is now ${payment.status} — not finishing its submission`,
+          );
+          return null;
+        }
+
         const submissionRepo = manager.getRepository(FormSubmissionEntity);
         const submission = await submissionRepo.findOne({
           where: { id: payment.submissionId },

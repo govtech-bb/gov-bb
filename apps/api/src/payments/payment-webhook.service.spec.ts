@@ -607,20 +607,30 @@ describe("PaymentWebhookService", () => {
     });
 
     it.each([
-      { status: PaymentStatus.FAILED, result: { status: "Failed" } },
-      { status: PaymentStatus.MISMATCHED, result: { amount: 10 } },
-    ])("marks it $status without alerting", async ({ status, result }) => {
-      txRepo.findOne.mockResolvedValue(null);
-      ezpay.verifyPayment.mockResolvedValue({ ...verifiedSecond, ...result });
+      { charge: "failed", result: { status: "Failed" } },
+      { charge: "wrong-amount", result: { amount: 10 } },
+    ])(
+      "stays paid after a $charge second charge, without alerting",
+      async ({ result }) => {
+        const payment = makePayment({ status: PaymentStatus.SUCCESS });
+        paymentRepo.findByReference.mockResolvedValue(payment);
+        txRepo.findOne.mockResolvedValue(null);
+        ezpay.verifyPayment.mockResolvedValue({ ...verifiedSecond, ...result });
 
-      await service.handleEzpayCallback(second);
+        const { outcome } = await service.confirmReturn({
+          reference: REFERENCE,
+          transactionNumber: "TXN-2",
+        });
 
-      expect(paymentRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({ status }),
-      );
-      expect(slack.notify).not.toHaveBeenCalled();
-      expect(events.emit).not.toHaveBeenCalled();
-    });
+        expect(outcome).toBe("failed");
+        expect(payment.status).toBe(PaymentStatus.SUCCESS);
+        expect(txRepo.save).toHaveBeenCalledWith(
+          expect.objectContaining({ transactionNumber: "TXN-2" }),
+        );
+        expect(slack.notify).not.toHaveBeenCalled();
+        expect(events.emit).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe("confirmReturn (browser return redirect)", () => {

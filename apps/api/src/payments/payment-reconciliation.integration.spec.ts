@@ -53,6 +53,9 @@ const TEST_DB = `payments_itest_${randomUUID().replaceAll("-", "").slice(0, 16)}
 
 const FORM = "get-birth-certificate";
 const NO_SUCH_FORM = "no-such-form";
+// Transaction numbers the EzPay stand-in treats differently from a paid one.
+const DECLINED = "TXN-DECLINED";
+const WRONG_AMOUNT = "TXN-WRONG-AMOUNT";
 
 (HAS_DB ? describe : describe.skip)(
   "payment reconciliation (integration, real Postgres #4413)",
@@ -65,6 +68,7 @@ const NO_SUCH_FORM = "no-such-form";
     let reconciliation: PaymentReconciliationService;
     let confirmations: PaymentWebhookService;
     let events: SubmissionCreatedEvent[] = [];
+    let declined = new Set<string>();
 
     beforeAll(async () => {
       ezpay = createServer(async (req, res) => {
@@ -76,9 +80,9 @@ const NO_SUCH_FORM = "no-such-form";
           JSON.stringify(
             transaction
               ? {
-                  _status: "Success",
+                  _status: declined.has(transaction) ? "Failed" : "Success",
                   _transaction_number: transaction,
-                  _amount: "50.00",
+                  _amount: transaction === WRONG_AMOUNT ? "10.00" : "50.00",
                   _processor: "Visa",
                 }
               : { success: false, msg: "No Transaction Linked To Reference" },
@@ -147,6 +151,7 @@ const NO_SUCH_FORM = "no-such-form";
 
     beforeEach(async () => {
       events = [];
+      declined = new Set([DECLINED]);
       await db.query(
         `TRUNCATE "form_submissions", "payments", "payment_transactions" CASCADE`,
       );
@@ -204,6 +209,23 @@ const NO_SUCH_FORM = "no-such-form";
     const formIdIs = (payment: PaymentEntity, formId: string) =>
       db.getRepository(PaymentEntity).update(payment.id, { formId });
 
+    const statusIs = (payment: PaymentEntity, status: PaymentStatus) =>
+      db.getRepository(PaymentEntity).update(payment.id, { status });
+
+    /** Resolves once this many sessions are waiting for a row lock. */
+    const blocked = (sessions: number) =>
+      vi.waitFor(
+        async () => {
+          const [{ count }] = await admin.query(
+            `SELECT COUNT(*)::int AS "count" FROM pg_stat_activity
+             WHERE "datname" = $1 AND "wait_event_type" = 'Lock'`,
+            [TEST_DB],
+          );
+          expect(count).toBe(sessions);
+        },
+        { timeout: 10_000 },
+      );
+
     const stored = async (
       submission: FormSubmissionEntity,
       payment: PaymentEntity,
@@ -225,6 +247,7 @@ const NO_SUCH_FORM = "no-such-form";
       submittedAt: null,
       payment: "success",
     };
+    const REFUNDED = { ...STUCK, payment: "refunded" };
     const FINISHED = {
       submission: "submitted",
       submittedAt: expect.any(Date),
@@ -304,17 +327,7 @@ const NO_SUCH_FORM = "no-such-form";
         confirm(payment, "TXN-1"),
       ]);
       try {
-        await vi.waitFor(
-          async () => {
-            const [{ count }] = await admin.query(
-              `SELECT COUNT(*)::int AS "count" FROM pg_stat_activity
-               WHERE "datname" = $1 AND "wait_event_type" = 'Lock'`,
-              [TEST_DB],
-            );
-            expect(count).toBe(2);
-          },
-          { timeout: 10_000 },
-        );
+        await blocked(2);
       } finally {
         await holder.commitTransaction();
         await holder.release();
@@ -323,6 +336,83 @@ const NO_SUCH_FORM = "no-such-form";
 
       expect(await stored(submission, payment)).toEqual(FINISHED);
       expect(events).toHaveLength(1);
+    });
+
+    it("leaves a submission waiting when its payment is refunded during the run", async () => {
+      const { submission, payment } = await stuck("TXN-1");
+      // The refund is not committed yet, so the job still lists the payment.
+      const refund = db.createQueryRunner();
+      await refund.startTransaction();
+      await refund.query(
+        `UPDATE "payments" SET "status" = 'refunded' WHERE "id" = $1`,
+        [payment.id],
+      );
+      const run = reconciliation.runOnce();
+      try {
+        await Promise.race([blocked(1), run]);
+      } finally {
+        await refund.commitTransaction();
+        await refund.release();
+      }
+      await run;
+
+      expect(await stored(submission, payment)).toEqual(REFUNDED);
+      expect(events).toHaveLength(0);
+    });
+
+    it("keeps a refund when the citizen opens their return link again", async () => {
+      const { submission, payment } = await stuck("TXN-1");
+      await statusIs(payment, PaymentStatus.REFUNDED);
+
+      await confirm(payment, DECLINED);
+      expect(await confirm(payment, "TXN-1")).toMatchObject({
+        outcome: "failed",
+      });
+      await reconciliation.runOnce();
+
+      expect(await stored(submission, payment)).toEqual(REFUNDED);
+      expect(events).toHaveLength(0);
+    });
+
+    it("accepts a new charge after a refund", async () => {
+      const { submission, payment } = await stuck("TXN-1");
+      await statusIs(payment, PaymentStatus.REFUNDED);
+
+      await confirm(payment, "TXN-2");
+
+      expect(await stored(submission, payment)).toEqual(FINISHED);
+      expect(events.map((event) => event.payment?.transactionId)).toEqual([
+        "TXN-2",
+      ]);
+    });
+
+    it.each([DECLINED, WRONG_AMOUNT])(
+      "still finishes a paid submission after a later charge: %s",
+      async (laterCharge) => {
+        const { submission, payment } = await stuck("TXN-1");
+        await confirm(payment, laterCharge);
+
+        await reconciliation.runOnce();
+
+        expect(await stored(submission, payment)).toEqual(FINISHED);
+        expect(events.map((event) => event.payment?.transactionId)).toEqual([
+          "TXN-1",
+        ]);
+      },
+    );
+
+    it("fails a payment when EzPay withdraws its only charge", async () => {
+      const { submission, payment } = await stuck("TXN-1");
+      declined.add("TXN-1");
+
+      await confirm(payment, "TXN-1");
+      await reconciliation.runOnce();
+
+      expect(await stored(submission, payment)).toEqual({
+        ...STUCK,
+        payment: "failed",
+      });
+      expect(events).toHaveLength(0);
     });
 
     it("reports the first of two charges on one payment", async () => {
