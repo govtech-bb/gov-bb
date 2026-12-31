@@ -26,8 +26,9 @@ export class PaymentReconciliationService {
   }
 
   /**
-   * Re-checks every non-terminal payment with EzPay and converges its status —
-   * the safety net for missed webhooks.
+   * Finishes submissions already paid for, then re-checks every non-terminal
+   * payment with EzPay and converges its status — the safety net for missed
+   * webhooks. Paid ones go first so slow EzPay calls can't hold them up.
    *
    * We do NOT call EzPay's `/transactions_api`: from the whitelisted egress it
    * 302-redirects to `/login` regardless of API key — it is a session-gated
@@ -55,6 +56,7 @@ export class PaymentReconciliationService {
 
       let processed = 0;
       try {
+        processed += await this.finishPaidSubmissions();
         const pending = await this.paymentRepo.findReconcilable();
         for (const payment of pending) {
           try {
@@ -84,5 +86,38 @@ export class PaymentReconciliationService {
     } finally {
       await runner.release();
     }
+  }
+
+  /**
+   * Finishes each submission left waiting after its payment was confirmed
+   * (#4413). Works from the confirmation we saved and does not ask EzPay again:
+   * by reference alone, it never finds a paid payment (#3775). A failure is
+   * retried on the next run and never stops the rest of this one.
+   */
+  private async finishPaidSubmissions(): Promise<number> {
+    let finished = 0;
+    try {
+      const paid = await this.paymentRepo.findPaidAwaitingSubmission();
+      for (const payment of paid) {
+        try {
+          this.logger.warn(
+            `Reconciliation: finishing the submission left waiting by paid payment ${payment.id}`,
+          );
+          await this.webhook.fireDownstream(payment.id);
+          finished++;
+        } catch (err) {
+          this.logger.error(
+            `Reconciliation: could not finish the submission for paid payment ${payment.id}`,
+            err instanceof Error ? err.stack : String(err),
+          );
+        }
+      }
+    } catch (err) {
+      this.logger.error(
+        "Reconciliation: could not look for paid submissions left waiting",
+        err instanceof Error ? err.stack : String(err),
+      );
+    }
+    return finished;
   }
 }

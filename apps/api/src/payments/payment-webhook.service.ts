@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { isUUID } from "class-validator";
-import { DataSource, Repository } from "typeorm";
+import { DataSource, IsNull, Repository } from "typeorm";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { PaymentRepository } from "./payment.repository";
 import { SlackNotifierService } from "@/notifications/slack-notifier.service";
@@ -144,20 +144,41 @@ export class PaymentWebhookService {
           where: { id: payment.id },
           lock: { mode: "pessimistic_write" },
         });
-        const outcome = this.applyStatus(current, verified);
+        const charges = manager.getRepository(PaymentTransactionEntity);
+        if (current.status === PaymentStatus.REFUNDED) {
+          await this.markChargesRefunded(charges, current);
+        }
+        const result = this.resultStatus(current, verified);
         const duplicate = await this.upsertTransaction(
-          manager.getRepository(PaymentTransactionEntity),
+          charges,
           current,
           verified,
-          outcome,
+          result,
         );
-        if (outcome !== "pending") await payments.save(current);
+        const status = await this.statusAfter(
+          charges,
+          current,
+          verified,
+          result,
+        );
+        if (status !== current.status) {
+          current.status = status;
+          await payments.save(current);
+        }
+        const outcome: PaymentConfirmationOutcome =
+          status === PaymentStatus.SUCCESS
+            ? "success"
+            : result
+              ? "failed"
+              : "pending";
         return { current, outcome, duplicate };
       },
     );
 
     if (duplicate) await this.alertDuplicateCharge(current.id);
-    if (outcome === "success") await this.fireDownstream(current, verified);
+    if (outcome === "success" && !(await this.fireDownstream(current.id))) {
+      return { payment: current, outcome: "failed" };
+    }
     return { payment: current, outcome };
   }
 
@@ -171,34 +192,87 @@ export class PaymentWebhookService {
     }
   }
 
-  private applyStatus(
+  /** The payment status this one result points to, or null if not final yet. */
+  private resultStatus(
     payment: PaymentEntity,
     verified: VerifyPaymentResult,
-  ): PaymentConfirmationOutcome {
-    if (verified.status === "Failed") {
-      payment.status = PaymentStatus.FAILED;
-      return "failed";
-    }
-    if (verified.status !== "Success") return "pending";
+  ): PaymentStatus | null {
+    if (verified.status === "Failed") return PaymentStatus.FAILED;
+    if (verified.status !== "Success") return null;
 
     if (!this.amountsMatch(verified.amount, payment.expectedAmount)) {
       this.logger.error(
         `Amount mismatch on payment ${payment.id}: expected=${payment.expectedAmount} got=${verified.amount}`,
       );
-      payment.status = PaymentStatus.MISMATCHED;
-      return "failed";
+      return PaymentStatus.MISMATCHED;
     }
+    return PaymentStatus.SUCCESS;
+  }
 
-    payment.status = PaymentStatus.SUCCESS;
-    return "success";
+  /**
+   * The payment's status once a result has been recorded. A payment can have
+   * several charges, so it is paid while any of them still pays for it, and one
+   * result decides it only when none does.
+   */
+  private async statusAfter(
+    charges: Repository<PaymentTransactionEntity>,
+    payment: PaymentEntity,
+    verified: VerifyPaymentResult,
+    result: PaymentStatus | null,
+  ): Promise<PaymentStatus> {
+    if (await this.findPayingCharge(charges, payment)) {
+      return PaymentStatus.SUCCESS;
+    }
+    if (!result || payment.status === PaymentStatus.REFUNDED) {
+      return payment.status;
+    }
+    // A numbered success that does not pay for it has been refunded.
+    if (result === PaymentStatus.SUCCESS && verified.transactionNumber) {
+      return payment.status;
+    }
+    return result;
+  }
+
+  /** The first charge recorded that paid the right amount and still stands. */
+  private findPayingCharge(
+    charges: Repository<PaymentTransactionEntity>,
+    payment: PaymentEntity,
+  ): Promise<PaymentTransactionEntity | null> {
+    return charges.findOne({
+      where: {
+        paymentId: payment.id,
+        status: PaymentTransactionStatus.SUCCESS,
+        amount: payment.expectedAmount,
+        refundedAt: IsNull(),
+      },
+      order: { createdAt: "ASC", id: "ASC" },
+    });
+  }
+
+  /**
+   * Staff enter a refund on the payment. Copy it to the charges made so far, so
+   * that a new charge can pay for the submission without them counting again.
+   */
+  private async markChargesRefunded(
+    charges: Repository<PaymentTransactionEntity>,
+    payment: PaymentEntity,
+  ): Promise<void> {
+    await charges.update(
+      {
+        paymentId: payment.id,
+        status: PaymentTransactionStatus.SUCCESS,
+        refundedAt: IsNull(),
+      },
+      { refundedAt: new Date() },
+    );
   }
 
   /**
    * Whether a repeat confirmation has nothing left to do, so EzPay need not be
    * asked again. A SUCCESS payment is not enough on its own: its submission may
-   * still be waiting, if an earlier confirmation stopped half way
-   * (reconciliation skips SUCCESS), and a transaction we haven't recorded, or
-   * have only seen as initiated, may be a second charge.
+   * still be waiting, if an earlier confirmation stopped half way and
+   * reconciliation has not reached it yet, and a transaction we haven't
+   * recorded, or have only seen as initiated, may be a second charge.
    */
   private async isSettled(
     payment: PaymentEntity,
@@ -238,7 +312,7 @@ export class PaymentWebhookService {
     repo: Repository<PaymentTransactionEntity>,
     payment: PaymentEntity,
     v: VerifyPaymentResult,
-    outcome: PaymentConfirmationOutcome,
+    result: PaymentStatus | null,
   ): Promise<boolean> {
     const paymentId = payment.id;
     // No transaction number means EzPay has no transaction linked to this
@@ -261,17 +335,18 @@ export class PaymentWebhookService {
     });
     // A late Initiated response must not make a recorded success look new again.
     const recorded = existing?.status === PaymentTransactionStatus.SUCCESS;
-    if (recorded && outcome === "pending") return false;
+    if (recorded && !result) return false;
 
     // Check before saving: the current number is either absent or not yet a
     // success. EzPay also reports Success for mismatches, so match the amount.
     const duplicate =
-      outcome === "success" &&
+      result === PaymentStatus.SUCCESS &&
       !recorded &&
       (await repo.existsBy({
         paymentId,
         status: PaymentTransactionStatus.SUCCESS,
         amount: payment.expectedAmount,
+        refundedAt: IsNull(),
       }));
     const fields = {
       paymentId,
@@ -299,10 +374,14 @@ export class PaymentWebhookService {
     return PaymentTransactionStatus.INITIATED;
   }
 
-  private async fireDownstream(
-    payment: PaymentEntity,
-    verified: VerifyPaymentResult,
-  ): Promise<void> {
+  /**
+   * Finish the submission a confirmed payment paid for: mark it submitted and
+   * emit `submission.created`. Does nothing if it is already finished, so a
+   * confirmation and reconciliation can both call it, or if the payment is no
+   * longer SUCCESS. It reads the payment and its charges under a lock, because a
+   * refund can land after the caller read them. Returns whether it is still paid.
+   */
+  async fireDownstream(paymentId: string): Promise<boolean> {
     // Emit AFTER the transaction commits, never inside it. EventEmitter2
     // fires listeners synchronously and the SubmissionProcessorListener enqueues
     // to SQS; a different API instance could dequeue and read the submission row
@@ -310,8 +389,23 @@ export class PaymentWebhookService {
     // SUBMITTED. The transaction builds and returns the event (or null on an
     // early-exit), and we emit only once it has resolved (i.e. committed) —
     // mirroring the normal submission flow (submissions.service.ts).
-    const event = await this.dataSource.transaction(
-      async (manager): Promise<SubmissionCreatedEvent | null> => {
+    const { paid, event } = await this.dataSource.transaction(
+      async (
+        manager,
+      ): Promise<{ paid: boolean; event?: SubmissionCreatedEvent }> => {
+        const payment = await manager
+          .getRepository(PaymentEntity)
+          .findOneOrFail({
+            where: { id: paymentId },
+            lock: { mode: "pessimistic_write" },
+          });
+        if (payment.status !== PaymentStatus.SUCCESS) {
+          this.logger.warn(
+            `Payment ${payment.id} is now ${payment.status} — not finishing its submission`,
+          );
+          return { paid: false };
+        }
+
         const submissionRepo = manager.getRepository(FormSubmissionEntity);
         const submission = await submissionRepo.findOne({
           where: { id: payment.submissionId },
@@ -319,13 +413,13 @@ export class PaymentWebhookService {
         });
         if (!submission) {
           this.logger.warn(`Submission not found for payment ${payment.id}`);
-          return null;
+          return { paid: true };
         }
         if (submission.status !== FormSubmissionStatus.PENDING_PAYMENT) {
           this.logger.log(
             `Submission ${submission.id} already transitioned (${submission.status}) — skipping emit`,
           );
-          return null;
+          return { paid: true };
         }
 
         // Bypass visibility (#2125): an inbound payment webhook finalizes an
@@ -344,7 +438,11 @@ export class PaymentWebhookService {
         submission.submittedAt = new Date();
         await submissionRepo.save(submission);
 
-        return {
+        const charge = await this.findPayingCharge(
+          manager.getRepository(PaymentTransactionEntity),
+          payment,
+        );
+        const event: SubmissionCreatedEvent = {
           submissionId: submission.id,
           referenceCode: submission.referenceCode,
           formId: submission.formId,
@@ -358,16 +456,18 @@ export class PaymentWebhookService {
           // what EzPay reported). A transaction number is always present on a
           // verified Success; guard defensively so a missing one omits the block
           // rather than rendering "undefined".
-          ...(verified.transactionNumber && {
+          ...(charge && {
             payment: {
               amountReceived: `$${Number(payment.expectedAmount).toFixed(2)}`,
-              transactionId: verified.transactionNumber,
+              transactionId: charge.transactionNumber,
             },
           }),
         };
+        return { paid: true, event };
       },
     );
 
     if (event) this.events.emit("submission.created", event);
+    return paid;
   }
 }

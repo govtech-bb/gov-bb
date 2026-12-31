@@ -92,6 +92,25 @@ describe("PaymentWebhookService", () => {
     save: vi.fn(),
     create: vi.fn().mockImplementation((d) => d),
   };
+  // Tests set what a lookup by number finds. Any other lookup asks for a charge
+  // that pays for the payment, so answer it from what has been recorded.
+  const chargesInDb = {
+    ...txRepo,
+    findOne: async (query: { where: Partial<PaymentTransactionEntity> }) => {
+      if (query.where.transactionNumber) return txRepo.findOne(query);
+      const { paymentId, status, amount } = query.where;
+      const pays = (charge: PaymentTransactionEntity) =>
+        charge.status === status && Number(charge.amount) === Number(amount);
+      return (
+        earlierCharges.find(pays) ??
+        txRepo.save.mock.calls
+          .map(([charge]) => charge)
+          .find((c) => c.paymentId === paymentId && pays(c)) ??
+        null
+      );
+    },
+  };
+  let earlierCharges: PaymentTransactionEntity[] = [];
   const payments = {
     findOneOrFail: vi.fn(),
     save: paymentRepo.save,
@@ -108,7 +127,9 @@ describe("PaymentWebhookService", () => {
         getRepository: (entity: unknown) =>
           entity === PaymentEntity
             ? payments
-            : dataSource.getRepository(entity),
+            : entity === PaymentTransactionEntity
+              ? chargesInDb
+              : dataSource.getRepository(entity),
       });
       committed();
       return result;
@@ -118,6 +139,7 @@ describe("PaymentWebhookService", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     committed.mockReset();
+    earlierCharges = [];
     payments.findOneOrFail.mockImplementation(() =>
       paymentRepo.findByReference(),
     );
@@ -470,6 +492,13 @@ describe("PaymentWebhookService", () => {
     const verifiedSecond = makeVerified({ transactionNumber: "TXN-2" });
 
     beforeEach(() => {
+      earlierCharges = [
+        Object.assign(new PaymentTransactionEntity(), {
+          transactionNumber: "TXN-1",
+          status: PaymentTransactionStatus.SUCCESS,
+          amount: "50.00",
+        }),
+      ];
       paymentRepo.findByReference.mockResolvedValue(
         makePayment({ status: PaymentStatus.SUCCESS }),
       );
@@ -510,7 +539,7 @@ describe("PaymentWebhookService", () => {
     );
 
     // A crash between saving the payment and finalising the submission leaves
-    // it here, and reconciliation skips SUCCESS, so a repeat call must recover.
+    // it here until reconciliation runs, so a repeat call must recover it too.
     it("is still finalised when its submission was left waiting", async () => {
       const submission = makeSubmission();
       submissionRepo.findOne.mockResolvedValue(submission);
@@ -607,20 +636,30 @@ describe("PaymentWebhookService", () => {
     });
 
     it.each([
-      { status: PaymentStatus.FAILED, result: { status: "Failed" } },
-      { status: PaymentStatus.MISMATCHED, result: { amount: 10 } },
-    ])("marks it $status without alerting", async ({ status, result }) => {
-      txRepo.findOne.mockResolvedValue(null);
-      ezpay.verifyPayment.mockResolvedValue({ ...verifiedSecond, ...result });
+      { charge: "failed", result: { status: "Failed" } },
+      { charge: "wrong-amount", result: { amount: 10 } },
+    ])(
+      "stays paid after a $charge second charge, without alerting",
+      async ({ result }) => {
+        const payment = makePayment({ status: PaymentStatus.SUCCESS });
+        paymentRepo.findByReference.mockResolvedValue(payment);
+        txRepo.findOne.mockResolvedValue(null);
+        ezpay.verifyPayment.mockResolvedValue({ ...verifiedSecond, ...result });
 
-      await service.handleEzpayCallback(second);
+        const { outcome } = await service.confirmReturn({
+          reference: REFERENCE,
+          transactionNumber: "TXN-2",
+        });
 
-      expect(paymentRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({ status }),
-      );
-      expect(slack.notify).not.toHaveBeenCalled();
-      expect(events.emit).not.toHaveBeenCalled();
-    });
+        expect(outcome).toBe("success");
+        expect(payment.status).toBe(PaymentStatus.SUCCESS);
+        expect(txRepo.save).toHaveBeenCalledWith(
+          expect.objectContaining({ transactionNumber: "TXN-2" }),
+        );
+        expect(slack.notify).not.toHaveBeenCalled();
+        expect(events.emit).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe("confirmReturn (browser return redirect)", () => {

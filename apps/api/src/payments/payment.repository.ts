@@ -4,6 +4,10 @@ import {
   PaymentEntity,
   PaymentStatus,
 } from "../database/entities/payment.entity";
+import {
+  FormSubmissionEntity,
+  FormSubmissionStatus,
+} from "../database/entities/form-submission.entity";
 
 /**
  * How far back the reconciliation cron re-checks non-terminal payments.
@@ -46,10 +50,37 @@ export class PaymentRepository {
   }
 
   /**
+   * Payments EzPay has confirmed whose submission is still waiting, because
+   * finishing it failed after the payment was saved (#4413). Oldest first.
+   *
+   * Not bounded by age: the citizen has paid, so the submission is owed however
+   * long the fault lasted, and each one leaves this set once finished.
+   *
+   * We are not told about a refund made at EzPay, so whoever refunds a payment
+   * whose submission is still waiting must also set it to REFUNDED, or this
+   * finds it and the submission goes to the department as paid.
+   */
+  async findPaidAwaitingSubmission(): Promise<PaymentEntity[]> {
+    return this.repo
+      .createQueryBuilder("payment")
+      .innerJoin(
+        FormSubmissionEntity,
+        "submission",
+        "submission.id = payment.submissionId AND submission.status = :waiting",
+        { waiting: FormSubmissionStatus.PENDING_PAYMENT },
+      )
+      .where("payment.status = :paid", { paid: PaymentStatus.SUCCESS })
+      .orderBy("payment.createdAt")
+      .addOrderBy("payment.id")
+      .getMany();
+  }
+
+  /**
    * Non-terminal payments that reconciliation should re-check with EzPay.
    * PENDING (created, citizen may still be paying) and INITIATED (provider
    * token issued) can still converge to success/failure; SUCCESS / FAILED /
-   * CANCELLED / MISMATCHED / REFUNDED are terminal and left alone.
+   * CANCELLED / MISMATCHED / REFUNDED are terminal and left alone. (A SUCCESS
+   * whose submission is still waiting is findPaidAwaitingSubmission's.)
    *
    * Bounded to payments created within RECONCILIATION_MAX_AGE_HOURS so the
    * re-check set (and the per-run EzPay fan-out) stays small as abandoned

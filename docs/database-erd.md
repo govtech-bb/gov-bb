@@ -141,6 +141,7 @@ erDiagram
         enum status "initiated|success|failed"
         decimal amount
         timestamp date_settled "nullable"
+        timestamp refunded_at "nullable"
         jsonb raw_response "nullable"
         timestamp created_at
         timestamp updated_at

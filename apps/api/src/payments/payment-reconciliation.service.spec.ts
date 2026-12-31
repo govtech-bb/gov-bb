@@ -17,7 +17,10 @@ describe("PaymentReconciliationService.runOnce", () => {
   const dataSource = {
     createQueryRunner: vi.fn().mockReturnValue({ query, release, connect }),
   } as unknown as DataSource;
-  const paymentRepo = { findReconcilable: vi.fn() };
+  const paymentRepo = {
+    findPaidAwaitingSubmission: vi.fn(),
+    findReconcilable: vi.fn(),
+  };
   const webhook = {
     handleEzpayCallback: vi.fn().mockResolvedValue({ acknowledged: true }),
   };
@@ -25,6 +28,7 @@ describe("PaymentReconciliationService.runOnce", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     webhook.handleEzpayCallback.mockResolvedValue({ acknowledged: true });
+    paymentRepo.findPaidAwaitingSubmission.mockResolvedValue([]);
     module = await Test.createTestingModule({
       providers: [
         PaymentReconciliationService,
@@ -122,6 +126,23 @@ describe("PaymentReconciliationService.runOnce", () => {
     expect(query).toHaveBeenLastCalledWith(`SELECT pg_advisory_unlock($1)`, [
       RECONCILIATION_LOCK_KEY,
     ]);
+  });
+
+  it("still checks payments with EzPay when looking for paid submissions fails", async () => {
+    query.mockResolvedValueOnce([{ pg_try_advisory_lock: true }]);
+    paymentRepo.findPaidAwaitingSubmission.mockRejectedValue(
+      new Error("query failed"),
+    );
+    paymentRepo.findReconcilable.mockResolvedValue([
+      {
+        referenceNumber: "ref-1",
+        expectedAmount: "5.00",
+        status: PaymentStatus.PENDING,
+      },
+    ]);
+    query.mockResolvedValueOnce([{ pg_advisory_unlock: true }]);
+
+    expect(await service.runOnce()).toEqual({ skipped: false, processed: 1 });
   });
 
   it("pins the lock + unlock to a single QueryRunner and releases it", async () => {

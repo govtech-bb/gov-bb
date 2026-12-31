@@ -54,6 +54,7 @@ import { AddUploadKeyGinIndexes1796486400000 } from "./migrations/1796486400000-
 import { DropCatchmentContact1796572800000 } from "./migrations/1796572800000-DropCatchmentContact";
 import { AddProcessorIndexToNotificationLog1796659200000 } from "./migrations/1796659200000-AddProcessorIndexToNotificationLog";
 import { AddCanonicalReferenceIndex1798030471000 } from "./migrations/1798030471000-AddCanonicalReferenceIndex";
+import { AddRefundedAtToPaymentTransactions1798704000000 } from "./migrations/1798704000000-AddRefundedAtToPaymentTransactions";
 
 export const entities = [
   FormComponentEntity,
@@ -110,6 +111,7 @@ export const migrations = [
   DropCatchmentContact1796572800000,
   AddProcessorIndexToNotificationLog1796659200000,
   AddCanonicalReferenceIndex1798030471000,
+  AddRefundedAtToPaymentTransactions1798704000000,
 ];
 
 /**

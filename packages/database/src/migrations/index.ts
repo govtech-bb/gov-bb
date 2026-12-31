@@ -32,3 +32,4 @@ export { AddUploadKeyGinIndexes1796486400000 } from "./1796486400000-AddUploadKe
 export { DropCatchmentContact1796572800000 } from "./1796572800000-DropCatchmentContact";
 export { AddProcessorIndexToNotificationLog1796659200000 } from "./1796659200000-AddProcessorIndexToNotificationLog";
 export { AddCanonicalReferenceIndex1798030471000 } from "./1798030471000-AddCanonicalReferenceIndex";
+export { AddRefundedAtToPaymentTransactions1798704000000 } from "./1798704000000-AddRefundedAtToPaymentTransactions";

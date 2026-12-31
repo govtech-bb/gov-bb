@@ -708,6 +708,7 @@ jobs:
             src/jobs/upload-cleanup.integration.spec.ts \
             src/forms/submissions/status/submission-status.integration.spec.ts \
             src/forms/survey-responses/survey-responses.integration.spec.ts \
+            src/payments/payment-reconciliation.integration.spec.ts \
             src/forms/submissions/notification-log.integration.spec.ts \
             src/monitoring/mission6.service.smoke.spec.ts \
             --coverage.enabled=false
