@@ -5080,46 +5080,46 @@
         },
         {
           "fields": ["hours"],
-          "source": "Active Private Participating Pharmacies_Updated (Aug 2026).docx, table row 84",
-          "checkedOn": "2026-09-09",
-          "note": "Supplied hours: Mon–Sat 9am–8pm; Sun closed; bank holidays closed."
+          "source": "alpha.gov.bb feedback form, 29 Dec 2026, from a person who says they own the pharmacy",
+          "checkedOn": "2026-12-31",
+          "note": "Supplied hours: Mon to Fri 8am to 5pm; Sat 8am to 1pm; Sun closed; public holidays closed. Replaces the hours in Active Private Participating Pharmacies_Updated (Aug 2026).docx, table row 84."
         }
       ],
       "hours": {
         "mon": [
           {
-            "opens": "09:00",
-            "closes": "20:00"
+            "opens": "08:00",
+            "closes": "17:00"
           }
         ],
         "tue": [
           {
-            "opens": "09:00",
-            "closes": "20:00"
+            "opens": "08:00",
+            "closes": "17:00"
           }
         ],
         "wed": [
           {
-            "opens": "09:00",
-            "closes": "20:00"
+            "opens": "08:00",
+            "closes": "17:00"
           }
         ],
         "thu": [
           {
-            "opens": "09:00",
-            "closes": "20:00"
+            "opens": "08:00",
+            "closes": "17:00"
           }
         ],
         "fri": [
           {
-            "opens": "09:00",
-            "closes": "20:00"
+            "opens": "08:00",
+            "closes": "17:00"
           }
         ],
         "sat": [
           {
-            "opens": "09:00",
-            "closes": "20:00"
+            "opens": "08:00",
+            "closes": "13:00"
           }
         ],
         "sun": []
