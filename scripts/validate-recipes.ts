@@ -4,6 +4,7 @@ import * as path from "node:path";
 import {
   checkCatchmentRoutingHasMapping,
   checkOverrideKeys,
+  checkStepTitles,
   serializeRecipe,
   serviceContractRecipeSchema,
   type ServiceContractRecipe,
@@ -144,6 +145,7 @@ async function main(): Promise<void> {
     // Unknown override keys (#2713): checked on `parsed`, the raw JSON, since
     // the schema parse behind `recipe` has already stripped them.
     errors.push(...checkOverrideKeys(parsed).map((e) => `${relative}: ${e}`));
+    errors.push(...checkStepTitles(recipe).map((e) => `${relative}: ${e}`));
     errors.push(...checkFileFieldsDeclareTypes(recipe, relative));
     errors.push(
       ...checkRequiredErrorsAreSpecific(recipe, relative, BUILTIN_REGISTRY),
