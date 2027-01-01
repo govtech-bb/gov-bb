@@ -579,7 +579,7 @@ describe("minYear/maxYear — plain numeric year inputs", () => {
 // `currentYear: true` resolves the bound dynamically to the current year, so a
 // recipe can say "not in the future" without hardcoding a literal that rots.
 describe("minYear/maxYear — currentYear bound", () => {
-  const thisYear = new Date().getUTCFullYear();
+  const thisYear = Number(TODAY.slice(0, 4));
   const withCurrentYear = (error?: string) => ({ currentYear: true, error });
 
   it("maxYear passes for the current year (boundary)", () => {
