@@ -76,8 +76,8 @@ const REQUIRED_DEFECT_CAUSE: Record<RequiredMessageDefect, string> = {
  *      being deployed. `pnpm validate-recipes` runs the same shared check.
  *   8. `checkStepTitles` — a blank step title or conditional title leaves the
  *      page heading and the Change link on Check your answers without a name
- *      (#4589). Reported alongside any later layer's, like layer 2. Shared with
- *      `pnpm validate-recipes`.
+ *      (#4589). Runs with layer 2, so its issues are reported alongside any
+ *      from layers 3 to 7. Shared with `pnpm validate-recipes`.
  *
  * Used by `POST /builder/registry/validate` (the client Deploy gate). It was
  * also the server backstop for `POST /builder/publish` until that dormant route

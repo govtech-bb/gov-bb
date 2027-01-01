@@ -33,7 +33,8 @@ define what a recipe *can* be read as, not what is acceptable to commit.
 
 `checkOverrideKeys` is today's instance. Its allowed set is
 `Object.keys(fieldOverridesSchema.shape)`, so the guard can't drift from the
-schema.
+schema. `checkStepTitles` (#4589) is another. It reads only fields the parse
+keeps, so it can take the parsed recipe.
 
 ## Consequences
 
