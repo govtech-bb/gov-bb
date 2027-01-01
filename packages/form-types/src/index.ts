@@ -215,6 +215,7 @@ export type {
 
 export { checkCatchmentRoutingHasMapping } from "./catchment-routing-guard";
 export { checkOverrideKeys } from "./override-keys-guard";
+export { checkStepTitles } from "./step-title-guard";
 
 export {
   deployBranchPrefix,

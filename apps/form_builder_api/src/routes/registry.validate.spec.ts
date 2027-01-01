@@ -410,6 +410,33 @@ describe("POST /builder/registry/validate — unknown override keys", () => {
   });
 });
 
+describe("POST /builder/registry/validate — blank step titles", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getFullCatalogMock.mockResolvedValue(getCatalog());
+  });
+
+  it("names the step, together with a later layer's issue", async () => {
+    const recipe = makeRecipe([{ ref: "components/this-does-not-exist" }]);
+    recipe.steps[0].title = " ";
+    const res = mockRes();
+
+    await validateHandler({ body: { recipe } } as Request, res);
+
+    expect(res.body).toEqual({
+      ok: false,
+      issues: [
+        { path: "steps", message: 'step "step-1" has a blank title' },
+        {
+          path: "steps[step-1].elements[0].ref",
+          message:
+            'Unknown component/block ref "components/this-does-not-exist"',
+        },
+      ],
+    });
+  });
+});
+
 // The kebab-case id rule lives in the shared schema (kebabIdSchema, issues
 // #741/#745) and reaches this endpoint for free because validateHandler
 // funnels the recipe through validateFormContract before any catalog work.

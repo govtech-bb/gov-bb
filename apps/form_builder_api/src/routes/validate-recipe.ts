@@ -10,6 +10,7 @@ import type { RequiredMessageDefect } from "@govtech-bb/form-builder";
 import {
   checkCatchmentRoutingHasMapping,
   checkOverrideKeys,
+  checkStepTitles,
   type ValidationResult,
   type ValidationIssue,
 } from "@govtech-bb/form-types";
@@ -35,7 +36,7 @@ const REQUIRED_DEFECT_CAUSE: Record<RequiredMessageDefect, string> = {
 };
 
 /**
- * The full author-time recipe validation, in seven layers, run against the live
+ * The full author-time recipe validation, in eight layers, run against the live
  * catalog (builtin + DB custom components):
  *
  *   1. `validateFormContract` — the `serviceContractRecipeSchema` parse
@@ -73,6 +74,10 @@ const REQUIRED_DEFECT_CAUSE: Record<RequiredMessageDefect, string> = {
  *      and the form is not served (#2877). The builder lets an author Remove
  *      that webhook (Save draft stays possible); this is what stops the draft
  *      being deployed. `pnpm validate-recipes` runs the same shared check.
+ *   8. `checkStepTitles` — a blank step title or conditional title leaves the
+ *      page heading and the Change link on Check your answers without a name
+ *      (#4589). Runs with layer 2, so its issues are reported alongside any
+ *      from layers 3 to 7. Shared with `pnpm validate-recipes`.
  *
  * Used by `POST /builder/registry/validate` (the client Deploy gate). It was
  * also the server backstop for `POST /builder/publish` until that dormant route
@@ -88,12 +93,13 @@ export async function validateRecipeFully(
     return result;
   }
 
-  const overrideKeyIssues: ValidationIssue[] = checkOverrideKeys(recipe).map(
-    (message) => ({ path: "steps", message }),
-  );
+  const stepIssues: ValidationIssue[] = [
+    ...checkOverrideKeys(recipe),
+    ...checkStepTitles(result.data),
+  ].map((message) => ({ path: "steps", message }));
   const fail = (issues: ValidationIssue[]): ValidationResult => ({
     ok: false,
-    issues: [...overrideKeyIssues, ...issues],
+    issues: [...stepIssues, ...issues],
   });
 
   const catalog = await getFullCatalog();
@@ -139,7 +145,7 @@ export async function validateRecipeFully(
     return fail(catchmentIssues);
   }
 
-  if (overrideKeyIssues.length > 0) {
+  if (stepIssues.length > 0) {
     return fail([]);
   }
 
